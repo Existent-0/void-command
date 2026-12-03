@@ -395,9 +395,8 @@ class MainWindow(QMainWindow):
         self.test_tab.show_open_mic()
         focused = is_game_focused()
         color = PALETTE["success"] if focused else PALETTE["muted"]
-        self.focus_label.setText(
-            f"<span style='color:{color}'>Game {'focused' if focused else 'not focused'}</span>"
-        )
+        text = {True: "Game focused", False: "Game not focused", None: ""}[focused]
+        self.focus_label.setText(f"<span style='color:{color}'>{text}</span>")
 
     # -- actions --
     def show_page(self, title: str) -> None:
@@ -636,6 +635,7 @@ class MainWindow(QMainWindow):
             and not self._quitting
             and self.service.config["ui"].get("minimize_to_tray", True)
             and self.tray.isVisible()
+            and self.tray.isSystemTrayAvailable()  # GNOME has none without an extension
         ):
             event.ignore()
             self.hide()

@@ -2,12 +2,11 @@
 
 The stream stays open so the pre-roll always holds the last 300 ms; that catches the
 first syllable when the push-to-talk button goes down a little late. Audio lives only
-in memory. On Windows, WASAPI's auto-convert lets any device be opened at 16 kHz.
+in memory.
 """
 
 from __future__ import annotations
 
-import sys
 import threading
 from collections import deque
 from collections.abc import Callable
@@ -221,28 +220,38 @@ class Microphone:
     def open(self) -> None:
         import sounddevice as sd
 
-        extra = None
-        if sys.platform == "win32":
-            idx = find_device(self.device_name)
-            if idx is None:
-                self.fell_back = bool(self.device_name)
-                idx = next((d.index for d in list_input_devices() if d.is_default), None)
-            extra = sd.WasapiSettings(auto_convert=True)
-        else:
-            idx = None
+        from dudecmd import system
+
+        idx = find_device(self.device_name)
+        if idx is None:
+            self.fell_back = bool(self.device_name)
+            idx = next((d.index for d in list_input_devices() if d.is_default), None)
+        # WASAPI's auto-convert lets any Windows device open at 16 kHz. On Linux the
+        # default device (PipeWire or PulseAudio) converts; a raw device might not, so
+        # fall back to the default if the chosen one refuses 16 kHz.
+        extra = sd.WasapiSettings(auto_convert=True) if system.IS_WINDOWS else None
 
         def callback(indata, frames, time_info, status):
             self.buffer.feed(indata[:, 0].copy())
 
-        self._stream = sd.InputStream(
-            device=idx,
-            channels=1,
-            samplerate=SAMPLE_RATE,
-            dtype="float32",
-            blocksize=BLOCK,
-            callback=callback,
-            extra_settings=extra,
-        )
+        def open_stream(device):
+            return sd.InputStream(
+                device=device,
+                channels=1,
+                samplerate=SAMPLE_RATE,
+                dtype="float32",
+                blocksize=BLOCK,
+                callback=callback,
+                extra_settings=extra,
+            )
+
+        try:
+            self._stream = open_stream(idx)
+        except sd.PortAudioError:
+            if system.IS_WINDOWS or idx is None:
+                raise
+            self.fell_back = True
+            self._stream = open_stream(None)
         self._stream.start()
         self.opened_name = sd.query_devices(self._stream.device)["name"]
 

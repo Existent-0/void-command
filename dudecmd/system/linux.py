@@ -1,0 +1,263 @@
+"""Linux: the platform layer's Linux side. See dudecmd/system/__init__.py.
+
+Star Citizen runs on Linux through Wine/Proton, so the game's files sit inside a Wine
+prefix and its window is an X11 window (directly, or through XWayland).
+"""
+
+from __future__ import annotations
+
+import contextlib
+import logging
+import os
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+
+log = logging.getLogger(__name__)
+
+NAME = "Linux"
+START_AT_LOGIN_LABEL = "Start when I log in"
+EXAMPLE_GAME_FOLDER = (
+    "~/Games/star-citizen/drive_c/Program Files/Roberts Space Industries/StarCitizen/LIVE"
+)
+IN_PLACE_UPDATES = False
+DETACHED_FLAGS = 0
+
+RSI_LIVE = Path("drive_c/Program Files/Roberts Space Industries/StarCitizen/LIVE")
+DESKTOP_ID = "void-command"
+
+
+# -- the process ---------------------------------------------------------------------------
+
+
+def physical_cores() -> int:
+    """Distinct (package, core) pairs in /proc/cpuinfo."""
+    try:
+        cores, package = set(), "0"
+        for line in Path("/proc/cpuinfo").read_text().splitlines():
+            key, _, value = line.partition(":")
+            key, value = key.strip(), value.strip()
+            if key == "physical id":
+                package = value
+            elif key == "core id":
+                cores.add((package, value))
+        if cores:
+            return len(cores)
+    except OSError:
+        pass
+    return max(1, (os.cpu_count() or 2) // 2)
+
+
+def lower_process_priority() -> None:
+    """Keep recognition out of the game's way."""
+    with contextlib.suppress(OSError):
+        os.nice(5)
+
+
+def raise_current_thread_priority() -> None:
+    """Raising priority needs root on Linux; the listener and executor manage without."""
+
+
+_LOCK_FD: int | None = None
+
+
+def _runtime_dir() -> Path:
+    return Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp")  # noqa: S108
+
+
+def single_instance(name: str = "void-command") -> bool:
+    """Only one copy may listen; two would both press keys for the same command."""
+    import fcntl
+
+    global _LOCK_FD
+    path = _runtime_dir() / f"{name}-{os.getuid()}.lock"
+    fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.close(fd)
+        return False
+    _LOCK_FD = fd
+    return True
+
+
+def release_single_instance() -> None:
+    global _LOCK_FD
+    if _LOCK_FD is not None:
+        os.close(_LOCK_FD)
+        _LOCK_FD = None
+
+
+def prepare_process() -> None:
+    """Before Qt and the audio library load."""
+    # Prefer X11 (XWayland on Wayland desktops) so the overlay can be placed and kept on
+    # top, which Wayland doesn't allow apps to do.
+    if os.environ.get("DISPLAY") and "QT_QPA_PLATFORM" not in os.environ:
+        os.environ["QT_QPA_PLATFORM"] = "xcb"
+    _use_bundled_portaudio()
+
+
+def _use_bundled_portaudio() -> None:
+    """The AppImage carries libportaudio; point the audio library at it."""
+    bundle = getattr(sys, "_MEIPASS", None)
+    if not bundle:
+        return
+    lib = next(Path(bundle).glob("libportaudio.so*"), None)
+    if lib is None:
+        return
+    import ctypes.util
+
+    original = ctypes.util.find_library
+
+    def find_library(name):
+        return str(lib) if name == "portaudio" else original(name)
+
+    ctypes.util.find_library = find_library
+
+
+def app_identity(app) -> None:
+    """Match the .desktop file, so the dock shows the right name and icon."""
+    app.setDesktopFileName(DESKTOP_ID)
+
+
+# -- folders ------------------------------------------------------------------------------
+
+
+def config_root() -> Path:
+    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+
+
+def cache_root() -> Path:
+    return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+
+
+def documents_dir() -> Path:
+    """XDG_DOCUMENTS_DIR from user-dirs.dirs (it's translated on non-English desktops)."""
+    try:
+        for line in (config_root() / "user-dirs.dirs").read_text().splitlines():
+            if line.startswith("XDG_DOCUMENTS_DIR="):
+                value = shlex.split(line.partition("=")[2])[0]
+                path = Path(value.replace("$HOME", str(Path.home())))
+                if path != Path.home():
+                    return path
+    except (OSError, ValueError, IndexError):
+        pass
+    return Path.home() / "Documents"
+
+
+def game_folder_candidates() -> list[Path]:
+    """Where the usual Linux setups put Star Citizen's Wine prefix: the LUG helper and
+    Lutris (~/Games/star-citizen), plain Wine, and Steam's Proton prefixes."""
+    home = Path.home()
+    found = [
+        home / "Games" / "star-citizen" / RSI_LIVE,
+        home / ".wine" / RSI_LIVE,
+    ]
+    globs = [
+        (home / "Games", f"*/{RSI_LIVE}"),
+        (home / ".local/share/Steam/steamapps/compatdata", f"*/pfx/{RSI_LIVE}"),
+        (home / ".steam/steam/steamapps/compatdata", f"*/pfx/{RSI_LIVE}"),
+    ]
+    for base, pattern in globs:
+        with contextlib.suppress(OSError):
+            found += [p for p in base.glob(pattern) if p not in found]
+    return found
+
+
+def _launch_command() -> str:
+    appimage = os.environ.get("APPIMAGE")  # set by the AppImage runtime
+    if appimage:
+        return shlex.quote(appimage)
+    if getattr(sys, "frozen", False):
+        return shlex.quote(sys.executable)
+    return f"{shlex.quote(sys.executable)} -m dudecmd.app"
+
+
+def set_start_at_login(on: bool) -> None:
+    """An autostart .desktop file, the freedesktop way (GNOME, KDE and others)."""
+    path = config_root() / "autostart" / f"{DESKTOP_ID}.desktop"
+    if not on:
+        with contextlib.suppress(FileNotFoundError):
+            path.unlink()
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        "[Desktop Entry]\n"
+        "Type=Application\n"
+        "Name=Void Command\n"
+        f"Exec={_launch_command()} --minimized\n"
+        "X-GNOME-Autostart-enabled=true\n",
+        encoding="utf-8",
+    )
+
+
+def after_rename(old_name: str) -> None:
+    """Void Command was never called Dude Command on Linux."""
+
+
+# -- what the desktop says about the user's preferences -------------------------------------
+
+
+def _gsetting(schema: str, key: str) -> str | None:
+    try:
+        out = subprocess.run(  # noqa: S603
+            ["gsettings", "get", schema, key],  # noqa: S607
+            capture_output=True,
+            text=True,
+            timeout=1,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return out.stdout.strip() if out.returncode == 0 else None
+
+
+def high_contrast_on() -> bool:
+    return _gsetting("org.gnome.desktop.a11y.interface", "high-contrast") == "true"
+
+
+def animations_on() -> bool:
+    return _gsetting("org.gnome.desktop.interface", "enable-animations") != "false"
+
+
+# -- the game window and input ------------------------------------------------------------
+
+
+def _wayland_session() -> bool:
+    return os.environ.get("XDG_SESSION_TYPE") == "wayland" or bool(
+        os.environ.get("WAYLAND_DISPLAY")
+    )
+
+
+def focus_check_available() -> bool:
+    """X11 sessions only: Wayland keeps other apps' windows private."""
+    if _wayland_session() or not os.environ.get("DISPLAY"):
+        return False
+    from dudecmd.system import linux_x11
+
+    return linux_x11.available()
+
+
+def game_focused() -> bool | None:
+    if not focus_check_available():
+        return None
+    from dudecmd.system import GAME_EXE, linux_x11
+
+    try:
+        return linux_x11.game_in_front(GAME_EXE)
+    except Exception:
+        log.debug("Couldn't check the active window", exc_info=True)
+        return None
+
+
+def make_sender(only_when_game_focused: bool):
+    from dudecmd.system import linux_input
+
+    guard = linux_input.focus_guard(game_focused) if only_when_game_focused else None
+    return linux_input.UInputSender(), guard, contextlib.nullcontext
+
+
+def input_hooks(callback):
+    from dudecmd.system.linux_input import EvdevHooks
+
+    return EvdevHooks(callback)

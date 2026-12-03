@@ -6,8 +6,6 @@ show readable labels ("[vJoy Device #2] Button 12").
 
 from __future__ import annotations
 
-import sys
-
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QDialog,
@@ -55,13 +53,18 @@ class TriggerDialog(QDialog):
         lay.addLayout(row(None, cancel, stretch_end=False))
         self.resize(480, 190)
         self._capture = None
-        if sys.platform == "win32":
-            from dudecmd.triggers.capture import TriggerCapture
+        from dudecmd import system
+        from dudecmd.triggers.capture import TriggerCapture
 
-            self._qt = QtCall()
-            self._capture = TriggerCapture(lambda v: self._qt.call(lambda: self._done(v)))
-            self._capture.start()
-            lay.insertWidget(lay.count() - 1, label(self._joystick_status(), "muted", wrap=True))
+        self._qt = QtCall()
+        capture = TriggerCapture(lambda v: self._qt.call(lambda: self._done(v)))
+        self._capture = capture
+        try:
+            capture.start()
+        except (system.SystemProblem, OSError) as exc:
+            self.status.setText(str(exc))
+            self.status.setWordWrap(True)
+        lay.insertWidget(lay.count() - 1, label(self._joystick_status(), "muted", wrap=True))
 
     def _joystick_status(self) -> str:
         """Which joysticks are being listened to, so a silent stick is easy to diagnose."""

@@ -136,10 +136,40 @@ def parse_triggers(texts, warn: Callable[[str], None] | None = None) -> list[Tri
 
 
 class TriggerSource(ABC):
-    """Platform source of trigger events. Windows: low-level hooks. Linux later: evdev."""
+    """A source of trigger events: HookTriggerSource (keyboard and mouse, through
+    system.input_hooks) or the joystick source."""
 
     @abstractmethod
     def start(self) -> None: ...
 
     @abstractmethod
     def stop(self) -> None: ...
+
+
+class HookTriggerSource:
+    """Push-to-talk and hotkeys from keyboard keys and mouse buttons.
+
+    Fed by the system's input listener (system.input_hooks). Our own key presses are
+    ignored, so a voice command can never trigger recording, and nothing is held back:
+    the game still gets the key.
+    """
+
+    def __init__(self, state) -> None:
+        from dudecmd import system
+
+        self.state: PushToTalkState = state
+        self.hooks = system.input_hooks(self._on_event)
+
+    def _on_event(self, e) -> None:
+        if e.ours:
+            return
+        if e.kind == "key":
+            self.state.event(("key", e.scan, e.extended), e.down)
+        elif e.kind == "mouse":
+            self.state.event(("mouse", e.button), e.down)
+
+    def start(self) -> None:
+        self.hooks.start()
+
+    def stop(self) -> None:
+        self.hooks.stop()

@@ -1,13 +1,30 @@
-# PyInstaller spec: one-folder build (keeps the Qt DLLs replaceable, as LGPL requires).
-# Build with:  pyinstaller --noconfirm dudecmd.spec
+# PyInstaller spec: one-folder build (keeps the Qt libraries replaceable, as LGPL requires).
+# Build with:  pyinstaller --noconfirm dudecmd.spec   (on Windows or Linux)
 # assets/, themes/ and models/ are not bundled here: tools/release.py stage copies them
-# next to VoidCommand.exe, where the app looks for them, so each can update on its own.
+# next to VoidCommand(.exe), where the app looks for them, so each can update on its own.
+import glob
 import sys
 
-sys.path.insert(0, "packaging")
-from version_info import write as _write_version  # noqa: E402
+IS_WINDOWS = sys.platform == "win32"
+VERSION_FILE = None
+if IS_WINDOWS:
+    sys.path.insert(0, "packaging")
+    from version_info import write as _write_version  # noqa: E402
 
-VERSION_FILE = _write_version()
+    VERSION_FILE = _write_version()
+
+
+def _portaudio():
+    """Linux: the audio library's PortAudio isn't in its wheel there, so bring the
+    system's copy (the app points the audio library at it, see dudecmd/system/linux.py)."""
+    if IS_WINDOWS:
+        return []
+    for pattern in ("/usr/lib64/libportaudio.so.2*", "/usr/lib/x86_64-linux-gnu/libportaudio.so.2*"):
+        found = sorted(glob.glob(pattern))
+        if found:
+            return [(found[0], ".")]
+    raise SystemExit("PortAudio not found: install portaudio (dnf) or libportaudio2 (apt).")
+
 
 from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs
 
@@ -17,7 +34,11 @@ a = Analysis(
     ["dudecmd/app.py"],
     pathex=["."],
     # SDL2.dll for joystick push-to-talk ships inside the pysdl2-dll package.
-    binaries=[*collect_dynamic_libs("sdl2dll"), *collect_dynamic_libs("ctranslate2")],
+    binaries=[
+        *collect_dynamic_libs("sdl2dll"),
+        *collect_dynamic_libs("ctranslate2"),
+        *_portaudio(),
+    ],
     datas=[*collect_data_files("sdl2dll"), *collect_data_files("faster_whisper")],
     hiddenimports=["sdl2", "sdl2dll"],
     excludes=[
@@ -33,8 +54,11 @@ a = Analysis(
 )
 # Qt parts Void Command never uses (QML, Quick, PDF, network, software OpenGL, the
 # on-screen keyboard). Dropping them saves ~60 MB; the Qt DLLs that stay are untouched.
-DROP_FILES = ("opengl32sw.dll", "qpdf.dll", "qtvirtualkeyboardplugin.dll")
-DROP_PREFIXES = ("Qt6Pdf", "Qt6Qml", "Qt6Quick", "Qt6VirtualKeyboard", "Qt6Network")
+# On Linux the same Qt parts are libQt6*.so; libasound is left to the system, because
+# its sound plugins (PipeWire, PulseAudio) must match the system's own copy.
+DROP_FILES = ("opengl32sw.dll", "qpdf.dll", "qtvirtualkeyboardplugin.dll", "libasound.so.2")
+QT_UNUSED = ("Qt6Pdf", "Qt6Qml", "Qt6Quick", "Qt6VirtualKeyboard", "Qt6Network")
+DROP_PREFIXES = (*QT_UNUSED, *(f"lib{q}" for q in QT_UNUSED), "libqtvirtualkeyboard")
 DROP_FOLDERS = ("networkinformation", "tls", "translations")
 
 
@@ -56,7 +80,7 @@ exe = EXE(
     exclude_binaries=True,
     name="VoidCommand",
     console=False,
-    icon="assets/icon.ico",  # made by tools/make_icon.py
+    icon="assets/icon.ico" if IS_WINDOWS else None,  # made by tools/make_icon.py
     version=VERSION_FILE,
 )
 coll = COLLECT(exe, a.binaries, a.datas, name="VoidCommand")

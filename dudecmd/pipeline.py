@@ -1,7 +1,7 @@
 """The voice pipeline: push-to-talk -> capture -> Whisper -> matcher -> key press -> clip.
 
 Threads (spec, "Threads"):
-* hook thread      - push-to-talk down/up (WindowsTriggerSource)
+* hook thread      - push-to-talk down/up (HookTriggerSource)
 * audio callback   - fills the pre-roll/clip buffer only
 * recognition      - owns the Whisper model, one job at a time
 * executor         - single queue for key presses and sequences, so input never overlaps
@@ -719,7 +719,7 @@ class VoicePipeline:
         )
 
     def _executor_loop(self) -> None:
-        from dudecmd.winutil import raise_current_thread_priority
+        from dudecmd.system import raise_current_thread_priority
 
         raise_current_thread_priority()
         while not self._stop.is_set():

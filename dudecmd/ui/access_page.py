@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from dudecmd import system
 from dudecmd.ui import access
 from dudecmd.ui.widgets.common import label, row
 
@@ -23,7 +24,11 @@ TALK_MODES = {
 }
 AUTO_STOP = {0.0: "Off", 1.0: "After 1 second", 1.5: "After 1.5 seconds", 2.0: "After 2 seconds",
              3.0: "After 3 seconds"}  # fmt: skip
-AUTO_MODES = {"auto": "Match Windows", "on": "On", "off": "Off"}
+AUTO_MODES = {
+    "auto": "Match Windows" if system.IS_WINDOWS else "Match My Desktop",
+    "on": "On",
+    "off": "Off",
+}
 TEXT_SIZES = {"normal": "Normal", "large": "Large", "larger": "Larger"}
 TOOLTIP_DELAYS = {"quick": "Quick", "normal": "Normal", "slow": "Slow"}
 ID_ROLE = 0x0100

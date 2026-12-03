@@ -21,7 +21,7 @@ Releases are built by GitHub Actions (`.github/workflows/release.yml`) when a ve
    git push origin main v0.9.1
    ```
 
-3. The workflow then:
+3. The workflow builds Windows and Linux side by side, and publishes only once both work. The Windows build:
    - runs the tests
    - fetches the speech models
    - builds `VoidCommand.exe` and `VoidUpdater.exe`
@@ -30,6 +30,10 @@ Releases are built by GitHub Actions (`.github/workflows/release.yml`) when a ve
    - zips only the components that changed since the last release
    - signs `update.json`
    - builds the installer
+
+   The Linux build runs in an AlmaLinux 9 container (the free rebuild of Red Hat Enterprise Linux 9), so the AppImage works on RHEL 9 and anything newer. It builds `VoidCommand` with PyInstaller, stages and smoke-tests it, and wraps it into `VoidCommand-<version>-x86_64.AppImage`. Linux has no in-app updater: the app points people at the new release instead.
+
+   Then the publish step:
    - uploads the new component zips to the shared **Update files** release
    - publishes the version's release with a Download section at the top, then GitHub's changelog
 
@@ -37,7 +41,8 @@ Each version's release page:
 
 | File | For |
 |---|---|
-| `VoidCommand-Setup-<version>.exe` | New installs, and the only file people need |
+| `VoidCommand-Setup-<version>.exe` | Windows: new installs, and the only file people need |
+| `VoidCommand-<version>-x86_64.AppImage` | Linux: the whole app in one file |
 | `update.json` | The signed manifest the app reads |
 | `SHA256SUMS.txt` | Hashes of the files above |
 
@@ -54,6 +59,10 @@ The **Update files** release (tag `update-files`, marked as a pre-release so it'
 
 The installer ships Light and Standard. Accurate (`small.en`, ~480 MB) isn't shipped. A tier the user doesn't have is never downloaded by an update.
 
+## Trying a build without releasing
+
+Pushing any branch other than `main` that changes the build (`dudecmd.spec`, `tools/release.py`, `packaging/`, `dudecmd/system/` and so on) runs both builds without publishing anything. Their files are on the workflow run's page under **Artifacts**, so a Linux tester can try the AppImage first.
+
 ## Building locally
 
 ```powershell
@@ -65,3 +74,9 @@ out\stage\VoidCommand.exe
 ```
 
 The installer needs [Inno Setup 6](https://jrsoftware.org/isinfo.php): `iscc /DAppVersion=0.9.1 packaging\installer.iss`.
+
+On Linux (Fedora/RHEL, with `portaudio` installed), after `stage`:
+
+```sh
+python tools/release.py appimage --tool /path/to/appimagetool
+```

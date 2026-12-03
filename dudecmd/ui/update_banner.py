@@ -12,7 +12,7 @@ import webbrowser
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QProgressBar, QPushButton
 
-from dudecmd import __version__
+from dudecmd import __version__, system
 from dudecmd.ui.widgets.common import QtCall, run_in_thread
 from dudecmd.update import REPO
 
@@ -44,7 +44,11 @@ class UpdateBanner(QFrame):
         for key, text, slot in (
             ("notes", "What's new", self._notes),
             ("update", "Update", self._download),
-            ("installer", "Get the installer", self._notes),
+            (
+                "installer",
+                "Get the installer" if system.IN_PLACE_UPDATES else "Get the new version",
+                self._notes,
+            ),
             ("restart", "Restart now", self._restart),
             ("on_exit", "Install when I close", self._on_exit),
             ("skip", "Skip this version", self._skip),
@@ -88,7 +92,12 @@ class UpdateBanner(QFrame):
             self.offer = offer
             if report:
                 report(f"Version {offer.version} is available.")
-            if offer.full_install_only:
+            if not system.IN_PLACE_UPDATES:  # Linux: get the new download
+                self._show(
+                    f"Version {offer.version} is available.",
+                    ("notes", "installer", "skip", "close"),
+                )
+            elif offer.full_install_only:
                 self._show(
                     f"Version {offer.version} is available. This update needs the full installer.",
                     ("notes", "installer", "close"),

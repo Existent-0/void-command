@@ -5,7 +5,6 @@ and speed test use the real pipeline."""
 from __future__ import annotations
 
 import copy
-import string
 from pathlib import Path
 
 from PySide6.QtGui import QPixmap
@@ -21,6 +20,7 @@ from PySide6.QtWidgets import (
     QWizardPage,
 )
 
+from dudecmd import system
 from dudecmd.importer.channel import LIVE_HINT, validate_channel
 from dudecmd.service import VoiceService
 from dudecmd.ui.sets import ModePicker
@@ -28,26 +28,16 @@ from dudecmd.ui.settings import DEFAULT, TIER_TEXT
 from dudecmd.ui.widgets.common import PALETTE, LevelMeter, QtCall, label, row, run_in_thread
 from dudecmd.ui.widgets.triggers import TriggerList
 
-CANDIDATES = (
-    r"Program Files\Roberts Space Industries\StarCitizen\LIVE",
-    r"Roberts Space Industries\StarCitizen\LIVE",
-    r"StarCitizen\LIVE",
-    r"Games\StarCitizen\LIVE",
-    r"Games\Roberts Space Industries\StarCitizen\LIVE",
-)
-
 
 def find_game_folders() -> list[str]:
-    """Common install locations on every drive that hold a Data.p4k."""
+    """Common install locations that hold a Data.p4k."""
     found = []
-    for d in string.ascii_uppercase[2:]:
-        for rel in CANDIDATES:
-            p = Path(f"{d}:\\") / rel
-            try:
-                if (p / "Data.p4k").is_file():
-                    found.append(str(p))
-            except OSError:
-                continue
+    for p in system.game_folder_candidates():
+        try:
+            if (p / "Data.p4k").is_file():
+                found.append(str(p))
+        except OSError:
+            continue
     return found
 
 
@@ -77,9 +67,7 @@ class GamePage(_Page):
             "Your keybinds are read from there.",
         )
         self.path = QLineEdit(wiz.cfg.get("active_channel") or "")
-        self.path.setPlaceholderText(
-            r"e.g. C:\Program Files\Roberts Space Industries\StarCitizen\LIVE"
-        )
+        self.path.setPlaceholderText(f"Like {system.EXAMPLE_GAME_FOLDER}")
         browse = QPushButton("Browse\u2026")
         browse.clicked.connect(self._browse)
         self.lay.addLayout(row(self.path, browse, stretch_end=False))

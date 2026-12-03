@@ -8,37 +8,10 @@ from pathlib import Path
 
 
 def documents_dir() -> Path:
-    """The user's Documents folder (wherever Windows has moved it, e.g. into OneDrive)."""
-    if os.name == "nt":
-        try:
-            import ctypes
-            from ctypes import wintypes
+    """The user's Documents folder, wherever the system keeps it."""
+    from dudecmd import system
 
-            class GUID(ctypes.Structure):
-                _fields_ = [
-                    ("d1", wintypes.DWORD),
-                    ("d2", wintypes.WORD),
-                    ("d3", wintypes.WORD),
-                    ("d4", ctypes.c_ubyte * 8),
-                ]
-
-            # FOLDERID_Documents {FDD39AD0-238F-46AF-ADB4-6C85480369C7}
-            fid = GUID(
-                0xFDD39AD0,
-                0x238F,
-                0x46AF,
-                (ctypes.c_ubyte * 8)(0xAD, 0xB4, 0x6C, 0x85, 0x48, 0x03, 0x69, 0xC7),
-            )
-            out = ctypes.c_wchar_p()
-            shell32 = ctypes.windll.shell32
-            if shell32.SHGetKnownFolderPath(ctypes.byref(fid), 0, None, ctypes.byref(out)) == 0:
-                path = out.value
-                ctypes.windll.ole32.CoTaskMemFree(out)
-                if path:
-                    return Path(path)
-        except Exception:  # noqa: S110 - fall back to the usual place
-            pass
-    return Path.home() / "Documents"
+    return system.documents_dir()
 
 
 def user_files_root() -> Path:
@@ -53,12 +26,14 @@ def user_files_root() -> Path:
 
 
 def data_root() -> Path:
-    """Settings, cache and logs: %APPDATA%\\VoidCommand (DUDECMD_HOME overrides it)."""
+    """Settings, cache and logs: %APPDATA%\\VoidCommand on Windows, ~/.config/VoidCommand
+    on Linux (DUDECMD_HOME overrides it)."""
     env = os.environ.get("DUDECMD_HOME")
     if env:
         return Path(env)
-    base = os.environ.get("APPDATA") or str(Path.home() / ".config")
-    return Path(base) / "VoidCommand"
+    from dudecmd import system
+
+    return system.config_root() / "VoidCommand"
 
 
 def read_json(path: Path) -> dict | None:
@@ -99,7 +74,10 @@ def migrate_old_name(appdata: Path | None = None, documents: Path | None = None)
     if os.environ.get("DUDECMD_HOME") and appdata is None:
         return []
     real = appdata is None  # tests pass folders and must not touch the registry
-    appdata = appdata or Path(os.environ.get("APPDATA") or str(Path.home() / ".config"))
+    if appdata is None:
+        from dudecmd import system
+
+        appdata = system.config_root()
     documents = documents or documents_dir()
     old_data, new_data = appdata / OLD_DATA_NAME, appdata / "VoidCommand"
     old_docs, new_docs = documents / OLD_DOCS_NAME, documents / "Void Command"
@@ -129,21 +107,7 @@ def migrate_old_name(appdata: Path | None = None, documents: Path | None = None)
 
 
 def _rename_run_entry() -> None:
-    """Move the "Start with Windows" entry to the new name."""
-    if os.name != "nt":
-        return
-    try:
-        import winreg
+    """Move the old start-at-login entry to the new name."""
+    from dudecmd import system
 
-        path = r"Software\Microsoft\Windows\CurrentVersion\Run"
-        with winreg.OpenKey(
-            winreg.HKEY_CURRENT_USER, path, 0, winreg.KEY_READ | winreg.KEY_SET_VALUE
-        ) as key:
-            try:
-                value, kind = winreg.QueryValueEx(key, OLD_DATA_NAME)
-            except FileNotFoundError:
-                return
-            winreg.SetValueEx(key, "VoidCommand", 0, kind, value)
-            winreg.DeleteValue(key, OLD_DATA_NAME)
-    except OSError:
-        pass
+    system.after_rename(OLD_DATA_NAME)

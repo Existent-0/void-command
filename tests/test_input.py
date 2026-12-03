@@ -269,7 +269,7 @@ def test_player_real_timing(modes):
 def test_windows_struct_size():
     import ctypes
 
-    from dudecmd.input.windows_sendinput import INPUT
+    from dudecmd.system.windows_input import INPUT
 
     assert ctypes.sizeof(INPUT) == (40 if ctypes.sizeof(ctypes.c_void_p) == 8 else 28)
 

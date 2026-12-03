@@ -146,17 +146,22 @@ def key_probe(key: str, mic: str | None, seconds: float = 15.0) -> int:
     """Record the mic while logging a key's state and the front window, every 100 ms.
 
     Shows whether holding a key (e.g. the game's own voice-chat key) silences the mic.
+    Windows only.
     """
-    import ctypes
     import math
     import os
 
     import numpy as np
     import sounddevice as sd
 
-    from dudecmd.input import windows_sendinput as ws
+    from dudecmd import system
+
+    if not system.IS_WINDOWS:
+        _print("The key probe only works on Windows.")
+        return 2
     from dudecmd.input.keymap import lookup
     from dudecmd.speech.capture import SAMPLE_RATE, find_device
+    from dudecmd.system import windows_input as ws
 
     info = lookup(key)
     if info is None:
@@ -178,7 +183,7 @@ def key_probe(key: str, mic: str | None, seconds: float = 15.0) -> int:
         callback=cb,
         extra_settings=sd.WasapiSettings(auto_convert=True),
     )
-    user32 = ctypes.WinDLL("user32")
+    user32 = ws.user32
     _print(
         f"Recording {mic or 'default mic'} for {seconds:.0f} s.\n"
         f"Count out loud the WHOLE time. Switch to Star Citizen, and in the middle\n"
@@ -223,7 +228,7 @@ def key_probe(key: str, mic: str | None, seconds: float = 15.0) -> int:
 
 
 def _single_instance() -> bool:
-    from dudecmd.winutil import single_instance
+    from dudecmd.system import single_instance
 
     return single_instance()
 
@@ -268,10 +273,9 @@ def build(args, config, index, *, dry: bool):
     if dry:
         sender, guard, timer = DrySender(), None, None
     else:
-        from dudecmd.input import windows_sendinput as ws
+        from dudecmd import system
 
-        sender, timer = ws.WindowsSender(), ws.HighResolutionTimer
-        guard = ws.game_focus_guard if config["behavior"]["only_when_game_focused"] else None
+        sender, guard, timer = system.make_sender(config["behavior"]["only_when_game_focused"])
     activity = ActivityLog(data_root() / "logs" / "activity.log")
     activity.listeners.append(lambda e: _print(e.line().replace("\t", "  |  ")))
     pipeline = VoicePipeline(
@@ -355,9 +359,8 @@ def run_wav(args, config, index) -> int:
 
 def run_live(args, config, index) -> int:
     from dudecmd.speech.capture import Microphone
-    from dudecmd.triggers.base import PushToTalkState, Trigger
-    from dudecmd.triggers.windows_hooks import WindowsTriggerSource
-    from dudecmd.winutil import lower_process_priority
+    from dudecmd.system import lower_process_priority
+    from dudecmd.triggers.base import HookTriggerSource, PushToTalkState, Trigger
 
     if not _single_instance():
         _print("Void Command is already running (another window or the app). Close it first.")
@@ -373,7 +376,7 @@ def run_live(args, config, index) -> int:
     mic = Microphone(config["audio"]["input_device"])
     mic.open()
     if mic.fell_back:
-        _print(f"warning: mic {mic.device_name!r} not found; using the Windows default instead.")
+        _print(f"warning: mic {mic.device_name!r} not found; using the default instead.")
     _print(f"Mic: {mic.opened_name}")
 
     def on_start():
@@ -387,7 +390,7 @@ def run_live(args, config, index) -> int:
         if args.debug_audio and audio is not None:
             save_debug_clip(audio)
 
-    source = WindowsTriggerSource(PushToTalkState(triggers, on_start, on_stop))
+    source = HookTriggerSource(PushToTalkState(triggers, on_start, on_stop))
     pipeline.start()
     source.start()
     labels = ", ".join(t.label() for t in triggers)

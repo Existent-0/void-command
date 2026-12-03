@@ -1,0 +1,283 @@
+"""Small shared widgets: level meter, status dot, labels, worker thread helper."""
+
+from __future__ import annotations
+
+import math
+import threading
+from collections.abc import Callable
+
+from PySide6.QtCore import QEvent, QObject, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QPainter
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QScrollArea, QStyle, QWidget
+
+from dudecmd.ui.theme import FALLBACK_PALETTE
+
+PALETTE = dict(FALLBACK_PALETTE)  # replaced by the active theme at startup
+
+
+def set_palette(palette: dict[str, str]) -> None:
+    PALETTE.update(palette)
+
+
+def label(text: str = "", name: str | None = None, wrap: bool = False) -> QLabel:
+    w = QLabel(text)
+    if name:
+        w.setObjectName(name)
+    w.setWordWrap(wrap)
+    return w
+
+
+FIELD_LABEL_W = 104  # the label column in the Command and Sequence editors
+EDITOR_NUMBER_W = 220  # number boxes in the editors
+
+
+def field_label(text: str) -> QLabel:
+    """A label for a field in an editor: one width everywhere, so the fields line up."""
+    w = QLabel(text)
+    w.setFixedWidth(FIELD_LABEL_W)
+    return w
+
+
+class FitScroll(QScrollArea):
+    """A vertical-only scroll area that is never narrower than what it holds, so nothing
+    gets cut off on the right (bigger text makes the contents wider)."""
+
+    def __init__(self, floor: int = 0, parent=None) -> None:
+        super().__init__(parent)
+        self._floor = floor
+        self.setWidgetResizable(True)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+
+    def setWidget(self, w: QWidget) -> None:  # noqa: N802 - Qt override
+        super().setWidget(w)
+        w.installEventFilter(self)
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt override
+        if obj is self.widget() and event.type() == QEvent.Type.LayoutRequest:
+            self.updateGeometry()
+        return False
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 - Qt override
+        base = super().minimumSizeHint()
+        body = self.widget()
+        if body is None:
+            return base
+        bar = self.style().pixelMetric(QStyle.PixelMetric.PM_ScrollBarExtent, None, self)
+        need = body.minimumSizeHint().width() + 2 * self.frameWidth() + bar
+        return QSize(max(self._floor, need), base.height())
+
+
+class NoteLabel(QLabel):
+    """A message line that takes no space at all while it has nothing to say."""
+
+    def setText(self, text: str) -> None:  # noqa: N802 - Qt name
+        super().setText(text)
+        self.setVisible(bool(text))
+
+
+def note(name: str | None = "muted", wrap: bool = True) -> NoteLabel:
+    w = NoteLabel()
+    if name:
+        w.setObjectName(name)
+    w.setWordWrap(wrap)
+    w.setVisible(False)
+    return w
+
+
+def hline() -> QFrame:
+    f = QFrame()
+    f.setFrameShape(QFrame.Shape.HLine)
+    f.setStyleSheet(f"color: {PALETTE['border']};")
+    return f
+
+
+def row(*widgets, stretch_end: bool = True, spacing: int = 6) -> QHBoxLayout:
+    lay = QHBoxLayout()
+    lay.setSpacing(spacing)
+    for w in widgets:
+        if isinstance(w, int):
+            lay.addSpacing(w)
+        elif w is None:
+            lay.addStretch(1)
+        elif isinstance(w, QWidget):
+            lay.addWidget(w)
+        else:
+            lay.addLayout(w)
+    if stretch_end:
+        lay.addStretch(1)
+    return lay
+
+
+class LevelMeter(QWidget):
+    """Input level bar in dBFS, fed by a getter (RMS 0..1) polled every 50 ms."""
+
+    def __init__(self, getter: Callable[[], float], parent=None) -> None:
+        super().__init__(parent)
+        self.getter = getter
+        self.setMinimumHeight(14)
+        self.setMinimumWidth(160)
+        self._db = -90.0
+        self._peak = -90.0
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._tick)
+        self._timer.start(50)
+
+    def _tick(self) -> None:
+        try:
+            level = float(self.getter() or 0.0)
+        except Exception:
+            level = 0.0
+        db = 20 * math.log10(max(level, 1e-5))
+        self._db = max(db, self._db - 3)  # fall back smoothly
+        self._peak = max(db, self._peak - 0.6)
+        self.update()
+
+    def paintEvent(self, _event) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        p.setPen(QColor(PALETTE["border"]))
+        p.setBrush(QColor(PALETTE["raised"]))
+        p.drawRoundedRect(r, 4, 4)
+        frac = min(1.0, max(0.0, (self._db + 60) / 60))
+        color = PALETTE["success"] if self._db < -6 else PALETTE["warning"]
+        if frac > 0:
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(color))
+            p.drawRoundedRect(
+                QRectF(r.x() + 1, r.y() + 1, (r.width() - 2) * frac, r.height() - 2), 3, 3
+            )
+        pk = min(1.0, max(0.0, (self._peak + 60) / 60))
+        p.setPen(QColor(PALETTE["text"]))
+        x = r.x() + (r.width() - 2) * pk
+        p.drawLine(int(x), int(r.y() + 2), int(x), int(r.bottom() - 2))
+
+
+class Dot(QWidget):
+    """A small colored status dot."""
+
+    def __init__(self, color: str = "#9D96AE", size: int = 10, parent=None) -> None:
+        super().__init__(parent)
+        self._color = color
+        self.setFixedSize(size + 2, size + 2)
+
+    def set_color(self, color: str) -> None:
+        self._color = color
+        self.update()
+
+    def paintEvent(self, _event) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(self._color))
+        p.drawEllipse(1, 1, self.width() - 2, self.height() - 2)
+
+
+class QtCall(QObject):
+    """Create on the Qt thread; call(fn) from any thread runs fn on the Qt thread."""
+
+    _sig = Signal(object)
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._sig.connect(lambda fn: fn(), Qt.ConnectionType.QueuedConnection)
+
+    def call(self, fn) -> None:
+        self._sig.emit(fn)
+
+
+class _Relay(QObject):
+    done = Signal(object, object)  # result, error
+
+
+_LIVE: set[_Relay] = set()  # relays waiting for their worker; dropped when delivered
+
+
+def run_in_thread(fn: Callable[[], object], on_done: Callable[[object, Exception | None], None]):
+    """Run fn on a worker thread; on_done(result, error) runs on the Qt thread."""
+    relay = _Relay()
+    _LIVE.add(relay)
+
+    def deliver(r, e):
+        _LIVE.discard(relay)
+        on_done(r, e)
+
+    relay.done.connect(deliver, Qt.ConnectionType.QueuedConnection)
+
+    def work():
+        try:
+            result, err = fn(), None
+        except Exception as exc:  # reported to the UI
+            result, err = None, exc
+        relay.done.emit(result, err)
+
+    t = threading.Thread(target=work, daemon=True)
+    t.start()
+    return t
+
+
+# -- scrolling stays in the box under the mouse ------------------------------------------
+
+
+class ScrollContainment(QObject):
+    """App-wide wheel rules.
+
+    * A scrollable box (phrase list, step list, tables) scrolls itself and never hands the
+      leftover wheel to the page around it, even at its top or bottom.
+    * A spin box or drop-down that isn't being edited ignores the wheel, so scrolling a page
+      past it can't change a value by accident; the page scrolls instead.
+    """
+
+    def eventFilter(self, obj, ev) -> bool:
+        from PySide6.QtCore import QEvent
+        from PySide6.QtWidgets import QAbstractScrollArea, QAbstractSpinBox, QComboBox
+
+        if ev.type() != QEvent.Type.Wheel or not isinstance(obj, QWidget):
+            return False
+        dy = ev.angleDelta().y()
+        if not dy or abs(ev.angleDelta().x()) > abs(dy):
+            return False
+        if isinstance(obj, (QAbstractSpinBox, QComboBox)) and not obj.hasFocus():
+            area = _scroll_area_above(obj)
+            if area is not None:
+                _scroll(area, dy)
+            return True
+        area = obj.parentWidget()
+        if isinstance(area, QAbstractScrollArea) and obj is area.viewport():
+            bar = area.verticalScrollBar()
+            if bar.maximum() > bar.minimum():
+                _scroll(area, dy)
+                return True
+        return False
+
+
+def _scroll_area_above(w):
+    from PySide6.QtWidgets import QAbstractScrollArea
+
+    p = w.parentWidget()
+    while p is not None:
+        if isinstance(p, QAbstractScrollArea):
+            bar = p.verticalScrollBar()
+            if bar.maximum() > bar.minimum():
+                return p
+        p = p.parentWidget()
+    return None
+
+
+def _scroll(area, dy: int) -> None:
+    from PySide6.QtWidgets import QAbstractItemView, QApplication
+
+    bar = area.verticalScrollBar()
+    lines = QApplication.wheelScrollLines()
+    step = bar.singleStep()
+    if isinstance(area, QAbstractItemView) and area.verticalScrollMode() == (
+        QAbstractItemView.ScrollMode.ScrollPerItem
+    ):
+        lines = max(1, lines)
+    bar.setValue(bar.value() - round(dy / 120 * lines * step))
+
+
+def install_scroll_containment(app) -> ScrollContainment:
+    f = ScrollContainment(app)
+    app.installEventFilter(f)
+    return f

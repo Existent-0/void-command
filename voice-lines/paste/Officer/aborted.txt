@@ -1,0 +1,29 @@
+Aborted.
+<break time="1.5s" />
+Sequence cancelled.
+<break time="1.5s" />
+Stopping now.
+<break time="1.5s" />
+Cancelled.
+<break time="1.5s" />
+Halting.
+<break time="1.5s" />
+Standing down.
+<break time="1.5s" />
+Abort acknowledged.
+<break time="1.5s" />
+Belay that.
+<break time="1.5s" />
+Sequence stopped.
+<break time="1.5s" />
+Understood. Stopping.
+<break time="1.5s" />
+Cancelled as ordered.
+<break time="1.5s" />
+All stop.
+<break time="1.5s" />
+Discontinued.
+<break time="1.5s" />
+Halted.
+<break time="1.5s" />
+Aborting sequence.

@@ -1,0 +1,39 @@
+Say again.
+<break time="1.5s" />
+Please repeat.
+<break time="1.5s" />
+I didn't catch that.
+<break time="1.5s" />
+Repeat, please.
+<break time="1.5s" />
+Unclear. Say again.
+<break time="1.5s" />
+Could you repeat that?
+<break time="1.5s" />
+Signal unclear.
+<break time="1.5s" />
+Pardon? Once more.
+<break time="1.5s" />
+I missed that.
+<break time="1.5s" />
+Say again, please.
+<break time="1.5s" />
+Not recognized.
+<break time="1.5s" />
+Please restate.
+<break time="1.5s" />
+Once more, please.
+<break time="1.5s" />
+That didn't come through.
+<break time="1.5s" />
+Please repeat the order.
+<break time="1.5s" />
+Negative copy.
+<break time="1.5s" />
+I couldn't make that out.
+<break time="1.5s" />
+Again, please.
+<break time="1.5s" />
+Request unclear.
+<break time="1.5s" />
+Please say again.

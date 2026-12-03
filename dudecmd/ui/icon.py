@@ -1,0 +1,130 @@
+"""The app icon: the black hole from the loading screen, echoing sound.
+
+A black event horizon with a thin bright photon ring, light bent over its top, and a
+tilted accretion disk whose back half passes behind the hole and front half in front,
+the same as on the splash screen. Sound waves ripple out on both sides. The tile version
+is the window, taskbar, shortcut and installer icon; the tray version drops the tile and
+colors the disk by state.
+"""
+
+from __future__ import annotations
+
+from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPen, QPixmap, QRadialGradient
+
+DISK = "#C9A8FF"  # the accretion disk's color in the app icon
+BARS = DISK  # kept for callers that pass a state color
+TILE = "#09070E"
+GLOW = "#8A5CE0"
+LIGHT = "#F1E6FF"
+WAVE = "#9A6BE0"
+HOLE_R = 46
+TILT = -8  # degrees, as on the splash screen
+# Sound waves: (radius, opacity, width) from the hole outward.
+WAVES = ((92, 0.75, 6.0), (108, 0.45, 5.0))
+WAVE_SPAN = 50  # degrees of each arc
+
+
+def _color(hex_: str, alpha: float = 1.0) -> QColor:
+    c = QColor(hex_)
+    c.setAlphaF(max(0.0, min(1.0, alpha)))
+    return c
+
+
+def _disk(p: QPainter, c: QPointF, s: float, color: str, front: bool, small: bool) -> None:
+    """Half the accretion disk: the back (top) half or the front (bottom) half."""
+    p.save()
+    p.translate(c)
+    p.rotate(TILT)
+    start = 180 * 16 if front else 0
+    bands = ((1.30, 1.0, 7.0), (1.65, 0.7, 5.0), (2.05, 0.38, 4.0))
+    if small:
+        bands = ((1.35, 1.0, 9.0), (1.9, 0.55, 7.0))
+    for grow, alpha, width in bands:
+        rx = HOLE_R * grow * s
+        ry = rx * 0.2
+        grad = QLinearGradient(QPointF(-rx, 0), QPointF(rx, 0))
+        for pos, f in ((0.0, 0.25), (0.5, 1.0), (1.0, 0.25)):
+            grad.setColorAt(pos, _color(LIGHT if grow < 1.5 else color, alpha * f))
+        pen = QPen(grad, width * s)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        p.setPen(pen)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawArc(QRectF(-rx, -ry, 2 * rx, 2 * ry), start, 180 * 16)
+    p.restore()
+
+
+def paint_icon(p: QPainter, size: float, *, tile: bool = True, bars: str = DISK) -> None:
+    """Draw on a size x size canvas (256-unit design, scaled). `bars`: the disk color."""
+    s = size / 256.0
+    small = size <= 24  # fewer, bolder strokes so it still reads at taskbar size
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    c = QPointF(128 * s, 128 * s)
+    p.setPen(Qt.PenStyle.NoPen)
+    if tile:
+        p.setBrush(QColor(TILE))
+        p.drawRoundedRect(QRectF(8 * s, 8 * s, 240 * s, 240 * s), 52 * s, 52 * s)
+        haze = QRadialGradient(c, 118 * s)
+        haze.setColorAt(0.0, _color("#5B2E9E", 0.6))
+        haze.setColorAt(0.5, _color("#3A1C6B", 0.3))
+        haze.setColorAt(1.0, _color(TILE, 0.0))
+        p.setBrush(haze)
+        p.drawRoundedRect(QRectF(8 * s, 8 * s, 240 * s, 240 * s), 52 * s, 52 * s)
+
+    # Sound waves on both sides.
+    if not small:
+        for r, alpha, width in WAVES:
+            pen = QPen(_color(WAVE, alpha))
+            pen.setWidthF(width * s)
+            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            p.setPen(pen)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            box = QRectF(c.x() - r * s, c.y() - r * s, 2 * r * s, 2 * r * s)
+            for mid in (0, 180):  # right, left
+                p.drawArc(box, int((mid - WAVE_SPAN / 2) * 16), int(WAVE_SPAN * 16))
+
+    # Glow around the hole.
+    p.setPen(Qt.PenStyle.NoPen)
+    glow = QRadialGradient(c, HOLE_R * 2.2 * s)
+    glow.setColorAt(0.35, _color(GLOW, 0.7))
+    glow.setColorAt(1.0, _color(GLOW, 0.0))
+    p.setBrush(glow)
+    p.drawEllipse(c, HOLE_R * 2.2 * s, HOLE_R * 2.2 * s)
+
+    _disk(p, c, s, bars, front=False, small=small)
+    # Light bent over the top of the hole.
+    for width, alpha, grow in ((10, 0.25, 1.22), (4, 0.75, 1.13)):
+        r = HOLE_R * grow * s
+        pen = QPen(_color(LIGHT, alpha), (width + (3 if small else 0)) * s)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        p.setPen(pen)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawArc(QRectF(c.x() - r, c.y() - r, 2 * r, 2 * r), 20 * 16, 140 * 16)
+    # Event horizon with its photon ring.
+    p.setPen(QPen(_color(LIGHT, 0.95), (4 if small else 2.6) * s))
+    p.setBrush(QColor("#000000"))
+    p.drawEllipse(c, HOLE_R * s, HOLE_R * s)
+    _disk(p, c, s, bars, front=True, small=small)
+
+
+def icon_pixmap(size: int, *, tile: bool = True, bars: str = DISK) -> QPixmap:
+    pm = QPixmap(size, size)
+    pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm)
+    paint_icon(p, size, tile=tile, bars=bars)
+    p.end()
+    return pm
+
+
+def app_icon() -> QIcon:
+    icon = QIcon()
+    for size in (16, 20, 24, 32, 48, 64, 128, 256):
+        icon.addPixmap(icon_pixmap(size))
+    return icon
+
+
+def tray_icon(bars: str) -> QIcon:
+    icon = QIcon()
+    for size in (16, 20, 24, 32, 64):
+        icon.addPixmap(icon_pixmap(size, tile=False, bars=bars))
+    return icon

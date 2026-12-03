@@ -1,0 +1,641 @@
+"""Milestone 5: command sets, suggestions, trigger capture, test-mode pipeline, theme, and
+the Commands tab (Qt, offscreen)."""
+
+from __future__ import annotations
+
+import os
+import re
+import threading
+
+import numpy as np
+import pytest
+from test_voice import FakeEngine, FakeFeedback, index, make_pipeline, run_once  # noqa: F401
+
+from dudecmd.matching.suggest import suggest
+from dudecmd.pipeline import EXECUTE, ActivityLog, VoicePipeline
+from dudecmd.store.commands import (
+    SPECIFIC,
+    STANDARD,
+    TOTAL,
+    Command,
+    CommandSet,
+    load_commands,
+)
+from dudecmd.triggers.capture import CaptureState
+
+# -- suggestions -----------------------------------------------------------------------------
+
+
+def test_curated_suggestions_follow_the_action():
+    # Toggles get the plain name and "toggle <name>"; only real On/Off actions get on/off.
+    assert suggest("v_power_toggle", "Toggle Power - All") == ["power", "toggle power"]
+    assert suggest("v_power_toggle_shields", "Toggle Power - Shields")[0] == "shields"
+    assert suggest("v_power_set_shields_on", "Set Shields Power On") == ["shields on"]
+    assert suggest("v_toggle_landing_system", "Landing System (Toggle)")[0] == "landing gear"
+    assert suggest("v_toggle_all_portlocks", "Port Lock Toggle All") == ["ports", "toggle ports"]
+    assert suggest("v_open_all_doors", "Open All Doors") == ["open doors"]
+    assert suggest("foip_pushtotalk", "VOIP Push To Talk") == []
+
+
+@pytest.mark.parametrize(
+    ("label", "expected"),
+    [
+        ("Shields - Increase (Tap)", ["shields increase"]),
+        ("Shields - Decrease (Tap)", ["shields decrease"]),
+        ("Shields - Set to Max (Hold)", ["shields max"]),
+        ("Open/Close Doors (Toggle)", ["doors", "toggle doors"]),
+        ("Open All Doors", ["open doors"]),
+        ("Strafe up (abs.)", ["strafe up"]),
+        ("Toggle Fire Focused", ["fire focused", "toggle fire focused"]),
+        ("Flight / Systems Ready", ["flight systems ready"]),
+        ("Landing System (Deploy)", ["landing system deploy"]),
+        ("E.S.P. - Toggle On / Off (Press)", ["esp", "toggle esp"]),
+        ("Swap Yaw / Roll (Toggle)", ["swap yaw roll"]),
+        ("Activate Mining Module (Slot 2)", ["activate mining module 2"]),
+        ("Enable Head Tracking (Toggle)", ["head tracking", "toggle head tracking"]),
+        ("Speed Limiter - Step Up (tap)", ["speed limiter up"]),
+        ("[Experimental] VR - Toggle On / Off", ["vr", "toggle vr"]),
+        ("Third Person View (Toggle)", ["third person view"]),
+    ],
+)
+def test_label_suggestions(label, expected):
+    assert suggest("unknown", label) == expected
+
+
+def test_long_labels_are_shortened_or_skipped():
+    assert suggest("x", "Mining Laser Module Slot Two Activate Power") == []
+    # Too long as a whole: the last part of the label is used.
+    assert suggest("x", "Weapon Presets - Set Quantum Snares / Pulse (long range)") == [
+        "quantum snares pulse"
+    ]
+    for s in suggest("x", "Cycle Lock - Hostiles - Reset to Closest"):
+        assert len(s.split()) <= 4
+
+
+# -- command sets ------------------------------------------------------------------------------
+
+
+def test_command_set_name_mode_roundtrip(tmp_path):
+    from dudecmd.store.commands import save_commands
+
+    cs = CommandSet(name="Combat", mode=TOTAL)
+    c = cs.add("a/b", ["shields up"])
+    assert cs.add("a/b") is c  # one command per action
+    assert cs.for_action("a/b") is c
+    path = tmp_path / "combat.dudecmd.json"
+    save_commands(cs, path)
+    back = load_commands(path)
+    assert (back.name, back.mode) == ("Combat", TOTAL)
+    assert back.commands[0].phrases == ["shields up"]
+    back.remove(c.id)
+    assert back.commands == []
+
+
+def test_sets_default_to_standard():
+    cs = CommandSet.from_json({"commands": [{"id": "c_01", "action_id": "a/b", "phrases": []}]})
+    assert cs.mode == STANDARD and cs.name == "My Commands"
+    assert CommandSet.from_json({"mode": "bogus"}).mode == STANDARD
+    assert CommandSet().mode == STANDARD
+
+
+def test_active_set_path(tmp_path, monkeypatch):
+    from dudecmd.store.commands import active_set_path
+
+    monkeypatch.setenv("DUDECMD_HOME", str(tmp_path))
+    assert active_set_path({"command_set": None}) == tmp_path / "commands.json"
+    assert active_set_path({"command_set": str(tmp_path / "x.json")}) == tmp_path / "x.json"
+
+
+# -- push-to-talk capture -------------------------------------------------------------------------
+
+
+def _capture(events):
+    from dudecmd.input.keymap import lookup
+
+    got = []
+    st = CaptureState(got.append)
+    for kind, name, down in events:
+        if kind == "key":
+            info = lookup(name)
+            st.key(info.scan, info.extended, down)
+        else:
+            st.mouse(name, down)
+    return got
+
+
+def test_capture_plain_key_and_modifier_combo():
+    assert _capture([("key", "capslock", True)]) == ["capslock"]
+    assert _capture([("key", "lalt", True), ("key", "v", True)]) == ["lalt+v"]
+
+
+def test_capture_modifier_alone_and_escape():
+    assert _capture([("key", "rctrl", True), ("key", "rctrl", False)]) == ["rctrl"]
+    assert _capture([("key", "escape", True)]) == [None]
+
+
+def test_capture_mouse_buttons():
+    assert _capture([("mouse", 1, True), ("mouse", 4, True)]) == ["mouse4"]  # left click ignored
+    assert _capture([("key", "lshift", True), ("mouse", 5, True)]) == ["lshift+mouse5"]
+    assert _capture([("key", "f13", True), ("key", "f14", True)]) == ["f13"]  # first one wins
+
+
+def test_trigger_conflicts(index):  # noqa: F811
+    from dudecmd.pipeline import voice_binds
+    from dudecmd.service import trigger_conflicts
+
+    action = next(a for a in index.actions if voice_binds(a))
+    b = voice_binds(action)[0]
+    hits = trigger_conflicts("+".join([*b.modifiers, b.input]), index)
+    assert action.label in hits
+    assert trigger_conflicts("f24", index) == []
+
+
+# -- pipeline: test mode, mute, trace, probe ----------------------------------------------
+
+
+def _gear_set():
+    return CommandSet([Command("c_01", "ship_general/v_toggle_gear", ["landing gear"])])
+
+
+def test_test_mode_sends_nothing_but_keeps_timing(index, tmp_path):  # noqa: F811
+    cs = _gear_set()
+    p, sender, fb = make_pipeline(index, "landing gear", cs, tmp_path)
+    p.dry_run = True
+    assert run_once(p).kind == EXECUTE
+    assert sender.events == []
+    e = p.activity.entries[-1]
+    assert e.ok and e.dry and e.outcome.startswith("would have sent")
+    assert [w for _, w in e.trace] == ["Left Alt down", "G down", "G up", "Left Alt up"]
+    assert cs.commands[0].uses == 0  # test runs don't count toward the vocabulary order
+    assert fb.played == ["confirmed"]
+
+
+def test_real_run_records_trace_and_timing(index, tmp_path):  # noqa: F811
+    p, sender, _ = make_pipeline(index, "landing gear", _gear_set(), tmp_path)
+    t0 = __import__("time").perf_counter()
+    d = p.process(np.zeros(16000, np.float32), t0)
+    p.run_job(p._exec_q.get_nowait())
+    e = p.activity.entries[-1]
+    assert d.kind == EXECUTE and not e.dry
+    assert e.recognized_ms is not None and e.latency_ms is not None
+    assert e.latency_ms >= e.recognized_ms
+    times = [t for t, _ in e.trace]
+    assert times == sorted(times) and len(times) == 4
+    assert e.decode_ms == 5.0 and e.clip_s == 1.0
+
+
+def test_muted_pipeline_ignores_push_to_talk(index, tmp_path):  # noqa: F811
+    p, _, _ = make_pipeline(index, "landing gear", _gear_set(), tmp_path)
+    p.muted = True
+    p.recording_finished(np.zeros(16000, np.float32), 0.0)
+    assert p._recog_q.empty()
+
+
+def test_probe_matches_without_executing(index, tmp_path):  # noqa: F811
+    p, sender, fb = make_pipeline(index, "landing gear", _gear_set(), tmp_path)
+    p.start()
+    got = threading.Event()
+    result = {}
+
+    def cb(t, m):
+        result["t"], result["m"] = t, m
+        got.set()
+
+    p.probe(np.zeros(16000, np.float32), cb)
+    assert got.wait(5)
+    p.stop()
+    assert result["m"].accepted and result["m"].command_id == "c_01"
+    assert sender.events == [] and fb.played == [] and not p.activity.entries
+
+
+def test_set_index_swaps_actions(index, tmp_path):  # noqa: F811
+    from dudecmd.service import empty_index
+
+    p, _, _ = make_pipeline(index, "landing gear", _gear_set(), tmp_path)
+    p.set_index(empty_index())
+    assert p.actions == {}
+    assert run_once(p).note.startswith("Missing action")
+
+
+def test_timeline_rows(index, tmp_path):  # noqa: F811
+    from dudecmd.ui.test_tab import timeline
+
+    p, _, _ = make_pipeline(index, "landing gear", _gear_set(), tmp_path)
+    p.dry_run = True
+    p.process(np.zeros(16000, np.float32), 0.0)
+    p.run_job(p._exec_q.get_nowait())
+    rows = timeline(p.activity.entries[-1])
+    text = " | ".join(w for _, w in rows)
+    assert "Heard “landing gear”" in text and "Matched" in text
+    assert "G down  (not sent to the game)" in text
+
+
+# -- theme ---------------------------------------------------------------------------------------
+
+
+def test_theme_loads_and_fills_every_placeholder():
+    from dudecmd.ui.theme import load_theme
+
+    t = load_theme("void")
+    assert t.folder is not None and t.palette["accent"] == "#7851A9"
+    css = t.stylesheet()
+    assert not re.search(r"\{(?!\s)[a-z_]+\}", css), "unfilled placeholder"
+
+
+def test_unknown_theme_falls_back():
+    from dudecmd.ui.theme import load_theme
+
+    assert load_theme("does-not-exist").palette["background"] == "#0E0C14"
+
+
+@pytest.mark.parametrize(
+    ("fg", "bg"),
+    [
+        ("text", "background"),
+        ("text", "surface"),
+        ("text", "raised"),
+        ("muted", "surface"),
+        ("muted", "raised"),
+        ("text", "accent"),
+        ("accent_light", "surface"),
+        ("success", "surface"),
+        ("warning", "surface"),
+        ("error", "surface"),
+    ],
+)
+def test_palette_meets_wcag_aa(fg, bg):
+    from dudecmd.ui.theme import contrast_ratio, load_theme
+
+    p = load_theme("void").palette
+    assert contrast_ratio(p[fg], p[bg]) >= 4.5
+
+
+# -- service and Commands tab (Qt offscreen) -----------------------------------------------
+
+
+@pytest.fixture
+def service(index, tmp_path, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("DUDECMD_HOME", str(tmp_path / "home"))
+    from dudecmd.matching.matcher import Matcher
+    from dudecmd.service import VoiceService
+    from dudecmd.store.config import load_config
+
+    s = VoiceService(load_config())
+    s.set_index(index)
+    s.matcher = Matcher()
+    s.pipeline = VoicePipeline(
+        engine=FakeEngine("landing gear"),
+        matcher=s.matcher,
+        commands=s.commands,
+        index=index,
+        sender=__import__("dudecmd.pipeline", fromlist=["NullSender"]).NullSender(),
+        guard=None,
+        feedback=FakeFeedback(),
+        activity=ActivityLog(None),
+    )
+    return s
+
+
+def test_service_save_copy_keeps_current_file(service, tmp_path):
+    service.commands.add("ship_general/v_toggle_gear", ["landing gear"])
+    service.commands_changed()
+    current = service.commands_path
+    backup = tmp_path / "backup.dudecmd.json"
+    service.save_copy(backup)
+    assert service.commands_path == current
+    assert load_commands(backup).commands[0].phrases == ["landing gear"]
+
+
+def test_service_save_as_and_open(service, tmp_path):
+    service.commands.add("ship_general/v_toggle_gear", ["landing gear"])
+    service.commands_changed()
+    assert load_commands(service.commands_path).commands[0].phrases == ["landing gear"]
+    copy_path = tmp_path / "backup.dudecmd.json"
+    service.save_as(copy_path)
+    assert service.commands_path == copy_path and copy_path.is_file()
+    assert service.config["command_set"] == str(copy_path)
+    service.commands.add("other/action", ["other"])
+    service.commands_changed()
+    service.open_set(tmp_path / "home" / "commands.json")
+    assert [c.action_id for c in service.commands.commands] == ["ship_general/v_toggle_gear"]
+    assert service.pipeline.matcher.match("landing gear").accepted
+
+
+@pytest.fixture
+def qapp():
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+
+    return QApplication.instance() or QApplication([])
+
+
+def test_commands_tab_specific_and_total(service, qapp):
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.commands_tab import CommandsTab
+
+    tab = CommandsTab(service, Bridge(service))
+    actions = service.index.actions
+    n = len(actions)
+    # Standard (default): every action with a bind.
+    assert service.commands.mode == STANDARD
+    bound = [a for a in actions if a.status != "unbound"]
+    assert tab.count_label.text() == f"{len(bound)} of {len(bound)}"
+    tab.mode_pick.setCurrentIndex(tab.mode_pick.findData(SPECIFIC))
+    assert "No commands yet" in tab.empty.text()
+    service.commands.add("ship_general/v_toggle_gear")
+    tab.reload()
+    assert tab.count_label.text() == "1 of 1"
+    tab.mode_pick.setCurrentIndex(tab.mode_pick.findData(TOTAL))
+    assert service.commands.mode == TOTAL
+    assert tab.count_label.text() == f"{n} of {n}"
+    tab.filters.set_current("bound")
+    assert tab.count_label.text() == f"{len(bound)} of {n}"
+    tab.filters.set_current("unbound")
+    assert tab.count_label.text() == f"{n - len(bound)} of {n}"
+    tab.filters.set_current("no_phrases")
+    assert tab.count_label.text() == f"{n} of {n}"
+    tab.filters.set_current("has_phrases")
+    assert tab.count_label.text() == f"0 of {n}"
+    assert service.config["ui"]["filter"] == "has_phrases"
+    tab.filters.set_current("all")
+    # Back to Specific drops commands that never got a phrase.
+    tab.mode_pick.setCurrentIndex(tab.mode_pick.findData(SPECIFIC))
+    assert service.commands.commands == []
+
+
+def test_adding_a_phrase_keeps_the_action_list_in_place(service, qapp):
+    """Saving a phrase updates the row in place: no rebuild, so no jump in the list."""
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.commands_tab import ID_ROLE, CommandsTab
+
+    tab = CommandsTab(service, Bridge(service))
+    tab.resize(1200, 300)
+    tab.show()
+    qapp.processEvents()
+    rows = []
+    it = tab.actions.topLevelItem(0)
+    while it is not None:
+        if it.data(0, ID_ROLE):
+            rows.append(it)
+        it = tab.actions.itemBelow(it)
+    row = rows[len(rows) // 2]
+    tab.actions.setCurrentItem(row)
+    bar = tab.actions.verticalScrollBar()
+    bar.setValue(bar.maximum() // 2)
+    before = bar.value()
+    rebuilt = []
+    tab.actions.itemSelectionChanged.connect(lambda: rebuilt.append(1))
+    tab.editor.add_phrase("zap the thing")
+    qapp.processEvents()
+    assert tab.actions.currentItem() is row  # same item: the list wasn't rebuilt
+    assert row.text(3) == "1" and not rebuilt
+    assert bar.value() == before
+    tab.close()
+
+
+def test_filter_chips_are_exclusive_and_movable(qapp):
+    from dudecmd.ui.widgets.chips import ChipBar
+
+    bar = ChipBar([("all", "All"), ("a", "A"), ("b", "B")], order=["b", "all"])
+    assert bar.order() == ["b", "all", "a"]  # saved order first, new chips after
+    bar.resize(400, 30)
+    bar.show()
+    qapp.processEvents()
+    moved = []
+    bar.reordered.connect(moved.append)
+    bar.move_chip("a", 0)
+    assert bar.order() == ["a", "b", "all"] and moved == [["a", "b", "all"]]
+    bar.set_current("b")
+    assert bar.current() == "b" and not bar.chips["all"].isChecked()
+    bar.close()
+
+
+def test_editor_adds_phrases_and_blocks_duplicates(service, qapp):
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.commands_tab import CommandEditor
+
+    service.commands.add("ship_general/v_toggle_gear", ["landing gear"])
+    other = next(a for a in service.index.actions if a.id != "ship_general/v_toggle_gear")
+    ed = CommandEditor(service, Bridge(service))
+    ed.show_action(other.id)
+    ed.add_phrase("  landing   gear ")
+    assert "already used" in ed.feedback.text()
+    assert service.commands.for_action(other.id).phrases == []
+    ed.add_phrase("power on")
+    saved = load_commands(service.commands_path)
+    assert next(c for c in saved.commands if c.action_id == other.id).phrases == ["power on"]
+    assert service.pipeline.matcher.match("power on").accepted
+
+
+# -- where command sets live -----------------------------------------------------------
+
+
+def test_old_command_sets_are_copied_to_documents(tmp_path, monkeypatch):
+    import json
+
+    from dudecmd.store import commands as cmds
+
+    monkeypatch.delenv("DUDECMD_HOME", raising=False)
+    old, new = tmp_path / "appdata", tmp_path / "docs" / "Void Command"
+    (old / "sets").mkdir(parents=True)
+    monkeypatch.setattr(cmds, "data_root", lambda: old)
+    monkeypatch.setattr(cmds, "user_files_root", lambda: new)
+    one = {
+        "schema": 1,
+        "name": "My commands",
+        "commands": [{"id": "c_01", "action_id": "x", "phrases": ["go"]}],
+    }
+    (old / "commands.json").write_text(json.dumps(one))
+    (old / "sets" / "Mining.dudecmd.json").write_text(json.dumps(one))
+    config = {"command_set": str(old / "sets" / "Mining.dudecmd.json")}
+    copied = cmds.migrate_user_files(config)
+    assert sorted(copied) == ["Mining.json", "My commands.json"]
+    assert (old / "commands.json").is_file()  # copied, not moved
+    assert config["command_set"] == str(new / "Mining.json")
+    assert cmds.commands_path() == new / "My commands.json"
+    assert cmds.migrate_user_files(config) == []  # never overwrites
+
+
+def test_empty_old_default_set_is_not_copied(tmp_path, monkeypatch):
+    from dudecmd.store import commands as cmds
+
+    monkeypatch.delenv("DUDECMD_HOME", raising=False)
+    old, new = tmp_path / "appdata", tmp_path / "docs"
+    old.mkdir()
+    monkeypatch.setattr(cmds, "data_root", lambda: old)
+    monkeypatch.setattr(cmds, "user_files_root", lambda: new)
+    (old / "commands.json").write_text('{"schema": 1, "commands": [], "sequences": []}')
+    assert cmds.migrate_user_files({}) == []
+
+
+def test_open_mic_listens_while_dude_command_is_in_front(service, monkeypatch):
+    import dudecmd.service as svc
+
+    monkeypatch.setattr(svc, "is_game_focused", lambda: False)
+    service.config["push_to_talk"]["open_mic"] = True
+    service.mic = type(
+        "Mic", (), {"buffer": type("B", (), {"listener": None, "recording": False})()}
+    )()
+    service.set_open_mic()
+    service.ui_focused = False
+    assert "isn't the active window" in service.open_mic_status()
+    service.ui_focused = True
+    assert service.open_mic_status().startswith("Listening")
+    service.set_muted(True)
+    assert "muted" in service.open_mic_status()
+
+
+def test_settings_ok_closes_without_push_to_talk(service, qapp):
+    from dudecmd.ui.settings import SettingsDialog
+
+    service.config["push_to_talk"]["triggers"] = []
+    d = SettingsDialog(service)
+    d.accept()
+    assert d.result() == SettingsDialog.DialogCode.Accepted
+
+
+def test_settings_pages_and_random_samples(service, qapp, monkeypatch):
+    from dudecmd.feedback.player import FeedbackPlayer
+    from dudecmd.ui.settings import SettingsDialog
+
+    d = SettingsDialog(service)
+    names = [d.nav.item(i).text() for i in range(d.nav.count())]
+    assert names == [
+        "General",
+        "Preferences",
+        "Game",
+        "Keybinds",
+        "Audio",
+        "Speech Recognition",
+        "Vocal Feedback",
+        "Overlay",
+        "Accessibility",
+    ]
+    assert d.nav.currentRow() == 0
+    played = []
+    monkeypatch.setattr(FeedbackPlayer, "play_file", lambda self, path: played.append(path))
+    d.pack.setCurrentIndex(d.pack.findData("Cockpit"))
+    for _ in range(40):
+        d._sample("confirmed")
+    assert len(set(played)) > 1  # different lines get picked
+    assert all(a != b for a, b in zip(played, played[1:], strict=False))  # no repeats
+    assert "line" in d.sample_info.text()
+    d.reject()
+
+
+def test_splash_steps_and_fades_out(qapp):
+    from PySide6.QtCore import QEventLoop, QTimer
+
+    from dudecmd.ui.splash import Splash
+    from dudecmd.ui.theme import load_theme
+
+    s = Splash(load_theme("void"), "1.0", steps=3)
+    s.start()
+    s.advance("Reading your keybinds…")
+    assert s.step == 1 and s.message == "Reading your keybinds…"
+    assert not s.grab().isNull()
+    s.finish()
+    loop = QEventLoop()
+    QTimer.singleShot(700, loop.quit)
+    loop.exec()
+    assert not s.isVisible()
+
+
+def test_main_window_update_banner_and_about(service, qapp, monkeypatch):
+    from dudecmd.ui.about import DISCLAIMER, AboutDialog
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.main_window import MainWindow
+    from dudecmd.ui.theme import load_theme
+    from dudecmd.update import client
+    from dudecmd.update.client import Offer
+
+    w = MainWindow(service, Bridge(service), load_theme("void"))
+    banner = w.update_banner
+    assert not banner.isVisibleTo(w)
+    offer = Offer(
+        "9.9.9",
+        "0.8.0",
+        "https://example.invalid/notes",
+        {"components": {"app": {"size": 4_800_000}}},
+        ["app"],
+    )
+    monkeypatch.setattr(client, "check", lambda: offer)
+    import dudecmd.ui.update_banner as ub
+
+    monkeypatch.setattr(ub, "run_in_thread", lambda fn, done: done(fn(), None))
+    banner.check()
+    assert (
+        banner.isVisibleTo(w) and "9.9.9" in banner.text.text() and "4.8 MB" in banner.text.text()
+    )
+    assert banner.buttons["update"].isVisibleTo(w) and not banner.buttons["restart"].isVisibleTo(w)
+    banner._skip()
+    assert service.config["updates"]["skipped"] == "9.9.9" and not banner.isVisibleTo(w)
+    banner.check()  # a skipped version stays quiet on the start-up check
+    assert not banner.isVisibleTo(w)
+    said = []
+    banner.check(silent=False, report=said.append)
+    assert said == ["Version 9.9.9 is available."]
+    assert "Cloud Imperium" in DISCLAIMER
+    AboutDialog(w).reject()
+    w.close()
+
+
+def test_settings_update_switch_and_wizard_question(service, qapp):
+    from dudecmd.ui.settings import SettingsDialog
+    from dudecmd.ui.wizard import SetupWizard
+
+    d = SettingsDialog(service)
+    assert d.check_updates.isChecked()
+    d.check_updates.setChecked(False)
+    assert d.result_config()["updates"]["check_on_start"] is False
+    d._check_now()  # run from source: explains instead of checking
+    assert "installed app" in d.update_info.text()
+    d.reject()
+    wiz = SetupWizard(service)
+    assert wiz.set_page.updates.isChecked()
+    wiz.set_page.updates.setChecked(False)
+    wiz.accept()
+    assert service.config["updates"]["check_on_start"] is False
+
+
+def test_loading_a_set_lists_unbound_actions(service):
+    from dudecmd.importer.model import STATUS_READY
+    from dudecmd.store.commands import Command, CommandSet
+
+    ready = next(a for a in service.index.actions if a.status == STATUS_READY)
+    unbound = next(a for a in service.index.actions if a.status != STATUS_READY)
+    service.use_set(
+        CommandSet(
+            [
+                Command("c_01", ready.id, ["one"]),
+                Command("c_02", unbound.id, ["two"]),
+                Command("c_03", "nope/not_a_thing", ["three"]),
+            ]
+        ),
+        service.commands_path,
+    )
+    missing = service.unusable_commands()
+    assert unbound.label in missing and ready.label not in missing
+    assert any("not in this game version" in m for m in missing)
+
+
+def test_migrate_from_the_old_name(tmp_path):
+    import json
+
+    from dudecmd.store.files import migrate_old_name
+
+    appdata, docs = tmp_path / "AppData", tmp_path / "Documents"
+    (appdata / "DudeCommand" / "logs").mkdir(parents=True)
+    (docs / "Dude Command").mkdir(parents=True)
+    (docs / "Dude Command" / "My commands.json").write_text("{}")
+    cfg = {"command_set": str(docs / "Dude Command" / "My commands.json"), "ui": {"theme": "dude"}}
+    (appdata / "DudeCommand" / "config.json").write_text(json.dumps(cfg))
+    done = migrate_old_name(appdata, docs)
+    assert len(done) == 2
+    new_cfg = json.loads((appdata / "VoidCommand" / "config.json").read_text())
+    assert new_cfg["command_set"] == str(docs / "Void Command" / "My commands.json")
+    assert new_cfg["ui"]["theme"] == "void"
+    assert (docs / "Void Command" / "My commands.json").exists()
+    assert (docs / "Dude Command" / "My commands.json").exists()  # copied, not moved
+    assert not (appdata / "VoidCommand" / "logs").exists()
+    assert migrate_old_name(appdata, docs) == []  # only once

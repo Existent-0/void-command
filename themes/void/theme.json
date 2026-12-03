@@ -1,0 +1,22 @@
+{
+  "name": "Void",
+  "font": "Lato",
+  "title_font": "Saira SemiCondensed",
+  "mono_font": "Consolas",
+  "font_size": 10,
+  "backdrop_opacity": 0.15,
+  "palette": {
+    "background": "#0E0C14",
+    "surface": "#17141F",
+    "raised": "#221D2E",
+    "border": "#2F2840",
+    "accent": "#7851A9",
+    "accent_deep": "#4B2A73",
+    "accent_light": "#B497E0",
+    "text": "#ECE8F4",
+    "muted": "#9D96AE",
+    "success": "#3FB68B",
+    "warning": "#E0A23A",
+    "error": "#E05561"
+  }
+}

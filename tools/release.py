@@ -1,0 +1,343 @@
+"""Build a release: stage the install folder, make component zips and a signed update.json.
+
+    python tools/release.py stage    --dist dist --models tiny.en base.en
+    python tools/release.py notices  --out out/stage/THIRD_PARTY_NOTICES.txt
+    python tools/release.py manifest --previous out/prev/update.json
+    python tools/release.py sums     out/release
+
+Run by .github/workflows/release.yml; works the same on a PC. The signing key comes from
+the UPDATE_SIGNING_KEY environment variable (64 hex characters) and never touches disk
+here. See docs/UPDATES.md and docs/RELEASING.md.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import importlib.metadata as md
+import json
+import os
+import re
+import shutil
+import sys
+import tomllib
+import zipfile
+from datetime import date
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from dudecmd import __version__  # noqa: E402
+from dudecmd.update import REPO  # noqa: E402
+from dudecmd.update.manifest import (  # noqa: E402
+    INSTALL_NAME,
+    MANIFEST_NAME,
+    content_hash,
+    file_sha256,
+    install_record,
+    scan,
+    sign_manifest,
+    verify_manifest,
+)
+
+STAGE = ROOT / "out" / "stage"
+RELEASE = ROOT / "out" / "release"
+DEFAULT_MODELS = ("tiny.en", "base.en")  # Light and Standard; Accurate is too big to ship
+
+
+# -- stage ------------------------------------------------------------------------------
+
+
+def cmd_stage(args) -> None:
+    """dist/VoidCommand (+ VoidUpdater.exe) + assets, themes, models -> out/stage."""
+    dist = Path(args.dist)
+    stage = Path(args.out)
+    if stage.exists():
+        shutil.rmtree(stage)
+    shutil.copytree(dist / "VoidCommand", stage)
+    updater = dist / "VoidUpdater.exe"
+    if not updater.exists():
+        sys.exit(f"Missing {updater}. Build it with: pyinstaller updater.spec")
+    shutil.copy2(updater, stage / "VoidUpdater.exe")
+    ignore = shutil.ignore_patterns("README*.txt", "*.md", "__pycache__")
+    shutil.copytree(ROOT / "assets", stage / "assets", ignore=ignore)
+    shutil.copytree(ROOT / "themes", stage / "themes", ignore=shutil.ignore_patterns("*.md"))
+    models = Path(args.models_dir)
+    for name in args.models:
+        src = models / name
+        if not (src / "model.bin").is_file():
+            sys.exit(f"Missing model {src}. Run: python tools/fetch_models.py {name}")
+        shutil.copytree(
+            src, stage / "models" / name, ignore=shutil.ignore_patterns(".cache", ".gitattributes")
+        )
+    shutil.copy2(ROOT / "LICENSE", stage / "LICENSE.txt")
+    write_notices(stage / "THIRD_PARTY_NOTICES.txt")
+    record = install_record(__version__, scan(stage))
+    (stage / INSTALL_NAME).write_text(json.dumps(record, indent=1), encoding="utf-8")
+    size = sum(f.stat().st_size for f in stage.rglob("*") if f.is_file())
+    print(f"Staged {__version__} in {stage} ({size / 1e6:.0f} MB)")
+    for name, comp in record["components"].items():
+        print(f"  {name:16} {len(comp['files']):5} files  {comp['sha256'][:16]}")
+
+
+# -- third-party notices ----------------------------------------------------------------
+
+EXTRA_NOTICES = """Lato font (themes/void/fonts)
+  Copyright (c) 2010-2015 Lukasz Dziedzic. SIL Open Font License 1.1 (Lato-OFL.txt).
+Saira Semi Condensed font (themes/void/fonts)
+  Copyright 2016 The Saira Project Authors. SIL Open Font License 1.1
+  (SairaSemiCondensed-OFL.txt).
+\
+Whisper speech models (tiny.en, base.en; CTranslate2 conversions by Systran)
+  Copyright (c) 2022 OpenAI. MIT License (text below under "MIT License").
+  https://github.com/openai/whisper  https://huggingface.co/Systran
+
+PortAudio (bundled inside sounddevice)
+  Copyright (c) 1999-2011 Ross Bencina and Phil Burk. MIT-style license.
+  http://www.portaudio.com/license.html
+
+SDL2 (bundled inside pysdl2-dll)
+  Copyright (C) 1997-2024 Sam Lantinga. zlib License.
+  https://www.libsdl.org/license.php
+
+Qt for Python (PySide6) and the Qt libraries
+  The Qt Company Ltd. LGPL-3.0. Void Command uses the Qt libraries as separate DLLs in
+  the _internal folder; you may replace them with your own builds of the same version.
+  Source: https://code.qt.io  https://download.qt.io/official_releases/QtForPython/
+
+Python
+  Copyright (c) 2001-2024 Python Software Foundation. PSF License Agreement.
+
+Voice packs
+  Commander, Officer, Deckhand, Ops and Burnout: voices generated with ElevenLabs by the
+  Void Command author; used under that account's ElevenLabs plan. Not for reuse outside
+  Void Command without checking those terms.
+  Beeps, Cockpit and Radio: synthesised by tools/make_tone_packs.py. CC0.
+
+Star Citizen
+  Void Command is an unofficial fan-made tool, not affiliated with or endorsed by Cloud
+  Imperium Games or Roberts Space Industries. Star Citizen, Roberts Space Industries and
+  Cloud Imperium are trademarks of Cloud Imperium Rights LLC. No game files are included.
+"""
+
+LICENSE_FILE = re.compile(r"(^|/)(LICEN[CS]E|COPYING|NOTICE|AUTHORS)[^/]*$", re.IGNORECASE)
+
+
+def _requirement_name(req: str) -> str | None:
+    if ";" in req and "extra ==" in req.split(";", 1)[1]:
+        return None
+    m = re.match(r"\s*([A-Za-z0-9_.\-]+)", req)
+    return m.group(1) if m else None
+
+
+def runtime_distributions() -> list[md.Distribution]:
+    """Void Command's runtime dependencies and theirs (from pyproject.toml)."""
+    deps = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    queue = [_requirement_name(r) for r in deps["project"]["dependencies"]]
+    seen: dict[str, md.Distribution] = {}
+    while queue:
+        name = queue.pop()
+        if not name:
+            continue
+        key = re.sub(r"[-_.]+", "-", name).lower()
+        if key in seen:
+            continue
+        try:
+            dist = md.distribution(name)
+        except md.PackageNotFoundError:
+            continue
+        seen[key] = dist
+        queue += [_requirement_name(r) for r in dist.requires or []]
+    return sorted(seen.values(), key=lambda d: d.metadata["Name"].lower())
+
+
+def _license_of(dist: md.Distribution) -> str:
+    meta = dist.metadata
+    expr = meta.get("License-Expression")
+    if expr:
+        return expr
+    lic = (meta.get("License") or "").strip()
+    if lic and len(lic) < 80 and "\n" not in lic:
+        return lic
+    classifiers = [c.split("::")[-1].strip() for c in meta.get_all("Classifier") or []]
+    found = [c for c in classifiers if "License" in c or "GPL" in c or "BSD" in c]
+    return ", ".join(found) or "see license text"
+
+
+def write_notices(path: Path) -> None:
+    parts = [
+        "Void Command — third-party notices",
+        "=" * 34,
+        "",
+        "Void Command includes the software and data listed here. Each part keeps its own",
+        "license; the full texts follow.",
+        "",
+        EXTRA_NOTICES,
+    ]
+    for dist in runtime_distributions():
+        name, version = dist.metadata["Name"], dist.version
+        parts += ["", "-" * 78, f"{name} {version}  ({_license_of(dist)})"]
+        home = dist.metadata.get("Home-page") or next(
+            (u.split(",", 1)[1].strip() for u in dist.metadata.get_all("Project-URL") or []),
+            "",
+        )
+        if home:
+            parts.append(home)
+        texts = []
+        for f in dist.files or []:
+            if LICENSE_FILE.search(str(f).replace("\\", "/")):
+                try:
+                    texts.append(
+                        Path(f.locate()).read_text(encoding="utf-8", errors="replace").strip()
+                    )
+                except (OSError, FileNotFoundError):
+                    continue
+        if texts:
+            parts += ["", *dict.fromkeys(texts)]
+    py_license = Path(sys.base_prefix) / "LICENSE.txt"
+    if py_license.exists():
+        parts += ["", "-" * 78, "Python", "", py_license.read_text(errors="replace").strip()]
+    parts += ["", "-" * 78, "MIT License (Whisper models)", "", MIT_TEXT]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(parts) + "\n", encoding="utf-8")
+
+
+MIT_TEXT = """\
+Permission is hereby granted, free of charge, to any person obtaining a copy of this
+software and associated documentation files (the "Software"), to deal in the Software
+without restriction, including without limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons
+to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or
+substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE
+FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE."""
+
+
+def cmd_notices(args) -> None:
+    write_notices(Path(args.out))
+    print(f"Wrote {args.out}")
+
+
+# -- manifest ---------------------------------------------------------------------------
+
+
+def _zip_component(stage: Path, files: dict[str, str], dest: Path) -> None:
+    with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+        for rel in sorted(files):
+            zf.write(stage / rel, rel)
+
+
+def build_manifest(
+    stage: Path,
+    out: Path,
+    version: str,
+    repo: str,
+    secret: bytes,
+    previous: dict | None = None,
+    released: str | None = None,
+    min_updatable_from: str = "0.8.0",
+) -> dict:
+    """Zip changed components into `out`, reuse unchanged ones, return the signed manifest."""
+    out.mkdir(parents=True, exist_ok=True)
+    record = json.loads((stage / INSTALL_NAME).read_text(encoding="utf-8"))
+    prev = (previous or {}).get("components", {})
+    components = {}
+    for name, comp in record["components"].items():
+        h = comp["sha256"]
+        assert h == content_hash(comp["files"])
+        old = prev.get(name)
+        if old and old.get("sha256") == h:
+            components[name] = old  # unchanged: point at the release that has it
+            print(f"  {name:16} unchanged (reusing {old['url'].rsplit('/', 2)[-2]})")
+            continue
+        zname = f"pkg-{h[:16]}.zip"
+        dest = out / zname
+        _zip_component(stage, comp["files"], dest)
+        components[name] = {
+            "sha256": h,
+            "zip_sha256": file_sha256(dest),
+            "size": dest.stat().st_size,
+            "url": f"https://github.com/{repo}/releases/download/v{version}/{zname}",
+            "files": comp["files"],
+        }
+        print(f"  {name:16} new zip {zname} ({dest.stat().st_size / 1e6:.1f} MB)")
+    manifest = {
+        "version": version,
+        "released": released or date.today().isoformat(),
+        "notes_url": f"https://github.com/{repo}/releases/tag/v{version}",
+        "min_updatable_from": min_updatable_from,
+        "components": components,
+    }
+    manifest = sign_manifest(manifest, secret)
+    (out / MANIFEST_NAME).write_text(json.dumps(manifest, indent=1), encoding="utf-8")
+    return manifest
+
+
+def _secret() -> bytes:
+    key = os.environ.get("UPDATE_SIGNING_KEY", "").strip()
+    if not re.fullmatch(r"[0-9a-fA-F]{64}", key):
+        sys.exit("Set UPDATE_SIGNING_KEY to the 64-hex-character signing key.")
+    return bytes.fromhex(key)
+
+
+def cmd_manifest(args) -> None:
+    from dudecmd.update import PUBLIC_KEY, ed25519
+
+    secret = _secret()
+    if ed25519.public_key(secret) != PUBLIC_KEY:
+        sys.exit("UPDATE_SIGNING_KEY doesn't match the public key in dudecmd/update/__init__.py.")
+    previous = None
+    if args.previous and Path(args.previous).is_file():
+        previous = json.loads(Path(args.previous).read_text(encoding="utf-8"))
+        if not verify_manifest(previous, PUBLIC_KEY):
+            print("  ! previous update.json has a bad signature; ignoring it")
+            previous = None
+    manifest = build_manifest(
+        Path(args.stage), Path(args.out), __version__, args.repo, secret, previous
+    )
+    print(f"Wrote {Path(args.out) / MANIFEST_NAME} for {manifest['version']}")
+
+
+def cmd_sums(args) -> None:
+    folder = Path(args.folder)
+    lines = []
+    for f in sorted(folder.iterdir()):
+        if f.is_file() and f.name != "SHA256SUMS.txt":
+            lines.append(f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.name}")
+    (folder / "SHA256SUMS.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print("\n".join(lines))
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("stage", help="assemble the install folder in out/stage")
+    s.add_argument("--dist", default=str(ROOT / "dist"))
+    s.add_argument("--out", default=str(STAGE))
+    s.add_argument("--models", nargs="+", default=list(DEFAULT_MODELS))
+    s.add_argument("--models-dir", default=str(ROOT / "models"))
+    n = sub.add_parser("notices", help="write THIRD_PARTY_NOTICES.txt")
+    n.add_argument("--out", default=str(STAGE / "THIRD_PARTY_NOTICES.txt"))
+    m = sub.add_parser("manifest", help="component zips + signed update.json")
+    m.add_argument("--stage", default=str(STAGE))
+    m.add_argument("--out", default=str(RELEASE))
+    m.add_argument("--repo", default=REPO)
+    m.add_argument("--previous", help="the last release's update.json, to reuse components")
+    u = sub.add_parser("sums", help="write SHA256SUMS.txt for the release files")
+    u.add_argument("folder", nargs="?", default=str(RELEASE))
+    args = ap.parse_args()
+    {"stage": cmd_stage, "notices": cmd_notices, "manifest": cmd_manifest, "sums": cmd_sums}[
+        args.cmd
+    ](args)
+
+
+if __name__ == "__main__":
+    main()

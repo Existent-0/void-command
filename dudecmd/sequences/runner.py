@@ -1,0 +1,191 @@
+"""Plan and run a sequence: each action step pressed exactly like a single voice command.
+
+Timing rules:
+* Every action step uses the game's own timing for its bind (``build_plan``). A hold
+  action is held at least as long as the game needs; a step's ``hold_ms`` can only make
+  it longer. That minimum is what the editor shows and what this runner sends.
+* "Delay after" and Wait steps start once the previous key has been released.
+* A sequence runs once. Over ``MAX_RUNTIME_MS`` (planned) it doesn't start at all, and a
+  wall-clock deadline stops it if something makes it run long anyway.
+* Abort stops it at once; the player releases any key it is holding.
+* If the guard fails (Star Citizen lost focus), the rest of the sequence is cancelled.
+"""
+
+from __future__ import annotations
+
+import random
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+
+from dudecmd.importer.model import Action
+from dudecmd.input.activation import Plan, TimingSettings, UnsupportedBind, build_plan
+from dudecmd.input.base import InputSender
+from dudecmd.input.player import ABORTED, GUARD_FAILED, OK, play, precise_sleep
+from dudecmd.store.commands import (
+    ACTION_STEP,
+    MAX_RUNTIME_MS,
+    WAIT_STEP,
+    Sequence,
+    SequenceStep,
+)
+
+TOO_LONG = "too_long"
+VARIANCE_MS = 20  # gaps between steps vary by 0-20 ms, so runs aren't machine-identical
+
+
+def _gap(ms: int, rng: random.Random | None = None) -> float:
+    """Seconds to wait for a gap of ``ms``, plus a small random variance."""
+    return (ms + (rng or random).uniform(0, VARIANCE_MS)) / 1000
+
+
+@dataclass
+class PlannedStep:
+    number: int  # 1-based position in the editor
+    step: SequenceStep
+    label: str
+    plan: Plan | None = None  # None: wait step, or an action that can't be pressed
+    problem: str = ""  # why an action step will be skipped
+
+    @property
+    def runnable(self) -> bool:
+        return self.step.type == WAIT_STEP or self.plan is not None
+
+    @property
+    def duration_ms(self) -> int:
+        """Time this step takes, including its delay after."""
+        if self.step.type == WAIT_STEP:
+            return self.step.wait_ms
+        if self.plan is None:
+            return 0
+        return self.plan.duration_ms + self.step.delay_after_ms
+
+
+@dataclass
+class SequencePlan:
+    sequence: Sequence
+    steps: list[PlannedStep]
+
+    @property
+    def total_ms(self) -> int:
+        return sum(s.duration_ms for s in self.steps)
+
+    @property
+    def too_long(self) -> bool:
+        return self.total_ms > MAX_RUNTIME_MS
+
+    @property
+    def runnable_actions(self) -> int:
+        return sum(1 for s in self.steps if s.step.type == ACTION_STEP and s.plan is not None)
+
+    @property
+    def skipped(self) -> list[PlannedStep]:
+        return [s for s in self.steps if not s.runnable]
+
+
+def plan_sequence(
+    seq: Sequence,
+    actions: dict[str, Action],
+    modes: dict,
+    timing: TimingSettings | None = None,
+) -> SequencePlan:
+    from dudecmd.pipeline import choose_bind
+
+    timing = timing or TimingSettings()
+    out: list[PlannedStep] = []
+    for i, step in enumerate(seq.steps, 1):
+        if not step.enabled:
+            continue
+        if step.type == WAIT_STEP:
+            out.append(PlannedStep(i, step, f"Wait {step.wait_ms} ms"))
+            continue
+        action = actions.get(step.action_id or "")
+        if action is None:
+            out.append(PlannedStep(i, step, step.action_id or "?", problem="action not found"))
+            continue
+        bind = choose_bind(action, step.bind_choice, timing.prefer_device)
+        if bind is None:
+            out.append(PlannedStep(i, step, action.label, problem="no keyboard or mouse bind"))
+            continue
+        try:
+            plan = build_plan(bind, modes, timing, hold_ms=step.hold_ms)
+        except UnsupportedBind as exc:
+            out.append(PlannedStep(i, step, action.label, problem=str(exc)))
+            continue
+        out.append(PlannedStep(i, step, action.label, plan))
+    return SequencePlan(seq, out)
+
+
+@dataclass
+class SequenceResult:
+    status: str  # ok | aborted | guard_failed | too_long
+    reason: str = ""
+    pressed: list[str] = field(default_factory=list)  # labels of actions sent
+    skipped: list[str] = field(default_factory=list)  # "3. Label: why"
+    skipped_held: list[str] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        return self.status == OK
+
+    def summary(self) -> str:
+        n = len(self.pressed)
+        text = f"{n} action{'s' if n != 1 else ''}"
+        if self.skipped:
+            text += f"; skipped {', '.join(self.skipped)}"
+        return text
+
+
+def run_sequence(
+    sp: SequencePlan,
+    sender: InputSender,
+    *,
+    guard: Callable[[], str | None] | None = None,
+    abort: threading.Event | None = None,
+    sleep: Callable[[float, threading.Event | None], bool] = precise_sleep,
+    clock: Callable[[], float] = time.perf_counter,
+    on_step: Callable[[PlannedStep], None] | None = None,
+    rng: random.Random | None = None,
+) -> SequenceResult:
+    result = SequenceResult(OK)
+    result.skipped = [f"{s.number}. {s.label}: {s.problem}" for s in sp.skipped]
+    if sp.too_long:
+        result.status = TOO_LONG
+        result.reason = (
+            f"Sequence takes {sp.total_ms / 1000:.1f} s; the limit is {MAX_RUNTIME_MS // 1000} s."
+        )
+        return result
+    deadline = clock() + MAX_RUNTIME_MS / 1000 + 1.0  # planned time plus slack
+    held: set[str] = set()
+    for ps in sp.steps:
+        if not ps.runnable:
+            continue
+        if abort is not None and abort.is_set():
+            result.status, result.reason = ABORTED, "Aborted."
+            break
+        if clock() > deadline:
+            result.status, result.reason = ABORTED, "Stopped at the 60 s limit."
+            break
+        if on_step is not None:
+            on_step(ps)
+        if ps.step.type == WAIT_STEP:
+            if not sleep(_gap(ps.step.wait_ms, rng), abort):
+                result.status, result.reason = ABORTED, "Aborted."
+                break
+            continue
+        r = play(ps.plan, sender, guard=guard, abort=abort, sleep=sleep)
+        held.update(r.skipped_held)
+        if r.status == GUARD_FAILED:
+            result.status = GUARD_FAILED
+            result.reason = f"{r.reason} Stopped at step {ps.number} ({ps.label})."
+            break
+        if r.status == ABORTED:
+            result.status, result.reason = ABORTED, "Aborted."
+            break
+        result.pressed.append(ps.label)
+        if ps.step.delay_after_ms and not sleep(_gap(ps.step.delay_after_ms, rng), abort):
+            result.status, result.reason = ABORTED, "Aborted."
+            break
+    result.skipped_held = sorted(held)
+    return result

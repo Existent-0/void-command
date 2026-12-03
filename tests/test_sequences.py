@@ -1,0 +1,448 @@
+"""Milestone 6: sequences (store, runner, pipeline, editor), joystick triggers, hotkeys."""
+
+from __future__ import annotations
+
+import os
+import threading
+
+import pytest
+from test_voice import FakeFeedback, index, make_pipeline, run_once  # noqa: F401
+
+from dudecmd.input.base import RecordingSender
+from dudecmd.input.player import ABORTED, GUARD_FAILED, OK
+from dudecmd.pipeline import EXECUTE, NOT_AVAILABLE
+from dudecmd.sequences.runner import TOO_LONG, plan_sequence, run_sequence
+from dudecmd.store.commands import (
+    ACTION_STEP,
+    MAX_STEPS,
+    WAIT_STEP,
+    Command,
+    CommandSet,
+    Sequence,
+    SequenceStep,
+)
+from dudecmd.triggers.base import HotkeyState, PushToTalkState, Trigger, TriggerRouter
+from dudecmd.triggers.joystick import DeviceTable, JoyButton, trigger_label
+
+GEAR = "ship_general/v_toggle_gear"  # lalt+g, tap
+SELF_DESTRUCT = "ship_general/v_self_destruct"  # backspace, hold (game needs 1500 ms)
+FIRE = "ship_general/v_fire"  # mouse4, tap
+EJECT = "ship_general/v_eject"  # joystick only
+
+
+class Clock:
+    """Virtual time: sleeps advance it instantly."""
+
+    def __init__(self) -> None:
+        self.t = 0.0
+        self.sleeps: list[float] = []
+
+    def __call__(self) -> float:
+        return self.t
+
+    def sleep(self, seconds: float, abort=None) -> bool:
+        if abort is not None and abort.is_set():
+            return False
+        self.sleeps.append(seconds)
+        self.t += max(0.0, seconds)
+        return True
+
+
+def act(action_id, **kw):
+    return SequenceStep(ACTION_STEP, action_id, **kw)
+
+
+def actions(index):  # noqa: F811
+    return {a.id: a for a in index.actions}
+
+
+# -- store ------------------------------------------------------------------------------------
+
+
+def test_sequence_roundtrip_and_phrases():
+    cs = CommandSet([Command("c_01", GEAR, ["landing gear"])])
+    seq = cs.add_sequence("Stealth mode")
+    seq.phrases = ["stealth mode"]
+    seq.steps = [act(GEAR, delay_after_ms=300), SequenceStep(WAIT_STEP, wait_ms=500)]
+    data = cs.to_json()
+    assert "macros" not in data and data["sequences"][0]["id"] == "s_01"
+    back = CommandSet.from_json(data)
+    assert back.sequence("s_01").steps == seq.steps
+    assert back.phrases() == {"c_01": ["landing gear"], "s_01": ["stealth mode"]}
+    back.sequence("s_01").enabled = False
+    assert "s_01" not in back.phrases() and "s_01" in back.all_phrases()
+
+
+def test_only_action_and_wait_steps_load_and_steps_are_capped():
+    """No loops, repeats, timers or nested sequences can sneak in through the file."""
+    steps = [
+        {"type": "action", "action_id": GEAR},
+        {"type": "loop", "count": 99},
+        {"type": "sequence", "sequence_id": "s_01"},
+        {"type": "repeat"},
+        {"type": "wait", "wait_ms": 10_000_000},
+    ] + [{"type": "wait", "wait_ms": 1}] * 100
+    seq = Sequence.from_json({"id": "s_01", "name": "x", "steps": steps})
+    assert {s.type for s in seq.steps} == {ACTION_STEP, WAIT_STEP}
+    assert len(seq.steps) == MAX_STEPS
+    assert seq.steps[1].wait_ms == 60_000  # clamped
+
+
+# -- runner -----------------------------------------------------------------------------------
+
+
+def test_runner_presses_in_order_with_hold_minimum_and_delays(index):  # noqa: F811
+    seq = Sequence(
+        "s_01",
+        "Test",
+        steps=[
+            act(GEAR, delay_after_ms=300),
+            SequenceStep(WAIT_STEP, wait_ms=500),
+            act(SELF_DESTRUCT, hold_ms=200, delay_after_ms=0),  # too short: raised
+        ],
+    )
+    sp = plan_sequence(seq, actions(index), index.activation_modes)
+    hold = sp.steps[2].plan
+    assert hold.family == "hold" and hold.game_hold_ms == 1500 and hold.press_ms == 1600
+    clock = Clock()
+    sender = RecordingSender(clock)
+    r = run_sequence(sp, sender, sleep=clock.sleep, clock=clock)
+    assert r.status == OK and r.pressed == ["Landing Gear (Toggle)", "Self Destruct"]
+    assert sender.sequence() == [
+        "down lalt",
+        "down g",
+        "up g",
+        "up lalt",
+        "down backspace",
+        "up backspace",
+    ]
+    t = {f"{op} {tok}": ts for op, tok, ts in sender.events}
+    assert t["up backspace"] - t["down backspace"] >= 1.599  # held at least the minimum
+    # 300 ms delay after the gear + 500 ms wait before self destruct starts
+    assert t["down backspace"] - t["up lalt"] >= 0.799
+
+
+def test_runner_skips_unpressable_steps_and_logs_why(index):  # noqa: F811
+    seq = Sequence("s_01", "x", steps=[act(EJECT), act("gone/action"), act(FIRE)])
+    sp = plan_sequence(seq, actions(index), index.activation_modes)
+    assert sp.runnable_actions == 1 and len(sp.skipped) == 2
+    clock = Clock()
+    r = run_sequence(sp, RecordingSender(clock), sleep=clock.sleep, clock=clock)
+    assert r.ok and len(r.pressed) == 1
+    assert any("no keyboard or mouse bind" in s for s in r.skipped)
+    assert any("action not found" in s for s in r.skipped)
+
+
+def test_disabled_steps_do_not_run(index):  # noqa: F811
+    seq = Sequence("s_01", "x", steps=[act(GEAR, enabled=False), act(FIRE)])
+    sp = plan_sequence(seq, actions(index), index.activation_modes)
+    clock = Clock()
+    sender = RecordingSender(clock)
+    run_sequence(sp, sender, sleep=clock.sleep, clock=clock)
+    assert sender.sequence() == ["down mouse4", "up mouse4"]
+
+
+def test_too_long_sequences_never_start(index):  # noqa: F811
+    seq = Sequence("s_01", "x", steps=[act(GEAR)] + [SequenceStep(WAIT_STEP, wait_ms=30_000)] * 3)
+    sp = plan_sequence(seq, actions(index), index.activation_modes)
+    assert sp.too_long
+    sender = RecordingSender()
+    r = run_sequence(sp, sender, sleep=Clock().sleep)
+    assert r.status == TOO_LONG and sender.events == []
+
+
+def test_abort_stops_and_releases_held_keys(index):  # noqa: F811
+    seq = Sequence("s_01", "x", steps=[act(SELF_DESTRUCT), act(GEAR)])
+    sp = plan_sequence(seq, actions(index), index.activation_modes)
+    clock = Clock()
+    abort = threading.Event()
+    sender = RecordingSender(clock)
+
+    def sleep(seconds, ev=None):
+        if seconds > 1.0:  # user hits abort during the long hold
+            abort.set()
+        return clock.sleep(seconds, ev)
+
+    r = run_sequence(sp, sender, abort=abort, sleep=sleep, clock=clock)
+    assert r.status == ABORTED
+    assert sender.sequence() == ["down backspace", "up backspace"]  # released, gear never sent
+
+
+def test_guard_failure_cancels_the_rest(index):  # noqa: F811
+    seq = Sequence("s_01", "x", steps=[act(FIRE), act(GEAR)])
+    sp = plan_sequence(seq, actions(index), index.activation_modes)
+    calls = iter([None, "Star Citizen isn't the active window."])
+    clock = Clock()
+    sender = RecordingSender(clock)
+    r = run_sequence(sp, sender, guard=lambda: next(calls), sleep=clock.sleep, clock=clock)
+    assert r.status == GUARD_FAILED and "step 2" in r.reason
+    assert sender.sequence() == ["down mouse4", "up mouse4"]
+
+
+# -- pipeline ---------------------------------------------------------------------------------
+
+
+def stealth(cs: CommandSet) -> Sequence:
+    seq = cs.add_sequence("Stealth mode")
+    seq.phrases = ["stealth mode"]
+    seq.steps = [act(GEAR, delay_after_ms=0), act(FIRE, delay_after_ms=0)]
+    return seq
+
+
+def test_pipeline_runs_a_sequence_once(index, tmp_path):  # noqa: F811
+    cs = CommandSet()
+    seq = stealth(cs)
+    p, sender, fb = make_pipeline(index, "Stealth mode.", cs, tmp_path)
+    d = run_once(p)
+    assert d.kind == EXECUTE and d.sequence is not None
+    assert sender.sequence() == [
+        "down lalt",
+        "down g",
+        "up g",
+        "up lalt",
+        "down mouse4",
+        "up mouse4",
+    ]
+    entry = p.activity.entries[-1]
+    assert entry.command == "Sequence: Stealth mode" and "2 actions" in entry.outcome
+    assert fb.played == ["confirmed"] and seq.uses == 1
+
+
+def test_pipeline_sequence_with_nothing_pressable(index, tmp_path):  # noqa: F811
+    cs = CommandSet()
+    seq = cs.add_sequence("Eject")
+    seq.phrases = ["eject eject"]
+    seq.steps = [act(EJECT)]
+    p, sender, fb = make_pipeline(index, "eject eject", cs, tmp_path)
+    assert run_once(p).kind == NOT_AVAILABLE and sender.events == []
+
+
+def test_abort_drops_a_queued_job(index, tmp_path):  # noqa: F811
+    cs = CommandSet()
+    stealth(cs)
+    p, sender, fb = make_pipeline(index, "Stealth mode.", cs, tmp_path)
+    p.process(__import__("numpy").zeros(16000, "float32"), 0.0)  # queued, not run
+    assert p.abort() is True
+    assert p._exec_q.empty() and sender.events == []
+    assert fb.played[-1] == "aborted" and p.activity.entries[-1].kind == "aborted"
+    assert p.abort() is False  # nothing left to stop
+
+
+def test_test_button_queues_without_counting(index, tmp_path):  # noqa: F811
+    cs = CommandSet()
+    seq = stealth(cs)
+    p, sender, fb = make_pipeline(index, "", cs, tmp_path)
+    assert p.queue_sequence(seq) is None
+    p.run_job(p._exec_q.get_nowait())
+    assert len(sender.events) == 6 and seq.uses == 0
+    assert p.queue_sequence(Sequence("s_9", "empty")) is not None
+
+
+# -- joystick triggers ------------------------------------------------------------------------
+
+GUID = "0300f80034120000adbe000000000000"
+
+
+def test_joystick_trigger_text_roundtrip_and_label():
+    b = JoyButton(GUID, 2, 12, "vJoy Device")
+    assert JoyButton.parse(b.text()) == b
+    assert b.label() == "[vJoy Device #2] Button 12"
+    assert (
+        trigger_label(JoyButton(GUID, 1, 3, "T16000M: Stick").text()) == "[T16000M: Stick] Button 3"
+    )
+    t = Trigger.parse(b.text())
+    assert t.device == "joystick" and t.input == "button12" and t.key_id == b.key_id
+    with pytest.raises(ValueError):
+        JoyButton.parse("joy:abc:0:1:x")
+
+
+def test_same_guid_devices_are_numbered_by_path():
+    table = DeviceTable()
+    # SDL lists them in the "wrong" order; the device path keeps the numbering stable.
+    table.add(1, GUID, "vJoy Device", r"\\?\HID#HIDCLASS&COL02#1")
+    table.add(0, GUID.upper(), "vJoy Device", r"\\?\HID#HIDCLASS&COL01#1")
+    assert table.button(0, 0) == JoyButton(GUID, 1, 1, "vJoy Device")
+    assert table.button(1, 11) == JoyButton(GUID, 2, 12, "vJoy Device")
+    table.remove(0)
+    assert table.button(1, 0).occurrence == 1
+    assert table.button(7, 0) is None
+
+
+def test_joystick_push_to_talk_and_hotkeys_share_one_router():
+    log = []
+    joy = JoyButton(GUID, 1, 5, "vJoy Device")
+    router = TriggerRouter(
+        [
+            PushToTalkState(
+                [Trigger.parse("capslock"), Trigger.parse(joy.text())],
+                lambda: log.append("start"),
+                lambda: log.append("stop"),
+            ),
+            HotkeyState([Trigger.parse("f9")], lambda: log.append("abort")),
+        ]
+    )
+    router.event(joy.key_id, True)
+    router.event(joy.key_id, True)  # repeat: nothing new
+    router.event(joy.key_id, False)
+    f9 = Trigger.parse("f9").key_id
+    router.event(f9, True)
+    router.event(f9, True)
+    router.event(f9, False)
+    assert log == ["start", "stop", "abort"]
+
+
+def test_capture_takes_a_joystick_button():
+    from dudecmd.triggers.capture import CaptureState
+
+    got = []
+    st = CaptureState(got.append)
+    st.joystick(JoyButton(GUID, 1, 7, "vJoy Device"), False)  # release ignored
+    st.joystick(JoyButton(GUID, 1, 7, "vJoy Device"), True)
+    assert got == [f"joy:{GUID}:1:7:vJoy Device"]
+
+
+def test_joystick_conflict_warning(index):  # noqa: F811
+    from dudecmd.importer.model import Bind
+    from dudecmd.service import trigger_conflicts
+
+    names = {d.product for d in index.devices if d.device == "joystick"}
+    if not names:
+        pytest.skip("fixture has no joystick device")
+    name = sorted(names)[0]
+    inst = min(d.instance for d in index.devices if d.device == "joystick" and d.product == name)
+    a = index.actions[0]
+    a.binds.append(Bind("joystick", inst, "button30"))
+    hits = trigger_conflicts(JoyButton(GUID, 1, 30, name).text(), index)
+    assert a.label in hits
+
+
+# -- service hotkeys --------------------------------------------------------------------------
+
+
+@pytest.fixture
+def service(index, tmp_path, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("DUDECMD_HOME", str(tmp_path / "home"))
+    from dudecmd.matching.matcher import Matcher
+    from dudecmd.pipeline import ActivityLog, NullSender, VoicePipeline
+    from dudecmd.service import VoiceService
+    from dudecmd.store.config import load_config
+
+    s = VoiceService(load_config())
+    s.set_index(index)
+    s.matcher = Matcher()
+    s.feedback = FakeFeedback()
+    s.pipeline = VoicePipeline(
+        engine=None,
+        matcher=s.matcher,
+        commands=s.commands,
+        index=index,
+        sender=NullSender(),
+        guard=None,
+        feedback=s.feedback,
+        activity=ActivityLog(None),
+    )
+    return s
+
+
+def test_mute_hotkey_toggles_and_tells_listeners(service):
+    seen = []
+    service.on_muted.append(seen.append)
+    service.config["behavior"]["mute_hotkey"] = "f10"
+    service.start_triggers()  # off Windows this only builds the router
+    key = Trigger.parse("f10").key_id
+    service.router.event(key, True)
+    service.router.event(key, False)
+    service.router.event(key, True)
+    assert seen == [True, False] and service.pipeline.muted is False
+    if service.source is not None:
+        service.source.stop()
+
+
+def test_config_has_hotkey_defaults():
+    from dudecmd.store.config import DEFAULTS
+
+    assert DEFAULTS["behavior"]["abort_hotkeys"] == []
+    assert DEFAULTS["behavior"]["mute_hotkey"] is None
+
+
+# -- editor (Qt, offscreen) -------------------------------------------------------------------
+
+
+@pytest.fixture
+def qapp():
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+
+    return QApplication.instance() or QApplication([])
+
+
+def test_sequences_tab_edits_and_enforces_hold_minimum(service, qapp):
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.sequences_tab import SequencesTab
+
+    tab = SequencesTab(service, Bridge(service))
+    assert tab.empty.isVisible() or tab.list.topLevelItemCount() == 0
+    tab.new_sequence()
+    seq = service.commands.sequences[0]
+    ed = tab.editor
+    ed.new_phrase.setText("go dark")
+    ed._add_phrase()
+    assert seq.phrases == ["go dark"]
+    ed._insert([act(SELF_DESTRUCT), act(GEAR)])
+    assert [s.action_id for s in seq.steps] == [SELF_DESTRUCT, GEAR]
+    ed.steps.setCurrentRow(0)
+    assert ed.hold_row.isVisibleTo(ed) and ed.hold.minimum() == 1600
+    assert "At least 1600 ms" in ed.press_info.text() and "1500 ms" in ed.press_info.text()
+    ed.hold.setValue(2000)
+    assert seq.steps[0].hold_ms == 2000
+    ed.hold.setValue(1600)
+    assert seq.steps[0].hold_ms is None  # back to the game's own timing
+    ed._add_wait()
+    assert [s.type for s in seq.steps] == [ACTION_STEP, WAIT_STEP, ACTION_STEP]
+    assert "of 20 actions" in ed.total.text()
+    # A phrase already used elsewhere is refused.
+    service.commands.commands.append(Command("c_01", GEAR, ["landing gear"]))
+    ed.new_phrase.setText("landing gear")
+    ed._add_phrase()
+    assert seq.phrases == ["go dark"] and "already used" in ed.phrase_msg.text()
+    # Saved to disk as "sequences".
+    from dudecmd.store.commands import load_commands
+
+    saved = load_commands(service.commands_path)
+    assert saved.sequences[0].phrases == ["go dark"] and len(saved.sequences[0].steps) == 3
+
+
+def test_joystick_hub_is_never_restarted(monkeypatch):
+    """SDL finds no joysticks after its subsystem is restarted in the same process, so the
+    hub must keep one thread for the whole run (closing the capture dialog used to stop it)."""
+    import threading
+
+    from dudecmd.triggers.joystick import JoystickHub
+
+    starts = []
+
+    def fake_run(self):
+        starts.append(threading.current_thread())
+        self._ready.set()
+        while not self._stop.is_set():
+            self._stop.wait(0.01)
+
+    monkeypatch.setattr(JoystickHub, "_run", fake_run)
+    hub = JoystickHub()
+
+    def a(b, d):
+        pass
+
+    def b(b_, d):
+        pass
+
+    hub.add_listener(a)  # capture dialog opens
+    hub.remove_listener(a)  # ...and closes
+    hub.add_listener(b)  # push-to-talk source starts
+    hub.add_listener(a)  # capture again
+    hub.remove_listener(a)
+    assert len(starts) == 1 and hub._thread.is_alive()
+    hub.shutdown()
+    assert not starts[0].is_alive()
+    hub.add_listener(a)  # nothing restarts once the app is exiting
+    assert len(starts) == 1

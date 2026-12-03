@@ -1,0 +1,303 @@
+"""The app's side of updating: ask GitHub, fetch changed components, hand off to VoidUpdater.
+
+The check is the app's only network call: one GET to the GitHub API for the latest release,
+then that release's update.json, then (only after the user clicks Update) the changed
+component zips. Nothing about the user is sent.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import shutil
+import subprocess
+import sys
+import urllib.request
+import zipfile
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from dudecmd import __version__
+from dudecmd.update import APP_EXE, PUBLIC_KEY, REPO, UPDATER_EXE
+from dudecmd.update.manifest import (
+    MANIFEST_NAME,
+    file_sha256,
+    install_record,
+    newer,
+    read_install,
+    verify_manifest,
+)
+
+log = logging.getLogger(__name__)
+TIMEOUT_S = 15
+CHUNK = 1 << 16
+
+
+class UpdateError(Exception):
+    pass
+
+
+def install_root() -> Path | None:
+    """The install folder of an installed (frozen) build; None when run from source."""
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).parent
+    return None
+
+
+def updates_root() -> Path:
+    """Downloads and backups: %LOCALAPPDATA%\\VoidCommand\\updates."""
+    env = os.environ.get("DUDECMD_HOME")
+    if env:
+        return Path(env) / "updates"
+    base = os.environ.get("LOCALAPPDATA") or str(Path.home() / ".cache")
+    return Path(base) / "VoidCommand" / "updates"
+
+
+def _headers() -> dict:
+    return {"User-Agent": f"VoidCommand/{__version__}", "Accept": "application/json"}
+
+
+def http_get(url: str) -> bytes:
+    req = urllib.request.Request(url, headers=_headers())
+    with urllib.request.urlopen(req, timeout=TIMEOUT_S) as r:  # noqa: S310
+        return r.read()
+
+
+def http_open(url: str, start: int = 0):
+    """A response to read from, starting at byte `start` (resuming a download)."""
+    headers = _headers() | {"Accept": "application/octet-stream"}
+    if start:
+        headers["Range"] = f"bytes={start}-"
+    req = urllib.request.Request(url, headers=headers)
+    return urllib.request.urlopen(req, timeout=TIMEOUT_S)  # noqa: S310
+
+
+@dataclass
+class Offer:
+    version: str
+    current: str
+    notes_url: str
+    manifest: dict
+    changed: list[str] = field(default_factory=list)
+    full_install_only: bool = False  # too old to update in place: use the installer
+
+    @property
+    def size(self) -> int:
+        comps = self.manifest["components"]
+        return sum(int(comps[c].get("size", 0)) for c in self.changed)
+
+    def size_text(self) -> str:
+        mb = self.size / 1_000_000
+        return f"{mb:.1f} MB" if mb >= 0.1 else "under 0.1 MB"
+
+
+def changed_components(manifest: dict, install: dict | None) -> list[str]:
+    """Components whose content differs. A model tier the user doesn't have is skipped."""
+    have = (install or {}).get("components", {})
+    out = []
+    for name, comp in sorted(manifest.get("components", {}).items()):
+        if name.startswith("model-") and name not in have:
+            continue
+        if have.get(name, {}).get("sha256") != comp["sha256"]:
+            out.append(name)
+    return out
+
+
+def check(
+    current: str = __version__,
+    root: Path | None = None,
+    get: Callable[[str], bytes] = http_get,
+    repo: str = REPO,
+    public_key: bytes = PUBLIC_KEY,
+) -> Offer | None:
+    """The newer release, if there is one. Raises UpdateError on a bad manifest."""
+    release = json.loads(get(f"https://api.github.com/repos/{repo}/releases/latest"))
+    asset = next((a for a in release.get("assets", []) if a.get("name") == MANIFEST_NAME), None)
+    if asset is None:
+        return None
+    manifest = json.loads(get(asset["browser_download_url"]))
+    if not verify_manifest(manifest, public_key):
+        raise UpdateError("The update's signature doesn't match; ignoring it.")
+    version = str(manifest.get("version", ""))
+    if not newer(version, current):
+        return None
+    root = root or install_root()
+    install = read_install(root) if root else None
+    offer = Offer(
+        version=version,
+        current=current,
+        notes_url=manifest.get("notes_url") or release.get("html_url", ""),
+        manifest=manifest,
+        changed=changed_components(manifest, install),
+    )
+    min_from = manifest.get("min_updatable_from")
+    if install is None or (min_from and newer(min_from, current)):
+        offer.full_install_only = True
+    return offer
+
+
+def _sha256(path: Path) -> str:
+    return file_sha256(path)
+
+
+def download(
+    offer: Offer,
+    progress: Callable[[int, int], None] | None = None,
+    opener: Callable[[str, int], object] = http_open,
+    cancelled: Callable[[], bool] = lambda: False,
+) -> Path:
+    """Fetch and unpack the changed components. Returns the staged folder.
+
+    Partial downloads are kept as .part files and resumed next time.
+    """
+    folder = updates_root() / offer.version
+    staged = folder / "staged"
+    folder.mkdir(parents=True, exist_ok=True)
+    comps = offer.manifest["components"]
+    total, done = offer.size, 0
+    zips = []
+    for name in offer.changed:
+        comp = comps[name]
+        dest = folder / Path(comp["url"]).name
+        if not (dest.exists() and _sha256(dest) == comp["zip_sha256"]):
+            part = dest.with_suffix(dest.suffix + ".part")
+            start = part.stat().st_size if part.exists() else 0
+            if start >= int(comp["size"]):
+                part.unlink()
+                start = 0
+            resp = opener(comp["url"], start)
+            status = getattr(resp, "status", 206 if start else 200)
+            mode = "ab" if start and status == 206 else "wb"
+            if mode == "wb":
+                start = 0
+            with resp, open(part, mode) as f:
+                got = start
+                while True:
+                    if cancelled():
+                        raise UpdateError("Download cancelled.")
+                    chunk = resp.read(CHUNK)
+                    if not chunk:
+                        break
+                    f.write(chunk)
+                    got += len(chunk)
+                    if progress:
+                        progress(done + got, total)
+            if _sha256(part) != comp["zip_sha256"]:
+                part.unlink()
+                raise UpdateError(f"The {name} download was damaged. Try again.")
+            os.replace(part, dest)
+        done += int(comp["size"])
+        if progress:
+            progress(done, total)
+        zips.append((name, dest))
+    if staged.exists():
+        shutil.rmtree(staged)
+    for name, z in zips:
+        with zipfile.ZipFile(z) as zf:
+            for info in zf.infolist():
+                target = (staged / info.filename).resolve()
+                if not str(target).startswith(str(staged.resolve())):
+                    raise UpdateError(f"Unsafe path in the {name} download.")
+            zf.extractall(staged)
+        for rel, h in comps[name]["files"].items():
+            f = staged / rel
+            if not f.is_file() or _sha256(f) != h:
+                raise UpdateError(f"The {name} download is missing or has a bad {rel}.")
+    return staged
+
+
+def prepare(offer: Offer, staged: Path, root: Path, *, restart: bool = True) -> Path:
+    """Write pending.json for VoidUpdater. Returns its path."""
+    install = read_install(root) or {"version": offer.current, "components": {}}
+    comps = offer.manifest["components"]
+    add: list[str] = []
+    remove: list[str] = []
+    new_components = {n: dict(c.get("files", {})) for n, c in install["components"].items()}
+    for name in offer.changed:
+        new_files = comps[name]["files"]
+        old_files = install["components"].get(name, {}).get("files", {})
+        add += sorted(new_files)
+        remove += sorted(set(old_files) - set(new_files))
+        new_components[name] = dict(new_files)
+    for name in list(new_components):  # model tiers are kept even if not in the manifest
+        if name not in comps and not name.startswith("model-"):
+            remove += sorted(new_components.pop(name))
+    folder = updates_root()
+    pending = {
+        "action": "update",
+        "install_dir": str(root),
+        "pid": os.getpid(),
+        "version": offer.version,
+        "from_version": install.get("version", offer.current),
+        "staged": str(staged),
+        "add": add,
+        "remove": remove,
+        "install_json": install_record(offer.version, new_components),
+        "backup": str(folder / "backup"),
+        "restart": restart,
+        "exe": APP_EXE,
+        "log": str(folder / "updater.log"),
+    }
+    path = folder / "pending.json"
+    path.write_text(json.dumps(pending, indent=1), encoding="utf-8")
+    return path
+
+
+def rollback_version() -> str | None:
+    """The version a rollback would go back to, if a backup exists."""
+    info = updates_root() / "backup" / "rollback.json"
+    try:
+        return json.loads(info.read_text(encoding="utf-8")).get("version")
+    except (OSError, ValueError):
+        return None
+
+
+def prepare_rollback(root: Path) -> Path:
+    folder = updates_root()
+    pending = {
+        "action": "rollback",
+        "install_dir": str(root),
+        "pid": os.getpid(),
+        "version": rollback_version(),
+        "backup": str(folder / "backup"),
+        "restart": True,
+        "exe": APP_EXE,
+        "log": str(folder / "updater.log"),
+    }
+    path = folder / "pending.json"
+    path.write_text(json.dumps(pending, indent=1), encoding="utf-8")
+    return path
+
+
+def launch_updater(pending: Path, root: Path) -> None:
+    """Start VoidUpdater from a copy outside the install folder, so it can be replaced."""
+    src = root / UPDATER_EXE
+    if not src.exists():
+        raise UpdateError(f"{UPDATER_EXE} is missing from the install folder.")
+    copy = updates_root() / UPDATER_EXE
+    shutil.copy2(src, copy)
+    flags = 0
+    if sys.platform == "win32":
+        flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+    subprocess.Popen(  # noqa: S603
+        [str(copy), str(pending)], creationflags=flags, close_fds=True, cwd=str(copy.parent)
+    )
+
+
+def cleanup(current: str = __version__) -> None:
+    """On start: drop downloads for versions already installed (a newer one's partial
+    download is kept so it can resume). Only one backup ever exists."""
+    root = updates_root()
+    if not root.is_dir():
+        return
+    for d in root.iterdir():
+        if d.is_dir() and d.name not in ("backup",) and not newer(d.name, current):
+            shutil.rmtree(d, ignore_errors=True)
+    for name in (UPDATER_EXE, "pending.json"):
+        try:
+            (root / name).unlink()
+        except OSError:
+            pass
+    log.info("Update files cleaned up (running %s)", current)

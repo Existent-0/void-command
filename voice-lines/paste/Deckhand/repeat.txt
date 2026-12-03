@@ -1,0 +1,39 @@
+Come again?
+<break time="1.5s" />
+Say what?
+<break time="1.5s" />
+Huh?
+<break time="1.5s" />
+Didn't catch that.
+<break time="1.5s" />
+One more time?
+<break time="1.5s" />
+Sorry, what was that?
+<break time="1.5s" />
+Missed that one.
+<break time="1.5s" />
+Run that by me again?
+<break time="1.5s" />
+You lost me.
+<break time="1.5s" />
+Little louder?
+<break time="1.5s" />
+What's that?
+<break time="1.5s" />
+Try that again?
+<break time="1.5s" />
+Didn't get that.
+<break time="1.5s" />
+Sorry, again?
+<break time="1.5s" />
+Uh, come again?
+<break time="1.5s" />
+Say it again?
+<break time="1.5s" />
+Lost you there.
+<break time="1.5s" />
+Not sure what you said.
+<break time="1.5s" />
+Once more?
+<break time="1.5s" />
+Hmm? Again?

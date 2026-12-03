@@ -1,0 +1,441 @@
+"""First-run wizard: game folder, microphone, push-to-talk, recognition, voice, and how to
+set up the first command set. Runs with the service already started, so the mic test
+and speed test use the real pipeline."""
+
+from __future__ import annotations
+
+import copy
+import string
+from pathlib import Path
+
+from PySide6.QtGui import QPixmap
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QFileDialog,
+    QLineEdit,
+    QProgressBar,
+    QPushButton,
+    QVBoxLayout,
+    QWizard,
+    QWizardPage,
+)
+
+from dudecmd.importer.channel import LIVE_HINT, validate_channel
+from dudecmd.service import VoiceService
+from dudecmd.ui.sets import ModePicker
+from dudecmd.ui.settings import DEFAULT, TIER_TEXT
+from dudecmd.ui.widgets.common import PALETTE, LevelMeter, QtCall, label, row, run_in_thread
+from dudecmd.ui.widgets.triggers import TriggerList
+
+CANDIDATES = (
+    r"Program Files\Roberts Space Industries\StarCitizen\LIVE",
+    r"Roberts Space Industries\StarCitizen\LIVE",
+    r"StarCitizen\LIVE",
+    r"Games\StarCitizen\LIVE",
+    r"Games\Roberts Space Industries\StarCitizen\LIVE",
+)
+
+
+def find_game_folders() -> list[str]:
+    """Common install locations on every drive that hold a Data.p4k."""
+    found = []
+    for d in string.ascii_uppercase[2:]:
+        for rel in CANDIDATES:
+            p = Path(f"{d}:\\") / rel
+            try:
+                if (p / "Data.p4k").is_file():
+                    found.append(str(p))
+            except OSError:
+                continue
+    return found
+
+
+class _Page(QWizardPage):
+    def __init__(self, wiz: SetupWizard, title: str, subtitle: str) -> None:
+        super().__init__()
+        self.wiz = wiz
+        self.service = wiz.service
+        self.lay = QVBoxLayout(self)
+        self.lay.setContentsMargins(8, 4, 8, 0)
+        self.lay.setSpacing(10)
+        # The app's own heading style, not Qt's wizard header.
+        self.step = label("", "statCaption")
+        self.heading = label(title, "title")
+        self.lay.addWidget(self.step)
+        self.lay.addWidget(self.heading)
+        self.lay.addWidget(label(subtitle, "subtitle", wrap=True))
+        self.lay.addSpacing(6)
+
+
+class GamePage(_Page):
+    def __init__(self, wiz) -> None:
+        super().__init__(
+            wiz,
+            "Game Folder",
+            "Pick the LIVE folder of your Star Citizen install, the one with Data.p4k in it. "
+            "Your keybinds are read from there.",
+        )
+        self.path = QLineEdit(wiz.cfg.get("active_channel") or "")
+        self.path.setPlaceholderText(
+            r"e.g. C:\Program Files\Roberts Space Industries\StarCitizen\LIVE"
+        )
+        browse = QPushButton("Browse\u2026")
+        browse.clicked.connect(self._browse)
+        self.lay.addLayout(row(self.path, browse, stretch_end=False))
+        found = find_game_folders()
+        if found and not self.path.text():
+            self.path.setText(found[0])
+        if found:
+            self.lay.addWidget(label("Found: " + ", ".join(found), "muted", wrap=True))
+        self.import_btn = QPushButton("Read My Keybinds")
+        self.import_btn.setObjectName("primary")
+        self.import_btn.clicked.connect(self._import)
+        self.progress = QProgressBar()
+        self.progress.setRange(0, 0)
+        self.progress.hide()
+        self.status = label("", wrap=True)
+        self.lay.addLayout(row(self.import_btn))
+        self.lay.addWidget(self.progress)
+        self.lay.addWidget(self.status)
+        self.lay.addStretch(1)
+        self.done = bool(self.service.index.actions)
+        if self.done:
+            self.status.setText(f"{len(self.service.index.actions)} actions already loaded.")
+
+    def _browse(self) -> None:
+        folder = QFileDialog.getExistingDirectory(
+            self, "Pick the LIVE folder (…\\StarCitizen\\LIVE)"
+        )
+        if folder:
+            from dudecmd.importer.channel import resolve_channel
+
+            self.path.setText(str(resolve_channel(Path(folder))))
+
+    def _import(self) -> None:
+        folder = self.path.text().strip()
+        if folder:
+            from dudecmd.importer.channel import resolve_channel
+
+            folder = str(resolve_channel(Path(folder)))
+            self.path.setText(folder)
+        v = validate_channel(Path(folder)) if folder else None
+        if v is None or not v.ok:
+            self.status.setStyleSheet(f"color: {PALETTE['error']};")
+            self.status.setText((v.errors[0] if v else "Pick a folder first.") + " " + LIVE_HINT)
+            return
+        self.import_btn.setEnabled(False)
+        self.progress.show()
+        self.status.setStyleSheet("")
+        self.status.setText("Reading the game files. The first time can take a minute\u2026")
+
+        def done(index, err):
+            self.progress.hide()
+            self.import_btn.setEnabled(True)
+            if err:
+                self.status.setStyleSheet(f"color: {PALETTE['error']};")
+                self.status.setText(f"Couldn't read your keybinds: {err}")
+                return
+            folder_s = str(Path(folder))
+            if folder_s not in self.wiz.cfg["channels"]:
+                self.wiz.cfg["channels"].append(folder_s)
+            self.wiz.cfg["active_channel"] = folder_s
+            self.wiz.apply()
+            ready = sum(1 for a in index.actions if a.status == "ready")
+            self.status.setStyleSheet(f"color: {PALETTE['success']};")
+            text = (
+                f"All set. Found {len(index.actions)} actions, and {ready} of them have a "
+                "keyboard or mouse bind."
+            )
+            for w in index.warnings:
+                text += f"\n\u26a0 {w}"
+            self.status.setText(text)
+            self.done = True
+            self.completeChanged.emit()
+
+        run_in_thread(lambda: self.service.import_index(folder), done)
+
+    def isComplete(self) -> bool:
+        return self.done
+
+
+class MicPage(_Page):
+    def __init__(self, wiz) -> None:
+        super().__init__(
+            wiz,
+            "Microphone",
+            "Choose the microphone you use in the game, then hold the button and say something.",
+        )
+        from dudecmd.speech.capture import list_input_devices
+
+        self.mic = QComboBox()
+        self.mic.addItem(DEFAULT, None)
+        for d in list_input_devices():
+            self.mic.addItem(d.name, d.name)
+        cur = wiz.cfg["audio"]["input_device"]
+        i = self.mic.findData(cur) if cur else 0
+        self.mic.setCurrentIndex(max(i, 0))
+        self.mic.currentIndexChanged.connect(self._changed)
+        self.lay.addWidget(self.mic)
+        self.lay.addWidget(label("Level", "muted"))
+        self.lay.addWidget(
+            LevelMeter(lambda: self.service.mic.buffer.level if self.service.mic else 0)
+        )
+        self.talk = QPushButton("\U0001f399  Hold and say \u201clanding gear\u201d")
+        self.talk.setObjectName("talk")
+        self.talk.pressed.connect(self._down)
+        self.talk.released.connect(self._up)
+        self.lay.addWidget(self.talk)
+        self.result = label("", wrap=True)
+        self.lay.addWidget(self.result)
+        self.lay.addWidget(
+            label(
+                "If the meter doesn't move when you talk, pick another microphone. Virtual "
+                "mics (SteelSeries Sonar, NVIDIA Broadcast\u2026) are fine.",
+                "muted",
+                wrap=True,
+            )
+        )
+        self.lay.addStretch(1)
+        self._qt = QtCall()
+
+    def _changed(self) -> None:
+        self.wiz.cfg["audio"]["input_device"] = self.mic.currentData()
+        self.wiz.apply()
+
+    def _down(self) -> None:
+        if not self.service.try_start():
+            self.result.setText("Still loading the speech model\u2026 try again in a moment.")
+            return
+        self.result.setText("Listening\u2026")
+
+    def _up(self) -> None:
+        def cb(t, _m):
+            text = t.text or "(nothing \u2013 is this the right microphone?)"
+            self._qt.call(lambda: self.result.setText(f"Heard: \u201c{text}\u201d"))
+
+        if not self.service.try_stop(cb):
+            self.result.setText("That was too short. Keep holding the button while you speak.")
+
+
+class PttPage(_Page):
+    def __init__(self, wiz) -> None:
+        super().__init__(
+            wiz,
+            "Push-to-Talk",
+            "Pick the key, mouse button or joystick button you'll hold while giving a "
+            "command. It still works in the game as usual.",
+        )
+        self.triggers = TriggerList(wiz.service, wiz.cfg["push_to_talk"]["triggers"], 120)
+        self.triggers.add_btn.setObjectName("primary")
+        self.triggers.changed.connect(self._update)
+        self.lay.addWidget(self.triggers)
+        self.lay.addStretch(1)
+        self._update()
+
+    def _update(self) -> None:
+        self.wiz.cfg["push_to_talk"]["triggers"] = self.triggers.texts()
+        self.wiz.apply()
+        self.completeChanged.emit()
+
+    def isComplete(self) -> bool:
+        return bool(self.triggers.texts())
+
+
+class RecognitionPage(_Page):
+    def __init__(self, wiz) -> None:
+        super().__init__(
+            wiz,
+            "Speech Model",
+            "Run a quick speed test to find the speech model that keeps commands quick on your PC.",
+        )
+        from dudecmd.speech.engine import available_tiers
+
+        self.tier = QComboBox()
+        for t in available_tiers() or ["standard"]:
+            self.tier.addItem(TIER_TEXT.get(t, t), t)
+        self.tier.setCurrentIndex(max(0, self.tier.findData(wiz.cfg["recognition"]["tier"])))
+        self.tier.currentIndexChanged.connect(self._tier)
+        test = QPushButton("Run Speed Test")
+        test.setObjectName("primary")
+        test.clicked.connect(self._test)
+        self.result = label("", wrap=True)
+        self.lay.addWidget(self.tier)
+        self.lay.addLayout(row(test))
+        self.lay.addWidget(self.result)
+        self.lay.addStretch(1)
+        self._qt = QtCall()
+
+    def _tier(self) -> None:
+        self.wiz.cfg["recognition"]["tier"] = self.tier.currentData()
+        self.wiz.apply()
+
+    def _test(self) -> None:
+        from dudecmd.speech.benchmark import SLOW_MS, load_wav, sample_path
+
+        if self.service.pipeline is None:
+            self.result.setText("Still loading\u2026")
+            return
+        audio = load_wav(sample_path())
+        times: list[float] = []
+        self.result.setText("Testing\u2026")
+
+        def got(t, _m):
+            times.append(t.decode_ms)
+            if len(times) < 3:
+                self.service.pipeline.probe(audio, got)
+                return
+            best = min(times)
+            if best <= SLOW_MS:
+                msg = f"{best:.0f} ms per command. Your PC handles this model well."
+            else:
+                msg = f"{best:.0f} ms per command \u2013 slow. Pick the Light model above."
+            self._qt.call(lambda: self.result.setText(msg))
+
+        self.service.pipeline.probe(audio, got)
+
+
+class VoicePage(_Page):
+    def __init__(self, wiz) -> None:
+        super().__init__(
+            wiz,
+            "Voice",
+            "Void Command can answer you out loud when it hears a command, so you never have "
+            "to look away from the game.",
+        )
+        from dudecmd.feedback.packs import CONFIRMED, REPEAT, discover_packs
+        from dudecmd.feedback.player import list_output_devices
+
+        self.pack = QComboBox()
+        for p in discover_packs():
+            self.pack.addItem(p.name, p.name)
+        self.pack.setCurrentIndex(max(0, self.pack.findData(wiz.cfg["feedback"]["pack"])))
+        self.out = QComboBox()
+        self.out.addItem(DEFAULT, None)
+        for _i, n in list_output_devices():
+            self.out.addItem(n, n)
+        cur = wiz.cfg["audio"]["output_device"]
+        self.out.setCurrentIndex(max(0, self.out.findData(cur)) if cur else 0)
+        for w in (self.pack, self.out):
+            w.currentIndexChanged.connect(self._changed)
+        self.lay.addWidget(label("Voice pack", "muted"))
+        self.lay.addWidget(self.pack)
+        self.lay.addWidget(label("Audio output", "muted"))
+        self.lay.addWidget(self.out)
+        b1 = QPushButton("\u25b6  Confirmed")
+        b1.clicked.connect(lambda: self.service.feedback.test(CONFIRMED))
+        b2 = QPushButton("\u25b6  Say Again")
+        b2.clicked.connect(lambda: self.service.feedback.test(REPEAT))
+        self.lay.addLayout(row(b1, b2))
+        self.lay.addWidget(
+            label("You can change the voice any time in Settings › Vocal Feedback.", "muted")
+        )
+        self.lay.addStretch(1)
+
+    def _changed(self) -> None:
+        self.wiz.cfg["feedback"]["pack"] = self.pack.currentData()
+        self.wiz.cfg["audio"]["output_device"] = self.out.currentData()
+        self.wiz.apply()
+
+
+class SetPage(_Page):
+    def __init__(self, wiz) -> None:
+        super().__init__(
+            wiz,
+            "Your Commands",
+            "How do you want to set up your voice commands? You can switch any time.",
+        )
+        self.picker = ModePicker(wiz.service.commands.mode)
+        self.lay.addWidget(self.picker)
+        self.lay.addWidget(
+            label(
+                "Tip: two or three words work best, so \u201cpower on\u201d beats \u201cturn "
+                "the power on\u201d.",
+                "muted",
+                wrap=True,
+            )
+        )
+        self.updates = QCheckBox("Check for updates when Void Command starts")
+        self.updates.setChecked(wiz.cfg.get("updates", {}).get("check_on_start", True))
+        self.lay.addSpacing(12)
+        self.lay.addWidget(self.updates)
+        self.lay.addWidget(
+            label(
+                "Each time it starts, Void Command can check GitHub for a newer version. "
+                "Updates only download when you click Update.",
+                "muted",
+                wrap=True,
+            )
+        )
+        self.lay.addStretch(1)
+
+
+class SetupWizard(QWizard):
+    def __init__(self, service: VoiceService, theme=None, parent=None) -> None:
+        super().__init__(parent)
+        self.service = service
+        self.cfg = copy.deepcopy(service.config)
+        self.setWindowTitle("Set Up Void Command")
+        self.setWizardStyle(QWizard.WizardStyle.ClassicStyle)
+        self.resize(760, 620)
+        header = theme.image("header") if theme else None
+        if header:
+            self.setPixmap(QWizard.WizardPixmap.BannerPixmap, QPixmap(str(header)))
+        self.set_page = SetPage(self)
+        for p in (
+            GamePage(self),
+            MicPage(self),
+            PttPage(self),
+            RecognitionPage(self),
+            VoicePage(self),
+            self.set_page,
+        ):
+            self.addPage(p)
+        pages = [self.page(i) for i in self.pageIds()]
+        for i, p in enumerate(pages, 1):
+            p.step.setText(f"Step {i} of {len(pages)}")
+        self.setOption(QWizard.WizardOption.NoBackButtonOnStartPage, True)
+        for button, text in (
+            (QWizard.WizardButton.BackButton, "Back"),
+            (QWizard.WizardButton.NextButton, "Next"),
+            (QWizard.WizardButton.FinishButton, "Start"),
+            (QWizard.WizardButton.CancelButton, "Cancel"),
+        ):
+            self.setButtonText(button, text)
+        for button in (QWizard.WizardButton.NextButton, QWizard.WizardButton.FinishButton):
+            self.button(button).setObjectName("primary")
+        # Classic style draws rules above and below the page: the cards are enough.
+        from PySide6.QtWidgets import QFrame, QWidget
+
+        def in_page(w) -> bool:
+            while w is not None:
+                if isinstance(w, _Page):
+                    return True
+                w = w.parent()
+            return False
+
+        for f in self.findChildren(QWidget):
+            if in_page(f):
+                continue
+            ruler = "Ruler" in f.metaObject().className() or f.maximumHeight() <= 3
+            if ruler or (isinstance(f, QFrame) and f.frameShape() == QFrame.Shape.HLine):
+                f.hide()
+        for button in (QWizard.WizardButton.NextButton, QWizard.WizardButton.FinishButton):
+            b = self.button(button)
+            b.style().unpolish(b)
+            b.style().polish(b)
+
+    def apply(self) -> None:
+        """Push the wizard's settings to the running service right away."""
+        self.service.apply_config(self.cfg)
+        self.cfg = copy.deepcopy(self.service.config)
+
+    def accept(self) -> None:
+        self.cfg.setdefault("updates", {})["check_on_start"] = self.set_page.updates.isChecked()
+        mode = self.set_page.picker.mode()
+        cs = self.service.commands
+        if cs.mode != mode:
+            cs.mode = mode
+            self.service.commands_changed()
+        self.apply()
+        super().accept()

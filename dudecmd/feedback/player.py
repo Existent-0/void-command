@@ -1,0 +1,194 @@
+"""Play feedback clips on the chosen output device."""
+
+from __future__ import annotations
+
+import logging
+import threading
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+from dudecmd.feedback.packs import (
+    ABORTED,
+    CONFIRMED,
+    GENERIC_CAPTIONS,
+    REPEAT,
+    Clip,
+    VoicePack,
+    read_wav,
+)
+
+SILENT = "silent"  # a command's reply: say nothing
+PACK = "pack:"  # a command's reply: "pack:<voice name>", that voice's recognized line
+
+
+def pack_reply(name: str) -> str:
+    return f"{PACK}{name}"
+
+
+log = logging.getLogger(__name__)
+
+
+def list_output_devices() -> list[tuple[int, str]]:
+    import sounddevice as sd
+
+    apis = sd.query_hostapis()
+    wanted = next((i for i, a in enumerate(apis) if "WASAPI" in a["name"]), sd.default.hostapi)
+    return [
+        (i, d["name"])
+        for i, d in enumerate(sd.query_devices())
+        if d["hostapi"] == wanted and d["max_output_channels"] > 0
+    ]
+
+
+def find_output_device(name: str | None) -> int | None:
+    if not name:
+        return None  # "System default"
+    for i, n in list_output_devices():
+        if n == name:
+            return i
+    for i, n in list_output_devices():
+        if name.lower() in n.lower():
+            return i
+    return None
+
+
+@dataclass
+class FeedbackSettings:
+    pack: VoicePack | None
+    output_device: str | None = None
+    volume: float = 0.8
+    confirmed_on: bool = True
+    repeat_on: bool = True
+    repeat_volume: float | None = None  # "didn't catch that" at its own volume
+    silent: bool = False  # Visual Only: captions, no sound at all
+
+
+def _prompt_tone(rate: int = 48000) -> Clip:
+    """Two rising notes: "waiting for you to say confirm"."""
+    parts = []
+    for f in (660.0, 990.0):
+        t = np.arange(int(rate * 0.11)) / rate
+        env = np.minimum(1.0, np.minimum(t, t[::-1]) / 0.012)
+        parts.append(0.35 * env * np.sin(2 * np.pi * f * t))
+        parts.append(np.zeros(int(rate * 0.04)))
+    return Clip(np.concatenate(parts).astype(np.float32), rate)
+
+
+class FeedbackPlayer:
+    def __init__(self, settings: FeedbackSettings) -> None:
+        self.settings = settings
+        self._cache: dict[Path, Clip] = {}
+        self._lock = threading.Lock()
+        self._packs: dict[str, VoicePack] = {}  # by name, for per-command voices
+        self.on_played: Callable[[str], None] = lambda text: None  # captions
+
+    def pack_named(self, name: str) -> VoicePack | None:
+        """A voice by name; rescans the folders once if it's new (just created)."""
+        pack = self._packs.get(name)
+        if pack is None:
+            from dudecmd.feedback.packs import discover_packs
+
+            self._packs = {p.name: p for p in discover_packs()}
+            pack = self._packs.get(name)
+        return pack
+
+    def _load(self, path: Path) -> Clip:
+        clip = self._cache.get(path)
+        if clip is None:
+            clip = read_wav(path)
+            self._cache[path] = clip
+        return clip
+
+    def clip_for(self, name: str) -> Clip | None:
+        path = self._path_for(name)
+        return self._load(path) if path else None
+
+    def _path_for(self, name: str) -> Path | None:
+        s = self.settings
+        if s.pack is None:
+            return None
+        # Two switches: "recognized" (it ran, or was aborted on purpose) and
+        # "not recognized" (say again, or the action has no usable bind).
+        recognized = name in (CONFIRMED, ABORTED)
+        if recognized and not s.confirmed_on:
+            return None
+        if not recognized and not s.repeat_on:
+            return None
+        return s.pack.pick(name)
+
+    def play(self, name: str) -> None:
+        """Non-blocking. Only called after push-to-talk is released."""
+        path = self._path_for(name)
+        if path is None:
+            return
+        self._caption(self.settings.pack, path, name)
+        volume = None if name in (CONFIRMED, ABORTED) else self.settings.repeat_volume
+        try:
+            self._play_clip(self._load(path), name, volume)
+        except Exception as exc:
+            log.warning("Couldn't read %s: %s", path, exc)
+
+    def prompt(self) -> None:
+        """A risky command is waiting for "confirm"."""
+        self._play_clip(_prompt_tone(), "prompt")
+
+    def _caption(self, pack: VoicePack | None, path: Path | None, slot: str) -> None:
+        text = pack.caption(path, slot) if pack is not None else GENERIC_CAPTIONS.get(slot, "")
+        if text:
+            try:
+                self.on_played(text)
+            except Exception:
+                log.exception("Caption listener failed")
+
+    def acknowledge(self, reply: str | None = None) -> None:
+        """The "recognized" reply for one command: its own sound, silence, or the voice
+        pack's line. Follows the Settings switch for recognized replies."""
+        if reply == SILENT or not self.settings.confirmed_on:
+            return
+        if reply and reply.startswith(PACK):
+            pack = self.pack_named(reply[len(PACK) :])
+            path = pack.pick(CONFIRMED) if pack is not None else None
+            if path is not None:
+                try:
+                    self._caption(pack, path, CONFIRMED)
+                    self._play_clip(self._load(path), path.name)
+                    return
+                except Exception as exc:
+                    log.warning("Couldn't read %s: %s", path, exc)
+        elif reply:
+            path = Path(reply)
+            if path.is_file():
+                try:
+                    self._caption(None, None, CONFIRMED)
+                    self._play_clip(self._load(path), path.name)
+                    return
+                except Exception as exc:  # unreadable file: fall back to the pack
+                    log.warning("Couldn't read %s: %s", path, exc)
+        self.play(CONFIRMED)
+
+    def play_file(self, path: Path) -> None:
+        """Play one specific clip file (the Settings sample buttons). Non-blocking."""
+        self._play_clip(self._load(path), path.name)
+
+    def _play_clip(self, clip: Clip, name: str, volume: float | None = None) -> None:
+        if self.settings.silent:
+            return
+        if volume is None:
+            volume = self.settings.volume
+        try:
+            import sounddevice as sd
+
+            with self._lock:
+                sd.play(
+                    clip.samples * float(volume),
+                    clip.rate,
+                    device=find_output_device(self.settings.output_device),
+                )
+        except Exception as exc:  # a missing device must never break commands
+            log.warning("Couldn't play %s: %s", name, exc)
+
+    def test(self, name: str = REPEAT) -> None:
+        self.play(name)

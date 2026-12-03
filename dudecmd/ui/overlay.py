@@ -1,0 +1,675 @@
+"""On-screen overlay: a small box over the game that shows what you said and whether it ran.
+
+Normally the box is see-through to the mouse and never takes focus, so the game keeps
+getting your keys. It appears while you hold push-to-talk (if wanted), shows the result
+with a coloured edge, then fades away.
+
+The Arrange Overlay hotkey (or Settings › Overlay › Arrange) turns on arrange mode: the
+box takes the mouse, shows drag handles on every edge and corner, and a small toolbar
+underneath sets the text size, text colour and background. Done, Esc or the hotkey again
+saves it.
+
+Overlays only show over Star Citizen in Borderless or Windowed mode; exclusive Fullscreen
+draws over everything else.
+"""
+
+from __future__ import annotations
+
+import math
+import time
+from collections import deque
+
+from PySide6.QtCore import (
+    QEasingCurve,
+    QPoint,
+    QPropertyAnimation,
+    QRect,
+    QRectF,
+    Qt,
+    QTimer,
+    Signal,
+)
+from PySide6.QtGui import (
+    QColor,
+    QCursor,
+    QFont,
+    QFontMetrics,
+    QGuiApplication,
+    QPainter,
+    QPainterPath,
+    QPen,
+)
+from PySide6.QtWidgets import (
+    QColorDialog,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QSlider,
+    QSpinBox,
+    QWidget,
+)
+
+from dudecmd.ui.widgets.common import PALETTE
+
+MIN_W, MIN_H = 180, 64
+DEFAULT_W, DEFAULT_H = 440, 104
+GRIP = 10  # px from an edge that resizes instead of moves
+RADIUS = 10
+FADE_MS = 800  # appears at once; fades out gently in under a second
+LEVEL_BARS = 28  # the live microphone level drawn while listening
+
+SHOW_CHOICES = {
+    "both": "What you said and the command",
+    "heard": "Only what you said",
+    "command": "Only the command",
+}
+FONT_RANGE = (9, 48)
+
+# What a result looks like: (status, caption)
+OK, MISS, FAIL = "ok", "miss", "fail"
+PROMPT = "prompt"  # a risky command is waiting for "confirm"
+CONFIRM_LINGER_S = 10
+CAPTION_FRESH_S = 4.0  # a voice caption belongs with the result shown around the same time
+
+# Settings › Overlay › Large and Clear
+LARGE_AND_CLEAR = {"font_size": 26, "opacity": 0.95, "show": "both", "linger_s": 7}
+
+
+def describe(e) -> tuple[str, str] | None:
+    """(status, caption) for a log entry, or None if the overlay should ignore it."""
+    if not e.ok and str(e.outcome).startswith("Open Mic"):
+        return None  # Open Mic stays quiet unless something runs
+    if e.ok:
+        return OK, ("Recognized · Test Mode, not sent" if e.dry else "Ran")
+    kind = getattr(e, "kind", "")
+    if kind == "reject" or not getattr(e, "accepted", False):
+        return MISS, ("Didn't catch that" if (e.transcript or "").strip() else "No words heard")
+    return FAIL, {
+        "unavailable": "No keybind for that",
+        "dropped": "Still busy with the last command",
+        "aborted": "Aborted",
+    }.get(kind, "Couldn't run that")
+
+
+def status_color(status: str) -> str:
+    return {
+        OK: PALETTE["success"],
+        MISS: PALETTE["warning"],
+        FAIL: PALETTE["error"],
+        PROMPT: PALETTE["warning"],
+        "listening": PALETTE["accent_light"],
+        "working": PALETTE["accent_light"],
+    }.get(status, PALETTE["accent_light"])
+
+
+def default_geometry() -> QRect:
+    screen = QGuiApplication.primaryScreen()
+    area = screen.availableGeometry() if screen else QRect(0, 0, 1920, 1080)
+    return QRect(area.center().x() - DEFAULT_W // 2, area.top() + 80, DEFAULT_W, DEFAULT_H)
+
+
+def fit_on_screen(r: QRect) -> QRect:
+    """Keep a saved box on a screen that still exists (monitors come and go)."""
+    for screen in QGuiApplication.screens():
+        if screen.availableGeometry().intersects(r):
+            return r
+    return default_geometry()
+
+
+class ColorButton(QPushButton):
+    """A swatch that opens a colour picker."""
+
+    changed = Signal(str)
+
+    def __init__(self, color: str, parent=None) -> None:
+        super().__init__(parent)
+        self.setObjectName("swatch")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setToolTip("Text colour")
+        self.setFixedSize(46, 26)
+        self.clicked.connect(self.pick)
+        self.set_color(color)
+
+    def set_color(self, color: str) -> None:
+        self.color = QColor(color).name()
+        self.setStyleSheet(
+            f"QPushButton#swatch {{ background: {self.color}; border: 2px solid "
+            f"{PALETTE['border']}; border-radius: 6px; }}"
+            f"QPushButton#swatch:hover {{ border-color: {PALETTE['accent_light']}; }}"
+        )
+
+    def pick(self) -> None:
+        c = QColorDialog.getColor(QColor(self.color), self.window(), "Overlay Text Colour")
+        if c.isValid():
+            self.set_color(c.name())
+            self.changed.emit(self.color)
+
+
+class ArrangeBar(QFrame):
+    """The toolbar under the box while arranging it."""
+
+    done = Signal()
+
+    def __init__(self, overlay: Overlay) -> None:
+        super().__init__(None)
+        self.overlay = overlay
+        self.setObjectName("overlayBar")
+        self.setWindowFlags(
+            Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.Tool
+            | Qt.WindowType.WindowStaysOnTopHint
+        )
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        cfg = overlay.cfg
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(12, 8, 8, 8)
+        lay.setSpacing(10)
+        lay.addWidget(QLabel("Text"))
+        self.size = QSpinBox()
+        self.size.setRange(*FONT_RANGE)
+        self.size.setSuffix(" pt")
+        self.size.setValue(int(cfg["font_size"]))
+        self.size.setToolTip("Text size")
+        self.size.valueChanged.connect(lambda v: overlay.set_style(font_size=v))
+        lay.addWidget(self.size)
+        self.color = ColorButton(cfg["color"])
+        self.color.changed.connect(lambda c: overlay.set_style(color=c))
+        lay.addWidget(self.color)
+        lay.addSpacing(6)
+        lay.addWidget(QLabel("Background"))
+        self.opacity = QSlider(Qt.Orientation.Horizontal)
+        self.opacity.setRange(0, 100)
+        self.opacity.setFixedWidth(110)
+        self.opacity.setValue(round(float(cfg["opacity"]) * 100))
+        self.opacity.setToolTip("How solid the background is")
+        self.opacity.valueChanged.connect(lambda v: overlay.set_style(opacity=v / 100))
+        lay.addWidget(self.opacity)
+        lay.addSpacing(6)
+        lay.addWidget(QLabel("Stays"))
+        self.linger = QSpinBox()
+        self.linger.setRange(1, 30)
+        self.linger.setSuffix(" s")
+        self.linger.setValue(int(cfg.get("linger_s", 4)))
+        self.linger.setToolTip("How long a result stays on screen before it fades")
+        self.linger.valueChanged.connect(lambda v: overlay.set_style(linger_s=v))
+        lay.addWidget(self.linger)
+        lay.addSpacing(6)
+        reset = QPushButton("Reset")
+        reset.setToolTip("Put the overlay back at the top of your main screen")
+        reset.clicked.connect(overlay.reset_geometry)
+        lay.addWidget(reset)
+        ok = QPushButton("Done")
+        ok.setObjectName("primary")
+        ok.clicked.connect(self.done)
+        lay.addWidget(ok)
+
+    def follow(self, box: QRect) -> None:
+        """Sit just under the box, or above it if there's no room below."""
+        self.adjustSize()
+        screen = QGuiApplication.screenAt(box.center()) or QGuiApplication.primaryScreen()
+        area = screen.availableGeometry()
+        x = box.center().x() - self.width() // 2
+        y = box.bottom() + 10
+        if y + self.height() > area.bottom():
+            y = box.top() - 10 - self.height()
+        x = max(area.left() + 4, min(area.right() - self.width() - 4, x))
+        y = max(area.top() + 4, y)
+        self.move(x, y)
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802 - Qt override
+        if event.key() in (Qt.Key.Key_Escape, Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            self.done.emit()
+        else:
+            super().keyPressEvent(event)
+
+
+class Overlay(QWidget):
+    """The box itself. `service.config["overlay"]` is read live, so Settings changes apply
+    straight away."""
+
+    arranged = Signal()  # arrange mode ended and the layout was saved
+
+    def __init__(self, service, save=None, *, title_font: str = "", body_font: str = "") -> None:
+        super().__init__(None)
+        self.service = service
+        self.title_font = title_font or "Segoe UI"
+        self.body_font = body_font or "Segoe UI"
+        self.save = save or (lambda: None)  # writes the config to disk
+        self.arranging = False
+        self.status = "idle"  # idle | listening | working | ok | miss | fail
+        self.caption = ""
+        self.heard = ""
+        self.command = ""
+        self.reply = ""  # caption: what the voice said back
+        self._reply_t = 0.0
+        self._pulse_t0 = time.monotonic()
+        self.levels: deque[float] = deque([0.0] * LEVEL_BARS, maxlen=LEVEL_BARS)
+        self._drag: tuple[str, QPoint, QRect] | None = None
+        self.bar: ArrangeBar | None = None
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        self.setMouseTracking(True)
+        self._set_click_through(True)
+        self.pulse = QTimer(self)
+        self.pulse.setInterval(33)
+        self.pulse.timeout.connect(self._tick)
+        self.linger = QTimer(self)
+        self.linger.setSingleShot(True)
+        self.linger.timeout.connect(self._fade_out)
+        self.fade = QPropertyAnimation(self, b"windowOpacity", self)
+        self.fade.setDuration(FADE_MS)
+        self.fade.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self.fade.finished.connect(self._faded)
+        self.setGeometry(self.saved_geometry())
+
+    # -- settings --
+    @property
+    def cfg(self) -> dict:
+        return self.service.config["overlay"]
+
+    @property
+    def enabled(self) -> bool:
+        # Visual Only (Settings › Accessibility) needs the overlay, so it's always on then.
+        return bool(self.cfg.get("enabled") or self._access.get("visual_only"))
+
+    @property
+    def _access(self) -> dict:
+        return self.service.config.get("access") or {}
+
+    def _still(self) -> bool:
+        from dudecmd.ui.access import reduce_motion
+
+        return reduce_motion(self.service.config)
+
+    def saved_geometry(self) -> QRect:
+        g = self.cfg.get("geometry")
+        if isinstance(g, (list, tuple)) and len(g) == 4:
+            r = QRect(int(g[0]), int(g[1]), max(MIN_W, int(g[2])), max(MIN_H, int(g[3])))
+            return fit_on_screen(r)
+        return default_geometry()
+
+    def set_style(self, **values) -> None:
+        self.cfg.update(values)
+        self.update()
+
+    def reset_geometry(self) -> None:
+        self.setGeometry(default_geometry())
+        if self.bar is not None:
+            self.bar.follow(self.geometry())
+
+    def settings_changed(self) -> None:
+        """Settings were saved: pick up the new look, or hide if turned off."""
+        if not self.enabled and not self.arranging:
+            self._hide_now()
+        self.update()
+
+    def _set_click_through(self, on: bool) -> None:
+        visible = self.isVisible()
+        self.setWindowFlags(
+            Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.Tool
+            | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.NoDropShadowWindowHint
+            | (Qt.WindowType.WindowDoesNotAcceptFocus if on else Qt.WindowType.Widget)
+            | (Qt.WindowType.WindowTransparentForInput if on else Qt.WindowType.Widget)
+        )
+        if visible:
+            self.show()  # changing flags hides the window
+
+    def _tick(self) -> None:
+        if self.status == "listening":
+            mic = getattr(self.service, "mic", None)
+            level = float(mic.buffer.level) if mic is not None else 0.0
+            self.levels.append(max(0.0, min(1.0, level)))
+        self.update()
+
+    # -- what it shows --
+    def set_state(self, state: str) -> None:
+        """Service state: Listening while push-to-talk is held, Processing after."""
+        if not self.enabled or self.arranging or self.service.muted:
+            return
+        if state == "Listening" and self.cfg.get("show_listening", True):
+            self._show("listening", "Listening…", "", "")
+        elif state == "Processing" and self.status == "listening":
+            self._show("working", "Working it out…", "", "")
+        elif state == "Idle" and self.status in ("listening", "working"):
+            self.linger.start(600)  # released too early, or Open Mic noise: just go away
+
+    def show_entry(self, e) -> None:
+        if not self.enabled or self.arranging:
+            return
+        what = describe(e)
+        if what is None:
+            if self.status in ("listening", "working"):
+                self.linger.start(600)
+            return
+        status, caption = what
+        from dudecmd.ui.access import with_symbol
+
+        caption = with_symbol(status, caption, self.service.config)
+        heard = (e.transcript or "").strip()
+        command = e.command if status != MISS else ""
+        if time.monotonic() - self._reply_t > CAPTION_FRESH_S:
+            self.reply = ""
+        self._show(status, caption, heard, command, keep_reply=True)
+        self.linger.start(int(float(self.cfg.get("linger_s", 4)) * 1000))
+
+    def show_caption(self, text: str) -> None:
+        """What the voice just said, written out (Settings › Accessibility › Captions)."""
+        from dudecmd.ui.access import captions_on
+
+        if not captions_on(self.service.config):
+            return
+        self.reply, self._reply_t = text, time.monotonic()
+        if self.isVisible() and self.status not in ("idle", "listening", "working"):
+            self.linger.start(int(float(self.cfg.get("linger_s", 4)) * 1000))
+            self.update()
+
+    def show_prompt(self, text: str) -> None:
+        """A risky command is waiting: "Say “confirm” to run Self Destruct"."""
+        if self.arranging:
+            return
+        self._show(PROMPT, "⚠ Waiting for “confirm”", "", text)
+        self.linger.start(CONFIRM_LINGER_S * 1000)
+
+    def _show(
+        self, status: str, caption: str, heard: str, command: str, keep_reply: bool = False
+    ) -> None:
+        self.status, self.caption, self.heard, self.command = status, caption, heard, command
+        if not keep_reply:
+            self.reply = ""
+        self.linger.stop()
+        self.fade.stop()
+        self.setWindowOpacity(1.0)
+        if status == "listening":
+            self.levels.extend([0.0] * LEVEL_BARS)
+        if status == "listening" or (status == "working" and not self._still()):
+            self._pulse_t0 = time.monotonic()
+            self.pulse.start()
+        else:
+            self.pulse.stop()
+        if not self.isVisible():
+            self.setGeometry(self.saved_geometry())
+            self.show()
+        self.raise_()  # stay above a borderless game window
+        self.update()
+
+    def _fade_out(self) -> None:
+        if self.arranging:
+            return
+        if self._still():  # Reduce motion: just go
+            self._hide_now()
+            return
+        self.fade.setStartValue(self.windowOpacity())
+        self.fade.setEndValue(0.0)
+        self.fade.start()
+
+    def _faded(self) -> None:
+        if self.windowOpacity() <= 0.01 and not self.arranging:
+            self._hide_now()
+
+    def _hide_now(self) -> None:
+        self.pulse.stop()
+        self.linger.stop()
+        self.fade.stop()
+        self.status = "idle"
+        self.hide()
+        self.setWindowOpacity(1.0)
+
+    # -- arrange mode --
+    def toggle_arrange(self) -> None:
+        if self.arranging:
+            self.end_arrange()
+        else:
+            self.arrange()
+
+    def arrange(self) -> None:
+        self.arranging = True
+        self.linger.stop()
+        self.fade.stop()
+        self.pulse.stop()
+        self.setWindowOpacity(1.0)
+        self.setGeometry(self.saved_geometry())
+        self._set_click_through(False)
+        self.show()
+        self.raise_()
+        if self.bar is None:
+            self.bar = ArrangeBar(self)
+            self.bar.done.connect(self.end_arrange)
+        self.bar.follow(self.geometry())
+        self.bar.show()
+        self.bar.raise_()
+        self.bar.activateWindow()
+        self.update()
+
+    def end_arrange(self) -> None:
+        if not self.arranging:
+            return
+        self.arranging = False
+        g = self.geometry()
+        self.cfg["geometry"] = [g.x(), g.y(), g.width(), g.height()]
+        self.save()
+        if self.bar is not None:
+            self.bar.hide()
+        self._set_click_through(True)
+        self._hide_now()
+        self.arranged.emit()
+
+    def _edge(self, pos: QPoint) -> str:
+        """Which part of the box the mouse is on: "" (inside) or a mix of l/r/t/b."""
+        w, h = self.width(), self.height()
+        e = ""
+        if pos.y() < GRIP:
+            e += "t"
+        elif pos.y() > h - GRIP:
+            e += "b"
+        if pos.x() < GRIP:
+            e += "l"
+        elif pos.x() > w - GRIP:
+            e += "r"
+        return e
+
+    CURSORS = {
+        "": Qt.CursorShape.SizeAllCursor,
+        "l": Qt.CursorShape.SizeHorCursor,
+        "r": Qt.CursorShape.SizeHorCursor,
+        "t": Qt.CursorShape.SizeVerCursor,
+        "b": Qt.CursorShape.SizeVerCursor,
+        "tl": Qt.CursorShape.SizeFDiagCursor,
+        "br": Qt.CursorShape.SizeFDiagCursor,
+        "tr": Qt.CursorShape.SizeBDiagCursor,
+        "bl": Qt.CursorShape.SizeBDiagCursor,
+    }
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt override
+        if not self.arranging or event.button() != Qt.MouseButton.LeftButton:
+            return
+        self._drag = (self._edge(event.position().toPoint()), QCursor.pos(), self.geometry())
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802 - Qt override
+        if not self.arranging:
+            return
+        if self._drag is None:
+            self.setCursor(self.CURSORS[self._edge(event.position().toPoint())])
+            return
+        edge, start, g0 = self._drag
+        d = QCursor.pos() - start
+        self.setGeometry(resize_rect(g0, edge, d.x(), d.y()))
+        if self.bar is not None:
+            self.bar.follow(self.geometry())
+
+    def mouseReleaseEvent(self, _event) -> None:  # noqa: N802 - Qt override
+        self._drag = None
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802 - Qt override
+        if self.arranging and event.key() in (Qt.Key.Key_Escape, Qt.Key.Key_Return):
+            self.end_arrange()
+
+    # -- drawing --
+    def _draw_levels(self, p: QPainter, area: QRectF, color: QColor) -> None:
+        """Bars showing the live microphone level: proof it can hear you."""
+        h = min(area.height(), 34.0)
+        if h < 8:
+            return
+        gap = 3.0
+        bar_w = max(2.0, (min(area.width(), 260.0) - gap * (LEVEL_BARS - 1)) / LEVEL_BARS)
+        mid = area.top() + h / 2
+        c = QColor(color)
+        p.setPen(Qt.PenStyle.NoPen)
+        working = self.status == "working"
+        for i, level in enumerate(self.levels):
+            if working:  # a calm wave while it works out what you said
+                t = time.monotonic() - self._pulse_t0
+                level = 0.25 + 0.2 * math.sin(t * 6 - i * 0.45)
+            bh = max(3.0, h * min(1.0, level * 1.6))
+            c.setAlphaF(0.35 + 0.65 * min(1.0, level * 1.6))
+            p.setBrush(c)
+            x = area.left() + i * (bar_w + gap)
+            p.drawRoundedRect(QRectF(x, mid - bh / 2, bar_w, bh), bar_w / 2, bar_w / 2)
+
+    def paintEvent(self, _event) -> None:  # noqa: N802 - Qt override
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
+        cfg = self.cfg
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        bg = QColor(PALETTE["background"])
+        bg.setAlphaF(max(0.0, min(1.0, float(cfg.get("opacity", 0.8)))))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(bg)
+        p.drawRoundedRect(r, RADIUS, RADIUS)
+
+        status = self.status if not self.arranging else OK
+        accent = QColor(status_color(status))
+        if self.status in ("listening", "working") and not self.arranging and not self._still():
+            # A slow breathing pulse while it listens.
+            phase = (time.monotonic() - self._pulse_t0) * (2.2 if self.status == "working" else 1.4)
+            accent.setAlphaF(0.45 + 0.55 * (0.5 + 0.5 * math.sin(phase * math.pi)))
+        # Coloured edge on the left: the result at a glance.
+        shape = QPainterPath()
+        shape.addRoundedRect(r, RADIUS, RADIUS)
+        p.save()
+        p.setClipPath(shape)
+        p.fillRect(QRectF(r.left(), r.top(), 5, r.height()), accent)
+        p.restore()
+        border = QColor(PALETTE["accent_light"] if self.arranging else PALETTE["border"])
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(
+            QPen(
+                border,
+                2 if self.arranging else 1,
+                Qt.PenStyle.DashLine if self.arranging else Qt.PenStyle.SolidLine,
+            )
+        )
+        p.drawRoundedRect(r, RADIUS, RADIUS)
+
+        title_font, body_family = self.title_font, self.body_font
+        size = int(cfg.get("font_size", 15))
+        text_color = QColor(cfg.get("color", PALETTE["text"]))
+        left = r.left() + 18
+        width = r.width() - 30
+        y = r.top() + 10
+
+        if self.arranging:
+            caption, heard, command = "Overlay preview", "landing gear", "Landing System (Toggle)"
+        else:
+            caption, heard, command = self.caption, self.heard, self.command
+
+        show = cfg.get("show", "both")
+        lines: list[tuple[str, QFont, QColor]] = []
+        if heard and show in ("both", "heard"):
+            f = QFont(body_family, size)
+            lines.append((f"“{heard}”", f, text_color))
+        if command and show in ("both", "command"):
+            f = QFont(title_font, max(8, round(size * (0.8 if show == "both" and heard else 1.0))))
+            f.setWeight(QFont.Weight.DemiBold)
+            c = (
+                QColor(text_color)
+                if show == "command" or not heard
+                else QColor(status_color(status))
+            )
+            lines.append((("→ " if show == "both" and heard else "") + command, f, c))
+        if self.reply and not self.arranging:
+            f = QFont(body_family, max(8, round(size * 0.85)))
+            f.setItalic(True)
+            lines.append((f"🔊 {self.reply}", f, QColor(PALETTE["muted"])))
+        # A small box may not fit the caption line: then it joins the status row instead.
+        if self.reply and not self.arranging:
+            cap_h = QFontMetrics(QFont(title_font, max(8, round(size * 0.62)))).height() + 4
+            need = cap_h + sum(QFontMetrics(f).height() + 2 for _t, f, _c in lines)
+            if y + need > r.bottom() - 4:
+                lines.pop()
+                caption = f"{caption}  ·  🔊 {self.reply}"
+
+        # Caption row: status dot and what happened.
+        cap = QFont(title_font, max(8, round(size * 0.62)))
+        cap.setWeight(QFont.Weight.DemiBold)
+        cap.setLetterSpacing(QFont.SpacingType.PercentageSpacing, 104)
+        fm = QFontMetrics(cap)
+        dot = max(7, fm.ascent() * 0.6)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(accent)
+        p.drawEllipse(QRectF(left, y + (fm.height() - dot) / 2, dot, dot))
+        p.setFont(cap)
+        p.setPen(QColor(status_color(status)))
+        cap_rect = QRectF(left + dot + 8, y, width - dot - 8, fm.height())
+        p.drawText(
+            cap_rect,
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+            fm.elidedText(caption, Qt.TextElideMode.ElideRight, int(cap_rect.width())),
+        )
+        y += fm.height() + 4
+
+        if self.status in ("listening", "working") and not self.arranging:
+            self._draw_levels(p, QRectF(left, y + 2, width, r.bottom() - y - 10), accent)
+
+        for text, f, c in lines:
+            fm = QFontMetrics(f)
+            if y + fm.height() > r.bottom() - 4:
+                break
+            p.setFont(f)
+            p.setPen(c)
+            p.drawText(
+                QRectF(left, y, width, fm.height()),
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                fm.elidedText(text, Qt.TextElideMode.ElideRight, int(width)),
+            )
+            y += fm.height() + 2
+
+        if self.arranging:
+            hint = QFont(body_family, 8)
+            p.setFont(hint)
+            p.setPen(QColor(PALETTE["muted"]))
+            p.drawText(
+                r.adjusted(14, 0, -14, -6),
+                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignBottom,
+                "Drag to move · drag an edge or corner to resize",
+            )
+            # Corner handles
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(PALETTE["accent_light"]))
+            for cx, cy in (
+                (r.left(), r.top()),
+                (r.right(), r.top()),
+                (r.left(), r.bottom()),
+                (r.right(), r.bottom()),
+            ):
+                p.drawEllipse(QRectF(cx - 4, cy - 4, 8, 8))
+        p.end()
+
+
+def resize_rect(g: QRect, edge: str, dx: int, dy: int) -> QRect:
+    """The box after dragging `edge` (inside = move) by (dx, dy), never below the minimum."""
+    if not edge:
+        return g.translated(dx, dy)
+    left, top, right, bottom = g.left(), g.top(), g.right(), g.bottom()
+    if "l" in edge:
+        left = min(left + dx, right - MIN_W + 1)
+    if "r" in edge:
+        right = max(right + dx, left + MIN_W - 1)
+    if "t" in edge:
+        top = min(top + dy, bottom - MIN_H + 1)
+    if "b" in edge:
+        bottom = max(bottom + dy, top + MIN_H - 1)
+    return QRect(QPoint(left, top), QPoint(right, bottom))

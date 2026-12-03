@@ -1,0 +1,338 @@
+"""commands.json: voice commands (phrase -> action) and sequences (phrase -> steps).
+
+Commands reference action ids ("spaceship_general/v_toggle_landing_system"), never keys,
+so a shared set works with each player's own binds.
+"""
+
+from __future__ import annotations
+
+import itertools
+import os
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+from dudecmd.store.files import data_root, read_json, user_files_root, write_json
+
+
+@dataclass
+class Command:
+    id: str
+    action_id: str
+    phrases: list[str]
+    enabled: bool = True
+    bind_choice: str | None = None  # "keyboard:lalt+n"; default: first usable bind
+    hold_ms: int | None = None
+    toggle_override: bool | None = None  # no longer set; kept so older files still load
+    uses: int = 0  # recognitions so far; most-used phrases go first in the prompt
+    reply: str | None = None  # None: the voice pack's line; "silent"; or a .wav file path
+    # Hold actions only: keep the key down until you say "release".
+    sticky: bool = False
+    # Per-phrase matching: {"phrase": "strict" | "relaxed"}; anything else is normal.
+    phrase_modes: dict[str, str] = field(default_factory=dict)
+
+    def to_json(self) -> dict:
+        d = asdict(self)
+        skip = {"uses": 0, "sticky": False, "phrase_modes": {}}
+        return {k: v for k, v in d.items() if v is not None and not (k in skip and v == skip[k])}
+
+
+# -- sequences ------------------------------------------------------------------------------
+# A sequence is a short procedure ("attack mode": weapons, engines and shields to max).
+# It runs exactly once per recognised phrase. There is deliberately no loop, repeat count,
+# timer or "run another sequence" step, and the limits below are enforced on load.
+
+ACTION_STEP = "action"
+WAIT_STEP = "wait"
+MAX_STEPS = 50  # waits included
+MAX_ACTIONS = 20  # action steps per sequence
+MAX_RUNTIME_MS = 60_000
+DEFAULT_DELAY_MS = 150
+
+
+def _ms(v, default: int = 0) -> int:
+    try:
+        return max(0, min(MAX_RUNTIME_MS, int(v)))
+    except (TypeError, ValueError):
+        return default
+
+
+@dataclass
+class SequenceStep:
+    type: str = ACTION_STEP  # action | wait
+    action_id: str | None = None
+    bind_choice: str | None = None
+    hold_ms: int | None = None  # can lengthen the game's minimum hold, never shorten it
+    delay_after_ms: int = DEFAULT_DELAY_MS
+    wait_ms: int = 0
+    enabled: bool = True
+
+    def to_json(self) -> dict:
+        if self.type == WAIT_STEP:
+            d = {"type": WAIT_STEP, "wait_ms": self.wait_ms}
+        else:
+            d = {"type": ACTION_STEP, "action_id": self.action_id}
+            if self.bind_choice:
+                d["bind_choice"] = self.bind_choice
+            if self.hold_ms is not None:
+                d["hold_ms"] = self.hold_ms
+            d["delay_after_ms"] = self.delay_after_ms
+        if not self.enabled:
+            d["enabled"] = False
+        return d
+
+    @classmethod
+    def from_json(cls, d) -> SequenceStep | None:
+        """None for anything that isn't a plain action or wait step."""
+        if not isinstance(d, dict):
+            return None
+        enabled = bool(d.get("enabled", True))
+        if d.get("type") == WAIT_STEP:
+            return cls(WAIT_STEP, wait_ms=_ms(d.get("wait_ms")), enabled=enabled)
+        if d.get("type") == ACTION_STEP and d.get("action_id"):
+            hold = d.get("hold_ms")
+            return cls(
+                ACTION_STEP,
+                str(d["action_id"]),
+                d.get("bind_choice") or None,
+                _ms(hold) if hold is not None else None,
+                _ms(d.get("delay_after_ms", DEFAULT_DELAY_MS), DEFAULT_DELAY_MS),
+                enabled=enabled,
+            )
+        return None
+
+
+@dataclass
+class Sequence:
+    id: str
+    name: str
+    phrases: list[str] = field(default_factory=list)
+    steps: list[SequenceStep] = field(default_factory=list)
+    enabled: bool = True
+    uses: int = 0
+    reply: str | None = None  # as Command.reply
+    phrase_modes: dict[str, str] = field(default_factory=dict)  # as Command.phrase_modes
+
+    @property
+    def action_count(self) -> int:
+        return sum(1 for s in self.steps if s.type == ACTION_STEP)
+
+    def to_json(self) -> dict:
+        d = {
+            "id": self.id,
+            "name": self.name,
+            "phrases": list(self.phrases),
+            "steps": [s.to_json() for s in self.steps],
+            "enabled": self.enabled,
+        }
+        if self.uses:
+            d["uses"] = self.uses
+        if self.reply:
+            d["reply"] = self.reply
+        if self.phrase_modes:
+            d["phrase_modes"] = dict(self.phrase_modes)
+        return d
+
+    @classmethod
+    def from_json(cls, d) -> Sequence | None:
+        if not isinstance(d, dict) or not d.get("id"):
+            return None
+        steps, actions = [], 0
+        for st in map(SequenceStep.from_json, d.get("steps") or []):
+            if st is None:
+                continue
+            if st.type == ACTION_STEP:
+                if actions >= MAX_ACTIONS:
+                    continue
+                actions += 1
+            steps.append(st)
+        return cls(
+            str(d["id"]),
+            str(d.get("name") or "Sequence"),
+            [str(p) for p in d.get("phrases") or []],
+            steps[:MAX_STEPS],
+            bool(d.get("enabled", True)),
+            int(d.get("uses") or 0),
+            str(d["reply"]) if d.get("reply") else None,
+            _modes(d.get("phrase_modes")),
+        )
+
+
+PHRASE_MODES = ("strict", "relaxed")
+
+
+def _modes(raw) -> dict[str, str]:
+    if not isinstance(raw, dict):
+        return {}
+    return {str(p): m for p, m in raw.items() if m in PHRASE_MODES}
+
+
+def _title_name(name: str) -> str:
+    """The old default set name was "My commands"; show it in Title Case."""
+    return "My Commands" if name == "My commands" else name
+
+
+SPECIFIC = "specific"  # start empty, add actions one by one
+STANDARD = "standard"  # every action you have a bind for (the default)
+TOTAL = "total"  # every action in the game, bound or not
+MODES = (SPECIFIC, STANDARD, TOTAL)
+
+
+@dataclass
+class CommandSet:
+    commands: list[Command] = field(default_factory=list)
+    sequences: list[Sequence] = field(default_factory=list)
+    name: str = "My Commands"
+    mode: str = STANDARD
+
+    def for_action(self, action_id: str) -> Command | None:
+        return next((c for c in self.commands if c.action_id == action_id), None)
+
+    def add(self, action_id: str, phrases: list[str] | None = None) -> Command:
+        cmd = self.for_action(action_id)
+        if cmd is None:
+            cmd = Command(self.new_id(), action_id, list(phrases or []))
+            self.commands.append(cmd)
+        return cmd
+
+    def remove(self, command_id: str) -> None:
+        self.commands = [c for c in self.commands if c.id != command_id]
+
+    def get(self, command_id: str) -> Command | None:
+        return next((c for c in self.commands if c.id == command_id), None)
+
+    def sequence(self, sequence_id: str) -> Sequence | None:
+        return next((s for s in self.sequences if s.id == sequence_id), None)
+
+    def add_sequence(self, name: str = "New sequence") -> Sequence:
+        used = {s.id for s in self.sequences}
+        n = len(self.sequences) + 1
+        while f"s_{n:02d}" in used:
+            n += 1
+        seq = Sequence(f"s_{n:02d}", name)
+        self.sequences.append(seq)
+        return seq
+
+    def remove_sequence(self, sequence_id: str) -> None:
+        self.sequences = [s for s in self.sequences if s.id != sequence_id]
+
+    def _voiced(self) -> list:
+        return [*self.commands, *self.sequences]
+
+    def phrases(self) -> dict[str, list[str]]:
+        """Enabled commands' and sequences' phrases, keyed by id (what the matcher needs)."""
+        return {c.id: list(c.phrases) for c in self._voiced() if c.enabled and c.phrases}
+
+    def all_phrases(self) -> dict[str, list[str]]:
+        """Every phrase, enabled or not, for the conflict check."""
+        return {c.id: list(c.phrases) for c in self._voiced() if c.phrases}
+
+    def phrase_modes(self) -> dict[str, dict[str, str]]:
+        """Per-phrase strict/relaxed settings, keyed by id, for the matcher."""
+        return {
+            c.id: {p: m for p, m in c.phrase_modes.items() if p in c.phrases}
+            for c in self._voiced()
+            if c.enabled and c.phrase_modes
+        }
+
+    def phrases_by_use(self) -> list[str]:
+        ranked = sorted((c for c in self._voiced() if c.enabled), key=lambda c: -c.uses)
+        return list(itertools.chain.from_iterable(c.phrases for c in ranked))
+
+    def new_id(self) -> str:
+        used = {c.id for c in self.commands}
+        n = len(self.commands) + 1
+        while f"c_{n:02d}" in used:
+            n += 1
+        return f"c_{n:02d}"
+
+    def to_json(self) -> dict:
+        return {
+            "schema": 1,
+            "name": self.name,
+            "mode": self.mode,
+            "commands": [c.to_json() for c in self.commands],
+            "sequences": [s.to_json() for s in self.sequences],
+        }
+
+    @classmethod
+    def from_json(cls, data: dict | None) -> CommandSet:
+        data = data or {}
+        fields = Command.__dataclass_fields__
+        commands = [
+            Command(
+                **{
+                    **{k: v for k, v in c.items() if k in fields},
+                    "phrase_modes": _modes(c.get("phrase_modes")),
+                }
+            )
+            for c in data.get("commands", [])
+            if c.get("id") and c.get("action_id")
+        ]
+        mode = data.get("mode") if data.get("mode") in MODES else STANDARD
+        # Older files called them "macros".
+        raw = data.get("sequences", data.get("macros")) or []
+        sequences = [s for s in map(Sequence.from_json, raw) if s]
+        return cls(
+            commands,
+            sequences,
+            _title_name(str(data.get("name") or "My Commands")),
+            mode,
+        )
+
+
+DEFAULT_SET_NAME = "My commands.json"
+
+
+def commands_path() -> Path:
+    """The default command set (used until the user saves or loads another)."""
+    if os.environ.get("DUDECMD_HOME"):
+        return data_root() / "commands.json"
+    return user_files_root() / DEFAULT_SET_NAME
+
+
+def migrate_user_files(config: dict) -> list[str]:
+    """Copy command sets from the old place (%APPDATA%\\VoidCommand) into Documents.
+
+    Copies, never moves: the old files stay as they were. Returns what was copied.
+    """
+    if os.environ.get("DUDECMD_HOME"):
+        return []
+    import shutil
+
+    old_root = data_root()
+    new_root = user_files_root()
+    copied: list[str] = []
+    moves: dict[Path, Path] = {}
+    old_default = old_root / "commands.json"
+    data = read_json(old_default) if old_default.is_file() else None
+    if data and (data.get("commands") or data.get("sequences") or data.get("macros")):
+        moves[old_default] = new_root / DEFAULT_SET_NAME
+    old_sets = old_root / "sets"
+    if old_sets.is_dir():
+        for f in old_sets.glob("*.json"):
+            name = f.name.replace(".dudecmd.json", ".json")
+            moves[f] = new_root / name
+    for src, dst in moves.items():
+        if dst.exists():
+            continue
+        new_root.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dst)
+        copied.append(dst.name)
+    chosen = config.get("command_set")
+    if chosen and Path(chosen) in moves:
+        config["command_set"] = str(moves[Path(chosen)])
+    return copied
+
+
+def load_commands(path: Path | None = None) -> CommandSet:
+    return CommandSet.from_json(read_json(path or commands_path()))
+
+
+def save_commands(cs: CommandSet, path: Path | None = None) -> None:
+    write_json(path or commands_path(), cs.to_json())
+
+
+def active_set_path(config: dict) -> Path:
+    """The command-set file the user has open (Save As / Open can switch it)."""
+    chosen = config.get("command_set")
+    return Path(chosen) if chosen else commands_path()

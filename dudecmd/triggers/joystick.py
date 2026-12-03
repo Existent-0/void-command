@@ -1,0 +1,265 @@
+"""Joystick and HOTAS buttons through SDL2, read in the background while the game has focus.
+
+A button is identified by the device's GUID + name + which of the devices with that GUID it
+is (two vJoy devices share one GUID) + the button number, so a trigger survives a USB port
+change. Trigger text: ``joy:<guid>:<occurrence>:<button>:<name>`` (name last; it may
+contain colons). Buttons are numbered from 1, like Star Citizen's ``button12``.
+
+SDL's event queue is global, so one thread (``JoystickHub``) owns SDL and fans events out
+to every listener: push-to-talk, the hotkeys, and the "press a button" capture dialog.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import logging
+import threading
+from collections.abc import Callable
+from dataclasses import dataclass
+
+log = logging.getLogger(__name__)
+
+POLL_S = 0.004  # ~250 Hz while something listens for buttons
+IDLE_S = 0.1  # nothing listening: just keep SDL's device list current
+
+
+@dataclass(frozen=True)
+class JoyButton:
+    guid: str
+    occurrence: int  # 1 = first connected device with this GUID
+    button: int  # 1-based
+    name: str = ""
+
+    def text(self) -> str:
+        return f"joy:{self.guid}:{self.occurrence}:{self.button}:{self.name}"
+
+    @property
+    def key_id(self) -> tuple:
+        return ("joy", self.guid, self.occurrence, self.button)
+
+    def label(self) -> str:
+        dev = self.name or "Joystick"
+        if self.occurrence > 1:
+            dev += f" #{self.occurrence}"
+        return f"[{dev}] Button {self.button}"
+
+    @classmethod
+    def parse(cls, text: str) -> JoyButton:
+        parts = text.split(":", 4)
+        if len(parts) < 4 or parts[0] != "joy":
+            raise ValueError(f"Not a joystick trigger: {text!r}")
+        try:
+            occurrence, button = int(parts[2]), int(parts[3])
+        except ValueError as exc:
+            raise ValueError(f"Bad joystick trigger: {text!r}") from exc
+        if occurrence < 1 or button < 1:
+            raise ValueError(f"Bad joystick trigger: {text!r}")
+        return cls(parts[1].lower(), occurrence, button, parts[4] if len(parts) > 4 else "")
+
+
+def is_joystick_text(text: str) -> bool:
+    return text.startswith("joy:")
+
+
+def trigger_label(text: str) -> str:
+    """What the user sees for a stored trigger: "capslock", "[vJoy Device #2] Button 12"."""
+    if is_joystick_text(text):
+        try:
+            return JoyButton.parse(text).label()
+        except ValueError:
+            return text
+    from dudecmd.importer.display import key_name
+
+    parts = []
+    for tok in text.split("+"):
+        tok = tok.strip()
+        if tok.lower().startswith("mouse") and tok[5:].isdigit():
+            parts.append(f"Mouse {tok[5:]}")
+        else:
+            parts.append(key_name(tok))
+    return " + ".join(parts)
+
+
+class DeviceTable:
+    """SDL instance id -> (guid, occurrence, name). Pure logic, testable without SDL.
+
+    Devices sharing a GUID are numbered by their device path (stable across restarts and
+    replugs), falling back to the order they were connected.
+    """
+
+    def __init__(self) -> None:
+        self.devices: dict[int, tuple[str, str, str]] = {}  # id -> (guid, name, path)
+        self.order: list[int] = []  # instance ids in the order they were added
+
+    def add(self, instance_id: int, guid: str, name: str, path: str = "") -> None:
+        if instance_id not in self.order:
+            self.order.append(instance_id)
+        self.devices[instance_id] = (guid.lower(), name, path)
+
+    def remove(self, instance_id: int) -> None:
+        self.devices.pop(instance_id, None)
+        if instance_id in self.order:
+            self.order.remove(instance_id)
+
+    def occurrence(self, instance_id: int) -> int:
+        guid = self.devices[instance_id][0]
+        same = [i for i in self.order if self.devices[i][0] == guid]
+        same.sort(key=lambda i: (self.devices[i][2] or "￿", self.order.index(i)))
+        return same.index(instance_id) + 1
+
+    def button(self, instance_id: int, button_index: int) -> JoyButton | None:
+        info = self.devices.get(instance_id)
+        if info is None:
+            return None
+        guid, name, _ = info
+        return JoyButton(guid, self.occurrence(instance_id), button_index + 1, name)
+
+    def connected(self) -> list[tuple[str, int, str]]:
+        """(guid, occurrence, name) for each connected device."""
+        return [(self.devices[i][0], self.occurrence(i), self.devices[i][1]) for i in self.order]
+
+
+Listener = Callable[[JoyButton, bool], None]
+
+
+class JoystickHub:
+    """Background SDL thread. The first ``add_listener`` starts it; it then runs until the
+    app exits (``shutdown``).
+
+    It must not be stopped and started again: after SDL's joystick subsystem is shut down
+    and re-initialised in the same process, SDL (2.32, Windows) reports no devices at all,
+    so every joystick button would go dead after the first capture dialog closed.
+    """
+
+    _instance: JoystickHub | None = None
+
+    @classmethod
+    def shared(cls) -> JoystickHub:
+        if cls._instance is None:
+            cls._instance = cls()
+        return cls._instance
+
+    def __init__(self) -> None:
+        self.listeners: list[Listener] = []
+        self.table = DeviceTable()
+        self.error: str | None = None
+        self._lock = threading.Lock()
+        self._thread: threading.Thread | None = None
+        self._stop = threading.Event()
+        self._ready = threading.Event()
+        self._shut = False
+
+    def add_listener(self, fn: Listener) -> None:
+        with self._lock:
+            if fn not in self.listeners:
+                self.listeners.append(fn)
+            start = self._thread is None or not self._thread.is_alive()
+        if start:
+            self._start()
+
+    def remove_listener(self, fn: Listener) -> None:
+        with self._lock:
+            if fn in self.listeners:
+                self.listeners.remove(fn)
+
+    def _start(self) -> None:
+        if self._shut:  # app is exiting; see the class docstring
+            return
+        self._stop.clear()
+        self._ready.clear()
+        self._thread = threading.Thread(target=self._run, name="joystick-thread", daemon=True)
+        self._thread.start()
+        self._ready.wait(3)
+
+    def shutdown(self) -> None:
+        """App exit only."""
+        self._shut = True
+        self.stop()
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._thread is not None and self._thread is not threading.current_thread():
+            self._thread.join(2)
+        self._thread = None
+
+    def _emit(self, b: JoyButton, down: bool) -> None:
+        for fn in list(self.listeners):
+            try:
+                fn(b, down)
+            except Exception:
+                log.exception("joystick listener failed")
+
+    def _run(self) -> None:
+        try:
+            import sdl2
+        except Exception as exc:  # pysdl2 or its DLL missing
+            self.error = f"Joystick support unavailable: {exc}"
+            log.warning(self.error)
+            self._ready.set()
+            return
+        sdl2.SDL_SetHint(sdl2.SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, b"1")
+        if sdl2.SDL_Init(sdl2.SDL_INIT_JOYSTICK) != 0:
+            self.error = f"Joystick support unavailable: {sdl2.SDL_GetError().decode()}"
+            log.warning(self.error)
+            self._ready.set()
+            return
+        self.error = None
+        self.table = DeviceTable()
+        handles: dict[int, object] = {}
+
+        def open_device(index: int) -> None:
+            j = sdl2.SDL_JoystickOpen(index)
+            if not j:
+                return
+            iid = sdl2.SDL_JoystickInstanceID(j)
+            buf = ctypes.create_string_buffer(33)
+            sdl2.SDL_JoystickGetGUIDString(sdl2.SDL_JoystickGetGUID(j), buf, 33)
+            name = (sdl2.SDL_JoystickName(j) or b"").decode("utf-8", "replace")
+            path = ""
+            if hasattr(sdl2, "SDL_JoystickPath"):
+                path = (sdl2.SDL_JoystickPath(j) or b"").decode("utf-8", "replace")
+            handles[iid] = j
+            self.table.add(iid, buf.value.decode(), name, path)
+
+        for i in range(sdl2.SDL_NumJoysticks()):
+            open_device(i)
+        self._ready.set()
+        event = sdl2.SDL_Event()
+        try:
+            while not self._stop.is_set():
+                while sdl2.SDL_PollEvent(ctypes.byref(event)):
+                    t = event.type
+                    if t in (sdl2.SDL_JOYBUTTONDOWN, sdl2.SDL_JOYBUTTONUP):
+                        b = self.table.button(event.jbutton.which, event.jbutton.button)
+                        if b is not None:
+                            self._emit(b, t == sdl2.SDL_JOYBUTTONDOWN)
+                    elif t == sdl2.SDL_JOYDEVICEADDED:
+                        open_device(event.jdevice.which)  # a device index here
+                    elif t == sdl2.SDL_JOYDEVICEREMOVED:
+                        iid = event.jdevice.which  # an instance id here
+                        j = handles.pop(iid, None)
+                        if j is not None:
+                            sdl2.SDL_JoystickClose(j)
+                        self.table.remove(iid)
+                self._stop.wait(POLL_S if self.listeners else IDLE_S)
+        finally:
+            for j in handles.values():
+                sdl2.SDL_JoystickClose(j)
+            sdl2.SDL_QuitSubSystem(sdl2.SDL_INIT_JOYSTICK)
+
+
+class JoystickTriggerSource:
+    """Feeds joystick buttons into the same state as the keyboard hooks."""
+
+    def __init__(self, state, hub: JoystickHub | None = None) -> None:
+        self.state = state
+        self.hub = hub or JoystickHub.shared()
+
+    def _on_button(self, b: JoyButton, down: bool) -> None:
+        self.state.event(b.key_id, down)
+
+    def start(self) -> None:
+        self.hub.add_listener(self._on_button)
+
+    def stop(self) -> None:
+        self.hub.remove_listener(self._on_button)

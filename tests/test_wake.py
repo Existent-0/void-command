@@ -1,0 +1,135 @@
+"""Open Mic wake phrase: only what follows it counts, with a grace window to try again."""
+
+from __future__ import annotations
+
+import time
+
+import numpy as np
+from test_ui import qapp, service  # noqa: F401
+from test_voice import index, make_pipeline  # noqa: F401
+
+from dudecmd.matching.wake import split_wake
+from dudecmd.pipeline import EXECUTE, LISTENING, REJECT, WAKE_TRIES
+from dudecmd.store.commands import Command, CommandSet
+
+GEAR = "ship_general/v_toggle_gear"
+DESTRUCT = "ship_general/v_self_destruct"
+
+
+def hear(p, text):
+    """Open Mic hears an utterance."""
+    p.engine.text = text
+    return p.process(np.zeros(16000, np.float32), 0.0, open_mic=True)
+
+
+def setup(index, tmp_path, wake="computer", grace=6.0):  # noqa: F811
+    cs = CommandSet(
+        [Command("c1", GEAR, ["landing gear"]), Command("c2", DESTRUCT, ["self destruct"])]
+    )
+    p, sender, fb = make_pipeline(index, "", cs, tmp_path)
+    fb.prompt = lambda: fb.played.append("prompt")
+    p.on_prompt = lambda _text: None
+    states = []
+    p.on_state = states.append
+    p.wake_phrase, p.wake_grace_s = wake, grace
+    p.reload_phrases()
+    return p, sender, fb, states
+
+
+def test_split_wake_is_forgiving_about_spelling():
+    assert split_wake("Computer, landing gear.", "computer") == (True, "landing gear")
+    assert split_wake("Hey, ship. Landing gear", "hey ship") == (True, "landing gear")
+    assert split_wake("hey ships landing gear", "hey ship") == (True, "landing gear")
+    assert split_wake("Um, computer landing gear", "computer") == (True, "landing gear")
+    assert split_wake("okay computer gear", "okay computer") == (True, "gear")
+    assert split_wake("Computer.", "computer") == (True, "")
+    assert split_wake("landing gear", "computer")[0] is False
+    assert split_wake("I compute the landing gear", "computer")[0] is False
+
+
+def test_only_what_follows_the_wake_phrase_runs(index, tmp_path):  # noqa: F811
+    p, sender, fb, _ = setup(index, tmp_path)
+    d = hear(p, "landing gear")  # no wake phrase: not for us, no sound, nothing logged
+    assert d.kind == REJECT and p._exec_q.empty() and fb.played == []
+    d = hear(p, "computer, landing gear")
+    assert d.kind == EXECUTE and not p._exec_q.empty()
+    assert p.engine.vocab[0] == "computer"  # the speech model is told about the wake phrase
+
+
+def test_wake_phrase_alone_then_the_command(index, tmp_path):  # noqa: F811
+    p, sender, fb, states = setup(index, tmp_path)
+    hear(p, "computer")
+    assert fb.played == ["prompt"] and states[-1] == LISTENING
+    assert hear(p, "landing gear").kind == EXECUTE
+    p._exec_q.get_nowait()
+    # Once it ran, the wake phrase is needed again.
+    assert hear(p, "landing gear").kind == REJECT and p._exec_q.empty()
+
+
+def test_a_miss_can_be_retried_without_the_wake_phrase(index, tmp_path):  # noqa: F811
+    p, sender, fb, _ = setup(index, tmp_path)
+    hear(p, "computer, banana split")
+    assert fb.played[-1] == "repeat"  # it was talking to us, so say "say again"
+    assert hear(p, "landing gear").kind == EXECUTE
+
+
+def test_grace_runs_out(index, tmp_path):  # noqa: F811
+    p, sender, fb, _ = setup(index, tmp_path, grace=0.05)
+    hear(p, "computer, banana split")
+    time.sleep(0.1)
+    assert hear(p, "landing gear").kind == REJECT and p._exec_q.empty()
+
+
+def test_only_a_few_tries(index, tmp_path):  # noqa: F811
+    p, sender, fb, _ = setup(index, tmp_path)
+    hear(p, "computer, banana split")
+    for _ in range(WAKE_TRIES - 1):
+        hear(p, "banana split")
+    assert hear(p, "landing gear").kind == REJECT  # out of tries: needs the wake phrase
+
+
+def test_confirm_needs_no_wake_phrase(index, tmp_path):  # noqa: F811
+    p, sender, fb, _ = setup(index, tmp_path)
+    p.confirm_ids = {DESTRUCT}
+    p.reload_phrases()
+    hear(p, "computer, self destruct")
+    assert p.pending is not None and p._exec_q.empty()
+    hear(p, "confirm")
+    assert p.pending is None and not p._exec_q.empty()
+
+
+def test_wake_phrase_uses_normal_sensitivity(index, tmp_path):  # noqa: F811
+    p, sender, fb, _ = setup(index, tmp_path)
+    d = hear(p, "computer landin gear")  # under Open Mic's 90%, fine for the normal preset
+    assert d.kind == EXECUTE
+
+
+def test_without_a_wake_phrase_open_mic_is_unchanged(index, tmp_path):  # noqa: F811
+    p, sender, fb, _ = setup(index, tmp_path, wake="")
+    assert hear(p, "landing gear").kind == EXECUTE
+
+
+def test_wake_phrase_is_opt_in():
+    from dudecmd.store.config import DEFAULTS, active_wake_phrase
+
+    assert DEFAULTS["push_to_talk"]["wake_enabled"] is False
+    # A phrase typed in but not switched on does nothing; switched on, it's used.
+    assert active_wake_phrase({"wake_enabled": False, "wake_phrase": "computer"}) == ""
+    assert active_wake_phrase({"wake_enabled": True, "wake_phrase": " hey  ship "}) == "hey ship"
+    assert active_wake_phrase({"wake_enabled": True, "wake_phrase": ""}) == ""
+
+
+def test_settings_switch_shows_the_wake_fields(qapp, service):  # noqa: F811
+    from dudecmd.ui.settings import SettingsDialog
+
+    d = SettingsDialog(service, None, "Keybinds")
+    d.open_mic.setChecked(True)
+    assert not d.wake_on.isChecked() and d.wake_box.isHidden()
+    d.wake_on.setChecked(True)
+    assert not d.wake_box.isHidden()
+    d.wake.setText("computer")
+    c = d.result_config()["push_to_talk"]
+    assert c["wake_enabled"] is True and c["wake_phrase"] == "computer"
+    d.wake_on.setChecked(False)
+    c = d.result_config()["push_to_talk"]
+    assert c["wake_enabled"] is False and c["wake_phrase"] == "computer"  # kept for later

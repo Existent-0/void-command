@@ -1,0 +1,303 @@
+# Void Command User Guide
+
+Void Command lets you control Star Citizen with your voice. You hold a push-to-talk key, say a short phrase, and it presses the matching keybind in the game for you. Everything runs on your own PC, so it works offline.
+
+This guide walks through each part of the app. Press **F1** any time to open it again, or **File › Take the Tour** for a quick look around the main window and the Settings pages you'll use most.
+
+## Getting Started
+
+The first time you open Void Command, a short setup walks you through the essentials:
+
+1. **Game folder.** Point it at the LIVE folder of your Star Citizen install, the one that contains Data.p4k. Void Command reads your keybinds from there.
+2. **Push-to-talk.** Pick the key or button you'll hold while speaking. Keyboard keys, mouse buttons and joystick or HOTAS buttons all work.
+3. **Microphone.** Choose your mic and say "landing gear" to check it can hear you.
+4. **Speech model.** A quick speed test picks the model that keeps commands snappy on your PC.
+5. **Voice.** Choose the voice that replies when a command is recognized.
+6. **Your commands.** Choose how you'd like to set up your voice commands (see *Mapping Modes* below).
+
+You can change any of these later in **Settings**.
+
+## Saying a Command
+
+1. Hold your push-to-talk key.
+2. Say the phrase, for example "landing gear".
+3. Let go.
+
+Void Command works out which command you meant and presses its key in the game, usually within half a second. If you have a voice selected, you'll hear a short reply straight away so you know it was understood.
+
+If it isn't sure what you said, it asks you to say it again rather than guessing. That's deliberate: a wrong command in the middle of a fight is worse than a repeated one.
+
+## The Commands Page
+
+This is where you turn game actions into voice commands.
+
+- **Categories** on the left come in two views. **Categorized View** (the default) groups actions by what they're for, such as Flight, Targeting or Mining and Salvage, in alphabetical order. **In-Game View** lists the same categories, in the same order, as the in-game keybind menu. The numbers show how many actions in each one already have phrases.
+- **Search** finds actions by name, and also finds phrases you've already saved.
+- **Filters** under the search bar narrow the list: everything you have a keybind for, actions with or without phrases, toggles, or unbound actions. Drag the filters to reorder them.
+- **Status** tells you whether an action can be pressed by voice:
+  - **Ready** means it has a keybind in the game.
+  - **Unbound** means it doesn't have a keybind yet. You can still give it phrases, and they'll start working as soon as you bind a key in Star Citizen and press **Refresh Binds**.
+
+Voice commands press **keyboard and mouse** binds. An action that's only bound to a joystick button shows as Ready, but it needs a keyboard or mouse bind as well before it can run by voice.
+
+### Getting More Keybinds: Use Combos
+
+Joystick buttons are out of reach because of how Star Citizen takes input. The game reads them straight from your stick, or from a virtual stick that a tool like Joystick Gremlin already controls, so no other program can press them. Keyboard binds don't have that problem, and there are far more of them than it looks.
+
+Star Citizen lets you add modifier keys to a bind, and each extra layer is a whole new set of keys:
+
+- **Left Alt + Q**
+- **Left Alt + Left Shift + Q**
+- **Right Alt + Right Shift + Q**
+- **Left Ctrl + Right Alt + Q**
+
+Left and right modifiers count as different keys, so a single letter can carry a dozen binds or more. Combos you'd never press by hand are ideal for voice, because Void Command does the pressing and you never have to remember them. Keep your stick binds as they are, add a combo keybind to the same action in Star Citizen, and press **Refresh Binds**.
+
+### The Command Editor
+
+Select an action and the editor on the right shows everything about it.
+
+- **Phrases** are what you say. Type one and press Enter. You can add several for the same action, such as "landing gear" and "gear down". Double-click a phrase to edit it.
+- **Suggestions** offer ready-made phrases based on the action's name. Click one to add it.
+- **Hold to Test** lets you say a phrase and see whether it's understood, without sending anything to the game.
+- **Key to press** appears when an action has more than one keybind, so you can choose which one voice uses.
+- **Hold for** appears on actions you hold down in the game. The time can be longer than the game needs, but never shorter (see *Hold Times* below).
+- **Keep holding until I say "release"** appears on actions you hold down. The key stays down after the command until you say "release" or "let go", press Abort, or start another held command.
+- **Right-click a phrase** to make it match **strictly** (only when heard almost exactly, good for risky commands) or **loosely** (a rougher match is enough, good for words that often get misheard). A small tag shows which phrases are set. This works on sequence phrases too.
+- **Reply** sets what you hear when this command runs: your current main voice (its name is shown in brackets), a different voice just for this command (including voices you made yourself), no reply at all, or a single sound file.
+
+The arrow at the top of the editor tucks it away to the right edge when you need more room, and the Categories panel tucks away to the left the same way. The action list grows to fill the space. Click a strip to bring its panel back.
+
+### Mapping Modes
+
+Each command set uses one of three modes. You can switch between them at any time from the box at the top right of the Commands page, and your phrases are always kept.
+
+- **Specific Mapping** starts with an empty list. Use **+ Add Command** to add only the actions you want. Best if you only need a handful of voice commands.
+- **Standard Mapping** lists every action you already have a keybind for. This is the one most people want.
+- **Total Mapping** lists every action in the game, bound or not.
+
+### Good Phrases
+
+- Two or three words work best, like "landing gear" or "request landing".
+- Short single words such as "gear" or "fire" are easy to mishear. Void Command will warn you when you add one.
+- Phrases that start differently are easier to tell apart. "Shields up" and "shields down" share their first word, so "raise shields" and "drop shields" may work better.
+- You can't give the same phrase to two commands. Void Command tells you if a new phrase is too close to an existing one.
+
+### Toggles
+
+Some game controls are toggles: the same key turns something on and then off again. Void Command can't see the game, so it can't know whether your gear is already down. Saying "deploy landing gear" while it's down will raise it. Where the game has separate actions (such as Deploy and Retract), use those instead.
+
+## Sequences
+
+A sequence presses several actions in order from one phrase. For example, "attack mode" could set weapons, engines and shields to maximum in one go.
+
+- Click **+ New Sequence**, give it a name and a phrase, then use **+ Add Action** to add steps.
+- **+ Add Wait** adds a pause between steps.
+- Drag steps to reorder them, or use **Move Up** and **Move Down** (Alt+Up and Alt+Down).
+- Select a step to change how long its key is held and how long Void Command waits before the next step. New steps start with the times from **Settings › Preferences**.
+- Right-click a sequence in the list to enable, disable, duplicate, export or delete it. Select several with Ctrl or Shift to do the same to all of them at once.
+
+To try a sequence out, say its phrase in the game, or on the Diagnostics page with Test Mode on.
+
+The Phrases and Steps boxes (and the Phrases box in the Command Editor) have a small handle underneath. Drag it to make the box taller or shorter, and double-click it to go back to the usual size.
+
+A sequence runs once each time you say it. It can hold up to 20 actions and take up to 60 seconds. Press your **Abort** key to stop one part way through.
+
+### Sharing Sequences
+
+On the Sequences page, **Export** lets you tick which sequences to save to a file: just one, a few, or all of them. **Import** adds sequences from a file someone shared with you. If the file has more than one, you tick the ones you want. Anything you don't end up needing can be deleted afterwards.
+
+Shared files list the game *actions* each step presses, not anyone's keys, so they work with your own keybinds. If an imported step uses an action you haven't bound yet, Void Command lists it so you can bind it in Star Citizen, and **Show in Commands** takes you straight to it.
+
+## Hold Times
+
+Star Citizen only counts a key as *held* once it's been down for a moment. For most hold actions that's a quarter of a second (250 ms). If a key is let go any sooner, the game treats it as a tap.
+
+Void Command always holds those keys a little longer than the game needs, and it won't let you set a hold time below that minimum. You can make a hold longer if an action needs it, such as holding a button to charge something up. To make every hold longer by default, set **Default hold time** in **Settings › Preferences**.
+
+## The Diagnostics Page
+
+This is the place to practise and fine-tune.
+
+- **Hold to Talk** works just like your push-to-talk key.
+- **Test Mode** runs everything with real timing but doesn't send any keys to the game, so you can experiment safely. While it's on, a large TEST MODE sign sits over the window as a reminder, the same way MUTED does.
+- Every attempt appears in the table, showing what was heard, which command it matched and how long each step took. Select an attempt to see its full timeline below.
+
+### What the Numbers Mean
+
+- **Attempts:** how many commands you've spoken since opening Void Command.
+- **Recognized:** how often your speech matched a command. This is about recognition only: a match still counts even if the game didn't respond, for example because the action has no keybind.
+- **Typical Delay:** the usual time from letting go of push-to-talk to the first key press reaching the game. This is the delay you actually feel.
+- **Slow End:** nine out of ten commands reached the game at least this fast.
+- **Slowest:** the longest any command took.
+- **Match %:** how closely the words that were heard match your nearest phrase. A command only runs when the match reaches your sensitivity setting and is clearly ahead of the next-closest command.
+
+### Phrase Coach
+
+The coach watches your attempts and points out things worth fixing:
+
+- A phrase you keep saying that comes close to a command but doesn't quite run it. One click adds what you said as another phrase.
+- Two commands that sound alike, so one of them can be reworded.
+- Attempts where no words were picked up, which usually means the mic level is low or push-to-talk was released too early.
+- Commands that are taking a while, and how to speed them up.
+
+If a tip doesn't apply to you, click the **✕** in its corner. **Dismiss** hides it until you next open Void Command, and **Don't Show Again** hides it for good. Hidden tips can be brought back with the link at the bottom of the coach.
+
+## Settings
+
+### General
+
+Choose whether Void Command keeps running in the tray when you close the window, whether it starts with Windows, and whether it checks for updates when it starts. You can also check any time from **File › Check for Updates**. You'll also find shortcuts to your command sets and log files here.
+
+### Preferences
+
+Your own starting times, used wherever a time hasn't been set by hand:
+
+- **Default hold time:** how long held keys stay down. It starts at the game's own time, which is 350 ms for most holds. Holds never go shorter than the game needs, whatever you pick here. Left at the default, keep-holding actions such as throttle hold for one second.
+- **Default wait time:** the length of a new **+ Add Wait** step in a sequence.
+- **Wait after a key press** and **Wait after a hold:** the pause after each action in a sequence before the next step starts.
+
+Smaller wait times may result in faster execution, but may result in failures under sub-optimal performance.
+
+When an action has both a keyboard and a mouse bind, Void Command uses the keyboard one. You can pick a different bind for any single command in the Command Editor.
+
+### Game
+
+Add your Star Citizen LIVE folder, plus PTU if you play it, and choose which one is active. Your keybinds are read from the active one and refresh on their own when you change them in the game.
+
+### Keybinds
+
+- **Push-to-Talk:** the keys or buttons you hold while speaking. Tip: if you use Discord, set the same key as **Push to Mute** there so your voice commands don't go out to everyone in your channel.
+- **Open Mic:** listens all the time without a key. It only accepts very close matches and stays quiet unless a command runs, but anything your mic picks up could still trigger one, so a headset works best.
+- **Wake phrase (optional):** off unless you tick **Require a wake phrase before each command**. Then Open Mic listens for a word you pick, like “computer”, and ignores everything that doesn't start with it. Say “computer, landing gear” in one go, or “computer”, wait for the tone, then the command. If it doesn't catch the command, say it again within the time you set (6 seconds to start with) without the wake phrase. You get three tries before it goes back to waiting for the wake phrase. With a wake phrase, commands use your normal Sensitivity.
+- **Abort Sequence:** stops a running sequence or long hold straight away.
+- **Mute:** switches voice commands off until you press it again.
+- **Arrange Overlay:** shows the on-screen overlay so you can move and resize it, even in the middle of a game.
+- **Key Presses:** keeps keys from being pressed unless Star Citizen is the active window, and sets how long a quick tap lasts.
+
+### Audio
+
+Choose your microphone and where Void Command's voice plays.
+
+### Speech Recognition
+
+Pick the speech model and how strict matching should be. **Light** and **Loose** are the defaults and suit most people.
+
+- **Light** is the fastest, and accurate enough for short phrases.
+- **Standard** is a little more accurate and a little slower.
+- **Accurate** is the slowest and works best on a strong CPU.
+
+**Sensitivity** decides how close a match needs to be. **Strict** asks you to repeat yourself more often but almost never runs the wrong command. **Loose**, the default, forgives small slips in how you say a phrase, with a slightly higher chance of picking the wrong command. **Ignore words** are filler words that are skipped, so "uh, landing gear please" still works.
+
+### Vocal Feedback
+
+Pick a voice, set its volume, and choose when it speaks: when a command is recognized, when it isn't understood, or both. The **Listen** buttons right under the voice play one of its lines for each moment. **"Say again" volume** lets the "didn't catch that" and "no keybind" lines play louder or quieter than the rest, so a miss stands out.
+
+#### Your Own Voices
+
+You can make a voice from your own recordings, or any sound clips you like. Click **Make a Voice…**, give it a name, and add sounds for each moment it speaks:
+
+| Moment | When it plays | Needed? |
+| --- | --- | --- |
+| Command Recognized | Void Command understood you and ran the command, like "Copy that" | Yes |
+| Didn't Catch That | It couldn't make out what you said, like "Say again?" | Yes |
+| No Keybind | It understood you, but the action has no key or button bound in Star Citizen | No, Didn't Catch That plays instead |
+| Sequence Aborted | You pressed your Abort key to stop a sequence | No, silent if empty |
+
+WAV, MP3, OGG, FLAC and M4A files all work. Short clips of a second or two are best, and anything over eight seconds is cut short. Add several sounds to one moment and a different one plays each time. Your voice then shows up in the Voice list, and in the Command Editor's **Reply** list, so one command can answer in a different voice from the rest. Pick one of your voices in the list to **Edit** or **Delete** it.
+
+### Overlay
+
+The overlay is a small box over the game showing what you said and whether it worked. Turn it on in **Settings › Overlay**.
+
+- It appears the moment you hold push-to-talk, with a live microphone level so you can see it hearing you.
+- Then it shows what was heard and the command it matched. A **green** edge means the command ran, **amber** means it didn't catch what you said, and **red** means it heard you but couldn't run it, for example because the action has no keybind.
+- It stays up for as long as you choose (four seconds to start with), then fades out in under a second.
+- Clicks go straight through it to the game, and it never takes focus, so your keys keep reaching Star Citizen.
+
+To move it, press your **Arrange Overlay** key or click **Arrange Overlay…** in Settings. Drag the box to move it, and drag any edge or corner to resize it. The toolbar underneath sets the text size, text colour, background strength and how long it stays up. Press **Done**, Esc or the key again to save.
+
+**Large and Clear** sets big text, a solid background and a longer stay in one click.
+
+Star Citizen needs to be in Borderless or Windowed mode for the overlay to show on top. In exclusive Fullscreen the game hides it.
+
+### Accessibility
+
+Ways to make Void Command easier to talk to, see, hear and use. None of it changes how commands reach the game.
+
+**Talking**
+
+- **Push-to-talk: Press once to start, press again to stop.** No need to hold the key while you talk.
+- **Stop listening after silence.** Listening ends on its own once you've been quiet for the time you pick.
+- **Patient listening** waits longer for you to finish, keeps listening a moment after you let go, and accepts a looser match. That makes a wrong command a little more likely, so it pairs well with Confirm Risky Commands.
+- **Ignore repeated words and false starts.** "Gear, gear down" or "la- landing gear" still count.
+
+**Voice Control**
+
+- **Control Void Command by voice** adds a few phrases that work on the app itself: "repeat that" or "do that again", "mute voice commands", "open commands", "open sequences", "open diagnostics", "open settings" and "show void command".
+- **Confirm risky commands.** Actions on the list (Self Destruct and Eject to start with) wait for you to say "confirm" within ten seconds. You hear a short rising tone and the overlay shows what's waiting. Say anything else and it's cancelled. Use **Add…** and **Remove** to change the list.
+- "Release" and "let go" always work while a command is set to keep holding.
+
+**Seeing**
+
+- **Interface scale** makes everything bigger. It takes effect after a restart, and **Restart Now** does that for you.
+- **Text size** makes just the text bigger, straight away.
+- **High contrast** uses black, white and bright colours. **Match Windows** follows your Windows contrast theme.
+- **Reduce motion** keeps the splash still and stops the overlay from pulsing and fading. **Match Windows** follows Windows' animation setting.
+- **Bigger buttons and tick boxes**, a **bold focus outline** for keyboard use, and **symbols with colours** (✓ ⚠ ✕) so you never have to tell green from red.
+
+**Hearing**
+
+- **Visual only** turns every sound off and turns the overlay and captions on.
+- **Captions** write out what the voice says, under the result on the overlay.
+
+**Reading and Getting Around**
+
+- **Simple mode** hides the mapping picker, key choice and hold and wait times. Everything keeps working with your defaults.
+- **Tooltips** can appear sooner or later, and can stay open until the mouse moves away.
+- Screen readers like Narrator and NVDA can read every button, including the small symbol-only ones.
+
+## Command Sets
+
+Your commands are saved in a command set, a small file in your Documents folder under *Void Command*. You can keep several, such as one for mining and one for combat, and switch between them from the **File** menu.
+
+- **New Command Set** starts a fresh one.
+- **Open Command Set** switches to another set, including one a friend sent you.
+- **Save As** saves your current set under a new name and keeps working in the copy.
+- **Export a Copy** saves a copy somewhere else, such as your desktop, without switching to it.
+
+Changes are saved as you go, so there's no need to press Save unless you want to be sure.
+
+## Keyboard Shortcuts
+
+| Shortcut | What it does |
+| --- | --- |
+| Ctrl+K | Quick Search: jump to any action, phrase, sequence or setting |
+| F1 | Open this guide |
+| F5 | Refresh your keybinds from Star Citizen |
+| Ctrl+N | New command set |
+| Ctrl+O | Open a command set |
+| Ctrl+S | Save |
+| Ctrl+Shift+S | Save As |
+| Ctrl+1 / Ctrl+2 / Ctrl+3 | Commands / Sequences / Diagnostics |
+| Ctrl+4 or Ctrl+, | Settings |
+| Alt+Up / Alt+Down | Move the selected sequence step |
+| Alt+Left / Alt+Right | Move the selected filter chip |
+| Up / Down on the dots under a list | Make the list taller or shorter |
+| Ctrl+Q | Quit |
+
+## Troubleshooting
+
+**Nothing happens when I speak.** Check the microphone level on the Diagnostics page while you talk. If the bar barely moves, pick a different microphone in Settings › Audio. Also make sure you keep holding push-to-talk until you've finished the phrase.
+
+**It hears me but picks the wrong command.** Look at the Phrase Coach on the Diagnostics page. Usually two phrases sound too alike, and rewording one of them fixes it.
+
+**A command is recognized but nothing happens in the game.** Make sure the action has a keyboard or mouse bind in Star Citizen, then press **Refresh Binds**. If it's only bound to your stick, add a keyboard combo such as Left Alt + Left Shift + a letter. If "Only press keys while Star Citizen is the active window" is turned on, the game needs to be in front.
+
+**Hold actions act like a tap.** The hold time may be too short for that action. Raise it in the command editor or the sequence step.
+
+**Commands feel slow.** Try the Light model in Settings › Speech Recognition, and run the speed test to compare.
+
+## Privacy
+
+Void Command listens only while you hold push-to-talk, or all the time if you turn on Open Mic. Audio is checked in memory and thrown away straight after. Nothing you say is recorded, saved or sent anywhere. The only time Void Command goes online is to check for updates, and you can turn that off in Settings › General.

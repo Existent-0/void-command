@@ -1,0 +1,664 @@
+"""Main window: one top bar (File menu, the Commands / Sequences / Diagnostics pages, Refresh Binds,
+Mute, Settings), the current page in a framed box, the status bar and the tray."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from PySide6.QtCore import QEvent, QObject, QRectF, Qt, QTimer
+from PySide6.QtGui import QAction, QCloseEvent, QColor, QFont, QKeySequence, QPainter, QPixmap
+from PySide6.QtWidgets import (
+    QApplication,
+    QButtonGroup,
+    QFileDialog,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QMainWindow,
+    QMenu,
+    QMessageBox,
+    QPushButton,
+    QStackedWidget,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from dudecmd import __version__
+from dudecmd.service import VoiceService, is_game_focused
+from dudecmd.store.commands import CommandSet, load_commands
+from dudecmd.ui.commands_tab import CommandsTab
+from dudecmd.ui.icon import icon_pixmap
+from dudecmd.ui.sequences_tab import SequencesTab
+from dudecmd.ui.sets import FILE_FILTER, NewSetDialog, as_set_path, safe_filename, sets_dir
+from dudecmd.ui.settings import SettingsDialog
+from dudecmd.ui.test_tab import TestTab, fmt_ms
+from dudecmd.ui.tray import STATE_COLORS, Tray
+from dudecmd.ui.widgets.common import PALETTE, Dot
+
+PAGES = ("Commands", "Sequences", "Diagnostics")
+LOGO_SIZE = 54  # the black hole, top left: big enough to see what it is
+
+
+class Backdrop(QWidget):
+    """Central widget that can paint a darkened screenshot behind everything."""
+
+    def __init__(self, image: Path | None, opacity: float) -> None:
+        super().__init__()
+        self.setObjectName("central")
+        self.opacity = opacity
+        self.pixmap = QPixmap(str(image)) if image else None
+        self.enabled = True
+
+    def paintEvent(self, event) -> None:
+        super().paintEvent(event)
+        if not self.enabled or self.pixmap is None or self.pixmap.isNull():
+            return
+        p = QPainter(self)
+        p.setOpacity(self.opacity)
+        scaled = self.pixmap.scaled(
+            self.size(),
+            Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+        p.drawPixmap(0, 0, scaled)
+
+
+NAV_HEIGHT = 34
+
+
+class MutedOverlay(QWidget):
+    """Big, see-through "MUTED" over the page while voice commands are off, or
+    "TEST MODE" (in amber) while keys are kept from the game.
+
+    Mouse clicks pass straight through, so the app stays usable underneath.
+    """
+
+    def __init__(
+        self, parent: QWidget, font_family: str, text: str = "MUTED", role: str = "error"
+    ) -> None:
+        super().__init__(parent)
+        self.font_family = font_family
+        self.text = text
+        self.role = role
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
+        parent.installEventFilter(self)
+        self.hide()
+
+    def eventFilter(self, obj: QObject, event: QEvent) -> bool:
+        if obj is self.parent() and event.type() == QEvent.Type.Resize:
+            self.setGeometry(self.parent().rect())
+        return False
+
+    def paintEvent(self, event) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        red = QColor(PALETTE[self.role])
+        red.setAlpha(26)
+        p.fillRect(self.rect(), red)
+        red.setAlpha(150)
+        pen = p.pen()
+        pen.setColor(red)
+        pen.setWidth(3)
+        p.setPen(pen)
+        p.drawRoundedRect(QRectF(self.rect()).adjusted(2, 2, -2, -2), 8, 8)
+        f = QFont(self.font_family)
+        size = self.width() // 5 if len(self.text) <= 5 else self.width() // 9
+        f.setPixelSize(max(40, min(size, 220)))
+        f.setBold(True)
+        f.setLetterSpacing(QFont.SpacingType.PercentageSpacing, 112)
+        p.setFont(f)
+        red.setAlpha(64)
+        p.setPen(red)
+        p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, self.text)
+
+
+class MainWindow(QMainWindow):
+    def __init__(
+        self, service: VoiceService | None = None, bridge=None, theme=None, *, lazy: bool = False
+    ) -> None:
+        super().__init__()
+        self.setWindowTitle(f"Void Command {__version__}")
+        self.resize(1360, 820)
+        self.service = service
+        self.bridge = bridge
+        self.theme = theme
+        self._quitting = False
+        if service is None:  # smoke test / build check: empty shell
+            self.setCentralWidget(QLabel("Void Command"))
+            self.statusBar().showMessage("Idle")
+            return
+
+        backdrop = theme.image("backdrop") if theme else None
+        central = Backdrop(backdrop, theme.backdrop_opacity if theme else 0.15)
+        central.enabled = service.config["ui"].get("backdrops", True)
+        self.setCentralWidget(central)
+        lay = QVBoxLayout(central)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+
+        self.tabs = QStackedWidget()
+        self.commands_tab = CommandsTab(service, bridge, fill=False)  # filled by _index
+        self.sequences_tab = SequencesTab(service, bridge)
+        self.test_tab = TestTab(service, bridge)
+        for w in (self.commands_tab, self.sequences_tab, self.test_tab):
+            self.tabs.addWidget(w)
+        self.test_tab.phrases_changed.connect(self.commands_tab.reload)
+        self.sequences_tab.show_action.connect(self.show_action)
+        self.test_tab.phrases_changed.connect(self.sequences_tab.reload)
+
+        lay.addWidget(self._topbar())
+        from dudecmd.ui.update_banner import UpdateBanner
+
+        self.update_banner = UpdateBanner(self)
+        lay.addWidget(self.update_banner)
+        page = QFrame()
+        page.setObjectName("page")
+        pl = QVBoxLayout(page)
+        pl.setContentsMargins(2, 2, 2, 2)
+        pl.addWidget(self.tabs)
+        holder = QVBoxLayout()
+        holder.setContentsMargins(10, 10, 10, 8)
+        holder.addWidget(page)
+        lay.addLayout(holder, 1)
+        title_font = theme.title_font if theme else "Segoe UI"
+        self.muted_overlay = MutedOverlay(page, title_font)
+        self.test_overlay = MutedOverlay(page, title_font, "TEST MODE", "warning")
+        self.test_tab.test_mode_changed.connect(self._overlays)
+
+        self._statusbar()
+        self.tray = Tray(self)
+        self.tray.show()
+        from dudecmd.store.config import save_config
+        from dudecmd.ui.overlay import Overlay
+
+        self.overlay = Overlay(
+            service,
+            save=lambda: save_config(service.config),
+            title_font=theme.title_font if theme else "",
+            body_font=theme.font if theme else "",
+        )
+        bridge.state.connect(self.overlay.set_state)
+        bridge.entry.connect(self.overlay.show_entry)
+        bridge.overlay_hotkey.connect(self._overlay_hotkey)
+        bridge.caption.connect(self.overlay.show_caption)
+        bridge.prompt.connect(self._prompt)
+        bridge.app.connect(self.app_command)
+        self.overlay.arranged.connect(lambda: self._message("Overlay position saved."))
+
+        bridge.state.connect(self._state)
+        bridge.entry.connect(self._entry)
+        bridge.index.connect(self._index)
+        bridge.message.connect(self._message)
+        bridge.muted.connect(self._muted_changed)
+
+        app = QApplication.instance()
+        if app is not None:
+            service.ui_focused = app.applicationState() == Qt.ApplicationState.ApplicationActive
+            app.applicationStateChanged.connect(
+                lambda st: setattr(
+                    service, "ui_focused", st == Qt.ApplicationState.ApplicationActive
+                )
+            )
+        # Only the "Game focused" label (and the Diagnostics page's Open Mic line); nothing else
+        # is polled.
+        self.focus_timer = QTimer(self)
+        self.focus_timer.timeout.connect(self._poll)
+        self.focus_timer.start(1000)
+        self.save_timer = QTimer(self)
+        self.save_timer.timeout.connect(service.flush)
+        self.save_timer.start(15000)
+        self._poll()
+        if not lazy:  # lazy: the app calls populate() once the window is on screen
+            self.populate()
+        if service.index_error:
+            self._message(f"Couldn't read binds: {service.index_error}")
+        for w in service.index.warnings:
+            self._message(w)
+        if service.muted:
+            self._muted_changed(True)
+        # Ctrl+1-3: the pages; Ctrl+4: Settings.
+        for i, title in enumerate(PAGES):
+            self._shortcut(title, lambda _=False, t=title: self.show_page(t), f"Ctrl+{i + 1}")
+        self._shortcut("Settings", lambda: self.open_settings(), f"Ctrl+{len(PAGES) + 1}")
+        from dudecmd.ui.access import name_controls
+
+        name_controls(self)
+
+    # -- chrome --
+    def _shortcut(self, text: str, slot, keys: str | None = None) -> QAction:
+        a = QAction(text, self)
+        a.triggered.connect(slot)
+        if keys:
+            a.setShortcut(QKeySequence(keys))
+        self.addAction(a)  # shortcuts work even with the menu closed
+        return a
+
+    def _topbar(self) -> QWidget:
+        bar = QFrame()
+        bar.setObjectName("topbar")
+        h = QHBoxLayout(bar)
+        h.setContentsMargins(16, 6, 12, 6)
+        h.setSpacing(6)
+
+        logo = QLabel()
+        logo.setObjectName("brandLogo")
+        dpr = self.devicePixelRatioF() or 1.0
+        pm = icon_pixmap(int(LOGO_SIZE * dpr))
+        pm.setDevicePixelRatio(dpr)
+        logo.setPixmap(pm)
+        logo.setFixedSize(LOGO_SIZE, LOGO_SIZE)
+        logo.setToolTip(f"Void Command {__version__}")
+        logo.setAccessibleName("Void Command")
+        h.addWidget(logo, 0, Qt.AlignmentFlag.AlignVCenter)
+        h.addSpacing(22)
+
+        menu = QMenu(self)
+        menu.addAction(self._shortcut("New Command Set…", self.new_set, "Ctrl+N"))
+        menu.addAction(self._shortcut("Open Command Set…", self.open_set, "Ctrl+O"))
+        menu.addSeparator()
+        menu.addAction(self._shortcut("Save", self.save, "Ctrl+S"))
+        menu.addAction(self._shortcut("Save As…", self.save_as, "Ctrl+Shift+S"))
+        menu.addAction(self._shortcut("Export a Copy…", self.export_set))
+        menu.addSeparator()
+        menu.addAction(self._shortcut("Quick Search…", self.quick_search, "Ctrl+K"))
+        menu.addAction(self._shortcut("User Guide", self.user_guide, "F1"))
+        menu.addAction(self._shortcut("Take the Tour", self.tour))
+        menu.addAction(self._shortcut("Check for Updates…", self.check_updates))
+        menu.addAction(self._shortcut("About Void Command", self.about))
+        menu.addAction(self._shortcut("Exit", self.quit_app, "Ctrl+Q"))
+        self.file_btn = QToolButton()
+        self.file_btn.setObjectName("navFile")
+        self.file_btn.setText("File")
+        self.file_btn.setMenu(menu)
+        self.file_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        h.addWidget(self.file_btn)
+        h.addWidget(self._divider())
+
+        self.nav = QButtonGroup(self)
+        self.nav.setExclusive(True)
+        self.nav_buttons: dict[str, QPushButton] = {}
+        for i, title in enumerate(PAGES):
+            b = QPushButton(title)
+            b.setObjectName("navTab")
+            b.setCheckable(True)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.nav.addButton(b, i)
+            self.nav_buttons[title] = b
+            h.addWidget(b)
+        self.nav.idClicked.connect(self.tabs.setCurrentIndex)
+        self.tabs.currentChanged.connect(lambda i: self.nav.button(i).setChecked(True))
+        self.nav.button(0).setChecked(True)
+        h.addStretch(1)
+
+        self.reload_btn = QPushButton("Refresh Binds")
+        self.reload_btn.setObjectName("navAction")
+        self.reload_btn.setToolTip("Read your keybinds from Star Citizen again (F5)")
+        self.reload_btn.clicked.connect(self.service.reload_binds)
+        self._shortcut("Refresh Binds", self.service.reload_binds, "F5")
+        self.mute_btn = QPushButton("Mute")
+        self.mute_btn.setObjectName("navMute")
+        self.mute_btn.setCheckable(True)
+        self.mute_btn.setToolTip("Ignore push-to-talk until you unmute")
+        self.mute_btn.toggled.connect(self.set_muted)
+        self.settings_btn = QPushButton("Settings")
+        self.settings_btn.setObjectName("navAction")
+        self.settings_btn.clicked.connect(lambda: self.open_settings())
+        self._shortcut("Settings", lambda: self.open_settings(), "Ctrl+,")
+        for b in (self.reload_btn, self.mute_btn, self.settings_btn):
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            h.addWidget(b)
+        # One height and one baseline for everything in the bar. (Symbol glyphs such as
+        # ⟳ and ⚙ came from fallback fonts and made their buttons taller than Mute.)
+        for b in (
+            self.file_btn,
+            *self.nav_buttons.values(),
+            self.reload_btn,
+            self.mute_btn,
+            self.settings_btn,
+        ):
+            b.setFixedHeight(NAV_HEIGHT)
+            h.setAlignment(b, Qt.AlignmentFlag.AlignVCenter)
+        self.mute_btn.setMinimumWidth(self.mute_btn.fontMetrics().horizontalAdvance("Muted") + 40)
+        return bar
+
+    @staticmethod
+    def _divider() -> QFrame:
+        d = QFrame()
+        d.setObjectName("navDivider")
+        d.setFixedWidth(1)
+        d.setFixedHeight(22)
+        return d
+
+    def _statusbar(self) -> None:
+        sb = self.statusBar()
+        self.dot = Dot(STATE_COLORS["Idle"])
+        self.state_label = QLabel("Idle")
+        self.channel_label = QLabel("")
+        self.focus_label = QLabel("")
+        self.last_label = QLabel("")
+        self.latency_label = QLabel("")
+        sb.addWidget(self.dot)
+        sb.addWidget(self.state_label)
+        for w in (self.channel_label, self.focus_label, self.last_label):
+            sb.addWidget(w)
+        # Messages get their own place at the end of the bar, so they never draw over
+        # the status labels (QStatusBar's own messages do).
+        self.message_label = QLabel("")
+        self.message_label.setObjectName("statusMessage")
+        sb.addWidget(self.message_label, 1)
+        self._message_timer = QTimer(self)
+        self._message_timer.setSingleShot(True)
+        self._message_timer.timeout.connect(lambda: self.message_label.setText(""))
+        sb.addPermanentWidget(self.latency_label)
+
+    # -- events from the service --
+    def _state(self, s: str) -> None:
+        if self.service.muted:
+            s = "Muted"
+        text = s
+        if s == "Idle" and self.service.open_mic_on:
+            text = "Idle · Open Mic on"
+        self.state_label.setText(text)
+        color = {"Listening": PALETTE["success"], "Processing": PALETTE["warning"]}.get(
+            s, STATE_COLORS.get(s, PALETTE["muted"])
+        )
+        self.dot.set_color(color)
+        self.tray.set_state(s)
+
+    def _entry(self, e) -> None:
+        heard = e.transcript or "(nothing)"
+        self.last_label.setText(f"“{heard}” → {e.command}")
+        if e.latency_ms is not None:
+            self.latency_label.setText(f"Last: {fmt_ms(e.latency_ms)}")
+
+    def populate(self) -> None:
+        """Fill the lists (the slow part of building the window)."""
+        self._index(self.service.index)
+
+    def _index(self, index) -> None:
+        name = index.channel or "no game folder"
+        self.channel_label.setText(f"Channel: {name}")
+        self.commands_tab.reload()
+        self.sequences_tab.reload()
+
+    def _message(self, text: str) -> None:
+        self.message_label.setText(text)
+        self.message_label.setToolTip(text)
+        self._message_timer.start(8000)
+        from dudecmd.ui.access import announce
+
+        announce(self.message_label, text)
+
+    def _poll(self) -> None:
+        self.test_tab.show_open_mic()
+        focused = is_game_focused()
+        color = PALETTE["success"] if focused else PALETTE["muted"]
+        self.focus_label.setText(
+            f"<span style='color:{color}'>Game {'focused' if focused else 'not focused'}</span>"
+        )
+
+    # -- actions --
+    def show_page(self, title: str) -> None:
+        self.tabs.setCurrentIndex(PAGES.index(title))
+
+    def set_muted(self, on: bool) -> None:
+        """Mute button / tray. The service tells every view (and the mute hotkey too)."""
+        self.service.set_muted(on)
+
+    def _muted_changed(self, on: bool) -> None:
+        for w in (self.mute_btn, self.tray.mute):
+            if w.isChecked() != on:
+                w.blockSignals(True)
+                w.setChecked(on)
+                w.blockSignals(False)
+        self.mute_btn.setText("Muted" if on else "Mute")
+        self._overlays()
+        self._state("Muted" if on else "Idle")
+
+    def _overlays(self, *_args) -> None:
+        """MUTED wins over TEST MODE: only one big word over the page at a time."""
+        muted = self.mute_btn.isChecked()
+        testing = self.test_tab.test_mode.isChecked()
+        self.muted_overlay.setVisible(muted)
+        self.test_overlay.setVisible(testing and not muted)
+        for o in (self.test_overlay, self.muted_overlay):
+            if o.isVisible():
+                o.raise_()
+
+    def _reload_pages(self) -> None:
+        self.commands_tab.reload()
+        self.sequences_tab.reload()
+
+    def new_set(self) -> None:
+        dlg = NewSetDialog(self)
+        if dlg.exec() != NewSetDialog.DialogCode.Accepted:
+            return
+        cs = CommandSet(name=dlg.set_name(), mode=dlg.picker.mode())
+        self.service.use_set(cs, dlg.path())
+        self._reload_pages()
+        self._message(f"Created {dlg.path().name}")
+
+    def open_set(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Open Command Set", str(sets_dir()), FILE_FILTER
+        )
+        if not path:
+            return
+        try:
+            data = load_commands(Path(path))
+        except Exception as exc:
+            QMessageBox.warning(self, "Open Command Set", f"Couldn't open that file. {exc}")
+            return
+        self.service.use_set(data, Path(path))
+        self._reload_pages()
+        self._message(f"Opened {Path(path).name}")
+        self._warn_unusable(Path(path).name)
+
+    def show_action(self, action_id: str) -> None:
+        """Jump to an action on the Commands page."""
+        self.tabs.setCurrentWidget(self.commands_tab)
+        self.commands_tab.reveal(action_id)
+
+    def _warn_unusable(self, name: str) -> None:
+        """A set from someone else may use actions this player hasn't bound."""
+        missing = self.service.unusable_commands()
+        if not missing:
+            return
+        shown = missing[:12]
+        more = f"\n…and {len(missing) - 12} more." if len(missing) > 12 else ""
+        QMessageBox.information(
+            self,
+            "Open Command Set",
+            f"{len(missing)} command(s) in {name} won't run yet, because their actions "
+            "don't have a keyboard or mouse bind in your Star Citizen settings:\n\n"
+            + "\n".join(f"•  {m}" for m in shown)
+            + more
+            + "\n\nBind them in the game, then press Refresh Binds. Until then they're "
+            "marked Unbound on the Commands page.",
+        )
+
+    def save(self) -> None:
+        """Save the current file (changes are also saved as you go)."""
+        self.service.save()
+        self._message(f"Saved {self.service.commands_path.name}.")
+
+    def save_as(self) -> None:
+        """Save to a new file and keep working in it."""
+        start = sets_dir() / safe_filename(self.service.commands.name)
+        path, _ = QFileDialog.getSaveFileName(self, "Save Command Set As", str(start), FILE_FILTER)
+        if not path:
+            return
+        path = as_set_path(path)
+        self.service.save_as(path)
+        self._message(f"Saved as {path.name}. You're now working in this file.")
+
+    def export_set(self) -> None:
+        """Save a copy somewhere else (to share or back up) and keep working here."""
+        import json
+
+        start = Path.home() / "Desktop" / safe_filename(self.service.commands.name)
+        path, _ = QFileDialog.getSaveFileName(self, "Export a Copy", str(start), FILE_FILTER)
+        if not path:
+            return
+        path = as_set_path(path)
+        try:
+            path.write_text(
+                json.dumps(self.service.commands.to_json(), indent=1, ensure_ascii=False),
+                encoding="utf-8",
+            )
+        except OSError as exc:
+            QMessageBox.warning(self, "Export a Copy", f"Couldn't save the file. {exc}")
+            return
+        self._message(f"Exported a copy to {path}. You're still working in your own file.")
+
+    def open_settings(self, page: str | None = None) -> None:
+        old_ptt = list(self.service.config["push_to_talk"]["triggers"])
+        dlg = SettingsDialog(self.service, self, page)
+        if dlg.exec() == SettingsDialog.DialogCode.Accepted:
+            self.centralWidget().enabled = self.service.config["ui"].get("backdrops", True)
+            self.centralWidget().update()
+            self.test_tab.refresh_hint()
+            self._state(self.service.state)
+            ptt = self.service.config["push_to_talk"]
+            if not ptt["triggers"] and not ptt.get("open_mic"):
+                self._message(
+                    "No push-to-talk key is set, so voice commands can't start. "
+                    "Add one in Settings › Keybinds."
+                )
+            elif old_ptt != ptt["triggers"]:
+                self._message("Push-to-talk updated.")
+            self._reload_pages()
+            self.apply_appearance()
+            self.overlay.settings_changed()
+            if dlg.arrange_overlay:
+                QTimer.singleShot(150, self.overlay.arrange)
+            if dlg.access_page.restart_now:
+                self.restart()
+
+    def _prompt(self, text: str) -> None:
+        self.overlay.show_prompt(text)
+        self._message(text)
+
+    def app_command(self, name: str) -> None:
+        """A spoken app command (Settings › Accessibility › Control Void Command by Voice)."""
+        if name == "mute":
+            self.set_muted(True)
+        elif name == "show":
+            self.bring_to_front()
+        elif name == "settings":
+            self.bring_to_front()
+            self.open_settings()
+        else:
+            page = {"commands": "Commands", "sequences": "Sequences", "diagnostics": "Diagnostics"}
+            if name in page:
+                self.bring_to_front()
+                self.show_page(page[name])
+
+    def apply_appearance(self) -> None:
+        """Settings › Accessibility changed how things look: restyle without a restart."""
+        from PySide6.QtWidgets import QApplication
+
+        from dudecmd.ui import access
+
+        app = QApplication.instance()
+        if app is None or self.theme is None:
+            return
+        access.apply_appearance(app, self.theme, self.service.config)
+        self.commands_tab.reload()
+        self.update()
+
+    def check_updates(self) -> None:
+        from dudecmd.update import client
+
+        if client.install_root() is None:
+            self._message("Updates only work in the installed app, not when running from source.")
+            return
+        self._message("Checking for updates…")
+        self.update_banner.check(silent=False, report=self._message)
+
+    def _overlay_hotkey(self) -> None:
+        if not self.overlay.enabled:
+            self._message("The overlay is off. Turn it on in Settings › Overlay.")
+            return
+        self.overlay.toggle_arrange()
+
+    def quick_search(self) -> None:
+        from dudecmd.ui.quick_search import QuickSearch
+
+        dlg = QuickSearch(self.service, self)
+        if dlg.exec() != QuickSearch.DialogCode.Accepted or dlg.chosen is None:
+            return
+        hit = dlg.chosen
+        if hit.kind == "action":
+            self.show_action(hit.target)
+        elif hit.kind == "sequence":
+            self.tabs.setCurrentWidget(self.sequences_tab)
+            self.sequences_tab._select(hit.target)
+        else:
+            self.open_settings(hit.target)
+
+    def user_guide(self) -> None:
+        from dudecmd.ui.guide import GuideDialog
+
+        GuideDialog(self).exec()
+
+    def tour(self) -> None:
+        from dudecmd.ui.tour import Tour
+
+        self._tour = Tour(self)
+        self._tour.start()
+
+    def about(self) -> None:
+        from dudecmd.ui.about import AboutDialog
+
+        AboutDialog(self).exec()
+
+    def bring_to_front(self) -> None:
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def restart(self) -> None:
+        app = QApplication.instance()
+        if app is not None:
+            app.setProperty("restart", True)
+        self.quit_app()
+
+    def quit_app(self) -> None:
+        self._quitting = True
+        self.close()
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        if (
+            self.service is not None
+            and not self._quitting
+            and self.service.config["ui"].get("minimize_to_tray", True)
+            and self.tray.isVisible()
+        ):
+            event.ignore()
+            self.hide()
+            if getattr(self, "_told_tray", False):
+                return
+            self._told_tray = True
+            self.tray.showMessage(
+                "Void Command is still listening",
+                "Right-click the tray icon to quit.",
+                self.tray.icon(),
+                3000,
+            )
+            return
+        if self.service is not None:
+            from dudecmd.store.config import save_config
+
+            self.overlay.end_arrange()
+            self.overlay.close()
+            if self.overlay.bar is not None:
+                self.overlay.bar.close()
+            save_config(self.service.config)
+            self.service.shutdown()
+            self.tray.hide()
+            self.update_banner.apply_on_exit()
+        event.accept()
+        QApplication.instance().quit()

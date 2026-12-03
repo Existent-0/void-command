@@ -1,0 +1,384 @@
+"""Phrase coach, sequence sharing, short-phrase warning, quick search, replies, tour, guide."""
+
+from __future__ import annotations
+
+from test_ui import qapp, service  # noqa: F401
+from test_voice import FakeEngine, FakeFeedback, index  # noqa: F401
+
+from dudecmd.matching.coach import coach
+from dudecmd.matching.conflicts import SHORT_WARNING, short_word_warning
+from dudecmd.pipeline import LogEntry
+from dudecmd.store.commands import CommandSet, SequenceStep
+from dudecmd.store.share import FORMAT, ShareError, export_sequences, import_sequences
+
+GEAR = "ship_general/v_toggle_gear"
+SELF_DESTRUCT = "ship_general/v_self_destruct"
+
+
+def _entry(heard, cid, score, *, accepted=False, ok=False, runner=None, runner_score=0.0):
+    return LogEntry(
+        "12:00:00",
+        heard,
+        "x",
+        score,
+        "-",
+        400.0 if ok else None,
+        "",
+        ok=ok,
+        command_id=cid,
+        runner_up_id=runner,
+        runner_up_score=runner_score,
+        accepted=accepted,
+    )
+
+
+def test_short_single_words_get_a_warning():
+    assert short_word_warning("gear") == SHORT_WARNING
+    assert short_word_warning("fire") == SHORT_WARNING
+    assert short_word_warning("shields") == ""  # six letters or more
+    assert short_word_warning("gear up") == ""  # more than one word
+    assert short_word_warning("uh gear") == SHORT_WARNING  # filler words don't count
+
+
+def test_coach_offers_to_add_a_near_miss_and_spots_lookalikes():
+    phrases = {"c1": ["landing gear"], "c2": ["lights on"], "c3": ["lights off"]}
+    labels = {"c1": "Landing Gear", "c2": "Lights On", "c3": "Lights Off"}
+    entries = [
+        _entry("landing gears down", "c1", 72.0),
+        _entry("lights on", "c2", 100.0, accepted=True, ok=True, runner="c3", runner_score=95.0),
+    ]
+    tips = coach(entries, phrases, labels.get)
+    fix = next(t for t in tips if t.fix)
+    assert fix.fix == ("add_phrase", "c1", "landing gears down")
+    assert "Landing Gear" in fix.fix_label
+    assert any("sound alike" in t.text for t in tips)
+    # Already a phrase somewhere: nothing to add.
+    assert not [t for t in coach(entries[:1], {"c1": ["landing gears down"]}, labels.get) if t.fix]
+
+
+def test_coach_mentions_silence_and_short_phrases():
+    tips = coach([_entry("", None, 0.0), _entry("", None, 0.0)], {"c1": ["gear"]}, str)
+    text = " ".join(t.text for t in tips)
+    assert "didn't pick up any words" in text and "short, single word" in text
+
+
+def test_sequences_share_actions_not_keys():
+    src = CommandSet()
+    seq = src.add_sequence("Attack Mode")
+    seq.phrases = ["attack mode"]
+    seq.steps = [SequenceStep(action_id=GEAR, bind_choice="keyboard:lalt+g", hold_ms=400)]
+    seq.reply = "C:/my sounds/zap.wav"
+    data = export_sequences([seq], {GEAR: "Landing Gear"})
+    assert data["format"] == FORMAT and data["actions"] == {GEAR: "Landing Gear"}
+    assert "bind_choice" not in data["sequences"][0]["steps"][0]
+    assert "reply" not in data["sequences"][0]  # a file path wouldn't exist elsewhere
+
+    dst = CommandSet()
+    dst.add(SELF_DESTRUCT, ["attack mode"])  # the phrase is taken here
+    dst.add_sequence("Attack Mode")
+    result = import_sequences(data, dst)
+    added = result.added[0]
+    assert added.name == "Attack Mode (2)"
+    assert added.steps[0].action_id == GEAR and added.steps[0].bind_choice is None
+    assert added.steps[0].hold_ms == 400
+    assert added.phrases == [] and result.dropped_phrases == [("Attack Mode (2)", "attack mode")]
+    assert result.action_ids() == [GEAR]
+
+
+def test_import_rejects_other_files():
+    import pytest
+
+    with pytest.raises(ShareError):
+        import_sequences({"schema": 1, "commands": []}, CommandSet())
+    with pytest.raises(ShareError):
+        import_sequences({"format": FORMAT, "sequences": []}, CommandSet())
+
+
+def test_each_command_can_have_its_own_reply(index, tmp_path, monkeypatch):  # noqa: F811
+    from test_voice import make_pipeline, run_once
+
+    from dudecmd.feedback.player import FeedbackPlayer, FeedbackSettings
+    from dudecmd.store.commands import Command, load_commands, save_commands
+
+    cs = CommandSet([Command("c_01", GEAR, ["landing gear"], reply="silent")])
+    p, _sender, fb = make_pipeline(index, "Landing gear.", cs, tmp_path)
+    run_once(p)
+    assert fb.played == []  # silent
+    cs.commands[0].reply = None
+    run_once(p)
+    assert fb.played == ["confirmed"]
+    path = tmp_path / "set.json"
+    cs.commands[0].reply = "C:/sounds/zap.wav"
+    save_commands(cs, path)
+    assert load_commands(path).commands[0].reply == "C:/sounds/zap.wav"
+
+    played = []
+    player = FeedbackPlayer(FeedbackSettings(None))
+    monkeypatch.setattr(player, "play", lambda name: played.append(name))
+    player.acknowledge("silent")
+    player.acknowledge(str(tmp_path / "missing.wav"))  # gone: falls back to the pack
+    player.settings.confirmed_on = False
+    player.acknowledge(None)  # recognized replies switched off
+    assert played == ["confirmed"]
+
+
+def test_quick_search_finds_actions_phrases_sequences_and_settings(service):  # noqa: F811
+    from dudecmd.ui.quick_search import search
+
+    service.commands.add(GEAR, ["drop the gear"])
+    seq = service.commands.add_sequence("Attack Mode")
+    seq.phrases = ["attack mode"]
+    assert search(service, "")[:1] == []
+    hits = search(service, "drop gear")
+    assert hits[0].kind == "action" and hits[0].target == GEAR
+    assert search(service, "attack")[0].kind == "sequence"
+    assert any(h.kind == "settings" and h.target == "Keybinds" for h in search(service, "mute"))
+
+
+def test_tour_walks_every_stop_and_remembers(service, qapp):  # noqa: F811
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.main_window import MainWindow
+    from dudecmd.ui.theme import load_theme
+    from dudecmd.ui.tour import STOPS, Tour, _resolve
+
+    w = MainWindow(service, Bridge(service), load_theme("void"))
+    w.resize(1360, 820)
+    w.show()
+    for stop in STOPS:
+        if stop.target:
+            assert _resolve(w, stop.target) is not None, stop.target
+    t = Tour(w)
+    t.start()
+    for i in range(len(STOPS)):
+        t.go(i)
+        stop = STOPS[i]
+        assert t.title.text() == stop.title
+        assert t.card.geometry().right() <= t.host.width()
+        assert t.card.geometry().bottom() <= t.host.height()
+        # The whole paragraph fits: nothing is cut off at the bottom of the card.
+        need = t.text.heightForWidth(t.text.width())
+        assert t.text.height() >= need, (stop.title, t.text.height(), need)
+        if stop.settings:  # Settings is open at that page, with the tour drawn over it
+            assert t.dialog is not None and t.host is t.dialog
+            assert t.dialog.stack.currentIndex() == t.dialog.pages[stop.settings]
+            assert len(t.holes) == 2
+        else:
+            assert t.dialog is None and t.host is w
+    assert {"Keybinds", "Speech Recognition", "Vocal Feedback", "Overlay"} <= {
+        s.settings for s in STOPS
+    }
+    t.go(STOPS.index(next(s for s in STOPS if s.settings)))
+    assert t.dialog is not None
+    t.go(len(STOPS))  # finishing from inside Settings closes it again
+    assert t.dialog is None
+    assert service.config["ui"]["toured"] is True
+    w.close()
+
+
+def test_guide_has_its_sections():
+    from dudecmd.ui.guide import guide_path, sections
+
+    names = sections(guide_path().read_text(encoding="utf-8"))
+    for want in ("Getting Started", "The Commands Page", "Sequences", "The Diagnostics Page"):
+        assert want in names
+
+
+def test_key_names_read_naturally():
+    from dudecmd.importer.display import key_name
+    from dudecmd.triggers.joystick import trigger_label
+
+    assert trigger_label("capslock") == "Caps Lock"
+    assert trigger_label("ctrl+f1") == "Ctrl + F1"
+    assert key_name("lalt") == "Left Alt" and key_name("pgdn") == "Page Down"
+
+
+def test_coach_tips_can_be_dismissed_for_now_or_for_good(service, qapp):  # noqa: F811
+    entries = [_entry("", None, 0.0), _entry("", None, 0.0)]
+    tips = coach(entries, {"c1": ["gear"]}, str)
+    keys = {t.key for t in tips}
+    assert "silent" in keys and "short:c1:gear" in keys
+    assert not coach(entries, {"c1": ["gear"]}, str, dismissed=keys)
+
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.test_tab import TestTab
+
+    tab = TestTab(service, Bridge(service))
+    tab.entries = entries
+    tab._coach()
+    tab._dismiss("silent", False)  # for now: this run only
+    assert "silent" in tab.dismissed_now
+    assert "silent" not in service.config["ui"].get("coach_dismissed", [])
+    tab._dismiss("short:c1:gear", True)  # for good: saved with the settings
+    assert service.config["ui"]["coach_dismissed"] == ["short:c1:gear"]
+    tab._restore_tips()
+    assert service.config["ui"]["coach_dismissed"] == []
+
+
+def test_recognized_counts_matches_not_game_results(service, qapp):  # noqa: F811
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.test_tab import TestTab
+
+    tab = TestTab(service, Bridge(service))
+    tab.entries = [
+        _entry("landing gear", "c1", 100.0, accepted=True, ok=True),
+        _entry("lights on", "c2", 95.0, accepted=True, ok=False),  # no keybind: still heard
+        _entry("mumble", "c1", 30.0),
+        _entry("power", "c3", 98.0, accepted=True, ok=False),
+    ]
+    tab._stats()
+    assert tab.s_rate.value.text() == "75%"
+
+
+def test_common_categories():
+    from dudecmd.importer.groups import OTHER, common_category
+
+    assert common_category("Vehicles - Cockpit", "FLIGHT") == "Cockpit and Displays"
+    assert common_category("Flight - Power", "FLIGHT") == "Power and Lights"
+    assert common_category("Vehicles - Target Cycling", "FLIGHT") == "Targeting"
+    assert common_category("Social - Emotes", "ON FOOT") == "Emotes"
+    assert common_category("Something New", "FLIGHT") == "Flight"  # falls back on the group
+    assert common_category("Something New", "") == OTHER
+
+
+def test_category_views_and_docks(service, qapp):  # noqa: F811
+    from dudecmd.importer.groups import CATEGORIZED, IN_GAME
+    from dudecmd.ui.commands_tab import CommandsTab
+
+    tab = CommandsTab(service, None)
+    tab.resize(1300, 700)
+    tab.show()
+    assert tab.view == CATEGORIZED  # the default
+    cats = tab.categories
+    names = [cats.topLevelItem(i).text(0) for i in range(cats.topLevelItemCount())]
+    assert names[0] == "All" and names[1:] == sorted(names[1:], key=str.lower)
+    tab.set_view(IN_GAME)
+    assert service.config["ui"]["category_view"] == IN_GAME
+    qapp.processEvents()
+    before = tab.split.sizes()
+    tab.cat_dock.set_shown(False)
+    qapp.processEvents()
+    after = tab.split.sizes()
+    assert after[0] < 40 and after[1] > before[1]  # the list takes the room
+    assert service.config["ui"]["categories_hidden"] is True
+    tab.cat_dock.set_shown(True)
+    tab.close()
+
+
+def test_test_mode_shows_a_warning_over_the_page(service, qapp):  # noqa: F811
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.main_window import MainWindow
+    from dudecmd.ui.theme import load_theme
+
+    w = MainWindow(service, Bridge(service), load_theme("void"))
+    w.show()
+    w.test_tab.test_mode.setChecked(True)
+    assert w.test_overlay.isVisible() and w.test_overlay.text == "TEST MODE"
+    w.set_muted(True)
+    qapp.processEvents()
+    assert w.muted_overlay.isVisible() and not w.test_overlay.isVisible()
+    w.set_muted(False)
+    qapp.processEvents()
+    assert w.test_overlay.isVisible()
+    w.test_tab.test_mode.setChecked(False)
+    assert not w.test_overlay.isVisible()
+    menu = [a.text() for a in w.file_btn.menu().actions()]
+    assert not any("Sequences" in t for t in menu)
+    w.close()
+
+
+def _tone(path, seconds=0.3, rate=44100, channels=2):
+    import wave
+
+    import numpy as np
+
+    t = np.arange(int(rate * seconds)) / rate
+    wave_ = (np.sin(2 * np.pi * 440 * t) * 8000).astype("<i2")
+    data = np.repeat(wave_[:, None], channels, axis=1) if channels > 1 else wave_
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(channels)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(data.tobytes())
+    return path
+
+
+def test_custom_voices_are_made_edited_and_deleted(tmp_path):
+    import json
+    import wave
+
+    import pytest
+
+    from dudecmd.feedback.custom import VoiceError, delete_voice, is_custom, save_voice
+    from dudecmd.feedback.packs import VoicePack
+
+    a = _tone(tmp_path / "a.wav")
+    b = _tone(tmp_path / "b.wav", channels=1, rate=22050)
+    root = tmp_path / "voices"
+    with pytest.raises(VoiceError):
+        save_voice("  ", {"confirmed": [a], "repeat": [a]}, root=root)
+    with pytest.raises(VoiceError):
+        save_voice("Wingman", {"confirmed": [a]}, root=root)  # "Didn't Catch That" missing
+    with pytest.raises(VoiceError):
+        save_voice("Wingman", {"confirmed": [tmp_path / "nope.txt"], "repeat": [a]}, root=root)
+    assert not root.exists() or not any(root.iterdir())  # a bad file changes nothing
+
+    folder = save_voice("Wing  man", {"confirmed": [a, b], "repeat": [b]}, root=root)
+    pack = VoicePack.load(folder)
+    assert pack.name == "Wing man" and is_custom(pack)
+    assert len(pack.clips["confirmed"]) == 2 and len(pack.clips["repeat"]) == 1
+    with wave.open(str(pack.clips["confirmed"][1]), "rb") as w:
+        assert w.getframerate() == 48000 and w.getnchannels() == 1
+    meta = json.loads((folder / "pack.json").read_text(encoding="utf-8"))
+    assert meta["custom"] is True
+
+    folder2 = save_voice("Wing man", {"confirmed": [a], "repeat": [a]}, root=root)
+    assert folder2 != folder  # same name, its own folder
+    again = save_voice(
+        "Renamed", {"confirmed": [a], "repeat": [a], "aborted": [b]}, replace=pack, root=root
+    )
+    assert again == folder and VoicePack.load(again).name == "Renamed"
+    assert len(VoicePack.load(again).clips["confirmed"]) == 1
+    delete_voice(VoicePack.load(again))
+    assert not folder.exists()
+
+
+def test_commands_can_answer_in_another_voice(tmp_path, monkeypatch, qapp):  # noqa: F811
+    from dudecmd.feedback.custom import save_voice
+    from dudecmd.feedback.packs import VoicePack
+    from dudecmd.feedback.player import FeedbackPlayer, FeedbackSettings, pack_reply
+    from dudecmd.ui.widgets.reply import ReplyPicker
+
+    folder = save_voice(
+        "Ship AI",
+        {"confirmed": [_tone(tmp_path / "a.wav")], "repeat": [_tone(tmp_path / "b.wav")]},
+        root=tmp_path / "voices",
+    )
+    pack = VoicePack.load(folder)
+    played = []
+    player = FeedbackPlayer(FeedbackSettings(None))
+    player._packs = {pack.name: pack}
+    monkeypatch.setattr(player, "_play_clip", lambda clip, name: played.append(name))
+    monkeypatch.setattr(player, "play", lambda name: played.append("main:" + name))
+    player.acknowledge(pack_reply("Ship AI"))
+    assert played == ["confirmed.wav"]
+    monkeypatch.setattr(player, "pack_named", lambda name: None)
+    player.acknowledge(pack_reply("Gone"))  # deleted voice: the main voice answers
+    assert played[-1] == "main:confirmed"
+
+    picker = ReplyPicker(voices=lambda: ["Ship AI"])
+    labels = [picker.combo.itemText(i) for i in range(picker.combo.count())]
+    assert "Ship AI voice" in labels and labels[0] == "Your main voice"
+    got = []
+    picker.changed.connect(got.append)
+    picker.combo.setCurrentIndex(picker.combo.findData(pack_reply("Ship AI")))
+    picker._picked(picker.combo.currentIndex())
+    assert got == [pack_reply("Ship AI")] and picker.value() == "pack:Ship AI"
+    picker.set_value(pack_reply("Gone"))
+    assert picker.combo.currentText() == "Gone voice (missing)"
+
+
+def test_command_editor_has_no_toggle_switch(service, qapp):  # noqa: F811
+    from dudecmd.ui.commands_tab import CommandsTab
+
+    tab = CommandsTab(service, None)
+    assert not hasattr(tab.editor, "toggle_box")

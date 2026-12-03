@@ -1,0 +1,29 @@
+Can't. Nothing's bound to that.
+<break time="1.5s" />
+No key for that one.
+<break time="1.5s" />
+That's not hooked up.
+<break time="1.5s" />
+Nothing mapped there.
+<break time="1.5s" />
+Can't reach that, no key.
+<break time="1.5s" />
+Bind it and I'll do it.
+<break time="1.5s" />
+That one's got no key.
+<break time="1.5s" />
+Nope, not mapped.
+<break time="1.5s" />
+No button for that.
+<break time="1.5s" />
+Not hooked to the keyboard.
+<break time="1.5s" />
+Can't do that one yet.
+<break time="1.5s" />
+Gotta bind that first.
+<break time="1.5s" />
+No key, no dice.
+<break time="1.5s" />
+That one's not set up.
+<break time="1.5s" />
+Nothing to press for that.

@@ -1,0 +1,29 @@
+Whoa, okay… stopping.
+<break time="1.5s" />
+Never mind, then.
+<break time="1.5s" />
+Stopping, man.
+<break time="1.5s" />
+Chill. Stopped.
+<break time="1.5s" />
+Okay, okay. Stopped.
+<break time="1.5s" />
+Bailing.
+<break time="1.5s" />
+Cool, cancelled.
+<break time="1.5s" />
+Aaand… stopped.
+<break time="1.5s" />
+Fine by me.
+<break time="1.5s" />
+Scrapped, dude.
+<break time="1.5s" />
+Stopping… mellow.
+<break time="1.5s" />
+Calling it, man.
+<break time="1.5s" />
+Easy… stopped.
+<break time="1.5s" />
+No sweat. Cancelled.
+<break time="1.5s" />
+Okay, abort. Whoa.

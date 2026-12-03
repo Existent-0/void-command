@@ -1,0 +1,695 @@
+"""The voice service behind the window: imported binds, speech model, mic, push-to-talk,
+command set, live bind reload. No Qt here; the UI listens through plain callbacks, which
+may arrive on any thread (the UI bridge moves them to the Qt thread).
+"""
+
+from __future__ import annotations
+
+import copy
+import logging
+import threading
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+from dudecmd.importer.model import ActionIndex, Bind
+from dudecmd.pipeline import ActivityLog, LogEntry, VoicePipeline
+from dudecmd.store.commands import CommandSet, active_set_path, load_commands, save_commands
+from dudecmd.store.config import active_wake_phrase, save_config
+
+log = logging.getLogger(__name__)
+
+GAME_EXE = "starcitizen.exe"
+
+
+def empty_index() -> ActionIndex:
+    return ActionIndex(channel="", language="english", actions=[], activation_modes={}, devices=[])
+
+
+def trigger_conflicts(trigger_text: str, index: ActionIndex) -> list[str]:
+    """Actions in the game that are bound to the same key/button as a push-to-talk trigger."""
+    from dudecmd.triggers.base import Trigger
+
+    try:
+        t = Trigger.parse(trigger_text)
+    except ValueError:
+        return []
+    if t.joy is not None:
+        return _joystick_conflicts(t, index)
+    out = []
+    for a in index.actions:
+        for b in a.binds:
+            if b.device not in ("keyboard", "mouse"):
+                continue
+            if b.input == t.input and sorted(b.modifiers) == sorted(t.modifiers):
+                out.append(a.label)
+                break
+    return out
+
+
+def _joystick_conflicts(t, index: ActionIndex) -> list[str]:
+    """Match the device by name. With several same-named devices (two vJoys), assume the
+    game numbers them in the same order; the warning wording allows for that."""
+    same = sorted(d.instance for d in index.devices if d.device == "joystick"
+                  and d.product.strip().lower() == t.joy.name.strip().lower())  # fmt: skip
+    if not same:
+        return []
+    instance = same[min(t.joy.occurrence, len(same)) - 1]
+    out = []
+    for a in index.actions:
+        for b in a.binds:
+            if b.device == "joystick" and b.instance == instance and b.input == t.input:
+                if not b.modifiers:
+                    out.append(a.label)
+                    break
+    return out
+
+
+PATIENT_TAIL_S = 0.35  # Patient listening: keep recording a moment after release
+PATIENT_END_S = 1.2  # Patient listening: Open Mic waits this long for you to finish
+
+
+class SilenceWatch:
+    """Push-to-talk recording ends on its own after `after_s` of quiet, once you've spoken.
+    Audio thread only."""
+
+    SPEECH = 0.012  # louder than this counts as talking
+    QUIET = 0.007
+
+    def __init__(self) -> None:
+        self.after_s = 0.0
+        self.reset()
+
+    def reset(self) -> None:
+        self.spoke = False
+        self.quiet_s = 0.0
+
+    def feed(self, block, rate: int) -> bool:
+        """True when the recording should stop now."""
+        import numpy as np
+
+        if self.after_s <= 0 or not block.size:
+            return False
+        level = float(np.sqrt(np.mean(block * block)))
+        if level > self.SPEECH:
+            self.spoke, self.quiet_s = True, 0.0
+        elif level < self.QUIET and self.spoke:
+            self.quiet_s += block.size / rate
+        return self.spoke and self.quiet_s >= self.after_s
+
+
+def is_game_focused() -> bool:
+    import os
+    import sys
+
+    if sys.platform != "win32":
+        return False
+    from dudecmd.input import windows_sendinput as ws
+
+    image = ws.process_image(ws.window_pid(ws.foreground_window())) or ""
+    return os.path.basename(image).lower() == GAME_EXE
+
+
+class VoiceService:
+    def __init__(self, config: dict) -> None:
+        self.config = config
+        self.index: ActionIndex = empty_index()
+        self.index_error: str | None = None
+        self.commands_path: Path = active_set_path(config)
+        self.commands: CommandSet = load_commands(self.commands_path)
+        self.engine = None
+        self.engine_error: str | None = None
+        self.pipeline: VoicePipeline | None = None
+        self.mic = None
+        self.source = None  # keyboard/mouse hooks
+        self.joy_source = None  # joystick buttons (only while a joystick trigger is set)
+        self.router = None
+        self.muted = False
+        self.feedback = None
+        self.matcher = None
+        # In memory only (the Diagnostics page shows it); nothing is written to disk.
+        self.activity = ActivityLog(None)
+        self.state = "Idle"
+        self.import_time: float | None = None
+        # listeners
+        self.on_state: list[Callable[[str], None]] = []
+        self.on_entry: list[Callable[[LogEntry], None]] = []
+        self.on_index: list[Callable[[ActionIndex], None]] = []
+        self.on_message: list[Callable[[str], None]] = []
+        self.on_muted: list[Callable[[bool], None]] = []
+        self.on_overlay_hotkey: list[Callable[[object], None]] = []  # arrange the overlay
+        self.on_app: list[Callable[[str], None]] = []  # spoken app commands: pages, show, mute
+        self.on_caption: list[Callable[[str], None]] = []  # what the voice just said
+        self.on_prompt: list[Callable[[str], None]] = []  # "Say confirm to run X"
+        self._silence = SilenceWatch()  # Accessibility › Stop after silence
+        self.activity.listeners.append(lambda e: self._emit(self.on_entry, e))
+        self._observer = None
+        self._reload_timer: threading.Timer | None = None
+        self._try_active = False
+        self._lock = threading.Lock()
+        self._detector = None  # Open Mic UtteranceDetector, when on
+        self.ui_focused = False  # Void Command's own window is in front (set by the UI)
+
+    # -- events --
+    @staticmethod
+    def _emit(listeners, value) -> None:
+        for fn in list(listeners):
+            try:
+                fn(value)
+            except Exception:
+                log.exception("listener failed")
+
+    def _set_state(self, s: str) -> None:
+        self.state = s
+        self._emit(self.on_state, s)
+
+    def message(self, text: str) -> None:
+        self._emit(self.on_message, text)
+
+    # -- loading (blocking; run off the UI thread) --
+    def import_index(self, channel: str | None = None) -> ActionIndex:
+        from dudecmd.importer.channel import import_channel
+
+        channel = channel or self.config.get("active_channel")
+        if not channel:
+            self.index_error = "No game folder chosen yet."
+            return self.index
+        try:
+            index = import_channel(Path(channel))
+        except Exception as exc:
+            self.index_error = str(exc)
+            raise
+        self.index_error = None
+        self.import_time = time.time()
+        self.set_index(index)
+        return index
+
+    def set_index(self, index: ActionIndex) -> None:
+        self.index = index
+        if self.pipeline is not None:
+            self.pipeline.set_index(index)
+        self._emit(self.on_index, index)
+
+    def load_engine(self) -> None:
+        from dudecmd.speech.engine import SpeechEngine, available_tiers
+
+        rec = self.config["recognition"]
+        tier = rec["tier"]
+        tiers = available_tiers()
+        if tier not in tiers and tiers:
+            tier = tiers[0]
+        try:
+            engine = SpeechEngine(tier)
+        except Exception as exc:
+            self.engine_error = str(exc)
+            raise
+        self.engine_error = None
+        self.engine = engine
+        if self.pipeline is not None:
+            self.pipeline.engine = engine
+            self.pipeline.reload_phrases()
+
+    # -- running (UI thread) --
+    def start(self) -> None:
+        """Build the pipeline and open the mic and push-to-talk. Needs the engine loaded."""
+        from dudecmd.feedback.player import FeedbackPlayer, FeedbackSettings
+        from dudecmd.input.activation import TimingSettings
+        from dudecmd.matching.matcher import PRESETS, Matcher
+
+        rec = self.config["recognition"]
+        self.matcher = Matcher(threshold=PRESETS[rec["sensitivity"]], fillers=tuple(rec["fillers"]))
+        self.feedback = FeedbackPlayer(FeedbackSettings(None))
+        self._apply_feedback()
+        sender, guard, timer = self._sender()
+        self.pipeline = VoicePipeline(
+            engine=self.engine,
+            matcher=self.matcher,
+            commands=self.commands,
+            index=self.index,
+            sender=sender,
+            guard=guard,
+            feedback=self.feedback,
+            activity=self.activity,
+            timing=TimingSettings.from_config(self.config),
+            on_state=self._set_state,
+            timer_ctx=timer,
+        )
+        self.pipeline.on_app = lambda name: self._emit(self.on_app, name)
+        self.pipeline.on_prompt = lambda text: self._emit(self.on_prompt, text)
+        self.feedback.on_played = lambda text: self._emit(self.on_caption, text)
+        self._apply_access()
+        self.pipeline.start()
+        self.open_mic()
+        self.start_triggers()
+        self.watch_binds()
+
+    def _sender(self):
+        import sys
+
+        if sys.platform != "win32":
+            from dudecmd.pipeline import NullSender
+
+            return NullSender(), None, None
+        from dudecmd.input import windows_sendinput as ws
+
+        guard = ws.game_focus_guard if self.config["behavior"]["only_when_game_focused"] else None
+        return ws.WindowsSender(), guard, ws.HighResolutionTimer
+
+    def _apply_feedback(self) -> None:
+        from dudecmd.feedback.packs import discover_packs
+        from dudecmd.feedback.player import FeedbackSettings
+
+        if self.feedback is None:
+            return
+        fb = self.config["feedback"]
+        packs = discover_packs()
+        self.feedback._packs = {}  # voices may have been made or deleted: look again
+        pack = next((p for p in packs if p.name == fb["pack"]), packs[0] if packs else None)
+        self.feedback.settings = FeedbackSettings(
+            pack,
+            self.config["audio"]["output_device"],
+            fb["volume"],
+            fb["confirmed_on"],
+            fb["repeat_on"],
+            fb.get("repeat_volume"),
+            bool(self.config.get("access", {}).get("visual_only")),
+        )
+        self.feedback._cache.clear()
+
+    def open_mic(self) -> None:
+        from dudecmd.speech.capture import Microphone
+
+        if self.mic is not None:
+            self.mic.close()
+        self.mic = Microphone(self.config["audio"]["input_device"])
+        try:
+            self.mic.open()
+        except Exception as exc:
+            self.message(f"Couldn't open the microphone: {exc}")
+            return
+        if self.mic.fell_back:
+            self.message(
+                f"Microphone {self.mic.device_name!r} not found; using {self.mic.opened_name}."
+            )
+        self.set_open_mic()
+
+    # -- Open Mic --
+    @property
+    def open_mic_on(self) -> bool:
+        return self._detector is not None
+
+    def set_open_mic(self) -> None:
+        """Start or stop Open Mic to match the settings."""
+        from dudecmd.speech.capture import UtteranceDetector
+
+        p = self.config["push_to_talk"]
+        on = bool(p.get("open_mic")) and self.mic is not None and self.pipeline is not None
+        if self.pipeline is not None:
+            pl = self.pipeline
+            pl.open_mic_history = bool(p.get("open_mic_history"))
+            wake = active_wake_phrase(p)
+            pl.wake_grace_s = float(p.get("wake_grace_s") or 6.0)
+            if wake != pl.wake_phrase:
+                pl.wake_phrase = wake
+                pl.reload_phrases()  # helps the speech model spell the wake phrase
+        end_s = PATIENT_END_S if self.access.get("patient") else None
+        if on and (
+            self._detector is None or self._detector.END_S != (end_s or UtteranceDetector.END_S)
+        ):
+            self._detector = UtteranceDetector(end_s=end_s)
+        elif not on:
+            self._detector = None
+        if self.mic is not None:
+            self.mic.buffer.listener = self._mic_block
+
+    def _open_mic_may_listen(self) -> bool:
+        """With "only while the game is in front" on, Open Mic also listens while Void
+        Command itself is in front (to try it on the Diagnostics page). Keys still only reach
+        the game while the game is in front."""
+        if not self.config["behavior"]["only_when_game_focused"]:
+            return True
+        return self.ui_focused or is_game_focused()
+
+    def open_mic_status(self) -> str | None:
+        """For the Diagnostics page: None when Open Mic is off."""
+        if self._detector is None:
+            return None
+        if self.muted:
+            return "Paused: voice commands are muted."
+        if not self._open_mic_may_listen():
+            return "Paused: Star Citizen isn't the active window."
+        wake = active_wake_phrase(self.config["push_to_talk"])
+        if wake:
+            return f"Listening. Start with “{wake}”, then say a command."
+        return "Listening. Say a command."
+
+    @property
+    def access(self) -> dict:
+        return self.config.get("access") or {}
+
+    def _mic_block(self, block) -> None:
+        """Audio thread: every block from the microphone."""
+        buf = self.mic.buffer if self.mic is not None else None
+        if buf is not None and buf.recording and not self._try_active:
+            if self._silence.feed(block, buf.rate):
+                self._silence.reset()
+                threading.Thread(target=self._finish_recording, daemon=True).start()
+        if self._detector is not None:
+            self._open_mic_block(block)
+
+    def _apply_access(self) -> None:
+        """Accessibility settings that change how listening and matching work."""
+        from dudecmd.matching.matcher import DEFAULT_MARGIN, PATIENT, PATIENT_MARGIN, PRESETS
+
+        a = self.access
+        if self.matcher is not None:
+            base = PRESETS[self.config["recognition"]["sensitivity"]]
+            patient = bool(a.get("patient"))
+            self.matcher.threshold = min(base, PATIENT) if patient else base
+            self.matcher.margin = PATIENT_MARGIN if patient else DEFAULT_MARGIN
+            self.matcher.set_stutter(bool(a.get("stutter")))
+        self._silence.after_s = float(a.get("auto_stop_s") or 0.0)
+        if self.pipeline is not None:
+            self.pipeline.voice_control = bool(a.get("voice_control"))
+            ids = a.get("confirm_actions") or []
+            self.pipeline.confirm_ids = set(ids) if a.get("confirm_risky") else set()
+            self.pipeline.reload_phrases()
+
+    def _open_mic_block(self, block) -> None:
+        """Audio thread. Hands finished utterances to the pipeline."""
+        det = self._detector
+        if det is None:
+            return
+        if self.muted or self._try_active or self.mic.buffer.recording:
+            if det.active:
+                det.reset()  # push-to-talk (or Try it) has the mic
+            return
+        audio = det.feed(block)
+        if audio is None:
+            return
+        if not self._open_mic_may_listen():
+            return  # not even recognised while another app is in front
+        self.pipeline.heard(audio)
+
+    def start_triggers(self) -> None:
+        """Push-to-talk plus the abort and mute hotkeys, from keys, mouse and joystick."""
+        import sys
+
+        from dudecmd.triggers.base import (
+            HotkeyState,
+            PushToTalkState,
+            TriggerRouter,
+            parse_triggers,
+        )
+
+        ptt = parse_triggers(self.config["push_to_talk"]["triggers"], self.message)
+        b = self.config["behavior"]
+        abort = parse_triggers(b.get("abort_hotkeys") or [], self.message)
+        mute = parse_triggers([b["mute_hotkey"]] if b.get("mute_hotkey") else [], self.message)
+        arrange = parse_triggers(
+            [b["overlay_hotkey"]] if b.get("overlay_hotkey") else [], self.message
+        )
+        states = [
+            PushToTalkState(ptt, self._ptt_down, self._ptt_up),
+            HotkeyState(abort, self.abort),
+            HotkeyState(mute, lambda: self.set_muted(not self.muted)),
+            HotkeyState(arrange, lambda: self._emit(self.on_overlay_hotkey, None)),
+        ]
+        if self.router is None:
+            self.router = TriggerRouter(states)
+        else:
+            self.router.states = states  # read on every event, so a swap is enough
+        if sys.platform != "win32":
+            return
+        if self.source is None:
+            from dudecmd.triggers.windows_hooks import WindowsTriggerSource
+
+            self.source = WindowsTriggerSource(self.router)
+            self.source.start()
+        wants_joy = any(t.joy is not None for t in [*ptt, *abort, *mute, *arrange])
+        if wants_joy and self.joy_source is None:
+            from dudecmd.triggers.joystick import JoystickTriggerSource
+
+            self.joy_source = JoystickTriggerSource(self.router)
+            self.joy_source.start()
+            if self.joy_source.hub.error:
+                self.message(self.joy_source.hub.error)
+        elif not wants_joy and self.joy_source is not None:
+            self.joy_source.stop()
+            self.joy_source = None
+
+    # -- hotkeys --
+    def abort(self) -> None:
+        """Abort hotkey: stop a running sequence or command and release held keys."""
+        if self.pipeline is not None and self.pipeline.abort():
+            self.message("Aborted.")
+
+    def set_muted(self, on: bool) -> None:
+        self.muted = bool(on)
+        if self.pipeline is not None:
+            self.pipeline.muted = self.muted
+            if self.muted and self.mic is not None and self.mic.buffer.recording:
+                self.mic.buffer.stop()
+        self._emit(self.on_muted, self.muted)
+
+    @property
+    def toggle_talk(self) -> bool:
+        return self.access.get("talk_mode") == "toggle"
+
+    def _ptt_down(self) -> None:
+        if self.mic is None or self._try_active:
+            return
+        if self.toggle_talk and self.mic.buffer.recording:
+            self._finish_recording()  # second press: done talking
+            return
+        self._silence.reset()
+        self.mic.buffer.start()
+        self.pipeline.recording_started()
+
+    def _ptt_up(self) -> None:
+        if self.mic is None or self._try_active or self.toggle_talk:
+            return
+        if self.access.get("patient"):
+            # Catch the end of a word said just as the key comes up.
+            threading.Timer(PATIENT_TAIL_S, self._finish_recording, (time.perf_counter(),)).start()
+            return
+        self._finish_recording()
+
+    def _finish_recording(self, t: float | None = None) -> None:
+        with self._lock:
+            if self.mic is None or not self.mic.buffer.recording:
+                return  # already ended (silence, mute or a second press)
+            t = t or time.perf_counter()
+            audio = self.mic.buffer.stop()
+        self.pipeline.recording_finished(audio, t)
+
+    def shutdown(self) -> None:
+        self.stop_watch()
+        if self.source is not None:
+            self.source.stop()
+            self.source = None
+        if self.joy_source is not None:
+            self.joy_source.stop()
+            self.joy_source = None
+        from dudecmd.triggers.joystick import JoystickHub
+
+        if JoystickHub._instance is not None:
+            JoystickHub._instance.shutdown()
+        if self.pipeline is not None:
+            self.pipeline.stop()
+        if self.mic is not None:
+            self.mic.close()
+            self.mic = None
+        self.flush()
+
+    # -- settings --
+    def apply_config(self, new: dict) -> None:
+        """Save new settings and restart only the parts that changed."""
+        old, self.config = self.config, copy.deepcopy(new)
+        save_config(self.config)
+        if self.pipeline is None:
+            return
+        rec_o, rec_n = old["recognition"], new["recognition"]
+        if rec_o["tier"] != rec_n["tier"]:
+            threading.Thread(target=self._reload_engine, daemon=True).start()
+        if (rec_o["sensitivity"], rec_o["fillers"]) != (rec_n["sensitivity"], rec_n["fillers"]):
+            from dudecmd.matching.matcher import PRESETS
+
+            self.matcher.threshold = PRESETS[rec_n["sensitivity"]]
+            self.matcher.fillers = tuple(rec_n["fillers"])
+            self.pipeline.reload_phrases()
+        self._apply_access()
+        if old["audio"]["input_device"] != new["audio"]["input_device"]:
+            self.open_mic()
+        else:
+            self.set_open_mic()
+        hotkeys = ("abort_hotkeys", "mute_hotkey", "overlay_hotkey")
+        if old["push_to_talk"] != new["push_to_talk"] or any(
+            old["behavior"].get(k) != new["behavior"].get(k) for k in hotkeys
+        ):
+            self.start_triggers()
+        self._apply_feedback()
+        if old["behavior"] != new["behavior"] or old.get("preferences") != new.get("preferences"):
+            from dudecmd.input.activation import TimingSettings
+
+            sender, guard, timer = self._sender()
+            self.pipeline.guard = guard
+            self.pipeline.timing = TimingSettings.from_config(new)
+        if old.get("active_channel") != new.get("active_channel"):
+            threading.Thread(target=self._reimport, daemon=True).start()
+            self.watch_binds()
+
+    def _reload_engine(self) -> None:
+        self.message("Loading the speech model...")
+        try:
+            self.load_engine()
+            self.message(f"The {self.engine.tier.title()} speech model is ready.")
+        except Exception as exc:
+            self.message(f"Couldn't load the speech model: {exc}")
+
+    def _reimport(self) -> None:
+        try:
+            self.import_index()
+            self.message(f"Binds reloaded: {len(self.index.actions)} actions.")
+        except Exception as exc:
+            self.message(f"Couldn't read binds: {exc}")
+
+    def reload_binds(self) -> None:
+        threading.Thread(target=self._reimport, daemon=True).start()
+
+    # -- live bind reload --
+    def watch_binds(self) -> None:
+        self.stop_watch()
+        channel = self.config.get("active_channel")
+        if not channel:
+            return
+        from dudecmd.importer.channel import ACTIONMAPS_REL
+
+        folder = (Path(channel) / ACTIONMAPS_REL).parent
+        if not folder.is_dir():
+            return
+        try:
+            from watchdog.events import FileSystemEventHandler
+            from watchdog.observers import Observer
+        except ImportError:
+            return
+        service = self
+
+        class Handler(FileSystemEventHandler):
+            def on_any_event(self, event):
+                if Path(str(event.src_path)).name.lower() == "actionmaps.xml":
+                    service._schedule_reload()
+
+        self._observer = Observer()
+        self._observer.schedule(Handler(), str(folder), recursive=False)
+        self._observer.daemon = True
+        self._observer.start()
+
+    def _schedule_reload(self) -> None:
+        with self._lock:
+            if self._reload_timer is not None:
+                self._reload_timer.cancel()
+            self._reload_timer = threading.Timer(0.5, self._reimport)  # debounce
+            self._reload_timer.daemon = True
+            self._reload_timer.start()
+
+    def stop_watch(self) -> None:
+        if self._observer is not None:
+            self._observer.stop()
+            self._observer = None
+
+    # -- command sets --
+    def save(self) -> None:
+        save_commands(self.commands, self.commands_path)
+        if self.pipeline is not None:
+            self.pipeline.commands_dirty = False
+
+    def flush(self) -> None:
+        """Save use counts collected while playing."""
+        if self.pipeline is not None and self.pipeline.commands_dirty:
+            self.save()
+
+    def commands_changed(self) -> None:
+        """Call after editing phrases: save and update the matcher and model hints."""
+        self.save()
+        if self.pipeline is not None:
+            self.pipeline.reload_phrases()
+
+    def use_set(self, commands: CommandSet, path: Path) -> None:
+        self.commands, self.commands_path = commands, Path(path)
+        self.config["command_set"] = str(path)
+        save_config(self.config)
+        self.save()
+        if self.pipeline is not None:
+            self.pipeline.set_commands(commands)
+
+    def save_copy(self, path: Path) -> None:
+        """Write a backup copy of the current set; keep working in the current file."""
+        save_commands(self.commands, Path(path))
+
+    def open_set(self, path: Path) -> None:
+        self.use_set(load_commands(Path(path)), Path(path))
+
+    def unusable_commands(self) -> list[str]:
+        """Commands in the current set that can't run with this PC's binds: the action has
+        no keyboard or mouse bind here, or isn't in this game version. Empty until binds
+        are loaded."""
+        from dudecmd.importer.model import STATUS_READY
+
+        actions = {a.id: a for a in self.index.actions}
+        if not actions:
+            return []
+        out = []
+        for cmd in self.commands.commands:
+            if not cmd.enabled or not cmd.phrases:
+                continue
+            action = actions.get(cmd.action_id)
+            if action is None:
+                out.append(f"{cmd.action_id} (not in this game version)")
+            elif action.status != STATUS_READY:
+                out.append(action.label)
+        return sorted(set(out), key=str.lower)
+
+    def save_as(self, path: Path) -> None:
+        """Copy the current set to a new file and keep working in the copy."""
+        self.use_set(self.commands, Path(path))
+
+    # -- "Try it" (records outside push-to-talk, never executes) --
+    def try_start(self) -> bool:
+        if self.mic is None or self.pipeline is None or self.engine is None:
+            return False
+        self._try_active = True
+        self.mic.buffer.start()
+        return True
+
+    def try_stop(self, callback) -> bool:
+        """callback(transcript, match) runs on the recognition thread."""
+        self._try_active = False
+        if self.mic is None or self.pipeline is None:
+            return False
+        audio = self.mic.buffer.stop()
+        if audio is None:
+            return False
+        self.pipeline.probe(audio, callback)
+        return True
+
+    # -- helpers for the UI --
+    def action(self, action_id: str):
+        return next((a for a in self.index.actions if a.id == action_id), None)
+
+    def target_label(self, target_id: str) -> str:
+        """What a command or sequence id is called in messages."""
+        seq = self.commands.sequence(target_id)
+        if seq is not None:
+            return f"sequence “{seq.name}”"
+        c = self.commands.get(target_id)
+        if c is None:
+            return target_id
+        a = self.action(c.action_id)
+        return a.label if a else c.action_id
+
+    def voice_binds(self, action) -> list[Bind]:
+        from dudecmd.pipeline import voice_binds
+
+        prefer = self.config.get("preferences", {}).get("prefer_device", "keyboard")
+        return voice_binds(action, prefer)

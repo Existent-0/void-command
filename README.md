@@ -1,0 +1,86 @@
+# Void Command
+
+Push-to-talk voice commands for Star Citizen. Hold a key, say "landing gear", let go, and Void Command presses the bind for you, using **your own** keybinds from the game. It runs offline on your PC.
+
+> Void Command is an unofficial fan-made tool, not affiliated with or endorsed by Cloud Imperium Games or Roberts Space Industries. Star Citizen® is a trademark of Cloud Imperium Rights LLC.
+
+## Install
+
+1. Download `VoidCommand-Setup-<version>.exe` from [Releases](../../releases).
+2. Run it. No administrator rights are needed; it installs for your Windows account only.
+3. Windows may say **"Windows protected your PC"**, because the app isn't code-signed. Click **More info → Run anyway**. To check the download first, compare its SHA-256 with `SHA256SUMS.txt` on the release page:
+
+   ```powershell
+   Get-FileHash .\VoidCommand-Setup-0.9.0.exe
+   ```
+
+Needs Windows 10 or 11 (64-bit) and a microphone. A headset works best.
+
+## First start
+
+A short setup walks you through it:
+
+1. **Game folder.** Pick your Star Citizen **LIVE** folder, for example `C:\Program Files\Roberts Space Industries\StarCitizen\LIVE`. Void Command reads your binds from it and never changes anything.
+2. **Microphone.** Pick it and watch the level meter.
+3. **Push-to-talk.** Pick a key, mouse button, or joystick/HOTAS button.
+4. **Speech model.** Standard is right for most PCs. The speed test tells you if Light is better.
+5. **Voice.** Pick who answers you: a character voice, or plain tones.
+6. **Your commands.** Start from a ready set or from scratch, and choose whether to check for updates.
+
+## Using it
+
+- **Commands page:** every action in the game, with its bind. Click one, add a phrase or two ("gear", "landing gear"), done. Suggestions help you pick.
+- **Sequences page:** chain several actions under one phrase ("stealth mode").
+- **Test page:** speak and see what was heard, how close the match was, and how long each step took. Tick **Don't send commands to the game** to practise.
+- **Refresh binds** (F5) after you change binds in the game. Void Command also notices changes on its own.
+- **Settings:** General, Preferences, Game, Keybinds, Audio, Speech Recognition, Vocal Feedback, Overlay and Accessibility.
+- **Accessibility:** press-to-talk instead of holding, stop listening after silence, patient listening, stutter tolerance, voice control of the app, "confirm" for risky commands, keep-holding commands you let go of by voice, per-phrase strict or loose matching, interface scale, text size, high contrast, reduce motion, bigger targets, colour-plus-symbol results, visual-only mode with captions, simple mode, keyboard shortcuts and screen reader names.
+
+Tips: short phrases work best. If a command is misheard, add the misheard words as another phrase.
+
+## Sharing command sets
+
+Your sets are plain `.json` files in **Documents\Void Command**. Send one to a friend; they use **File → Load…**. Sets name the game action, not the key, so they work with everyone's own binds. If the friend hasn't bound some of those actions, Void Command lists them after loading.
+
+## Updates
+
+When it starts, Void Command asks GitHub whether a newer version is out (you can turn this off under Settings → General). If there is one, a banner offers it; nothing downloads until you click **Update**. Only the parts that changed are downloaded, usually a few MB, and they're swapped in when Void Command restarts. Your commands and settings are never touched. **Roll back** in Settings → General goes back to the previous version.
+
+This check is the only time Void Command goes online.
+
+## Privacy
+
+Speech recognition runs on your PC. Nothing you say is recorded, saved or sent anywhere. Open Mic, if you turn it on, checks audio in memory and throws it away.
+
+## Where things are
+
+| What | Where |
+|---|---|
+| The app | `%LOCALAPPDATA%\Programs\VoidCommand` |
+| Your command sets | `Documents\Void Command` |
+| Settings, logs, cache | `%APPDATA%\VoidCommand` |
+| Downloaded updates and the last backup | `%LOCALAPPDATA%\VoidCommand\updates` |
+
+Uninstalling (Windows Settings → Apps) removes the app and downloaded updates and leaves your commands and settings.
+
+## Troubleshooting
+
+- **Nothing happens in the game:** check that the push-to-talk key is set, that the action has a keyboard or mouse bind, and look at the Diagnostics page. If Star Citizen runs as administrator, Void Command must too.
+- **Action only bound to a joystick:** Star Citizen reads stick buttons straight from the device, so Void Command can't press them. Add a keyboard bind to the same action. Modifier combos like Left Alt + Left Shift + Q or Right Alt + Right Shift + Q give you plenty of spare binds that you never have to press by hand.
+- **Often misheard:** try the Standard or Accurate model, set Sensitivity to Strict, and add alternative phrases.
+- **Logs:** Settings → General → Open log folder.
+
+## For developers
+
+Python 3.12 on Windows:
+
+```powershell
+py -3.12 -m venv .venv
+.venv\Scripts\pip install -e ".[dev]"
+.venv\Scripts\python tools\fetch_models.py
+.venv\Scripts\dudecmd
+```
+
+Tests: `.venv\Scripts\python -m pytest`. Lint: `ruff check .` and `ruff format .`. The design is in [docs/SPEC.md](docs/SPEC.md), updates in [docs/UPDATES.md](docs/UPDATES.md), and making a release in [docs/RELEASING.md](docs/RELEASING.md).
+
+MIT License. Third-party parts keep their own licences; see `THIRD_PARTY_NOTICES.txt` in the install folder.

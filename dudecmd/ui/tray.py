@@ -1,0 +1,56 @@
+"""Tray icon: color shows the state (grey idle, blue listening, amber processing, red muted
+or error). Menu: Mute Voice Commands, Refresh Binds, Open, Quit."""
+
+from __future__ import annotations
+
+from PySide6.QtGui import QAction, QIcon
+from PySide6.QtWidgets import QMenu, QSystemTrayIcon
+
+STATE_COLORS = {
+    "Idle": "#9D96AE",
+    "Listening": "#4C8DFF",
+    "Processing": "#E0A23A",
+    "Muted": "#E05561",
+    "Error": "#E05561",
+}
+
+
+def make_icon(color: str) -> QIcon:
+    """The black hole icon with its disk in the state color."""
+    from dudecmd.ui.icon import tray_icon
+
+    return tray_icon(color)
+
+
+class Tray(QSystemTrayIcon):
+    def __init__(self, window) -> None:
+        super().__init__(make_icon(STATE_COLORS["Idle"]), window)
+        self.window = window
+        self.setToolTip("Void Command")
+        menu = QMenu()
+        self.mute = QAction("Mute Voice Commands", menu, checkable=True)
+        self.mute.toggled.connect(window.set_muted)
+        reload = QAction("Refresh Binds", menu)
+        reload.triggered.connect(window.service.reload_binds)
+        open_ = QAction("Open", menu)
+        open_.triggered.connect(window.bring_to_front)
+        quit_ = QAction("Quit", menu)
+        quit_.triggered.connect(window.quit_app)
+        for a in (self.mute, reload, open_):
+            menu.addAction(a)
+        menu.addSeparator()
+        menu.addAction(quit_)
+        self.setContextMenu(menu)
+        self._menu = menu
+        self.activated.connect(self._activated)
+
+    def _activated(self, reason) -> None:
+        if reason in (
+            QSystemTrayIcon.ActivationReason.Trigger,
+            QSystemTrayIcon.ActivationReason.DoubleClick,
+        ):
+            self.window.bring_to_front()
+
+    def set_state(self, state: str) -> None:
+        self.setIcon(make_icon(STATE_COLORS.get(state, STATE_COLORS["Idle"])))
+        self.setToolTip(f"Void Command – {state}")

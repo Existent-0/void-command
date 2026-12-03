@@ -1,0 +1,39 @@
+Got it.
+<break time="1.5s" />
+You got it.
+<break time="1.5s" />
+On it.
+<break time="1.5s" />
+Done.
+<break time="1.5s" />
+Easy.
+<break time="1.5s" />
+Yep.
+<break time="1.5s" />
+Sure thing.
+<break time="1.5s" />
+Done deal.
+<break time="1.5s" />
+No problem.
+<break time="1.5s" />
+Consider it done.
+<break time="1.5s" />
+Okay, done.
+<break time="1.5s" />
+Way ahead of you.
+<break time="1.5s" />
+All set.
+<break time="1.5s" />
+There you go.
+<break time="1.5s" />
+Can do.
+<break time="1.5s" />
+Yup, got it.
+<break time="1.5s" />
+Handled.
+<break time="1.5s" />
+Right on it.
+<break time="1.5s" />
+Sorted.
+<break time="1.5s" />
+Boom. Done.

@@ -1,0 +1,1410 @@
+"""Commands tab: the game's own actions, grouped under the in-game headings, and the
+command editor.
+
+Two ways to work, chosen per command set:
+* Specific Mapping - the list holds only the actions you added (Add command).
+* Total Mapping    - every action is listed; give phrases to the ones you want.
+"""
+
+from __future__ import annotations
+
+from PySide6.QtCore import QRect, QSize, Qt, Signal
+from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics, QPainter
+from PySide6.QtWidgets import (
+    QAbstractButton,
+    QAbstractItemView,
+    QButtonGroup,
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QDialogButtonBox,
+    QFrame,
+    QHBoxLayout,
+    QHeaderView,
+    QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QPushButton,
+    QSizePolicy,
+    QSpinBox,
+    QSplitter,
+    QToolButton,
+    QTreeWidget,
+    QTreeWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
+
+from dudecmd.importer.display import badge
+from dudecmd.importer.groups import CATEGORIZED, IN_GAME, OTHER, VIEW_NAMES, VIEWS, common_category
+from dudecmd.importer.model import (
+    STATUS_JOYSTICK_ONLY,
+    STATUS_READY,
+    STATUS_UNBOUND,
+    Action,
+)
+from dudecmd.matching.conflicts import check_phrases, short_word_warning
+from dudecmd.matching.suggest import suggest
+from dudecmd.pipeline import bind_key
+from dudecmd.service import VoiceService
+from dudecmd.store.commands import SPECIFIC, STANDARD, TOTAL, Command
+from dudecmd.ui.widgets.chips import ChipBar
+from dudecmd.ui.widgets.common import (
+    EDITOR_NUMBER_W,
+    PALETTE,
+    FitScroll,
+    field_label,
+    hline,
+    label,
+    row,
+)
+from dudecmd.ui.widgets.reply import ReplyPicker, main_voice_name
+from dudecmd.ui.widgets.resize import BoxGrip
+
+STATUS_TEXT = {
+    STATUS_READY: "Ready",
+    STATUS_JOYSTICK_ONLY: "Ready",  # bound, on a joystick
+    STATUS_UNBOUND: "Unbound",
+}
+MISSING = "missing"
+MISSING_GROUP = "Missing Actions"
+TOGGLE_NOTICE = (
+    "<b>This is a toggle.</b> It presses the same control every time, whatever your "
+    "phrase says, so saying “deploy” while the gear is already down will raise it. If the "
+    "game has separate actions (like Deploy and Retract), use those instead, and keep an "
+    "eye on your cockpit indicators."
+)
+JOYSTICK_NOTE = (
+    "This is only bound on a joystick, and Star Citizen reads stick buttons straight from "
+    "the device, so voice can't press them. Add a keyboard bind too. Combos you'd never "
+    "press by hand work well, like Left Alt + Left Shift + a letter."
+)
+MODE_NAMES = {
+    SPECIFIC: "Specific Mapping",
+    STANDARD: "Standard Mapping",
+    TOTAL: "Total Mapping",
+}
+MODE_HINT = {
+    SPECIFIC: "only the actions you added",
+    STANDARD: "every action you have a keybind for",
+    TOTAL: "every action in the game",
+}
+ID_ROLE = Qt.ItemDataRole.UserRole
+
+
+def heading(a: Action, view: str = IN_GAME) -> tuple[str, str]:
+    """(group, category). Every category stands on its own (no nesting), so both are the
+    same: the game's category name (In-Game View) or its common group (Categorized View)."""
+    cat = a.category or a.category_group or OTHER
+    if view == CATEGORIZED:
+        common = common_category(cat, a.category_group)
+        return common, common
+    return cat, cat
+
+
+def category_path(a: Action) -> str:
+    """Where an action lives, for the editor: "Common group  ›  game category"."""
+    cat = heading(a)[0]
+    common = common_category(cat, a.category_group)
+    return cat if common == cat else f"{common}  ›  {cat}"
+
+
+def ordered(rows: list, view: str) -> list:
+    """Rows of (action id, action, command) in the order a view lists them: the game's
+    own order, or groups and actions alphabetically with Other and missing ones last."""
+    if view != CATEGORIZED:
+        return rows
+
+    def key(r):
+        aid, a, _c = r
+        g = heading(a, view)[0] if a else MISSING_GROUP
+        return (g in (OTHER, MISSING_GROUP), g.lower(), (a.label if a else aid).lower())
+
+    return sorted(rows, key=key)
+
+
+def is_toggle(a: Action | None, cmd: Command | None = None) -> bool:
+    """Whether Star Citizen's own binds file calls this action a toggle."""
+    return bool(a and a.is_toggle)
+
+
+def status_color(status: str) -> str:
+    return {
+        STATUS_READY: PALETTE["success"],
+        STATUS_JOYSTICK_ONLY: PALETTE["success"],
+        STATUS_UNBOUND: PALETTE["muted"],
+        MISSING: PALETTE["error"],
+    }.get(status, PALETTE["muted"])
+
+
+# -- action picker (Specific Mapping: Add command) ------------------------------------
+
+
+class ActionPicker(QDialog):
+    """Search the game's actions, grouped by heading, and pick one or more to add."""
+
+    def __init__(
+        self,
+        service: VoiceService,
+        parent=None,
+        *,
+        title: str = "Add Commands",
+        subtitle: str = (
+            "Pick the game actions you want to control by voice. "
+            "Hold Ctrl or Shift to pick several."
+        ),
+        mark_added: bool = True,
+        ready_only: bool = False,
+        view: str = IN_GAME,
+    ) -> None:
+        super().__init__(parent)
+        self.service = service
+        self.mark_added = mark_added
+        self.view = view
+        self.setWindowTitle(title)
+        self.resize(720, 640)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(20, 18, 20, 14)
+        lay.setSpacing(10)
+        lay.addWidget(label(title, "title"))
+        lay.addWidget(label(subtitle, "subtitle", wrap=True))
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Search actions, e.g. “landing”, “power”")
+        self.search.textChanged.connect(self._fill)
+        lay.addWidget(self.search)
+        self.ready_only = QCheckBox("Only actions with a keyboard or mouse bind")
+        self.ready_only.setChecked(ready_only)
+        self.ready_only.toggled.connect(self._fill)
+        lay.addWidget(self.ready_only)
+        self.tree = QTreeWidget()
+        self.tree.setHeaderLabels(["Action", "Binds", "Status"])
+        self.tree.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.tree.header().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        self.tree.setColumnWidth(0, 330)
+        self.tree.setColumnWidth(1, 220)
+        self.tree.itemDoubleClicked.connect(lambda it, _c: self._double(it))
+        lay.addWidget(self.tree, 1)
+        buttons = QDialogButtonBox()
+        self.add_btn = buttons.addButton("Add", QDialogButtonBox.ButtonRole.AcceptRole)
+        self.add_btn.setObjectName("primary")
+        buttons.addButton(QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        lay.addWidget(buttons)
+        self._fill()
+        self.search.setFocus()
+
+    def _fill(self) -> None:
+        words = self.search.text().lower().split()
+        have = {c.action_id for c in self.service.commands.commands} if self.mark_added else set()
+        self.tree.clear()
+        groups: dict[tuple, QTreeWidgetItem] = {}
+        muted = QBrush(QColor(PALETTE["muted"]))
+        rows = ordered([(a.id, a, None) for a in self.service.index.actions], self.view)
+        for _aid, a, _c in rows:
+            hay = f"{a.label} {a.category} {a.category_group} {a.name}".lower()
+            hay += " " + common_category(a.category, a.category_group).lower()
+            if words and not all(w in hay for w in words):
+                continue
+            if self.ready_only.isChecked() and a.status != STATUS_READY:
+                continue
+            g, c = heading(a, self.view)
+            parent = groups.get((g,))
+            if parent is None:
+                parent = groups[(g,)] = QTreeWidgetItem(self.tree, [g])
+                parent.setFlags(Qt.ItemFlag.ItemIsEnabled)
+                f = parent.font(0)
+                f.setBold(True)
+                parent.setFont(0, f)
+            if c != g:
+                sub = groups.get((g, c))
+                if sub is None:
+                    sub = groups[(g, c)] = QTreeWidgetItem(parent, [c])
+                    sub.setFlags(Qt.ItemFlag.ItemIsEnabled)
+                parent = sub
+            binds = "  ".join(badge(b, self.service.index.devices) for b in a.binds)
+            it = QTreeWidgetItem(parent, [a.label, binds, STATUS_TEXT.get(a.status, a.status)])
+            it.setData(0, ID_ROLE, a.id)
+            if a.id in have:
+                it.setText(2, "Added")
+                it.setFlags(Qt.ItemFlag.ItemIsEnabled)
+                for col in range(3):
+                    it.setForeground(col, muted)
+            elif a.status != STATUS_READY:
+                for col in range(3):
+                    it.setForeground(col, muted)
+        if words or len(groups) < 8:
+            self.tree.expandAll()
+
+    def _double(self, item: QTreeWidgetItem) -> None:
+        if item.data(0, ID_ROLE) and item.flags() & Qt.ItemFlag.ItemIsSelectable:
+            self.accept()
+
+    def chosen(self) -> list[str]:
+        return [it.data(0, ID_ROLE) for it in self.tree.selectedItems() if it.data(0, ID_ROLE)]
+
+
+# -- command editor ----------------------------------------------------------------------
+
+
+class CommandEditor(FitScroll):
+    """Right-hand editor for one action's voice command."""
+
+    changed = Signal()  # phrases or settings changed (saved already)
+    removed = Signal(str)  # action id whose command was removed
+
+    def __init__(self, service: VoiceService, bridge, parent=None) -> None:
+        super().__init__(380, parent)
+        self.service = service
+        self.bridge = bridge
+        self.action: Action | None = None
+        self.action_id: str | None = None
+        self.setObjectName("editorScroll")
+        body = QWidget()
+        self.setWidget(body)
+        self.lay = QVBoxLayout(body)
+        self.lay.setContentsMargins(16, 14, 16, 14)
+        self.lay.setSpacing(8)
+
+        self.title = label("", "title", wrap=True)
+        self.path = label("", "muted", wrap=True)
+        self.status = label("", wrap=True)
+        self.binds = label("", "badge", wrap=True)
+        self.binds.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.empty = label(
+            "Pick an action on the left to give it voice phrases.", "muted", wrap=True
+        )
+        for w in (self.empty, self.title, self.path, self.status, self.binds):
+            self.lay.addWidget(w)
+
+        self.notice = label(TOGGLE_NOTICE, "notice", wrap=True)
+        self.lay.addWidget(self.notice)
+
+        self.lay.addWidget(hline())
+        self.lay.addWidget(label("Phrases", "section"))
+        self.phrases = QListWidget()
+        self.phrases.setObjectName("phraseList")
+        self.phrases.itemChanged.connect(self._edited)
+        self.lay.addWidget(self.phrases)
+        from dudecmd.ui.widgets import phrase_modes
+
+        phrase_modes.install(
+            self.phrases,
+            lambda: self.command().phrase_modes if self.command() else {},
+            self._set_phrase_mode,
+        )
+        self.lay.addWidget(BoxGrip(self.phrases, "command_phrases", service.config, 150))
+        self.new_phrase = QLineEdit()
+        self.new_phrase.setPlaceholderText("Type a phrase and press Enter, e.g. “power on”")
+        self.new_phrase.returnPressed.connect(self._add_typed)
+        add = QPushButton("Add")
+        add.clicked.connect(self._add_typed)
+        self.remove_phrase = QPushButton("Remove")
+        self.remove_phrase.clicked.connect(self._remove_selected)
+        self.lay.addLayout(row(self.new_phrase, add, self.remove_phrase, stretch_end=False))
+        self.feedback = label("", wrap=True)
+        self.lay.addWidget(self.feedback)
+
+        # Shown only while there's a suggestion left to add.
+        self.sugg_box = QWidget()
+        sb = QVBoxLayout(self.sugg_box)
+        sb.setContentsMargins(0, 0, 0, 0)
+        sb.setSpacing(4)
+        sb.addWidget(label("Suggestions", "muted"))
+        self.sugg_row = QHBoxLayout()
+        self.sugg_row.setSpacing(6)
+        sb.addLayout(self.sugg_row)
+        self.lay.addWidget(self.sugg_box)
+
+        self.try_btn = QPushButton("\U0001f399  Hold to Test")
+        self.try_btn.setObjectName("talk")
+        self.try_btn.setToolTip(
+            "Hold this button, say a phrase, let go. Nothing is sent to the game."
+        )
+        self.try_btn.pressed.connect(self._try_down)
+        self.try_btn.released.connect(self._try_up)
+        self.try_result = label("", wrap=True)
+        self.lay.addWidget(self.try_btn)
+        self.lay.addWidget(self.try_result)
+
+        self.lay.addWidget(hline())
+        self.lay.addWidget(label("Options", "section"))
+        self.bind_pick = QComboBox()
+        self.bind_pick.currentIndexChanged.connect(self._bind_changed)
+        self.bind_row = QWidget()
+        bl = QHBoxLayout(self.bind_row)
+        bl.setContentsMargins(0, 0, 0, 0)
+        bl.addWidget(field_label("Key to press"))
+        bl.addWidget(self.bind_pick, 1)
+        self.lay.addWidget(self.bind_row)
+
+        self.press_info = label("", "muted", wrap=True)
+        self.lay.addWidget(self.press_info)
+        self.hold = QSpinBox()
+        self.hold.setRange(0, 30000)
+        self.hold.setSingleStep(50)
+        self.hold.setSuffix(" ms")
+        self.hold.setSpecialValueText("game default")
+        self.hold.setToolTip(
+            "How long the key stays down. Hold actions never go below what the game needs."
+        )
+        self.hold.valueChanged.connect(self._hold_changed)
+        self.hold.setFixedWidth(EDITOR_NUMBER_W)
+        self.hold_row = QWidget()
+        hl = QHBoxLayout(self.hold_row)
+        hl.setContentsMargins(0, 0, 0, 0)
+        hl.addWidget(field_label("Hold for"))
+        hl.addWidget(self.hold)
+        hl.addStretch(1)
+        self.lay.addWidget(self.hold_row)
+        self.sticky = QCheckBox("Keep holding until I say “release”")
+        self.sticky.setToolTip(
+            "The key stays down after the command, until you say “release” or “let go”, "
+            "press Abort, or say another hold command. Handy if holding a key is hard."
+        )
+        self.sticky.toggled.connect(self._sticky_changed)
+        self.lay.addWidget(self.sticky)
+
+        self.reply = ReplyPicker(main_voice=lambda: main_voice_name(service))
+        self.reply.changed.connect(self._reply_changed)
+        self.reply_row = QWidget()
+        rl = QHBoxLayout(self.reply_row)
+        rl.setContentsMargins(0, 0, 0, 0)
+        rl.addWidget(field_label("Reply"))
+        rl.addWidget(self.reply, 1)
+        self.lay.addWidget(self.reply_row)
+
+        self.enabled_box = QCheckBox("Voice command enabled")
+        self.enabled_box.toggled.connect(self._enabled_changed)
+        self.lay.addWidget(self.enabled_box)
+        self.remove_cmd = QPushButton("Remove Command")
+        self.remove_cmd.setObjectName("danger")
+        self.remove_cmd.clicked.connect(self._remove_command)
+        self.lay.addLayout(row(self.remove_cmd))
+        self.lay.addStretch(1)
+        self._loading = False
+        self.show_action(None)
+
+    # -- state --
+    def command(self) -> Command | None:
+        return self.service.commands.for_action(self.action_id) if self.action_id else None
+
+    def _ensure_command(self) -> Command:
+        cmd = self.command()
+        if cmd is None:
+            cmd = self.service.commands.add(self.action_id)
+        return cmd
+
+    def show_action(self, action_id: str | None) -> None:
+        self._loading = True
+        self.action_id = action_id
+        self.action = self.service.action(action_id) if action_id else None
+        cmd = self.command()
+        has = action_id is not None
+        self.empty.setVisible(not has)
+        for w in self.findChildren(QWidget):
+            if w is not self.empty and w.parent() is self.widget():
+                w.setVisible(has)
+        self.try_result.clear()
+        self.feedback.clear()
+        if not has:
+            self._loading = False
+            return
+        a = self.action
+        if a is None:
+            self.title.setText(cmd.action_id if cmd else action_id)
+            self.path.setText(
+                "This action is no longer in the game. A patch removed or renamed it, but "
+                "your command is kept in case it comes back."
+            )
+            self.status.setText(
+                f"<span style='color:{status_color(MISSING)}'>Missing action</span>"
+            )
+            self.binds.setVisible(False)
+        else:
+            self.title.setText(a.label)
+            self.path.setText(category_path(a))
+            st = STATUS_TEXT.get(a.status, a.status)
+            tip = ""
+            if a.status == STATUS_JOYSTICK_ONLY:
+                tip = f"<br>{JOYSTICK_NOTE}"
+            elif a.status == STATUS_UNBOUND:
+                tip = " – bind a key in Star Citizen and your phrases here will start working."
+            self.status.setText(
+                f"<span style='color:{status_color(a.status)}'>● {st}</span>"
+                f"<span style='color:{PALETTE['muted']}'>{tip}</span>"
+            )
+            binds = [badge(b, self.service.index.devices) for b in a.binds]
+            self.binds.setText("\n".join(binds) if binds else "No binds")
+        toggle = is_toggle(a, cmd)
+        show_notice = toggle and self.service.config["ui"].get("show_toggle_notice", True)
+        self.notice.setVisible(bool(show_notice))
+        self.phrases.clear()
+        for p in cmd.phrases if cmd else []:
+            self._phrase_item(p)
+        self._tag_phrases()
+        self._fill_suggestions()
+        # bind choice
+        self.bind_pick.clear()
+        vb = self.service.voice_binds(a) if a else []
+        for b in vb:
+            self.bind_pick.addItem(badge(b, self.service.index.devices), bind_key(b))
+        from dudecmd.ui.access import simple_mode
+
+        self.simple = simple_mode(self.service.config)
+        self.bind_row.setVisible(len(vb) > 1 and not self.simple)
+        if cmd and cmd.bind_choice:
+            i = self.bind_pick.findData(cmd.bind_choice)
+            if i >= 0:
+                self.bind_pick.setCurrentIndex(i)
+        self.hold.setValue((cmd.hold_ms or 0) if cmd else 0)
+        self.sticky.setChecked(bool(cmd and cmd.sticky))
+        self._show_press(a, cmd)
+        self.reply.set_value(cmd.reply if cmd else None)
+        self.enabled_box.setChecked(cmd.enabled if cmd else True)
+        self.remove_cmd.setVisible(cmd is not None)
+        self._loading = False
+
+    def _show_press(self, a: Action | None, cmd: Command | None) -> None:
+        """How the key will be pressed, from the game's own timing for this bind."""
+        from dudecmd.input.activation import (
+            CONTINUOUS,
+            HOLD,
+            TimingSettings,
+            UnsupportedBind,
+            build_plan,
+        )
+        from dudecmd.pipeline import choose_bind
+
+        p = self.service.pipeline
+        timing = p.timing if p is not None else TimingSettings.from_config(self.service.config)
+        bind = choose_bind(a, cmd.bind_choice if cmd else None, timing.prefer_device) if a else None
+        plan = None
+        if bind is not None:
+            try:
+                plan = build_plan(
+                    bind,
+                    self.service.index.activation_modes,
+                    timing,
+                    hold_ms=cmd.hold_ms if cmd else None,
+                )
+            except UnsupportedBind:
+                plan = None
+        simple = getattr(self, "simple", False)
+        if plan is None:
+            self.press_info.setText("")
+            self.hold_row.setVisible(False)
+            self.sticky.setVisible(False)
+            return
+        text = "How it's pressed: " + plan.press_text()
+        if plan.family == HOLD and cmd and cmd.hold_ms and cmd.hold_ms < plan.press_ms:
+            text += (
+                f" Your {cmd.hold_ms} ms is shorter than the game needs, so the minimum is used."
+            )
+        self.press_info.setText(text)
+        self.press_info.setVisible(not simple)
+        self.hold_row.setVisible(plan.family in (HOLD, CONTINUOUS) and not simple)
+        self.sticky.setVisible(plan.family in (HOLD, CONTINUOUS))
+        if plan.family == HOLD:
+            floor = plan.game_hold_ms + timing.hold_margin_ms
+            default = max(floor, timing.default_hold_ms)
+            self.hold.setSpecialValueText(f"your default ({default} ms)")
+        else:
+            self.hold.setSpecialValueText(f"your default ({timing.continuous_hold_ms} ms)")
+
+    def _phrase_item(self, text: str) -> None:
+        it = QListWidgetItem(text)
+        it.setFlags(it.flags() | Qt.ItemFlag.ItemIsEditable)
+        self.phrases.addItem(it)
+
+    def _fill_suggestions(self) -> None:
+        while self.sugg_row.count():
+            w = self.sugg_row.takeAt(0).widget()
+            if w:
+                w.hide()
+                w.setParent(None)
+                w.deleteLater()
+        self.sugg_box.setVisible(False)
+        if not self.action:
+            return
+        cmd = self.command()
+        mine = set(cmd.phrases) if cmd else set()
+        used = {p.lower() for ps in self.service.commands.all_phrases().values() for p in ps}
+        n = 0
+        for s in suggest(self.action.name, self.action.label):
+            if s in mine or s.lower() in used:
+                continue
+            b = QPushButton(f"+ {s}")
+            b.setObjectName("chip")
+            b.clicked.connect(lambda _=False, s=s: self.add_phrase(s))
+            self.sugg_row.addWidget(b)
+            n += 1
+        self.sugg_row.addStretch(1)
+        self.sugg_box.setVisible(n > 0)
+
+    # -- phrases --
+    def _current_phrases(self) -> list[str]:
+        out = []
+        for i in range(self.phrases.count()):
+            t = self.phrases.item(i).text().strip()
+            if t and t not in out:
+                out.append(t)
+        return out
+
+    def _check(self, phrases: list[str]) -> tuple[bool, str]:
+        cmd = self._ensure_command()
+        others = self.service.commands.all_phrases()  # commands and sequences
+        others.pop(cmd.id, None)
+        conflicts = check_phrases(
+            cmd.id, phrases, others, tuple(self.service.config["recognition"]["fillers"])
+        )
+        blocking = [c for c in conflicts if c.blocking]
+        if blocking:
+            c = blocking[0]
+            other = self._label_for_command(c.other_command_id)
+            return False, f"“{c.phrase}” is already used by {other}."
+        notes = [short_word_warning(p, self._fillers()) for p in phrases]
+        if conflicts:
+            c = conflicts[0]
+            other = self._label_for_command(c.other_command_id)
+            notes.insert(0, f"“{c.phrase}” is close to “{c.other_phrase}” ({other}). {c.message}")
+        return True, " ".join(n for n in notes if n)
+
+    def _fillers(self) -> tuple[str, ...]:
+        return tuple(self.service.config["recognition"]["fillers"])
+
+    def _label_for_command(self, cid: str) -> str:
+        return self.service.target_label(cid)
+
+    def add_phrase(self, text: str) -> None:
+        text = " ".join(text.split())
+        if not text or self.action_id is None:
+            return
+        phrases = self._current_phrases()
+        if text in phrases:
+            return
+        ok, msg = self._check([text])
+        self._show_feedback(ok, msg)
+        if not ok:
+            return
+        self._phrase_item(text)
+        self._save_phrases()
+        self._fill_suggestions()
+
+    def _add_typed(self) -> None:
+        self.add_phrase(self.new_phrase.text())
+        if "already used" not in self.feedback.text():
+            self.new_phrase.clear()
+
+    def _remove_selected(self) -> None:
+        for it in self.phrases.selectedItems():
+            self.phrases.takeItem(self.phrases.row(it))
+        self._save_phrases()
+        self._fill_suggestions()
+
+    def _edited(self, item: QListWidgetItem) -> None:
+        if self._loading:
+            return
+        text = " ".join(item.text().split())
+        if not text:
+            self.phrases.takeItem(self.phrases.row(item))
+        else:
+            ok, msg = self._check([text])
+            self._show_feedback(ok, msg)
+            if not ok:
+                cmd = self.command()
+                self._loading = True
+                self.phrases.clear()
+                for p in cmd.phrases if cmd else []:
+                    self._phrase_item(p)
+                self._loading = False
+                return
+        self._save_phrases()
+
+    def _show_feedback(self, ok: bool, msg: str) -> None:
+        self.feedback.setObjectName("errorText" if not ok else "warnText")
+        self.feedback.setStyleSheet(f"color: {PALETTE['error'] if not ok else PALETTE['warning']};")
+        self.feedback.setText(msg)
+
+    def _tag_phrases(self) -> None:
+        from dudecmd.ui.widgets import phrase_modes
+
+        cmd = self.command()
+        phrase_modes.tag(self.phrases, cmd.phrase_modes if cmd else {})
+
+    def _set_phrase_mode(self, phrase: str, mode: str) -> None:
+        cmd = self._ensure_command()
+        modes = dict(cmd.phrase_modes)
+        if mode:
+            modes[phrase] = mode
+        else:
+            modes.pop(phrase, None)
+        cmd.phrase_modes = modes
+        self._tag_phrases()
+        self._commit()
+
+    def _sticky_changed(self, on: bool) -> None:
+        if self._loading or self.action_id is None:
+            return
+        cmd = self._ensure_command()
+        cmd.sticky = on
+        self._commit()
+
+    def _save_phrases(self) -> None:
+        from dudecmd.ui.widgets.phrase_modes import prune
+
+        cmd = self._ensure_command()
+        cmd.phrases = self._current_phrases()
+        cmd.phrase_modes = prune(cmd.phrase_modes, cmd.phrases)
+        self.remove_cmd.setVisible(True)
+        self._commit()
+
+    def _commit(self) -> None:
+        self.service.commands_changed()
+        self.changed.emit()
+
+    # -- options --
+    def _bind_changed(self) -> None:
+        if self._loading or self.action_id is None:
+            return
+        cmd = self._ensure_command()
+        cmd.bind_choice = self.bind_pick.currentData()
+        self._commit()
+
+    def _hold_changed(self, v: int) -> None:
+        if self._loading or self.action_id is None:
+            return
+        cmd = self._ensure_command()
+        cmd.hold_ms = v or None
+        self._show_press(self.action, cmd)
+        self._commit()
+
+    def _reply_changed(self, value) -> None:
+        if self.action_id is None:
+            return
+        cmd = self._ensure_command()
+        cmd.reply = value
+        self._commit()
+
+    def _enabled_changed(self, on: bool) -> None:
+        if self._loading or self.action_id is None:
+            return
+        cmd = self._ensure_command()
+        cmd.enabled = on
+        self._commit()
+
+    def _remove_command(self) -> None:
+        cmd = self.command()
+        if cmd is None:
+            return
+        self.service.commands.remove(cmd.id)
+        self.service.commands_changed()
+        aid = self.action_id
+        self.removed.emit(aid)
+        self.changed.emit()
+        if self.service.commands.mode == SPECIFIC:
+            self.show_action(None)
+        else:
+            self.show_action(aid)
+
+    # -- try it --
+    def _try_down(self) -> None:
+        if not self.service.try_start():
+            self.try_result.setText("The speech model is still loading. Try again in a moment.")
+            return
+        self.try_result.setStyleSheet(f"color: {PALETTE['success']};")
+        self.try_result.setText("Listening… let go when you're done.")
+
+    def _try_up(self) -> None:
+        aid = self.action_id
+
+        def done(transcript, match):
+            self.bridge.later(lambda: self._show_try(aid, transcript, match))
+
+        if self.service.try_stop(done):
+            self.try_result.setStyleSheet(f"color: {PALETTE['muted']};")
+            self.try_result.setText("Recognizing…")
+        elif self.service.engine is not None:
+            self.try_result.setStyleSheet(f"color: {PALETTE['muted']};")
+            self.try_result.setText("That was too short. Keep holding the button while you speak.")
+
+    def _show_try(self, aid, transcript, match) -> None:
+        if aid != self.action_id:
+            return
+        heard = transcript.text or "(nothing)"
+        cmd = self.command()
+        mine = cmd is not None and match.command_id == cmd.id
+        if match.accepted and mine:
+            color, verdict = PALETTE["success"], f"That works ({match.score:.0f}% match)"
+        elif match.accepted:
+            other = self._label_for_command(match.command_id)
+            color, verdict = (
+                PALETTE["error"],
+                f"That would run {other} instead ({match.score:.0f}% match)",
+            )
+        elif mine or (match.command_id and cmd and match.command_id == cmd.id):
+            color, verdict = PALETTE["warning"], f"Close, but not quite: {match.reason}"
+        else:
+            color, verdict = PALETTE["warning"], f"No match: {match.reason}"
+        self.try_result.setStyleSheet(f"color: {color};")
+        self.try_result.setText(f"Heard “{heard}” in {transcript.decode_ms:.0f} ms. {verdict}.")
+
+
+# -- the tab -------------------------------------------------------------------------------
+
+
+class VerticalTab(QAbstractButton):
+    """The slim strip a hidden panel leaves behind: an arrow and a sideways label,
+    both centred in the strip. The whole strip is the button."""
+
+    WIDTH = 30
+    ARROW_H = 34
+
+    def __init__(self, text: str, arrow: str = "‹", parent=None) -> None:
+        super().__init__(parent)
+        self.setText(text)
+        self.arrow = arrow
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFixedWidth(self.WIDTH)
+        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover)
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        return QSize(self.WIDTH, 200)
+
+    def label_rect(self) -> QRect:
+        """Where the sideways label is drawn, in the strip's coordinates."""
+        f = QFont(self.font())
+        f.setBold(True)
+        fm = QFontMetrics(f)
+        tw = fm.horizontalAdvance(self.text())
+        th = fm.ascent() + fm.descent()
+        top = self.ARROW_H + max(6, (self.height() - self.ARROW_H - tw) // 2)
+        return QRect((self.width() - th) // 2, top, th, tw)
+
+    def paintEvent(self, _event) -> None:  # noqa: N802
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        hover = self.underMouse()
+        r = self.rect().adjusted(1, 1, -1, -1)
+        p.setPen(QColor(PALETTE["accent"] if hover else PALETTE["border"]))
+        p.setBrush(QColor(PALETTE["raised"] if hover else PALETTE["surface"]))
+        p.drawRoundedRect(r, 6, 6)
+        p.setPen(QColor(PALETTE["text"] if hover else PALETTE["accent_light"]))
+        f = QFont(self.font())
+        f.setBold(True)
+        big = QFont(f)
+        big.setPointSize(16)
+        p.setFont(big)
+        p.drawText(
+            QRect(0, 4, self.width(), self.ARROW_H - 4), Qt.AlignmentFlag.AlignCenter, self.arrow
+        )
+        # Turned a quarter clockwise, the text's ascent runs to the right of its baseline,
+        # so the baseline sits left of centre by half the glyph height.
+        p.setFont(f)
+        fm = QFontMetrics(f)
+        box = self.label_rect()
+        p.translate(box.left() + fm.descent(), box.top())
+        p.rotate(90)
+        p.drawText(0, 0, self.text())
+        p.end()
+
+
+class SideDock(QWidget):
+    """A panel with a header and a hide button. Hidden, it docks to a slim strip on its
+    edge of the page that says what it is; click the strip to bring it back."""
+
+    toggled = Signal(bool)  # True when shown
+
+    def __init__(self, body: QWidget, title: str, side: str = "right", parent=None) -> None:
+        super().__init__(parent)
+        self.body = body
+        self.side = side
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        self.panel = QFrame()
+        self.panel.setObjectName("editorDock")
+        pl = QVBoxLayout(self.panel)
+        pl.setContentsMargins(0, 0, 0, 0)
+        pl.setSpacing(0)
+        head = QHBoxLayout()
+        head.setContentsMargins(14, 8, 8, 4)
+        self.title = label(title, "dockTitle")
+        head.addWidget(self.title)
+        head.addStretch(1)
+        self.hide_btn = QToolButton()
+        self.hide_btn.setObjectName("dockButton")
+        self.hide_btn.setText("›" if side == "right" else "‹")
+        edge = "right" if side == "right" else "left"
+        self.hide_btn.setToolTip(f"Hide the {title.lower()} (it stays docked on the {edge})")
+        self.hide_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.hide_btn.clicked.connect(lambda: self.set_shown(False))
+        head.addWidget(self.hide_btn)
+        pl.addLayout(head)
+        pl.addWidget(body, 1)
+        self.tab = VerticalTab(title, "‹" if side == "right" else "›")
+        self.tab.setToolTip(f"Show the {title.lower()}")
+        self.tab.clicked.connect(lambda: self.set_shown(True))
+        if side == "right":
+            lay.addWidget(self.panel, 1)
+            lay.addWidget(self.tab)
+        else:
+            lay.addWidget(self.tab)
+            lay.addWidget(self.panel, 1)
+        self.shown = True
+        self.tab.hide()
+
+    def set_shown(self, on: bool) -> None:
+        if on == self.shown:
+            return
+        self.shown = on
+        self.panel.setVisible(on)
+        self.tab.setVisible(not on)
+        if on:
+            self.setMinimumWidth(0)
+            self.setMaximumWidth(16777215)
+        else:
+            self.setFixedWidth(self.tab.width())
+        self.toggled.emit(on)
+
+
+class EditorDock(SideDock):
+    """The command editor, docked on the right."""
+
+    def __init__(self, editor: QWidget, parent=None) -> None:
+        super().__init__(editor, "Command Editor", "right", parent)
+        self.editor = editor
+
+
+class CommandsTab(QWidget):
+    counts_changed = Signal()
+
+    FILTERS = (
+        ("all", "All"),
+        ("bound", "Current Keybinds"),
+        ("has_phrases", "Has Phrases"),
+        ("no_phrases", "No Phrases"),
+        ("toggle", "Toggle"),
+        ("unbound", "Unbound"),
+    )
+    COLUMN_WIDTHS = [320, 190, 96, 72]
+
+    def __init__(self, service: VoiceService, bridge, parent=None, *, fill: bool = True) -> None:
+        super().__init__(parent)
+        self.service = service
+        self.bridge = bridge
+        ui = service.config["ui"]
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(12, 10, 12, 6)
+        outer.setSpacing(8)
+
+        # Header: set name and mode on the left; mode switch and Add on the right.
+        self.set_title = label("", "title")
+        self.mode_label = label("", "subtitle")
+        self.mode_pick = QComboBox()
+        for m in (SPECIFIC, STANDARD, TOTAL):
+            self.mode_pick.addItem(MODE_NAMES[m], m)
+        self.mode_pick.setToolTip(
+            "Specific: only the actions you added.\n"
+            "Standard: every action you have a keybind for.\n"
+            "Total: every action in the game.\nYour phrases are kept either way."
+        )
+        self.mode_pick.currentIndexChanged.connect(self._mode_changed)
+        self.add_btn = QPushButton("+  Add Command")
+        self.add_btn.setObjectName("primary")
+        self.add_btn.clicked.connect(self.add_commands)
+        top = QHBoxLayout()
+        top.setSpacing(12)
+        titles = QVBoxLayout()
+        titles.setSpacing(0)
+        titles.addWidget(self.set_title)
+        titles.addWidget(self.mode_label)
+        top.addLayout(titles)
+        top.addStretch(1)
+        top.addWidget(self.mode_pick)
+        top.addWidget(self.add_btn)
+        outer.addLayout(top)
+
+        split = QSplitter(Qt.Orientation.Horizontal)
+        split.setHandleWidth(12)
+        split.setChildrenCollapsible(False)  # dragging never snaps a panel shut
+        self.split = split
+        self.categories = QTreeWidget()
+        self.categories.setObjectName("categoryTree")
+        self.categories.setHeaderLabels(["Category", "Voiced"])
+        hdr = self.categories.headerItem()
+        hdr.setTextAlignment(1, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        tip = "Actions that have phrases, out of the actions listed"
+        hdr.setToolTip(0, tip)
+        hdr.setToolTip(1, tip)
+        ch = self.categories.header()
+        ch.setStretchLastSection(False)
+        # Names take the room left over; the counts are always shown in full.
+        ch.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        ch.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        self.categories.itemSelectionChanged.connect(self.refresh)
+        self.categories.setRootIsDecorated(False)
+        self.categories.setMinimumWidth(200)
+
+        # Two ways to list the categories: grouped by what they're for, or as in the game.
+        self.view = ui.get("category_view", CATEGORIZED)
+        if self.view not in VIEWS:
+            self.view = CATEGORIZED
+        self.view_buttons = QButtonGroup(self)
+        self.view_buttons.setExclusive(True)
+        views = QHBoxLayout()
+        views.setContentsMargins(10, 2, 10, 6)
+        views.setSpacing(0)
+        tips = {
+            CATEGORIZED: "Actions grouped by what they're for, in alphabetical order",
+            IN_GAME: "Categories in the same order as the in-game keybind menu",
+        }
+        for i, v in enumerate(VIEWS):
+            b = QPushButton(VIEW_NAMES[v])
+            b.setObjectName("segment")
+            b.setProperty("edge", "first" if i == 0 else "last")
+            b.setCheckable(True)
+            b.setChecked(v == self.view)
+            b.setToolTip(tips[v])
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.clicked.connect(lambda _on=False, v=v: self.set_view(v))
+            self.view_buttons.addButton(b)
+            views.addWidget(b, 1)
+        cat_body = QWidget()
+        cbl = QVBoxLayout(cat_body)
+        cbl.setContentsMargins(0, 0, 0, 0)
+        cbl.setSpacing(0)
+        cbl.addLayout(views)
+        cbl.addWidget(self.categories, 1)
+        self.cat_dock = SideDock(cat_body, "Categories", "left")
+        self.cat_dock.toggled.connect(self._cat_dock_toggled)
+
+        # Center: search and filters sit right on top of the list they filter.
+        center = QWidget()
+        cl = QVBoxLayout(center)
+        cl.setContentsMargins(0, 0, 0, 0)
+        cl.setSpacing(6)
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("\U0001f50d  Search actions and phrases…")
+        self.search.setClearButtonEnabled(True)
+        self.search.textChanged.connect(self.refresh)
+        self.count_label = label("", "muted")
+        self.count_label.setMinimumWidth(80)
+        self.count_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        cl.addLayout(row(self.search, self.count_label, stretch_end=False, spacing=10))
+        self.filters = ChipBar(list(self.FILTERS), ui.get("filter_order"), ui.get("filter", "all"))
+        self.filters.changed.connect(self._filter_changed)
+        self.filters.reordered.connect(self._filters_moved)
+        cl.addWidget(self.filters)
+        self.actions = QTreeWidget()
+        self.actions.setHeaderLabels(["Action", "Binds", "Status", "Phrases"])
+        self.actions.setRootIsDecorated(True)
+        self.actions.setUniformRowHeights(True)
+        self.actions.setIndentation(14)
+        h = self.actions.header()
+        # The action name takes whatever room is left, so every column always fits and
+        # there's never a sideways scroll bar. The other columns can be dragged wider.
+        h.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        h.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        h.setStretchLastSection(False)
+        h.setMinimumSectionSize(40)
+        self.actions.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        widths = ui.get("action_columns") or self.COLUMN_WIDTHS
+        # Saved widths from older versions may be anything: keep each column sensible.
+        limits = {1: (120, 320), 2: (72, 140), 3: (64, 110)}
+        for i, w in enumerate(widths[:4]):
+            if i:
+                lo, hi = limits[i]
+                self.actions.setColumnWidth(i, max(lo, min(hi, int(w))))
+        h.sectionResized.connect(self._column_resized)
+        self.actions.itemSelectionChanged.connect(self._selected)
+        self.empty = label("", "muted", wrap=True)
+        self.empty.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
+        self.empty.setMargin(30)
+        # The list and the empty message take the same space, so the search bar and the
+        # filters stay pinned to the top whichever one shows.
+        cl.addWidget(self.actions, 1)
+        cl.addWidget(self.empty, 1)
+
+        self.editor = CommandEditor(service, bridge)
+        self.editor.changed.connect(self._edited)
+        self.editor.removed.connect(lambda _aid: self.refresh(keep_scroll=True))
+
+        self.dock = EditorDock(self.editor)
+        self.dock.toggled.connect(self._dock_toggled)
+        split.addWidget(self.cat_dock)
+        split.addWidget(center)
+        split.addWidget(self.dock)
+        split.setStretchFactor(0, 0)
+        split.setStretchFactor(1, 3)
+        split.setStretchFactor(2, 2)
+        split.setSizes([280, 660, 420])
+        outer.addWidget(split, 1)
+        if ui.get("editor_hidden"):
+            self.dock.set_shown(False)
+        if ui.get("categories_hidden"):
+            self.cat_dock.set_shown(False)
+        strip = VerticalTab.WIDTH
+        split.setSizes(
+            [
+                280 if self.cat_dock.shown else strip,
+                660,
+                420 if self.dock.shown else strip,
+            ]
+        )
+        if fill:
+            self.reload()
+
+    def _dock_toggled(self, shown: bool) -> None:
+        self.service.config["ui"]["editor_hidden"] = not shown
+        self._resize_side(2, shown, 420)
+
+    def _cat_dock_toggled(self, shown: bool) -> None:
+        self.service.config["ui"]["categories_hidden"] = not shown
+        self._resize_side(0, shown, 280)
+
+    def _resize_side(self, i: int, shown: bool, want: int) -> None:
+        """A side panel was hidden or shown: the action list in the middle takes the room
+        it gives up, or gives back what it needs."""
+        sizes = self.split.sizes()
+        if sum(sizes) == 0:  # not laid out yet; the splitter sorts it out on show
+            return
+        if shown:
+            take = min(max(0, want - sizes[i]), max(0, sizes[1] - 300))
+            sizes[i] += take
+            sizes[1] -= take
+        else:
+            strip = VerticalTab.WIDTH
+            sizes[1] += max(0, sizes[i] - strip)
+            sizes[i] = strip
+        self.split.setSizes(sizes)
+
+    def set_view(self, view: str) -> None:
+        """Switch between the Categorized View and the In-Game View."""
+        if view not in VIEWS:
+            return
+        for b in self.view_buttons.buttons():
+            b.setChecked(b.text() == VIEW_NAMES[view])
+        if view == self.view:
+            return
+        self.view = view
+        self.service.config["ui"]["category_view"] = view
+        self.categories.blockSignals(True)
+        self.categories.clear()  # the old view's selection means nothing in the new one
+        self.categories.blockSignals(False)
+        self._fill_categories()
+        self.refresh()
+
+    # -- settings remembered between runs --
+    def _column_resized(self, *_args) -> None:
+        self.service.config["ui"]["action_columns"] = [
+            self.actions.columnWidth(i) for i in range(4)
+        ]
+
+    def _filter_changed(self, key: str) -> None:
+        self.service.config["ui"]["filter"] = key
+        self.refresh()
+
+    def _filters_moved(self, order: list[str]) -> None:
+        self.service.config["ui"]["filter_order"] = order
+
+    # -- data --
+    def reload(self) -> None:
+        """Index or command set changed: rebuild everything."""
+        cs = self.service.commands
+        self.set_title.setText(cs.name)
+        self.mode_label.setText(f"{MODE_NAMES.get(cs.mode, cs.mode)} – {MODE_HINT[cs.mode]}")
+        self.mode_pick.blockSignals(True)
+        self.mode_pick.setCurrentIndex(self.mode_pick.findData(cs.mode))
+        self.mode_pick.blockSignals(False)
+        self._fill_categories()
+        self.refresh(keep_scroll=True)
+        self.editor.show_action(self.editor.action_id)
+
+    def _universe(self) -> list[tuple[str, Action | None, Command | None]]:
+        """(action id, action, command) rows the current mode shows, before filters."""
+        mode = self.service.commands.mode
+        cmds = {c.action_id: c for c in self.service.commands.commands}
+        actions = self.service.index.actions
+        if mode == TOTAL:
+            rows = [(a.id, a, cmds.get(a.id)) for a in actions]
+        elif mode == STANDARD:
+            # Everything you have a bind for, plus anything you gave phrases to.
+            rows = [
+                (a.id, a, cmds.get(a.id))
+                for a in actions
+                if a.status != STATUS_UNBOUND or a.id in cmds
+            ]
+        else:
+            by_id = {a.id: a for a in actions}
+            order = {a.id: i for i, a in enumerate(actions)}
+            rows = [(c.action_id, by_id.get(c.action_id), c) for c in cmds.values()]
+            rows.sort(key=lambda r: order.get(r[0], 1 << 30))
+            return rows
+        known = {a.id for a in actions}
+        rows += [(c.action_id, None, c) for c in cmds.values() if c.action_id not in known]
+        return rows
+
+    def _fill_categories(self) -> None:
+        sel = self._selected_category()
+        scroll = self.categories.verticalScrollBar().value()
+        self.categories.blockSignals(True)
+        self.categories.clear()
+        rows = ordered(self._universe(), self.view)
+        total_with = sum(1 for _, _, c in rows if c and c.phrases)
+        everything = QTreeWidgetItem(self.categories, ["All", f"{total_with} / {len(rows)}"])
+        everything.setData(0, ID_ROLE, ("all",))
+        everything.setToolTip(1, "Actions with phrases / actions listed")
+        groups: dict[str, QTreeWidgetItem] = {}
+        subs: dict[tuple, QTreeWidgetItem] = {}
+        counts: dict[tuple, list[int]] = {}
+        for _aid, a, c in rows:
+            g, cat = heading(a, self.view) if a else (MISSING_GROUP, MISSING_GROUP)
+            for key in ((g,), (g, cat)):
+                n = counts.setdefault(key, [0, 0])
+                n[1] += 1
+                if c and c.phrases:
+                    n[0] += 1
+            if g not in groups:
+                groups[g] = QTreeWidgetItem(self.categories, [g, ""])
+                groups[g].setData(0, ID_ROLE, (g,))
+            if cat != g and (g, cat) not in subs:
+                subs[(g, cat)] = QTreeWidgetItem(groups[g], [cat, ""])
+                subs[(g, cat)].setData(0, ID_ROLE, (g, cat))
+        right = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+        muted = QBrush(QColor(PALETTE["muted"]))
+        lit = QBrush(QColor(PALETTE["accent_light"]))
+        everything.setTextAlignment(1, right)
+        everything.setForeground(1, lit if total_with else muted)
+        for node in [*groups.values(), *subs.values()]:
+            key = node.data(0, ID_ROLE)
+            if key in counts:
+                n = counts[key]
+                node.setText(1, f"{n[0]} / {n[1]}")
+                node.setTextAlignment(1, right)
+                node.setForeground(1, lit if n[0] else muted)
+                node.setToolTip(1, f"{n[0]} of {n[1]} actions have phrases")
+            node.setToolTip(0, node.text(0))
+        target = None
+        if sel:
+            target = groups.get(sel[0]) if len(sel) == 1 else subs.get(tuple(sel))
+        # Callers that need the action list rebuilt call refresh() themselves.
+        self.categories.setCurrentItem(target or everything)
+        self.categories.blockSignals(False)
+        self.categories.verticalScrollBar().setValue(scroll)
+
+    def _selected_category(self):
+        items = self.categories.selectedItems()
+        return items[0].data(0, ID_ROLE) if items else None
+
+    def _passes(self, a: Action | None, c: Command | None, words: list[str], cat) -> bool:
+        if a is None:
+            hay = (c.action_id if c else "").lower() + " " + " ".join(c.phrases if c else [])
+            g = catn = MISSING_GROUP
+            status = MISSING
+        else:
+            g, catn = heading(a, self.view)
+            hay = f"{a.label} {a.category} {g} {a.name}".lower()
+            if c:
+                hay += " " + " ".join(c.phrases).lower()
+            status = a.status
+        if cat and cat != ("all",):
+            if cat[0] != g or (len(cat) > 1 and cat[1] != catn):
+                return False
+        if words and not all(w in hay for w in words):
+            return False
+        f = self.filters.current()
+        has = bool(c and c.phrases)
+        return {
+            "all": True,
+            "bound": status in (STATUS_READY, STATUS_JOYSTICK_ONLY),
+            "has_phrases": has,
+            "no_phrases": not has,
+            "toggle": is_toggle(a, c),
+            "unbound": status == STATUS_UNBOUND,
+        }.get(f, True)
+
+    def _is_new(self, a: Action) -> bool:
+        return a.is_new and a.id not in set(self.service.config["ui"].get("seen_new", []))
+
+    def refresh(self, *_args, keep_scroll: bool = False) -> None:
+        """Rebuild the action list. keep_scroll: the list's contents only changed in place
+        (a command removed, binds reloaded), so stay where the user was."""
+        words = self.search.text().lower().split()
+        cat = self._selected_category()
+        current = self.editor.action_id
+        scroll = self.actions.verticalScrollBar().value()
+        self.actions.blockSignals(True)
+        self.actions.clear()
+        muted = QBrush(QColor(PALETTE["muted"]))
+        from dudecmd.ui.access import simple_mode, symbols_on
+
+        symbols = symbols_on(self.service.config)
+        self.mode_pick.setVisible(not simple_mode(self.service.config))
+        parents: dict[tuple, QTreeWidgetItem] = {}
+        shown = 0
+        select_item = None
+        rows = ordered(self._universe(), self.view)
+        for aid, a, c in rows:
+            if not self._passes(a, c, words, cat):
+                continue
+            g, catn = heading(a, self.view) if a else (MISSING_GROUP, MISSING_GROUP)
+            parent = parents.get((g,))
+            if parent is None:
+                parent = parents[(g,)] = QTreeWidgetItem(self.actions, [g.upper()])
+                parent.setFlags(Qt.ItemFlag.ItemIsEnabled)
+                parent.setForeground(0, QBrush(QColor(PALETTE["accent_light"])))
+                parent.setFirstColumnSpanned(True)
+            if catn != g:
+                sub = parents.get((g, catn))
+                if sub is None:
+                    sub = parents[(g, catn)] = QTreeWidgetItem(parent, [catn])
+                    sub.setFlags(Qt.ItemFlag.ItemIsEnabled)
+                    sub.setForeground(0, muted)
+                    sub.setFirstColumnSpanned(True)
+                parent = sub
+            name = a.label if a else aid
+            tags = []
+            if is_toggle(a, c):
+                tags.append("⇄")
+            if a and self._is_new(a):
+                tags.append("NEW")
+            if c and not c.enabled:
+                tags.append("off")
+            if tags:
+                name += "   " + " ".join(tags)
+            binds, all_binds = self._bind_text(a)
+            status = STATUS_TEXT.get(a.status, a.status) if a else "Missing action"
+            if symbols:
+                st0 = a.status if a else MISSING
+                ready = st0 in (STATUS_READY, STATUS_JOYSTICK_ONLY)
+                status = f"{'✓' if ready else '✕' if st0 == MISSING else '–'} {status}"
+            n = len(c.phrases) if c else 0
+            it = QTreeWidgetItem(parent, [name, binds, status, str(n) if n else ""])
+            it.setData(0, ID_ROLE, aid)
+            it.setToolTip(1, all_binds)
+            it.setToolTip(0, f"{name}\nPhrases: {', '.join(c.phrases)}" if n else name)
+            st = a.status if a else MISSING
+            it.setForeground(2, QBrush(QColor(status_color(st))))
+            if st == STATUS_UNBOUND:
+                for col in (0, 1, 3):
+                    it.setForeground(col, muted)
+            elif st == STATUS_JOYSTICK_ONLY:
+                it.setToolTip(2, JOYSTICK_NOTE)
+            if aid == current:
+                select_item = it
+            shown += 1
+        self.actions.expandAll()
+        if select_item is not None:
+            self.actions.setCurrentItem(select_item)
+        self.actions.blockSignals(False)
+        if keep_scroll:
+            self.actions.verticalScrollBar().setValue(scroll)
+        total = len(rows)
+        self.count_label.setText(f"{shown} of {total}")
+        if not self.service.index.actions:
+            msg = (
+                "No keybinds loaded yet. Open Settings › Game and add your Star Citizen "
+                "LIVE folder (…\\StarCitizen\\LIVE, the one with Data.p4k)."
+            )
+        elif self.service.commands.mode == SPECIFIC and total == 0:
+            msg = (
+                "No commands yet.\nClick “+ Add Command” to pick the game actions you want "
+                "to control by voice."
+            )
+        elif shown == 0:
+            msg = "Nothing matches the search or filter."
+        else:
+            msg = ""
+        self.empty.setText(msg)
+        self.empty.setVisible(bool(msg))
+        self.actions.setVisible(shown > 0)
+
+    def _bind_text(self, a: Action | None) -> tuple[str, str]:
+        """Short text for the list (the bind voice will press) and the full list as tooltip."""
+        if a is None:
+            return "", ""
+        devices = self.service.index.devices
+        full = "\n".join(badge(b, devices) for b in a.binds)
+        usable = self.service.voice_binds(a)
+        shown = usable or a.binds
+        if not shown:
+            return "", ""
+        text = badge(shown[0], devices)
+        if len(a.binds) > 1:
+            text += f"  +{len(a.binds) - 1}"
+        return text, full
+
+    def _selected(self) -> None:
+        items = self.actions.selectedItems()
+        aid = items[0].data(0, ID_ROLE) if items else None
+        if not aid:
+            return
+        self.editor.show_action(aid)
+        a = self.service.action(aid)
+        if a and a.is_new:
+            seen = self.service.config["ui"].setdefault("seen_new", [])
+            if aid not in seen:
+                seen.append(aid)
+
+    def _edited(self) -> None:
+        # Update the row's phrase count without rebuilding the whole tree.
+        items = self.actions.selectedItems()
+        c = self.editor.command()
+        if items and c is not None:
+            n = len(c.phrases)
+            items[0].setText(3, str(n) if n else "")
+            name = items[0].text(0)
+            items[0].setToolTip(0, f"{name}\nPhrases: {', '.join(c.phrases)}" if n else name)
+        self._fill_categories()
+        self.counts_changed.emit()
+
+    def _mode_changed(self) -> None:
+        mode = self.mode_pick.currentData()
+        cs = self.service.commands
+        if mode == cs.mode:
+            return
+        cs.mode = mode
+        if mode == SPECIFIC:
+            # Keep only commands that do something; empty ones were just clicks.
+            cs.commands = [c for c in cs.commands if c.phrases]
+        self.service.commands_changed()
+        self.reload()
+
+    def reveal(self, action_id: str) -> None:
+        """Clear the search and filters, then select this action and open it."""
+        self.filters.set_current("all")
+        self.search.clear()
+        if self.categories.topLevelItemCount():
+            self.categories.setCurrentItem(self.categories.topLevelItem(0))
+        self.editor.action_id = action_id
+        self.refresh()
+        self.editor.show_action(action_id)
+        self.dock.set_shown(True)
+        items = self.actions.selectedItems()
+        if items:
+            self.actions.scrollToItem(items[0])
+
+    def add_commands(self) -> None:
+        if not self.service.index.actions:
+            self.empty.setText("Load your keybinds first in Settings › Game.")
+            return
+        dlg = ActionPicker(self.service, self, view=self.view)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return
+        chosen = dlg.chosen()
+        if not chosen:
+            return
+        for aid in chosen:
+            self.service.commands.add(aid)
+        self.service.commands_changed()
+        # Show the new ones: clear the search and filter that could hide them.
+        self.filters.set_current("all")
+        self.search.clear()
+        self.editor.action_id = chosen[0]
+        self._fill_categories()
+        self.refresh()
+        self.editor.show_action(chosen[0])
+        self.editor.new_phrase.setFocus()
+        self.counts_changed.emit()

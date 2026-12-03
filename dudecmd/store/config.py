@@ -1,0 +1,130 @@
+"""config.json: settings for channels, devices, triggers, recognition, feedback, behavior."""
+
+from __future__ import annotations
+
+import copy
+from pathlib import Path
+
+from dudecmd.store.files import data_root, read_json, write_json
+
+DEFAULTS: dict = {
+    "schema": 1,
+    "channels": [],  # channel folder paths
+    "active_channel": None,
+    "audio": {"input_device": None, "output_device": None},
+    "push_to_talk": {
+        "triggers": [],
+        "press_click": False,
+        "open_mic": False,  # listen all the time; off unless the user turns it on
+        "open_mic_history": False,  # list what Open Mic heard on the Diagnostics page (memory only)
+        "wake_enabled": False,  # opt-in: Open Mic needs the wake phrase first
+        "wake_phrase": "",  # Open Mic only acts on what follows this ("computer, landing gear")
+        "wake_grace_s": 6.0,  # after the wake phrase or a miss, say a command without it
+    },
+    "recognition": {
+        "tier": "light",
+        "sensitivity": "loose",
+        "fillers": ["uh", "um", "please", "okay"],
+    },
+    "feedback": {
+        "pack": "Beeps",
+        "volume": 0.8,
+        "repeat_volume": None,  # "didn't catch that" replies; None = same as volume
+        "confirmed_on": True,
+        "repeat_on": True,
+    },
+    "behavior": {
+        "only_when_game_focused": True,
+        "tap_ms": 40,
+        "abort_hotkeys": [],  # any of these stops a running sequence, releases held keys
+        "mute_hotkey": None,  # turns voice commands off and on
+        "overlay_hotkey": None,  # shows the overlay's drag-and-resize mode
+    },
+    # Your own default timings, used wherever a hold or wait hasn't been set by hand.
+    "preferences": {
+        "hold_ms": 0,  # 0: the shortest hold the game accepts; never less than that
+        "wait_ms": 500,  # a new Wait step in a sequence
+        "after_press_ms": 150,  # pause after a quick key press in a sequence
+        "after_hold_ms": 150,  # pause after a held key in a sequence
+        "prefer_device": "keyboard",  # keyboard | mouse, when an action is bound to both
+    },
+    # Accessibility (Settings › Accessibility). Everything is off until turned on.
+    "access": {
+        "talk_mode": "hold",  # hold | toggle: press push-to-talk once to start, again to stop
+        "auto_stop_s": 0.0,  # stop listening after this much quiet; 0 = off
+        "patient": False,  # longer waits and gentler matching for slower or unclear speech
+        "stutter": False,  # ignore repeated starts ("l-l-landing") and doubled words
+        "voice_control": False,  # phrases that control Void Command itself
+        "confirm_risky": False,  # ask "say confirm" before the actions below
+        "confirm_actions": ["spaceship_general/v_self_destruct", "seat_general/v_eject"],
+        "scale": 100,  # percent, whole interface; needs a restart
+        "text_size": "normal",  # normal | large | larger
+        "high_contrast": "auto",  # auto (follow Windows) | on | off
+        "big_targets": False,
+        "focus_outline": False,  # always show which control has keyboard focus
+        "status_symbols": False,  # ✓ ⚠ ✕ next to status colours
+        "reduce_motion": "auto",  # auto (follow Windows) | on | off
+        "visual_only": False,  # no spoken replies; the overlay shows everything
+        "captions": False,  # the overlay shows what the voice said
+        "simple_mode": False,  # hide advanced controls
+        "tooltip_delay": "normal",  # quick | normal | slow
+        "tooltips_stay": False,  # tooltips stay until the mouse moves away
+    },
+    # On-screen box over the game showing what was heard and whether it ran.
+    "overlay": {
+        "enabled": False,
+        "font_size": 15,  # pt
+        "color": "#ECE8F4",  # text
+        "opacity": 0.8,  # background, 0-1
+        "linger_s": 4,  # how long a result stays before it fades
+        "show": "both",  # both | heard | command
+        "show_listening": True,  # appear while you hold push-to-talk
+        "geometry": None,  # [x, y, w, h] on the desktop; None = top centre
+    },
+    # One GET to GitHub Releases on start; nothing is sent about the user.
+    "updates": {"check_on_start": True, "skipped": None},
+    # The command-set file in use; None means commands.json in the data folder.
+    "command_set": None,
+    "ui": {
+        "minimize_to_tray": True,
+        "show_toggle_notice": True,
+        "start_with_windows": False,
+        "backdrops": True,
+        "theme": "void",
+        "seen_new": [],  # "New" actions the user has looked at
+    },
+}
+
+
+def _merge(defaults: dict, data: dict) -> dict:
+    out = copy.deepcopy(defaults)
+    for k, v in (data or {}).items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = _merge(out[k], v)
+        else:
+            out[k] = v
+    return out
+
+
+def config_path() -> Path:
+    return data_root() / "config.json"
+
+
+def load_config(path: Path | None = None) -> dict:
+    config = _merge(DEFAULTS, read_json(path or config_path()) or {})
+    b = config["behavior"]
+    old = b.pop("abort_hotkey", None)  # one abort key before; a list now
+    if old and old not in b["abort_hotkeys"]:
+        b["abort_hotkeys"].append(old)
+    return config
+
+
+def save_config(config: dict, path: Path | None = None) -> None:
+    write_json(path or config_path(), config)
+
+
+def active_wake_phrase(push_to_talk: dict) -> str:
+    """The wake phrase Open Mic should require, or "" when the user hasn't opted in."""
+    if not push_to_talk.get("wake_enabled"):
+        return ""
+    return " ".join(str(push_to_talk.get("wake_phrase") or "").split())

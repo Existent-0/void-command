@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dudecmd"
+dynamic = ["version"]
+description = "Push-to-talk voice commands for Star Citizen keybinds"
+requires-python = ">=3.12,<3.13"
+license = { text = "MIT" }
+dependencies = [
+    "PySide6>=6.7",
+    "zstandard>=0.22",
+    "watchdog>=4.0",
+    "faster-whisper>=1.1",
+    "rapidfuzz>=3.0",
+    "sounddevice>=0.4.6",
+    "numpy>=1.26",
+    "pysdl2>=0.9.16",  # joystick/HOTAS push-to-talk (zlib license)
+    "pysdl2-dll>=2.30",  # bundled SDL2.dll (zlib license)
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.5", "pyinstaller>=6.6", "av>=12"]  # av: tools/voice_lines.py
+
+[project.scripts]
+dudecmd-import = "dudecmd.importer.cli:main"
+dudecmd-voice = "dudecmd.voice_cli:main"
+
+[project.gui-scripts]
+dudecmd = "dudecmd.app:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "dudecmd.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["dudecmd*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["out", "models"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

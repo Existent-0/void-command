@@ -1,0 +1,202 @@
+"""The slim banner at the top of the main window that offers, downloads and applies updates.
+
+Nothing downloads without a click. The banner lives inside the window, so it is never in
+the way while Star Citizen is in front; it's just there next time the window is opened.
+"""
+
+from __future__ import annotations
+
+import logging
+import webbrowser
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QProgressBar, QPushButton
+
+from dudecmd import __version__
+from dudecmd.ui.widgets.common import QtCall, run_in_thread
+from dudecmd.update import REPO
+
+log = logging.getLogger(__name__)
+
+
+class UpdateBanner(QFrame):
+    def __init__(self, window) -> None:
+        super().__init__()
+        self.window = window
+        self.service = window.service
+        self.setObjectName("updateBanner")
+        self.offer = None
+        self.staged = None
+        self.pending_on_exit = None  # pending.json to apply when the app closes
+        self._cancel = False
+        self._qt = QtCall()
+        h = QHBoxLayout(self)
+        h.setContentsMargins(14, 6, 10, 6)
+        h.setSpacing(8)
+        self.text = QLabel()
+        self.text.setObjectName("updateText")
+        h.addWidget(self.text, 1)
+        self.bar = QProgressBar()
+        self.bar.setFixedWidth(180)
+        self.bar.setTextVisible(False)
+        h.addWidget(self.bar)
+        self.buttons: dict[str, QPushButton] = {}
+        for key, text, slot in (
+            ("notes", "What's new", self._notes),
+            ("update", "Update", self._download),
+            ("installer", "Get the installer", self._notes),
+            ("restart", "Restart now", self._restart),
+            ("on_exit", "Install when I close", self._on_exit),
+            ("skip", "Skip this version", self._skip),
+            ("cancel", "Cancel", self._cancel_download),
+            ("close", "✕", self.hide),
+        ):
+            b = QPushButton(text)
+            b.setObjectName("primary" if key in ("update", "restart") else "bannerButton")
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.clicked.connect(slot)
+            h.addWidget(b)
+            self.buttons[key] = b
+        self.buttons["close"].setToolTip("Hide until next start")
+        self.hide()
+
+    def _show(self, text: str, buttons: tuple[str, ...], progress: bool = False) -> None:
+        self.text.setText(text)
+        for k, b in self.buttons.items():
+            b.setVisible(k in buttons)
+        self.bar.setVisible(progress)
+        self.show()
+
+    # -- checking --
+    def check(self, silent: bool = True, report=None) -> None:
+        """Ask GitHub in the background. silent: say nothing unless there's an update."""
+        from dudecmd.update import client
+
+        def done(offer, err):
+            if err is not None:
+                log.info("Update check failed: %s", err)
+                if report:
+                    report(f"Couldn't check for updates: {err}")
+                return
+            skipped = self.service.config.get("updates", {}).get("skipped")
+            if offer is None:
+                if report:
+                    report(f"You have the latest version ({__version__}).")
+                return
+            if silent and offer.version == skipped:
+                return
+            self.offer = offer
+            if report:
+                report(f"Version {offer.version} is available.")
+            if offer.full_install_only:
+                self._show(
+                    f"Version {offer.version} is available. This update needs the full installer.",
+                    ("notes", "installer", "close"),
+                )
+            else:
+                self._show(
+                    f"Version {offer.version} is available ({offer.size_text()}).",
+                    ("notes", "update", "skip", "close"),
+                )
+
+        run_in_thread(client.check, done)
+
+    # -- actions --
+    def _notes(self) -> None:
+        url = (self.offer.notes_url if self.offer else "") or f"https://github.com/{REPO}/releases"
+        webbrowser.open(url)
+
+    def _skip(self) -> None:
+        if self.offer is not None:
+            self.service.config.setdefault("updates", {})["skipped"] = self.offer.version
+            from dudecmd.store.config import save_config
+
+            save_config(self.service.config)
+        self.hide()
+
+    def _download(self) -> None:
+        from dudecmd.update import client
+
+        offer = self.offer
+        if offer is None:
+            return
+        self._cancel = False
+        self.bar.setRange(0, 1000)
+        self.bar.setValue(0)
+        self._show(f"Downloading version {offer.version}…", ("cancel",), progress=True)
+
+        def progress(done: int, total: int) -> None:
+            pct = int(done * 1000 / total) if total else 1000
+            self._qt.call(lambda: self.bar.setValue(pct))
+
+        def work():
+            return client.download(offer, progress, cancelled=lambda: self._cancel)
+
+        def done(staged, err):
+            if err is not None:
+                self._show(
+                    f"The update didn't download: {err}",
+                    ("update", "close"),
+                )
+                self.buttons["update"].setText("Try again")
+                return
+            self.staged = staged
+            self._show(
+                f"Version {offer.version} is ready. Restarting takes a few seconds.",
+                ("restart", "on_exit", "close"),
+            )
+
+        run_in_thread(work, done)
+
+    def _cancel_download(self) -> None:
+        self._cancel = True
+
+    def _prepare(self, restart: bool):
+        from dudecmd.update import client
+
+        root = client.install_root()
+        if root is None or self.offer is None or self.staged is None:
+            self._show("Updates only work in the installed app.", ("close",))
+            return None
+        try:
+            return client.prepare(self.offer, self.staged, root, restart=restart), root
+        except Exception as exc:  # disk full, permissions
+            self._show(f"Couldn't get the update ready: {exc}", ("close",))
+            return None
+
+    def _restart(self) -> None:
+        from dudecmd.update import client
+
+        prepared = self._prepare(restart=True)
+        if prepared is None:
+            return
+        pending, root = prepared
+        try:
+            client.launch_updater(pending, root)
+        except Exception as exc:
+            self._show(f"Couldn't start the updater: {exc}", ("close",))
+            return
+        self.window.quit_app()
+
+    def _on_exit(self) -> None:
+        prepared = self._prepare(restart=False)
+        if prepared is None:
+            return
+        self.pending_on_exit = prepared
+        self._show(
+            f"Version {self.offer.version} installs when you close Void Command.",
+            ("restart", "close"),
+        )
+        self.buttons["restart"].setText("Restart now instead")
+
+    def apply_on_exit(self) -> None:
+        """Called as the app quits: start the updater if the user chose that."""
+        if self.pending_on_exit is None:
+            return
+        from dudecmd.update import client
+
+        pending, root = self.pending_on_exit
+        try:
+            client.launch_updater(pending, root)
+        except Exception as exc:
+            log.warning("Couldn't start the updater at exit: %s", exc)

@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag like v0.9.1 (matching dudecmd/__init__.py) to build Windows and Linux and
+# Push a tag like v0.10.0 (matching dudecmd/__init__.py) to build Windows and Linux and
 # publish both on one release.
 #
 # Pushing a work branch that changes how the app is built or packaged does the same

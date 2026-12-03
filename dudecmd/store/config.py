@@ -59,11 +59,11 @@ DEFAULTS: dict = {
         "confirm_actions": ["spaceship_general/v_self_destruct", "seat_general/v_eject"],
         "scale": 100,  # percent, whole interface; needs a restart
         "text_size": "normal",  # normal | large | larger
-        "high_contrast": "auto",  # auto (follow Windows) | on | off
+        "high_contrast": "auto",  # auto (follow Windows / the desktop) | on | off
         "big_targets": False,
         "focus_outline": False,  # always show which control has keyboard focus
         "status_symbols": False,  # ✓ ⚠ ✕ next to status colours
-        "reduce_motion": "auto",  # auto (follow Windows) | on | off
+        "reduce_motion": "auto",  # auto (follow Windows / the desktop) | on | off
         "visual_only": False,  # no spoken replies; the overlay shows everything
         "captions": False,  # the overlay shows what the voice said
         "simple_mode": False,  # hide advanced controls

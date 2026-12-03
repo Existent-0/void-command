@@ -51,8 +51,9 @@ def updates_root() -> Path:
     env = os.environ.get("DUDECMD_HOME")
     if env:
         return Path(env) / "updates"
-    base = os.environ.get("LOCALAPPDATA") or str(Path.home() / ".cache")
-    return Path(base) / "VoidCommand" / "updates"
+    from dudecmd import system
+
+    return system.cache_root() / "VoidCommand" / "updates"
 
 
 def _headers() -> dict:
@@ -278,11 +279,13 @@ def launch_updater(pending: Path, root: Path) -> None:
         raise UpdateError(f"{UPDATER_EXE} is missing from the install folder.")
     copy = updates_root() / UPDATER_EXE
     shutil.copy2(src, copy)
-    flags = 0
-    if sys.platform == "win32":
-        flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+    from dudecmd import system
+
     subprocess.Popen(  # noqa: S603
-        [str(copy), str(pending)], creationflags=flags, close_fds=True, cwd=str(copy.parent)
+        [str(copy), str(pending)],
+        creationflags=system.DETACHED_FLAGS,
+        close_fds=True,
+        cwd=str(copy.parent),
     )
 
 

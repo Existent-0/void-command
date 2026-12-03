@@ -5,7 +5,6 @@ from __future__ import annotations
 import copy
 import os
 import random
-import sys
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -30,6 +29,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from dudecmd import system
 from dudecmd.service import VoiceService
 from dudecmd.store.files import data_root, user_files_root
 from dudecmd.triggers.joystick import trigger_label
@@ -158,29 +158,6 @@ def card(title: str, text: str = "") -> tuple[QFrame, QVBoxLayout]:
     if text:
         lay.addWidget(label(text, "muted", wrap=True))
     return box, lay
-
-
-def set_start_with_windows(on: bool) -> None:
-    """HKCU Run entry for this user only."""
-    if sys.platform != "win32":
-        return
-    import winreg
-
-    key = winreg.OpenKey(
-        winreg.HKEY_CURRENT_USER,
-        r"Software\Microsoft\Windows\CurrentVersion\Run",
-        0,
-        winreg.KEY_SET_VALUE,
-    )
-    with key:
-        if on:
-            exe = sys.executable if getattr(sys, "frozen", False) else sys.argv[0]
-            winreg.SetValueEx(key, "VoidCommand", 0, winreg.REG_SZ, f'"{exe}" --minimized')
-        else:
-            try:
-                winreg.DeleteValue(key, "VoidCommand")
-            except FileNotFoundError:
-                pass
 
 
 class SettingsDialog(QDialog):
@@ -803,11 +780,16 @@ class SettingsDialog(QDialog):
         bl.addWidget(self.focus_only)
         bl.addWidget(
             label(
-                "Leave this on so a misheard command never types into another window.",
+                "Leave this on so a misheard command never types into another window."
+                if system.focus_check_available()
+                else "Your desktop doesn't let apps see which window is in front (Wayland), "
+                "so keys are pressed wherever you are. Mute when you're not playing.",
                 "muted",
                 wrap=True,
             )
         )
+        if not system.focus_check_available():
+            self.focus_only.setEnabled(False)
         self.tap = QSpinBox()
         self.tap.setRange(20, 200)
         self.tap.setSuffix(" ms")
@@ -964,7 +946,7 @@ class SettingsDialog(QDialog):
         box, bl = card("Window")
         self.tray = QCheckBox("Keep Void Command running in the tray when the window is closed")
         self.tray.setChecked(ui.get("minimize_to_tray", True))
-        self.startup = QCheckBox("Start with Windows")
+        self.startup = QCheckBox(system.START_AT_LOGIN_LABEL)
         self.startup.setChecked(ui.get("start_with_windows", False))
         self.notice = QCheckBox("Show the toggle warning in the command editor")
         self.notice.setChecked(ui.get("show_toggle_notice", True))
@@ -1236,7 +1218,7 @@ class SettingsDialog(QDialog):
         ui["backdrops"] = self.backdrops.isChecked()
         if ui.get("start_with_windows") != self.startup.isChecked():
             try:
-                set_start_with_windows(self.startup.isChecked())
+                system.set_start_at_login(self.startup.isChecked())
                 ui["start_with_windows"] = self.startup.isChecked()
             except OSError:
                 pass

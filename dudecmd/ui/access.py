@@ -11,7 +11,6 @@ import dataclasses
 import logging
 import os
 import re
-import sys
 
 log = logging.getLogger(__name__)
 
@@ -43,52 +42,19 @@ def access(config: dict) -> dict:
     return config.get("access") or {}
 
 
-# -- what Windows says ------------------------------------------------------------------------
+# -- what the system says (Windows settings, or the Linux desktop's) --------------------------
 
 
-def windows_high_contrast() -> bool:
-    """Windows' own High Contrast (Contrast Themes) is on."""
-    if sys.platform != "win32":
-        return False
-    try:
-        import ctypes
-        from ctypes import wintypes
+def system_high_contrast() -> bool:
+    from dudecmd import system
 
-        class HIGHCONTRAST(ctypes.Structure):  # noqa: N801 - Windows name
-            _fields_ = [
-                ("cbSize", wintypes.UINT),
-                ("dwFlags", wintypes.DWORD),
-                ("lpszDefaultScheme", wintypes.LPWSTR),
-            ]
-
-        hc = HIGHCONTRAST()
-        hc.cbSize = ctypes.sizeof(HIGHCONTRAST)
-        SPI_GETHIGHCONTRAST = 0x0042  # noqa: N806
-        if ctypes.windll.user32.SystemParametersInfoW(
-            SPI_GETHIGHCONTRAST, hc.cbSize, ctypes.byref(hc), 0
-        ):
-            return bool(hc.dwFlags & 0x1)  # HCF_HIGHCONTRASTON
-    except Exception:
-        log.debug("Couldn't ask Windows about high contrast", exc_info=True)
-    return False
+    return system.high_contrast_on()
 
 
-def windows_animations_on() -> bool:
-    """Windows › Accessibility › Visual effects › Animation effects."""
-    if sys.platform != "win32":
-        return True
-    try:
-        import ctypes
+def system_animations_on() -> bool:
+    from dudecmd import system
 
-        on = ctypes.c_int(1)
-        SPI_GETCLIENTAREAANIMATION = 0x1042  # noqa: N806
-        if ctypes.windll.user32.SystemParametersInfoW(
-            SPI_GETCLIENTAREAANIMATION, 0, ctypes.byref(on), 0
-        ):
-            return bool(on.value)
-    except Exception:
-        log.debug("Couldn't ask Windows about animations", exc_info=True)
-    return True
+    return system.animations_on()
 
 
 def _auto(value, windows) -> bool:
@@ -98,11 +64,11 @@ def _auto(value, windows) -> bool:
 
 
 def high_contrast(config: dict) -> bool:
-    return _auto(access(config).get("high_contrast", "auto"), windows_high_contrast)
+    return _auto(access(config).get("high_contrast", "auto"), system_high_contrast)
 
 
 def reduce_motion(config: dict) -> bool:
-    return _auto(access(config).get("reduce_motion", "auto"), lambda: not windows_animations_on())
+    return _auto(access(config).get("reduce_motion", "auto"), lambda: not system_animations_on())
 
 
 def captions_on(config: dict) -> bool:

@@ -1,4 +1,5 @@
-"""Write assets/icon.ico (the app icon at the standard Windows sizes) for the build.
+"""Write assets/icon.ico (the app icon at the standard Windows sizes) and assets/icon.png
+(256 px, for the Linux AppImage) for the build.
 
 Run with:  python tools/make_icon.py
 """
@@ -45,6 +46,9 @@ def main() -> None:
     target = Path(__file__).resolve().parents[1] / "assets" / "icon.ico"
     target.write_bytes(build_ico([(s, png_bytes(s)) for s in SIZES]))
     print(f"wrote {target}")
+    png = target.with_suffix(".png")
+    png.write_bytes(png_bytes(256))
+    print(f"wrote {png}")
 
 
 if __name__ == "__main__":

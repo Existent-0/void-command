@@ -12,6 +12,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from dudecmd import system
 from dudecmd.importer.model import ActionIndex, Bind
 from dudecmd.pipeline import ActivityLog, LogEntry, VoicePipeline
 from dudecmd.store.commands import CommandSet, active_set_path, load_commands, save_commands
@@ -19,7 +20,7 @@ from dudecmd.store.config import active_wake_phrase, save_config
 
 log = logging.getLogger(__name__)
 
-GAME_EXE = "starcitizen.exe"
+GAME_EXE = system.GAME_EXE
 
 
 def empty_index() -> ActionIndex:
@@ -98,16 +99,9 @@ class SilenceWatch:
         return self.spoke and self.quiet_s >= self.after_s
 
 
-def is_game_focused() -> bool:
-    import os
-    import sys
-
-    if sys.platform != "win32":
-        return False
-    from dudecmd.input import windows_sendinput as ws
-
-    image = ws.process_image(ws.window_pid(ws.foreground_window())) or ""
-    return os.path.basename(image).lower() == GAME_EXE
+def is_game_focused() -> bool | None:
+    """True / False, or None when the system can't tell (Linux on Wayland)."""
+    return system.game_focused()
 
 
 class VoiceService:
@@ -244,16 +238,14 @@ class VoiceService:
         self.watch_binds()
 
     def _sender(self):
-        import sys
-
-        if sys.platform != "win32":
+        try:
+            return system.make_sender(self.config["behavior"]["only_when_game_focused"])
+        except system.SystemProblem as exc:
             from dudecmd.pipeline import NullSender
 
+            log.warning("Can't press keys: %s", exc)
+            self.message(str(exc))
             return NullSender(), None, None
-        from dudecmd.input import windows_sendinput as ws
-
-        guard = ws.game_focus_guard if self.config["behavior"]["only_when_game_focused"] else None
-        return ws.WindowsSender(), guard, ws.HighResolutionTimer
 
     def _apply_feedback(self) -> None:
         from dudecmd.feedback.packs import discover_packs
@@ -328,7 +320,7 @@ class VoiceService:
         the game while the game is in front."""
         if not self.config["behavior"]["only_when_game_focused"]:
             return True
-        return self.ui_focused or is_game_focused()
+        return self.ui_focused or is_game_focused() is not False  # None: can't tell
 
     def open_mic_status(self) -> str | None:
         """For the Diagnostics page: None when Open Mic is off."""
@@ -393,9 +385,8 @@ class VoiceService:
 
     def start_triggers(self) -> None:
         """Push-to-talk plus the abort and mute hotkeys, from keys, mouse and joystick."""
-        import sys
-
         from dudecmd.triggers.base import (
+            HookTriggerSource,
             HotkeyState,
             PushToTalkState,
             TriggerRouter,
@@ -419,13 +410,15 @@ class VoiceService:
             self.router = TriggerRouter(states)
         else:
             self.router.states = states  # read on every event, so a swap is enough
-        if sys.platform != "win32":
-            return
         if self.source is None:
-            from dudecmd.triggers.windows_hooks import WindowsTriggerSource
-
-            self.source = WindowsTriggerSource(self.router)
-            self.source.start()
+            source = HookTriggerSource(self.router)
+            try:
+                source.start()
+                self.source = source
+            except (system.SystemProblem, OSError) as exc:
+                # Joystick push-to-talk can still work, so carry on.
+                log.warning("Can't watch the keyboard: %s", exc)
+                self.message(str(exc))
         wants_joy = any(t.joy is not None for t in [*ptt, *abort, *mute, *arrange])
         if wants_joy and self.joy_source is None:
             from dudecmd.triggers.joystick import JoystickTriggerSource

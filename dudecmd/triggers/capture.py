@@ -62,13 +62,13 @@ class CaptureState:
 
 
 class TriggerCapture:
-    """Windows: listen with low-level hooks and SDL until one trigger is captured."""
+    """Listen to the keyboard, mouse and joysticks until one trigger is captured."""
 
     def __init__(self, on_done: Callable[[str | None], None], joystick: bool = True) -> None:
-        from dudecmd.triggers.windows_hooks import LowLevelHooks
+        from dudecmd import system
 
         self.state = CaptureState(on_done)
-        self.hooks = LowLevelHooks(self._on_event, keyboard=True, mouse=True)
+        self.hooks = system.input_hooks(self._on_event)
         self.hub = None
         if joystick:
             from dudecmd.triggers.joystick import JoystickHub
@@ -84,9 +84,10 @@ class TriggerCapture:
             self.state.mouse(e.button, e.down)
 
     def start(self) -> None:
-        self.hooks.start()
+        """Raises SystemProblem if the keyboard can't be read; joysticks still work then."""
         if self.hub is not None:
             self.hub.add_listener(self.state.joystick)
+        self.hooks.start()
 
     def stop(self) -> None:
         self.hooks.stop()

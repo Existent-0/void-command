@@ -175,11 +175,16 @@ def import_channel(
     return index
 
 
-LIVE_HINT = (
-    "Pick the LIVE folder inside your Star Citizen install, for example "
-    "C:\\Program Files\\Roberts Space Industries\\StarCitizen\\LIVE. "
-    "It's the folder with Data.p4k in it."
-)
+def _live_hint() -> str:
+    from dudecmd import system
+
+    return (
+        "Pick the LIVE folder inside your Star Citizen install, for example "
+        f"{system.EXAMPLE_GAME_FOLDER}. It's the folder with Data.p4k in it."
+    )
+
+
+LIVE_HINT = _live_hint()
 
 
 def resolve_channel(folder: Path) -> Path:

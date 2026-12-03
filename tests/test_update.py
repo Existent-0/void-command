@@ -218,6 +218,25 @@ def test_release_notes_point_at_the_installer():
     assert text.startswith("## Download")
     url = f"https://github.com/{REPO}/releases/download/v1.2.3/VoidCommand-Setup-1.2.3.exe"
     assert url in text and "{" not in text
+    appimage = (
+        f"https://github.com/{REPO}/releases/download/v1.2.3/VoidCommand-1.2.3-x86_64.AppImage"
+    )
+    assert appimage in text and f"https://github.com/{REPO}#linux-setup" in text
+
+
+def test_appimage_folder_has_what_linux_needs(tmp_path):
+    tool = _release_tool()
+    stage = tmp_path / "stage"
+    stage.mkdir()
+    (stage / "VoidCommand").write_bytes(b"app")
+    appdir = tool.build_appdir(stage, tmp_path / "AppDir")
+    for name in ("VoidCommand", "AppRun", "void-command.desktop", "void-command.png", ".DirIcon"):
+        assert (appdir / name).is_file(), name
+    run = (appdir / "AppRun").read_bytes()
+    assert run.startswith(b"#!/bin/sh\n") and b"\r" not in run
+    desktop = (appdir / "void-command.desktop").read_bytes()
+    assert b"Icon=void-command\n" in desktop and b"\r" not in desktop
+    assert tool.appimage_name("1.2.3") == "VoidCommand-1.2.3-x86_64.AppImage"
 
 
 def test_check_offers_only_what_changed(release):

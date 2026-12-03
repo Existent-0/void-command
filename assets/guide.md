@@ -296,7 +296,22 @@ Changes are saved as you go, so there's no need to press Save unless you want to
 
 **Hold actions act like a tap.** The hold time may be too short for that action. Raise it in the command editor or the sequence step.
 
+**On Linux, it says it can't read or press keys.** Do the steps in *Linux Setup* below, then log out and back in.
+
 **Commands feel slow.** Try the Light model in Settings › Speech Recognition, and run the speed test to compare.
+
+## Linux Setup
+
+On Linux, Void Command needs permission to see your push-to-talk key and to press keys for you. Do this once, in a terminal:
+
+1. `sudo usermod -aG input $USER`
+2. `echo 'KERNEL=="uinput", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"' | sudo tee /etc/udev/rules.d/60-void-command.rules`
+3. `sudo udevadm control --reload-rules && sudo udevadm trigger`
+4. Log out and back in.
+
+Your game folder is the LIVE folder inside your Wine prefix, usually `~/Games/star-citizen/drive_c/Program Files/Roberts Space Industries/StarCitizen/LIVE`.
+
+On Wayland desktops, Void Command can't tell which window is in front, so "Only press keys while Star Citizen is the active window" is turned off. On GNOME, the tray icon needs the *AppIndicator and KStatusNotifierItem Support* extension; without it, closing the window quits the app.
 
 ## Privacy
 

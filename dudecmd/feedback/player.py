@@ -32,9 +32,13 @@ log = logging.getLogger(__name__)
 
 
 def list_output_devices() -> list[tuple[int, str]]:
-    import sounddevice as sd
+    """Empty when the audio system can't be reached (see speech.capture)."""
+    try:
+        import sounddevice as sd
 
-    apis = sd.query_hostapis()
+        apis = sd.query_hostapis()
+    except Exception:  # sounddevice raises its own PortAudioError, or OSError
+        return []
     wanted = next((i for i, a in enumerate(apis) if "WASAPI" in a["name"]), sd.default.hostapi)
     return [
         (i, d["name"])

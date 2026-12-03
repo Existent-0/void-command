@@ -13,7 +13,7 @@ import sys
 from logging.handlers import RotatingFileHandler
 
 from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import QApplication, QMessageBox, QSystemTrayIcon
 
 from dudecmd import __version__
 
@@ -99,6 +99,9 @@ def start_updates(window, config) -> None:
 
 
 def main() -> int:
+    from dudecmd import system
+
+    system.prepare_process()  # before Qt and the audio library load
     try:  # Settings › Accessibility › Interface scale: Qt reads it before the app starts
         from dudecmd.store.config import load_config as _early_config
         from dudecmd.ui.access import apply_scale_env
@@ -113,10 +116,9 @@ def main() -> int:
     from dudecmd.ui.icon import app_icon
 
     app.setWindowIcon(app_icon())
-    if sys.platform == "win32":  # own taskbar button and icon, not python.exe's
-        import ctypes
+    from dudecmd import system
 
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Existent0.VoidCommand")
+    system.app_identity(app)
 
     from dudecmd.ui.theme import load_theme
     from dudecmd.ui.widgets.common import install_scroll_containment, set_palette
@@ -137,7 +139,7 @@ def main() -> int:
 
     from dudecmd.store.config import load_config
     from dudecmd.store.files import migrate_old_name
-    from dudecmd.winutil import single_instance
+    from dudecmd.system import single_instance
 
     try:
         renamed = migrate_old_name()  # Dude Command -> Void Command, once
@@ -174,10 +176,10 @@ def main() -> int:
         logging.getLogger(__name__).exception("Couldn't copy command sets to Documents")
 
     from dudecmd.service import VoiceService
+    from dudecmd.system import lower_process_priority
     from dudecmd.ui.bridge import Bridge
     from dudecmd.ui.main_window import MainWindow
     from dudecmd.ui.widgets.common import run_in_thread
-    from dudecmd.winutil import lower_process_priority
 
     lower_process_priority()
     service = VoiceService(config)
@@ -223,6 +225,8 @@ def main() -> int:
         def reveal() -> None:
             if "--minimized" not in sys.argv or first_run:
                 window.show()
+            elif not QSystemTrayIcon.isSystemTrayAvailable():  # nowhere to hide: minimize
+                window.showMinimized()
             QTimer.singleShot(0, after_show)
 
         def after_show() -> None:
@@ -251,7 +255,7 @@ def restart_self() -> None:
     """Start a fresh copy (Settings › Accessibility › Restart Now)."""
     import subprocess
 
-    from dudecmd.winutil import release_single_instance
+    from dudecmd.system import release_single_instance
 
     release_single_instance()
     if getattr(sys, "frozen", False):

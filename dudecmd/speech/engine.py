@@ -12,7 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
-from dudecmd.winutil import recognition_threads
+from dudecmd.system import recognition_threads
 
 log = logging.getLogger(__name__)
 

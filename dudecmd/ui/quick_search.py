@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QDialog, QLineEdit, QListWidget, QListWidgetItem, 
 from dudecmd.ui.widgets.common import label
 
 SETTINGS_PAGES = {
-    "General": "tray, start with Windows, updates, files",
+    "General": "tray, start with Windows, start when I log in, updates, files",
     "Preferences": "default hold time, default wait time, wait after hold, wait after press, "
     "timing",
     "Game": "game folder, LIVE, PTU, refresh binds",

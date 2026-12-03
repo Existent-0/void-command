@@ -1,0 +1,77 @@
+"""Everything that differs between Windows and Linux, behind one set of names.
+
+The rest of Void Command imports from here and never checks which system it's on,
+so a new feature or fix works on both without extra work. Only this package (and the
+Windows-only updater, update/swap.py) may use sys.platform, ctypes.windll or winreg;
+tests/test_system.py fails the build if anything else does.
+
+When a feature needs something new from the system, add it to both windows.py and
+linux.py with the same name, then use it from here.
+"""
+
+from __future__ import annotations
+
+import sys
+
+from dudecmd.system.events import HookEvent, SystemProblem
+
+IS_WINDOWS = sys.platform == "win32"
+IS_LINUX = sys.platform.startswith("linux")
+
+if IS_WINDOWS:
+    from dudecmd.system import windows as _impl
+else:
+    from dudecmd.system import linux as _impl
+
+NAME = _impl.NAME
+GAME_EXE = "starcitizen.exe"
+
+# Labels and examples that name the system.
+START_AT_LOGIN_LABEL = _impl.START_AT_LOGIN_LABEL
+EXAMPLE_GAME_FOLDER = _impl.EXAMPLE_GAME_FOLDER
+# Windows updates in place (only the changed parts). Elsewhere the app points to the
+# new download instead.
+IN_PLACE_UPDATES = _impl.IN_PLACE_UPDATES
+DETACHED_FLAGS = _impl.DETACHED_FLAGS  # subprocess.Popen creationflags for a separate process
+
+# -- the process --
+physical_cores = _impl.physical_cores
+lower_process_priority = _impl.lower_process_priority
+raise_current_thread_priority = _impl.raise_current_thread_priority
+single_instance = _impl.single_instance
+release_single_instance = _impl.release_single_instance
+prepare_process = _impl.prepare_process  # very first thing in main(), before Qt
+app_identity = _impl.app_identity  # once the QApplication exists
+
+# -- folders --
+config_root = _impl.config_root  # settings, cache and logs go in config_root()/VoidCommand
+cache_root = _impl.cache_root  # update downloads
+documents_dir = _impl.documents_dir
+game_folder_candidates = _impl.game_folder_candidates
+set_start_at_login = _impl.set_start_at_login
+after_rename = _impl.after_rename  # move the old "Dude Command" autostart entry
+
+# -- what the system says about the user's preferences --
+high_contrast_on = _impl.high_contrast_on
+animations_on = _impl.animations_on
+
+# -- the game window and input --
+game_focused = _impl.game_focused  # True / False, or None when the system can't tell
+focus_check_available = _impl.focus_check_available
+make_sender = _impl.make_sender  # (only_when_game_focused) -> (sender, guard, timer)
+input_hooks = _impl.input_hooks  # (callback(HookEvent)) -> object with start()/stop()
+
+
+def recognition_threads() -> int:
+    """4, or half the physical cores, whichever is lower."""
+    return max(1, min(4, physical_cores() // 2))
+
+
+__all__ = [
+    "HookEvent",
+    "SystemProblem",
+    "IS_WINDOWS",
+    "IS_LINUX",
+    "NAME",
+    "recognition_threads",
+]

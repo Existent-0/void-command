@@ -4,6 +4,7 @@
     python tools/release.py notices  --out out/stage/THIRD_PARTY_NOTICES.txt
     python tools/release.py manifest --previous out/prev/update.json
     python tools/release.py notes    --out out/notes.md
+    python tools/release.py appimage --tool appimagetool   (Linux)
     python tools/release.py sums     out/release
 
 Run by .github/workflows/release.yml; works the same on a PC. The signing key comes from
@@ -63,9 +64,10 @@ def cmd_stage(args) -> None:
         shutil.rmtree(stage)
     shutil.copytree(dist / "VoidCommand", stage)
     updater = dist / "VoidUpdater.exe"
-    if not updater.exists():
-        sys.exit(f"Missing {updater}. Build it with: pyinstaller updater.spec")
-    shutil.copy2(updater, stage / "VoidUpdater.exe")
+    if sys.platform == "win32":  # Linux builds point to the new download instead
+        if not updater.exists():
+            sys.exit(f"Missing {updater}. Build it with: pyinstaller updater.spec")
+        shutil.copy2(updater, stage / "VoidUpdater.exe")
     ignore = shutil.ignore_patterns("README*.txt", "*.md", "__pycache__")
     shutil.copytree(ROOT / "assets", stage / "assets", ignore=ignore)
     shutil.copytree(ROOT / "themes", stage / "themes", ignore=shutil.ignore_patterns("*.md"))
@@ -329,6 +331,12 @@ RELEASE_NOTES = [
     "**[VoidCommand-Setup-{version}.exe]({download}/v{version}/VoidCommand-Setup-{version}.exe)**"
     " is the only file you need. It has the app, both speech models and every voice pack."
     " Run it and the setup walks you through the rest.",
+    "**On Linux** (Fedora, RHEL 9+, Ubuntu 22.04+ and most others), get"
+    " **[VoidCommand-{version}-x86_64.AppImage]"
+    "({download}/v{version}/VoidCommand-{version}-x86_64.AppImage)**"
+    " instead, make it runnable with `chmod +x VoidCommand-*.AppImage` and start it. Do the"
+    " one-time [Linux Setup](https://github.com/{repo}#linux-setup) first so it can read and"
+    " press keys. Star Citizen itself runs through Wine or Proton as usual.",
     "Already using Void Command? The app offers this update by itself (Settings › General ›"
     " Updates) and only downloads the parts that changed.",
     "Windows may say **“Windows protected your PC”** because the app isn't code-signed yet."
@@ -347,7 +355,8 @@ UPDATE_FILES_NOTES = (
 
 def release_notes(version: str, repo: str) -> str:
     download = f"https://github.com/{repo}/releases/download"
-    return "\n\n".join(RELEASE_NOTES).format(version=version, download=download) + "\n\n"
+    text = "\n\n".join(RELEASE_NOTES).format(version=version, download=download, repo=repo)
+    return text + "\n\n"
 
 
 def cmd_notes(args) -> None:
@@ -359,6 +368,58 @@ def cmd_notes(args) -> None:
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(text, encoding="utf-8")
     print(f"Wrote {args.out}")
+
+
+# -- Linux AppImage ------------------------------------------------------------------------
+
+APPRUN = """#!/bin/sh
+HERE="$(dirname "$(readlink -f "$0")")"
+exec "$HERE/VoidCommand" "$@"
+"""
+
+DESKTOP = """[Desktop Entry]
+Type=Application
+Name=Void Command
+Comment=Voice commands for Star Citizen
+Exec=VoidCommand
+Icon=void-command
+Terminal=false
+Categories=Game;Utility;
+StartupWMClass=VoidCommand
+"""
+
+
+def appimage_name(version: str = __version__) -> str:
+    return f"VoidCommand-{version}-x86_64.AppImage"
+
+
+def build_appdir(stage: Path, appdir: Path) -> Path:
+    """The staged app plus what an AppImage needs at its top: AppRun, a .desktop file
+    and the icon."""
+    if appdir.exists():
+        shutil.rmtree(appdir)
+    shutil.copytree(stage, appdir)
+    run = appdir / "AppRun"
+    run.write_bytes(APPRUN.encode())  # bytes: Unix line endings even when built on Windows
+    run.chmod(0o755)
+    (appdir / "void-command.desktop").write_bytes(DESKTOP.encode())
+    shutil.copy2(ROOT / "assets" / "icon.png", appdir / "void-command.png")
+    shutil.copy2(ROOT / "assets" / "icon.png", appdir / ".DirIcon")
+    return appdir
+
+
+def cmd_appimage(args) -> None:
+    import subprocess
+
+    appdir = build_appdir(Path(args.stage), Path(args.appdir))
+    out = Path(args.out) / appimage_name()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    env = {**os.environ, "ARCH": "x86_64"}
+    # --appimage-extract-and-run: the build machine has no FUSE, which appimagetool,
+    # itself an AppImage, would otherwise need.
+    cmd = [args.tool, "--appimage-extract-and-run", str(appdir), str(out)]
+    subprocess.run(cmd, check=True, env=env)  # noqa: S603
+    print(f"Wrote {out} ({out.stat().st_size / 1e6:.0f} MB)")
 
 
 def cmd_sums(args) -> None:
@@ -391,6 +452,11 @@ def main() -> None:
     t.add_argument("--out", default=str(ROOT / "out" / "notes.md"))
     t.add_argument("--repo", default=REPO)
     t.add_argument("--update-files", action="store_true", help="notes for the update-files release")
+    a = sub.add_parser("appimage", help="wrap out/stage into a Linux AppImage")
+    a.add_argument("--stage", default=str(STAGE))
+    a.add_argument("--appdir", default=str(ROOT / "out" / "AppDir"))
+    a.add_argument("--out", default=str(RELEASE))
+    a.add_argument("--tool", default="appimagetool", help="path to appimagetool")
     u = sub.add_parser("sums", help="write SHA256SUMS.txt for the release files")
     u.add_argument("folder", nargs="?", default=str(RELEASE))
     args = ap.parse_args()
@@ -399,6 +465,7 @@ def main() -> None:
         "notices": cmd_notices,
         "manifest": cmd_manifest,
         "notes": cmd_notes,
+        "appimage": cmd_appimage,
         "sums": cmd_sums,
     }
     commands[args.cmd](args)

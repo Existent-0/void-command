@@ -179,7 +179,7 @@ class HighResolutionTimer:
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 TOKEN_QUERY = 0x0008
 TOKEN_ELEVATION_CLASS = 20
-GAME_EXE = "starcitizen.exe"
+from dudecmd.system import GAME_EXE  # noqa: E402
 
 kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
 kernel32.OpenProcess.restype = wintypes.HANDLE

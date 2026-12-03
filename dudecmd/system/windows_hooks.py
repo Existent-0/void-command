@@ -11,9 +11,9 @@ import threading
 import time
 from collections.abc import Callable
 from ctypes import wintypes
-from dataclasses import dataclass
 
-from dudecmd.input.windows_sendinput import INJECTED_TAG
+from dudecmd.system.events import HookEvent
+from dudecmd.system.windows_input import INJECTED_TAG
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -74,18 +74,7 @@ user32.PostThreadMessageW.argtypes = (wintypes.DWORD, wintypes.UINT, wintypes.WP
 kernel32.GetModuleHandleW.restype = wintypes.HMODULE
 
 
-@dataclass(frozen=True)
-class HookEvent:
-    kind: str  # key | mouse | wheel
-    down: bool
-    t: float  # time.perf_counter() when the hook saw it
-    scan: int = 0
-    extended: bool = False
-    vk: int = 0
-    button: int = 0
-    wheel: int = 0  # +1 / -1 notches
-    injected: bool = False
-    ours: bool = False  # injected by Void Command
+__all__ = ["HookEvent", "LowLevelHooks"]
 
 
 class LowLevelHooks:
@@ -148,7 +137,7 @@ class LowLevelHooks:
         return user32.CallNextHookEx(None, code, wparam, lparam)
 
     def _run(self):
-        from dudecmd.winutil import raise_current_thread_priority
+        from dudecmd.system.windows import raise_current_thread_priority
 
         # The process runs below normal priority; Windows silently drops hooks that
         # answer too slowly, so this thread gets top priority.
@@ -185,31 +174,3 @@ class LowLevelHooks:
         if self._thread and self._thread.is_alive():
             user32.PostThreadMessageW(self._thread_id, WM_QUIT, 0, 0)
             self._thread.join(2)
-
-
-class WindowsTriggerSource:
-    """Push-to-talk from keyboard keys and mouse buttons via low-level hooks.
-
-    Our own injected input is ignored, so a voice command can never trigger recording.
-    Nothing is suppressed: the game still receives the key.
-    """
-
-    def __init__(self, state) -> None:
-        from dudecmd.triggers.base import PushToTalkState
-
-        self.state: PushToTalkState = state
-        self.hooks = LowLevelHooks(self._on_event, keyboard=True, mouse=True)
-
-    def _on_event(self, e: HookEvent) -> None:
-        if e.ours:
-            return
-        if e.kind == "key":
-            self.state.event(("key", e.scan, e.extended), e.down)
-        elif e.kind == "mouse":
-            self.state.event(("mouse", e.button), e.down)
-
-    def start(self) -> None:
-        self.hooks.start()
-
-    def stop(self) -> None:
-        self.hooks.stop()

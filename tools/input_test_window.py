@@ -41,13 +41,13 @@ from dudecmd.input.activation import DOWN, UP, WAIT, WHEEL, Plan, build_plan  # 
 from dudecmd.input.display_names import step_label  # noqa: E402
 from dudecmd.input.keymap import KIND_KEY, KIND_MOUSE_BUTTON  # noqa: E402
 from dudecmd.input.player import play  # noqa: E402
-from dudecmd.input.windows_sendinput import (  # noqa: E402
+from dudecmd.system.windows_hooks import HookEvent, LowLevelHooks  # noqa: E402
+from dudecmd.system.windows_input import (  # noqa: E402
     HighResolutionTimer,
     WindowsSender,
     foreground_window,
     window_focus_guard,
 )
-from dudecmd.triggers.windows_hooks import HookEvent, LowLevelHooks  # noqa: E402
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 user32.WindowFromPoint.argtypes = (wintypes.POINT,)

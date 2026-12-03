@@ -143,7 +143,14 @@ def release(tmp_path, monkeypatch):
     assets = {}
     for folder, ver in ((out1, "1.0.0"), (out2, "2.0.0")):
         for f in folder.iterdir():
-            assets[f"https://github.com/{REPO}/releases/download/v{ver}/{f.name}"] = f.read_bytes()
+            if f.is_file():
+                assets[f"https://github.com/{REPO}/releases/download/v{ver}/{f.name}"] = (
+                    f.read_bytes()
+                )
+        for f in (folder / "packages").iterdir():  # every version's zips share one release
+            assets[f"https://github.com/{REPO}/releases/download/update-files/{f.name}"] = (
+                f.read_bytes()
+            )
     latest = {
         "html_url": f"https://github.com/{REPO}/releases/tag/v2.0.0",
         "assets": [
@@ -186,10 +193,31 @@ def test_release_reuses_unchanged_components(release):
     m1, m2 = release["m1"], release["m2"]
     for name in ("runtime", "voices", "model-base.en"):
         assert m2["components"][name] == m1["components"][name]
-        assert "/v1.0.0/" in m2["components"][name]["url"]
-    assert "/v2.0.0/" in m2["components"]["app"]["url"]
-    zips = {f.name for f in release["out2"].glob("pkg-*.zip")}
+    for comp in m2["components"].values():  # the version's own page only has the installer
+        assert "/releases/download/update-files/pkg-" in comp["url"]
+    assert not list(release["out2"].glob("pkg-*.zip"))
+    zips = {f.name for f in (release["out2"] / "packages").glob("pkg-*.zip")}
     assert len(zips) == 2  # app and the new model tier only
+
+
+def test_older_release_layout_is_zipped_again(release, tmp_path):
+    """Pieces from before the shared update-files release get re-uploaded there."""
+    tool = _release_tool()
+    old = json.loads(json.dumps(release["m1"]))
+    for comp in old["components"].values():
+        comp["url"] = comp["url"].replace("/update-files/", "/v1.0.0/")
+    stage = tmp_path / "stage1"
+    m = tool.build_manifest(stage, tmp_path / "rel3", "1.0.1", REPO, SECRET, previous=old)
+    assert all("/update-files/" in c["url"] for c in m["components"].values())
+    assert len(list((tmp_path / "rel3" / "packages").glob("pkg-*.zip"))) == len(m["components"])
+
+
+def test_release_notes_point_at_the_installer():
+    tool = _release_tool()
+    text = tool.release_notes("1.2.3", REPO)
+    assert text.startswith("## Download")
+    url = f"https://github.com/{REPO}/releases/download/v1.2.3/VoidCommand-Setup-1.2.3.exe"
+    assert url in text and "{" not in text
 
 
 def test_check_offers_only_what_changed(release):

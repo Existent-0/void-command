@@ -17,9 +17,9 @@ A release publishes these assets:
 
 - `VoidCommand-Setup-<version>.exe`, the full installer for new users.
 - `update.json`, the manifest (below).
-- One zip per component, named by content hash: `pkg-<first 16 hex of sha256>.zip`.
+- `SHA256SUMS.txt`.
 
-A component that didn't change since an earlier release is **not uploaded again**. The manifest points at the asset URL of the release that first published it, so a typical update downloads only `app` (a few MB).
+One zip per component, named by content hash (`pkg-<first 16 hex of sha256>.zip`), goes on a single shared pre-release tagged `update-files`, so the version's own page stays simple. A component that didn't change since an earlier release is **not uploaded again**: its zip is already there under the same name, and a typical update downloads only `app` (a few MB).
 
 ### `update.json`
 
@@ -30,9 +30,9 @@ A component that didn't change since an earlier release is **not uploaded again*
   "notes_url": "https://github.com/<owner>/<repo>/releases/tag/v1.3.0",
   "min_updatable_from": "1.0.0",
   "components": {
-    "app":     {"sha256": "…", "size": 4813220, "url": "…/v1.3.0/pkg-1a2b3c4d5e6f7a8b.zip",
+    "app":     {"sha256": "…", "size": 4813220, "url": "…/update-files/pkg-1a2b3c4d5e6f7a8b.zip",
                 "files": {"VoidCommand.exe": "<sha256>", "themes/void/style.qss": "<sha256>"}},
-    "runtime": {"sha256": "…", "size": 151002331, "url": "…/v1.1.0/pkg-…zip", "files": {…}},
+    "runtime": {"sha256": "…", "size": 151002331, "url": "…/update-files/pkg-…zip", "files": {…}},
     "model-standard": {…},
     "voices": {…}
   },
@@ -80,7 +80,7 @@ On a version tag:
 
 1. Build the one-folder app.
 2. Hash every file and group the files into components.
-3. Download the previous release's `update.json`. For each component whose hash matches, reuse the old asset URL; zip and upload only the components that changed.
+3. Download the previous release's `update.json`. For each component whose hash matches, reuse its entry; zip only the components that changed and upload them to the `update-files` release.
 4. Sign the new `update.json` with the private key, which is stored as an Actions secret. Upload it with the installer and `SHA256SUMS.txt`.
 
 ## Not in scope

@@ -30,16 +30,18 @@ Releases are built by GitHub Actions (`.github/workflows/release.yml`) when a ve
    - zips only the components that changed since the last release
    - signs `update.json`
    - builds the installer
-   - publishes the release with `SHA256SUMS.txt`
+   - uploads the new component zips to the shared **Update files** release
+   - publishes the version's release with a Download section at the top, then GitHub's changelog
 
-Release assets:
+Each version's release page:
 
 | File | For |
 |---|---|
-| `VoidCommand-Setup-<version>.exe` | New installs |
+| `VoidCommand-Setup-<version>.exe` | New installs, and the only file people need |
 | `update.json` | The signed manifest the app reads |
-| `pkg-<hash>.zip` | Changed components only. Unchanged ones point at the earlier release that has them, so **don't delete old releases**. |
-| `SHA256SUMS.txt` | Hashes of every file |
+| `SHA256SUMS.txt` | Hashes of the files above |
+
+The **Update files** release (tag `update-files`, marked as a pre-release so it's never "latest") holds every `pkg-<hash>.zip`. Zips are named by their contents, so a component that didn't change is uploaded once and shared by every version that has it. **Don't delete that release or its files**, because installed copies download from it. Old version releases can go once nobody's on them.
 
 ## Components
 

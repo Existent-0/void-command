@@ -74,8 +74,33 @@ jobs:
 
       - run: python tools/release.py sums
 
+      # Component zips go on one shared pre-release, so each version's page only shows the
+      # installer. They're named by content, so ones already there are skipped. This runs
+      # before publishing, so update.json never points at a file that isn't up yet.
+      - name: Upload update pieces
+        shell: pwsh
+        run: |
+          $repo = "${{ github.repository }}"
+          gh release view update-files --repo $repo *> $null
+          if (-not $?) {
+            python tools/release.py notes --update-files --out out\update-files-notes.md
+            gh release create update-files --repo $repo --prerelease --latest=false `
+              --target "${{ github.sha }}" --title "Update files" `
+              --notes-file out\update-files-notes.md
+            if ($LASTEXITCODE -ne 0) { throw "Couldn't create the update-files release" }
+          }
+          $have = @(gh release view update-files --repo $repo --json assets --jq ".assets[].name")
+          foreach ($f in Get-ChildItem out\packages -File) {
+            if ($have -contains $f.Name) { "Already uploaded: $($f.Name)"; continue }
+            gh release upload update-files $f.FullName --repo $repo
+            if ($LASTEXITCODE -ne 0) { throw "Upload failed: $($f.Name)" }
+          }
+          exit 0
+
       - name: Publish the release
         shell: pwsh
         run: |
+          python tools/release.py notes --out out\notes.md
           gh release create "${{ github.ref_name }}" (Get-ChildItem out\release -File).FullName `
-            --repo "${{ github.repository }}" --title "Void Command $env:VERSION" --generate-notes
+            --repo "${{ github.repository }}" --title "Void Command $env:VERSION" `
+            --notes-file out\notes.md --generate-notes

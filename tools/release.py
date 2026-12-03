@@ -3,6 +3,7 @@
     python tools/release.py stage    --dist dist --models tiny.en base.en
     python tools/release.py notices  --out out/stage/THIRD_PARTY_NOTICES.txt
     python tools/release.py manifest --previous out/prev/update.json
+    python tools/release.py notes    --out out/notes.md
     python tools/release.py sums     out/release
 
 Run by .github/workflows/release.yml; works the same on a PC. The signing key comes from
@@ -43,6 +44,11 @@ from dudecmd.update.manifest import (  # noqa: E402
 
 STAGE = ROOT / "out" / "stage"
 RELEASE = ROOT / "out" / "release"
+PACKAGES = ROOT / "out" / "packages"
+# Component zips all live on one pre-release with this tag, so each version's own release
+# page only shows the installer. Zips are named by content, so an unchanged component is
+# uploaded once and shared by every version that has it.
+UPDATE_FILES_TAG = "update-files"
 DEFAULT_MODELS = ("tiny.en", "base.en")  # Light and Standard; Accurate is too big to ship
 
 
@@ -244,9 +250,14 @@ def build_manifest(
     previous: dict | None = None,
     released: str | None = None,
     min_updatable_from: str = "0.8.0",
+    packages: Path | None = None,
 ) -> dict:
-    """Zip changed components into `out`, reuse unchanged ones, return the signed manifest."""
+    """Zip changed components into `packages`, reuse unchanged ones, write the signed
+    update.json into `out` and return it."""
     out.mkdir(parents=True, exist_ok=True)
+    packages = packages or out / "packages"
+    packages.mkdir(parents=True, exist_ok=True)
+    base = f"https://github.com/{repo}/releases/download/{UPDATE_FILES_TAG}/"
     record = json.loads((stage / INSTALL_NAME).read_text(encoding="utf-8"))
     prev = (previous or {}).get("components", {})
     components = {}
@@ -254,18 +265,18 @@ def build_manifest(
         h = comp["sha256"]
         assert h == content_hash(comp["files"])
         old = prev.get(name)
-        if old and old.get("sha256") == h:
-            components[name] = old  # unchanged: point at the release that has it
-            print(f"  {name:16} unchanged (reusing {old['url'].rsplit('/', 2)[-2]})")
+        if old and old.get("sha256") == h and str(old.get("url", "")).startswith(base):
+            components[name] = old  # unchanged: already uploaded
+            print(f"  {name:16} unchanged (reusing {old['url'].rsplit('/', 1)[-1]})")
             continue
         zname = f"pkg-{h[:16]}.zip"
-        dest = out / zname
+        dest = packages / zname
         _zip_component(stage, comp["files"], dest)
         components[name] = {
             "sha256": h,
             "zip_sha256": file_sha256(dest),
             "size": dest.stat().st_size,
-            "url": f"https://github.com/{repo}/releases/download/v{version}/{zname}",
+            "url": base + zname,
             "files": comp["files"],
         }
         print(f"  {name:16} new zip {zname} ({dest.stat().st_size / 1e6:.1f} MB)")
@@ -301,9 +312,53 @@ def cmd_manifest(args) -> None:
             print("  ! previous update.json has a bad signature; ignoring it")
             previous = None
     manifest = build_manifest(
-        Path(args.stage), Path(args.out), __version__, args.repo, secret, previous
+        Path(args.stage),
+        Path(args.out),
+        __version__,
+        args.repo,
+        secret,
+        previous,
+        packages=Path(args.packages),
     )
     print(f"Wrote {Path(args.out) / MANIFEST_NAME} for {manifest['version']}")
+
+
+# Shown at the top of each release page; GitHub's generated changelog follows.
+RELEASE_NOTES = [
+    "## Download",
+    "**[VoidCommand-Setup-{version}.exe]({download}/v{version}/VoidCommand-Setup-{version}.exe)**"
+    " is the only file you need. It has the app, both speech models and every voice pack."
+    " Run it and the setup walks you through the rest.",
+    "Already using Void Command? The app offers this update by itself (Settings › General ›"
+    " Updates) and only downloads the parts that changed.",
+    "Windows may say **“Windows protected your PC”** because the app isn't code-signed yet."
+    " Click **More info → Run anyway**. To check your download, compare its SHA-256 with"
+    " `SHA256SUMS.txt` below.",
+    "`update.json` is what the app reads to find updates. The “Source code” files are the raw"
+    " code, not the app.",
+]
+
+UPDATE_FILES_NOTES = (
+    "These are the pieces Void Command's in-app updater downloads. You don't need anything"
+    " here: to install Void Command, get the Setup file from the"
+    " [latest release](https://github.com/{repo}/releases/latest)."
+)
+
+
+def release_notes(version: str, repo: str) -> str:
+    download = f"https://github.com/{repo}/releases/download"
+    return "\n\n".join(RELEASE_NOTES).format(version=version, download=download) + "\n\n"
+
+
+def cmd_notes(args) -> None:
+    text = (
+        UPDATE_FILES_NOTES.format(repo=args.repo) + "\n"
+        if args.update_files
+        else release_notes(__version__, args.repo)
+    )
+    Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+    Path(args.out).write_text(text, encoding="utf-8")
+    print(f"Wrote {args.out}")
 
 
 def cmd_sums(args) -> None:
@@ -331,12 +386,22 @@ def main() -> None:
     m.add_argument("--out", default=str(RELEASE))
     m.add_argument("--repo", default=REPO)
     m.add_argument("--previous", help="the last release's update.json, to reuse components")
+    m.add_argument("--packages", default=str(PACKAGES), help="where the component zips go")
+    t = sub.add_parser("notes", help="write the release notes")
+    t.add_argument("--out", default=str(ROOT / "out" / "notes.md"))
+    t.add_argument("--repo", default=REPO)
+    t.add_argument("--update-files", action="store_true", help="notes for the update-files release")
     u = sub.add_parser("sums", help="write SHA256SUMS.txt for the release files")
     u.add_argument("folder", nargs="?", default=str(RELEASE))
     args = ap.parse_args()
-    {"stage": cmd_stage, "notices": cmd_notices, "manifest": cmd_manifest, "sums": cmd_sums}[
-        args.cmd
-    ](args)
+    commands = {
+        "stage": cmd_stage,
+        "notices": cmd_notices,
+        "manifest": cmd_manifest,
+        "notes": cmd_notes,
+        "sums": cmd_sums,
+    }
+    commands[args.cmd](args)
 
 
 if __name__ == "__main__":

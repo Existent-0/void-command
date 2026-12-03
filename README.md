@@ -6,7 +6,7 @@ Push-to-talk voice commands for Star Citizen. Hold a key, say "landing gear", le
 
 ## Install
 
-1. Download `VoidCommand-Setup-<version>.exe` from [Releases](../../releases).
+1. Download `VoidCommand-Setup-<version>.exe` from the [latest release](../../releases/latest). It's the only file you need.
 2. Run it. No administrator rights are needed; it installs for your Windows account only.
 3. Windows may say **"Windows protected your PC"**, because the app isn't code-signed. Click **More info → Run anyway**. To check the download first, compare its SHA-256 with `SHA256SUMS.txt` on the release page:
 

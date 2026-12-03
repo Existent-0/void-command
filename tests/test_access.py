@@ -243,9 +243,14 @@ def test_captions_silent_mode_and_say_again_volume(tmp_path, monkeypatch):
     assert played == [None, 0.3]
 
     player = FeedbackPlayer(FeedbackSettings(pack, silent=True))
-    import sounddevice
+    import sys
+    import types
 
-    monkeypatch.setattr(sounddevice, "play", lambda *a, **k: (_ for _ in ()).throw(AssertionError))
+    def no_sound(*_a, **_k):
+        raise AssertionError("Visual Only played a sound")
+
+    # A stand-in module, so this also runs where there's no audio system (CI on Linux).
+    monkeypatch.setitem(sys.modules, "sounddevice", types.SimpleNamespace(play=no_sound))
     said.clear()
     player.on_played = said.append
     player.acknowledge()  # Visual Only: a caption, no sound

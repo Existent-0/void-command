@@ -13,12 +13,12 @@ Releases are built by GitHub Actions (`.github/workflows/release.yml`) when a ve
 
 ## Each release
 
-1. Set the version in `dudecmd/__init__.py`, for example `__version__ = "0.9.0"`.
+1. Set the version in `dudecmd/__init__.py`, for example `__version__ = "0.9.1"`.
 2. Commit, then tag and push:
 
    ```powershell
-   git tag v0.9.0
-   git push origin main v0.9.0
+   git tag v0.9.1
+   git push origin main v0.9.1
    ```
 
 3. The workflow then:
@@ -64,4 +64,4 @@ The installer ships Light and Standard. Accurate (`small.en`, ~480 MB) isn't shi
 out\stage\VoidCommand.exe
 ```
 
-The installer needs [Inno Setup 6](https://jrsoftware.org/isinfo.php): `iscc /DAppVersion=0.9.0 packaging\installer.iss`.
+The installer needs [Inno Setup 6](https://jrsoftware.org/isinfo.php): `iscc /DAppVersion=0.9.1 packaging\installer.iss`.

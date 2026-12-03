@@ -1,6 +1,6 @@
 ; Inno Setup script for the Void Command installer.
 ; Build (after tools/release.py stage):
-;   iscc /DAppVersion=0.9.0 packaging\installer.iss
+;   iscc /DAppVersion=0.9.1 packaging\installer.iss
 ; Installs per user into %LOCALAPPDATA%\Programs\VoidCommand, so updates can replace files
 ; without an administrator prompt. Commands and settings live elsewhere
 ; (Documents\Void Command and %APPDATA%\VoidCommand) and are never touched.

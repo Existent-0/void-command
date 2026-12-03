@@ -11,7 +11,7 @@ Push-to-talk voice commands for Star Citizen. Hold a key, say "landing gear", le
 3. Windows may say **"Windows protected your PC"**, because the app isn't code-signed. Click **More info → Run anyway**. To check the download first, compare its SHA-256 with `SHA256SUMS.txt` on the release page:
 
    ```powershell
-   Get-FileHash .\VoidCommand-Setup-0.9.0.exe
+   Get-FileHash .\VoidCommand-Setup-0.9.1.exe
    ```
 
 Needs Windows 10 or 11 (64-bit) and a microphone. A headset works best.

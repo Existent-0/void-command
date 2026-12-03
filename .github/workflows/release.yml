@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag like v0.9.0 (matching dudecmd/__init__.py) to build and publish a release.
+# Push a tag like v0.9.1 (matching dudecmd/__init__.py) to build and publish a release.
 on:
   push:
     tags: ["v*"]

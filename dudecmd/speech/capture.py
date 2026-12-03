@@ -29,10 +29,14 @@ class InputDevice:
 
 
 def list_input_devices() -> list[InputDevice]:
-    """Input devices on the preferred host API (WASAPI on Windows)."""
-    import sounddevice as sd
+    """Input devices on the preferred host API (WASAPI on Windows). Empty when the audio
+    system can't be reached (on Linux, no PulseAudio or PipeWire running)."""
+    try:
+        import sounddevice as sd
 
-    apis = sd.query_hostapis()
+        apis = sd.query_hostapis()
+    except Exception:  # sounddevice raises its own PortAudioError, or OSError
+        return []
     wanted = next(
         (i for i, a in enumerate(apis) if "WASAPI" in a["name"]),
         sd.default.hostapi,

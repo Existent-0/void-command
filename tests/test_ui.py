@@ -564,10 +564,16 @@ def test_main_window_update_banner_and_about(service, qapp, monkeypatch):
 
     monkeypatch.setattr(ub, "run_in_thread", lambda fn, done: done(fn(), None))
     banner.check()
-    assert (
-        banner.isVisibleTo(w) and "9.9.9" in banner.text.text() and "4.8 MB" in banner.text.text()
-    )
-    assert banner.buttons["update"].isVisibleTo(w) and not banner.buttons["restart"].isVisibleTo(w)
+    assert banner.isVisibleTo(w) and "9.9.9" in banner.text.text()
+    from dudecmd import system
+
+    if system.IN_PLACE_UPDATES:
+        assert "4.8 MB" in banner.text.text()
+        assert banner.buttons["update"].isVisibleTo(w)
+    else:  # Linux: no in-place update, a link to the new version instead
+        assert banner.buttons["installer"].isVisibleTo(w)
+        assert not banner.buttons["update"].isVisibleTo(w)
+    assert not banner.buttons["restart"].isVisibleTo(w)
     banner._skip()
     assert service.config["updates"]["skipped"] == "9.9.9" and not banner.isVisibleTo(w)
     banner.check()  # a skipped version stays quiet on the start-up check

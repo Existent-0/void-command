@@ -587,7 +587,7 @@ class MainWindow(QMainWindow):
             if not ptt["triggers"] and not ptt.get("open_mic"):
                 self._message(
                     "No push-to-talk key is set, so voice commands can't start. "
-                    "Add one in Settings › Talking."
+                    "Add one in Settings › Dictation."
                 )
             elif old_mode != talk_mode(self.service.config):
                 self._message(f"You're now using {TALK_MODES[talk_mode(self.service.config)]}.")

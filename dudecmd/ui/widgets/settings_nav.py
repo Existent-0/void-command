@@ -35,7 +35,7 @@ from PySide6.QtWidgets import (
 from dudecmd.ui.widgets.rows import SelectionEdge, _c, style_tree
 
 SECTION_GAP = 8  # a jumped-to section sits this far below the top of the page
-SLIDE_MS = 240  # how long sections take to slide open or closed
+SLIDE_MS = 180  # how long sections take to slide open or closed
 ARROW_W = 26  # the clickable strip on the right of a page with sections
 
 
@@ -202,7 +202,11 @@ class SettingsNav(QTreeWidget):
         it = self.topLevelItem(row)
         if it is None or not self.has_sections(it):
             return
-        if self.is_open(row) and self._turn.get(row, 1.0) >= 0.5:
+        if row in self._turn:  # mid-slide: turn around
+            closing = row not in getattr(self, "_closing", [])
+        else:
+            closing = self.is_open(row)
+        if closing:
             self._shut.add(row)
             self._slide(opening=[], closing=[row])
         else:
@@ -211,6 +215,13 @@ class SettingsNav(QTreeWidget):
             self._slide(opening=[row], closing=[])
 
     # -- inside --
+    def mouseDoubleClickEvent(self, event) -> None:  # noqa: N802
+        # A quick second click is a click too: it toggles straight away, never "lost".
+        # (Unless the first click just opened a new page: a double-click there keeps it.)
+        on_arrow = event.position().toPoint().x() >= self.viewport().width() - ARROW_W
+        if on_arrow or not getattr(self, "_press_moved", False):
+            self.mousePressEvent(event)
+
     def mousePressEvent(self, event) -> None:  # noqa: N802
         pos = event.position().toPoint()
         it = self.itemAt(pos)
@@ -222,11 +233,14 @@ class SettingsNav(QTreeWidget):
         ):
             row = self.indexOfTopLevelItem(it)
             on_arrow = pos.x() >= self.viewport().width() - ARROW_W
-            if on_arrow or (row == self._row and not self.auto_open):
+            # The arrow, or the page you're already on, opens or closes its sections.
+            if on_arrow or (row == self._row and self.currentItem() is it):
                 self.toggle(row)
                 if on_arrow:
                     return
+        before = self._row
         super().mousePressEvent(event)
+        self._press_moved = self._row != before
 
     def _changed(self, cur, _prev) -> None:
         if cur is None:
@@ -252,6 +266,7 @@ class SettingsNav(QTreeWidget):
 
     def _slide(self, opening: list[int], closing: list[int]) -> None:
         """Slide some pages' sections open and others closed, at the same time."""
+        start = dict(self._turn)  # pick up from wherever a slide cut short had got to
         if self._anim is not None:
             self._anim.stop()
             self._settle()
@@ -274,9 +289,10 @@ class SettingsNav(QTreeWidget):
                 child.setData(0, Qt.ItemDataRole.SizeHintRole, None)
                 full[r].append(self.sizeHintForIndex(self.indexFromItem(child)))
         for r in opening:
-            self._turn[r] = 0.0
+            self._turn[r] = start.get(r, 0.0)
         for r in closing:
-            self._turn[r] = 1.0
+            self._turn[r] = start.get(r, 1.0)
+        begin = dict(self._turn)
         self._full = full
         self._heights(full)
         for r in opening:
@@ -285,14 +301,15 @@ class SettingsNav(QTreeWidget):
         anim = QVariantAnimation(self)
         anim.setStartValue(0.0)
         anim.setEndValue(1.0)
-        anim.setDuration(self.slide_ms)
+        left = max([1.0 - begin[r] for r in opening] + [begin[r] for r in closing], default=1.0)
+        anim.setDuration(max(60, round(self.slide_ms * left)))
         anim.setEasingCurve(QEasingCurve.Type.InOutCubic)
 
         def step(t) -> None:
             for r in opening:
-                self._turn[r] = float(t)
+                self._turn[r] = begin[r] + (1.0 - begin[r]) * float(t)
             for r in closing:
-                self._turn[r] = 1.0 - float(t)
+                self._turn[r] = begin[r] * (1.0 - float(t))
             self._heights(full)
 
         anim.valueChanged.connect(step)

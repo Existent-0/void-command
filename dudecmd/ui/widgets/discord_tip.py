@@ -21,8 +21,8 @@ INTRO = (
 )
 PATH = ("User Settings", "System", "Custom Keybinds")
 FOOTNOTE = (
-    "Only needed when Discord is set to Voice Activity. If you use Discord's own "
-    "push-to-talk, your friends already can't hear you unless you hold that key."
+    "Only needed if Discord uses Voice Activity. With Discord's own push-to-talk, friends can't "
+    "hear you unless you hold that key."
 )
 STEPS = (
     "In Discord, open User Settings (the gear next to your name at the bottom left), then "

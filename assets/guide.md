@@ -152,7 +152,7 @@ If a tip doesn't apply to you, click the **✕** in its corner. **Dismiss** hide
 
 Choose whether Void Command keeps running in the tray when you close the window, whether it starts with Windows, and whether it checks for updates when it starts. You can also check any time from **File › Check for Updates**. You'll also find shortcuts to your command sets and log files here.
 
-### Talking
+### Dictation
 
 Here you choose how you talk to Void Command, which microphone it uses, and how closely it listens. At the top, pick one of three ways to talk. You can switch whenever you like, and your commands work the same way in all three.
 
@@ -160,7 +160,7 @@ Here you choose how you talk to Void Command, which microphone it uses, and how 
 - **Open Mic:** Void Command listens the whole time and runs a command the moment it hears one. There's no key to press and nothing to say first. Because it's always listening, it only acts on very close matches, and a headset works best.
 - **Voice Activated:** start each command with a wake phrase like “computer”. Void Command ignores everything that doesn't start with it, so you can chat freely. An override key lets you skip the wake phrase when you want a command to go straight through.
 
-The settings for the way you picked show underneath.
+Every setting stays on the page, and the ones the way you picked doesn't use are dimmed.
 
 **With Push-to-Talk:**
 
@@ -169,7 +169,7 @@ The settings for the way you picked show underneath.
 - **Stop listening:** ends listening on its own once you've been quiet for the time you pick.
 - **Discord:** if you play with friends on Discord, give Discord's **Push to Mute** the same key so your voice commands don't go out to everyone in your channel. In Discord, open **User Settings** (the gear next to your name at the bottom left), go to **System › Custom Keybinds**, choose **Push to Mute** and press your push-to-talk key. This only matters when Discord is set to Voice Activity.
 
-**With Open Mic or Voice Activated:** Void Command listens whenever it's running, and your Mute key pauses it. It stays quiet unless a command actually runs. Tick **List what it heard on the Diagnostics page** if you'd like to see what it picked up; that list is kept for the current session only.
+**With Open Mic or Voice Activated:** Void Command listens whenever it's running, and your Mute key pauses it. It stays quiet unless a command actually runs. Tick **Show everything it hears on the Diagnostics page** to see what it picked up. That list is only kept until you close Void Command.
 
 **With Voice Activated:**
 
@@ -251,9 +251,9 @@ Star Citizen needs to be in Borderless or Windowed mode for the overlay to show 
 
 Ways to make Void Command easier to talk to, see, hear and use. None of it changes how commands reach the game.
 
-**Talking**
+**Speaking**
 
-- **Press once to talk** and **Stop listening after silence** are on the **Listening** page.
+- **Press once to talk** and **Stop listening after silence** are on the **Dictation** page.
 - **Patient listening** waits longer for you to finish, keeps listening a moment after you let go, and accepts a looser match. That makes a wrong command a little more likely, so it pairs well with Risky Commands in **Settings › Preferences**.
 - **Ignore repeated words and false starts.** "Gear, gear down" or "la- landing gear" still count.
 
@@ -313,7 +313,7 @@ Changes are saved as you go, so there's no need to press Save unless you want to
 
 ## Troubleshooting
 
-**Nothing happens when I speak.** Check the microphone level on the Diagnostics page while you talk. If the bar barely moves, pick a different microphone in Settings › Talking. Also make sure you keep holding push-to-talk until you've finished the phrase.
+**Nothing happens when I speak.** Check the microphone level on the Diagnostics page while you talk. If the bar barely moves, pick a different microphone in Settings › Dictation. Also make sure you keep holding push-to-talk until you've finished the phrase.
 
 **It hears me but picks the wrong command.** Look at the Phrase Coach on the Diagnostics page. Usually two phrases sound too alike, and rewording one of them fixes it.
 
@@ -323,7 +323,7 @@ Changes are saved as you go, so there's no need to press Save unless you want to
 
 **On Linux, it says it can't read or press keys.** Do the steps in *Linux Setup* below, then log out and back in.
 
-**Commands feel slow.** Try the Light model in Settings › Talking › Speech Recognition, and run the speed test to compare.
+**Commands feel slow.** Try the Light model in Settings › Dictation › Speech Recognition, and run the speed test to compare.
 
 ## Linux Setup
 

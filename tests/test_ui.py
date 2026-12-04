@@ -624,7 +624,7 @@ def test_settings_pages_and_random_samples(service, qapp, monkeypatch):
     names = [d.nav.item(i).text() for i in range(d.nav.count())]
     assert names == [
         "General",
-        "Talking",
+        "Dictation",
         "Keybinds",
         "Preferences",
         "Game",
@@ -884,6 +884,52 @@ def _wait(qapp, ms: int) -> None:
         qapp.processEvents()
 
 
+def test_a_quick_second_click_closes_sections_straight_away(service, qapp):
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtWidgets import QApplication
+
+    from dudecmd.ui.settings import SettingsDialog
+
+    service.config["access"]["reduce_motion"] = "off"
+    d = SettingsDialog(service)
+    d.resize(920, 560)
+    d.show()
+    qapp.processEvents()
+    nav, row = d.nav, d.pages["Keybinds"]
+    _wait(qapp, nav.slide_ms + 100)
+    assert not nav.is_open(row)  # not the page on show
+    rect = nav.visualItemRect(nav.item(row))
+    at = QPointF(nav.viewport().width() - 8, rect.center().y())
+
+    def click(kind):
+        e = QMouseEvent(
+            kind,
+            at,
+            at,
+            Qt.MouseButton.LeftButton,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        QApplication.sendEvent(nav.viewport(), e)
+
+    click(QEvent.Type.MouseButtonPress)  # open...
+    _wait(qapp, 40)
+    assert row in nav._turn
+    click(QEvent.Type.MouseButtonDblClick)  # ...and straight away closed again, mid-slide
+    _wait(qapp, nav.slide_ms + 100)
+    assert not nav.is_open(row)
+    # Clicking the page you're on opens and closes it too.
+    nav.setCurrentRow(row)
+    _wait(qapp, nav.slide_ms + 100)
+    state = nav.is_open(row)
+    at = QPointF(30, nav.visualItemRect(nav.item(row)).center().y())
+    click(QEvent.Type.MouseButtonPress)
+    _wait(qapp, nav.slide_ms + 100)
+    assert nav.is_open(row) != state
+    d.reject()
+
+
 def test_settings_sections_slide_and_can_stay_closed(service, qapp):
     from dudecmd.ui.settings import SettingsDialog
 
@@ -892,7 +938,7 @@ def test_settings_sections_slide_and_can_stay_closed(service, qapp):
     d.resize(920, 560)
     d.show()
     qapp.processEvents()
-    nav, listening = d.nav, d.pages["Talking"]
+    nav, listening = d.nav, d.pages["Dictation"]
     assert nav.slide_ms > 0 and nav.is_open(0)
     # The new page's sections slide open; the old page's stay open.
     nav.setCurrentRow(listening)
@@ -933,8 +979,8 @@ def test_reduce_motion_opens_sections_at_once(service, qapp):
     service.config["access"]["reduce_motion"] = "on"
     d = SettingsDialog(service)
     d.show()
-    d.nav.setCurrentRow(d.pages["Talking"])
-    assert d.nav.slide_ms == 0 and d.nav.item(d.pages["Talking"]).isExpanded()
+    d.nav.setCurrentRow(d.pages["Dictation"])
+    assert d.nav.slide_ms == 0 and d.nav.item(d.pages["Dictation"]).isExpanded()
     d.reject()
 
 
@@ -976,13 +1022,12 @@ def test_page_scroll_never_changes_a_box_under_the_mouse(service, qapp):
 
     spin(box)
     assert box.currentIndex() == before and bar.value() > start  # the page scrolled
-    # Once you've clicked into it, the box takes the wheel.
+    # Even once you've clicked into it, the wheel scrolls the page, not the box.
     box.setFocus()
     qapp.processEvents()
-    if QApplication.focusWidget() is box:  # offscreen windows may not take focus
-        at = bar.value()
-        spin(box)
-        assert bar.value() == at
+    at = bar.value()
+    spin(box)
+    assert box.currentIndex() == before and bar.value() > at
     d.reject()
 
 

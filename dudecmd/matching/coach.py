@@ -112,9 +112,9 @@ def coach(
     if len(lat) >= 3 and statistics.median(lat) > SLOW_MS and "slow" not in dismissed:
         tips.append(
             Tip(
-                "Commands are taking a while to reach the game. The Light model in "
-                "Settings › Talking › Speech Recognition is quicker, and usually just as accurate "
-                "for short phrases.",
+                "Commands are taking a while to reach the game. The Light model in Settings "
+                "› Dictation › Speech Recognition is quicker, and usually just as accurate for "
+                "short phrases.",
                 key="slow",
             )
         )

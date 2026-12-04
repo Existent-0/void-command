@@ -23,8 +23,9 @@ QScrollArea#editorScroll {
 QScrollArea#editorScroll > QWidget > QWidget { background: {surface}; }
 
 QFrame#card { background: {surface}; border: 1px solid {hairline}; border-radius: 10px; }
-QLabel#cardTitle { font-family: "{title_font}"; font-size: 12pt; font-weight: 600; color: {text}; }
-QLabel#title { font-family: "{title_font}"; font-size: 16pt; font-weight: 600; }
+QLabel#cardTitle { font-family: "{title_font}"; font-size: 11pt; font-weight: 600; color: {text}; }
+QLabel#cardUnused { color: {accent_light}; font-style: italic; }
+QLabel#title { font-family: "{title_font}"; font-size: 15pt; font-weight: 600; }
 QLabel#subtitle { color: {muted}; }
 QLabel#muted { color: {muted}; }
 QLabel#section {
@@ -51,7 +52,7 @@ QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox {
     background: {raised};
     border: 1px solid {hairline};
     border-radius: 6px;
-    padding: 5px 8px;
+    padding: 4px 8px;
     selection-background-color: {accent};
     selection-color: {text};
 }
@@ -103,7 +104,7 @@ QPushButton, QToolButton {
     background: {raised};
     border: 1px solid {border};
     border-radius: 6px;
-    padding: 6px 12px;
+    padding: 5px 12px;
 }
 QPushButton:hover, QToolButton:hover { border-color: {accent}; }
 QPushButton:pressed, QToolButton:pressed { background: {accent_deep}; }
@@ -119,11 +120,12 @@ QPushButton#modeCard {
 QPushButton#modeCard:hover { border-color: {accent}; }
 QPushButton#modeCard:pressed { background: {background}; }
 QPushButton#modeCard:checked { background: {accent_wash}; border: 2px solid {accent_light}; }
+QPushButton#modeCard:checked QLabel#modeText { color: {text}; }
 QLabel#modeTitle {
-    font-family: "{title_font}"; font-size: 12pt; font-weight: 600; color: {text};
+    font-family: "{title_font}"; font-size: 11pt; font-weight: 600; color: {text};
     background: transparent;
 }
-QLabel#modeText { color: {text}; background: transparent; padding-top: 2px; }
+QLabel#modeText { color: {muted}; background: transparent; }
 QPushButton#chip {
     border-radius: 12px; padding: 3px 12px; background: {surface};
 }

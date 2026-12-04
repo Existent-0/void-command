@@ -151,12 +151,14 @@ def test_preferences_and_keybinds_layout(service, qapp):  # noqa: F811
     cards = [w.text() for w in d.findChildren(QLabel) if w.objectName() == "cardTitle"]
     assert "User Settings" not in cards  # no card by that name
 
-    # Push-to-Talk and Open Mic share the Talking page; hotkeys stay on Keybinds; how
+    # Push-to-Talk and Open Mic share the Dictation page; hotkeys stay on Keybinds; how
     # keys are pressed and Risky Commands are Preferences.
     def cards(page):
         return [w.text() for w in d.stack.widget(d.pages[page]).findChildren(QLabel)]
 
-    assert {"Push-to-Talk", "Open Mic", "Microphone", "Speech Recognition"} <= set(cards("Talking"))
+    assert {"Push-to-Talk", "Open Mic", "Microphone", "Speech Recognition"} <= set(
+        cards("Dictation")
+    )
     assert "Abort Sequence" in cards("Keybinds") and "Push-to-Talk" not in cards("Keybinds")
     assert {"Key Presses", "Risky Commands"} <= set(cards("Preferences"))
     assert "Risky Commands" not in cards("Accessibility")

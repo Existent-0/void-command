@@ -1,8 +1,9 @@
-"""Scrolling a page never changes a box you happen to pass over.
+"""The mouse wheel never changes a field you happen to pass over.
 
-Inside a scrolling page, a dropdown, number box, slider or small list only takes the mouse
-wheel once you've clicked into it. Until then the wheel scrolls the page, as you'd expect.
-Lists and tables that aren't inside a scrolling page scroll as normal.
+Dropdowns, number boxes and sliders ignore the wheel everywhere in the app, even after
+you've clicked into them, so scrolling a page never stops on one or changes its value.
+An open dropdown's list still scrolls. A small list inside a scrolling page only takes
+the wheel once you've clicked into it; until then the wheel scrolls the page.
 """
 
 from __future__ import annotations
@@ -59,9 +60,14 @@ class WheelGuard(QObject):
         w = _taker(obj)
         if w is None:
             return False
+        field = isinstance(w, (QComboBox, QAbstractSpinBox, QAbstractSlider))
         page = _page(w)
-        if page is None or w.window() is not page.window() or _engaged(w):
-            return False  # an open dropdown's list is its own window: it scrolls as usual
+        if page is None or w.window() is not page.window():
+            # Nothing to scroll instead. (An open dropdown's list is its own window, and
+            # isn't a field, so it scrolls as usual.)
+            return field
+        if not field and _engaged(w):
+            return False
         # Scroll the page instead, by the same amount it would have scrolled itself.
         bar = page.verticalScrollBar()
         steps = event.angleDelta().y() / 120

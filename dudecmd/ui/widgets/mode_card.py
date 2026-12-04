@@ -43,12 +43,12 @@ class ModeCard(QPushButton):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(14, 14, 16, 14)
-        lay.setSpacing(12)
+        lay.setContentsMargins(12, 9, 14, 10)
+        lay.setSpacing(10)
         self.dot = _Dot(self)
         lay.addWidget(self.dot, 0, Qt.AlignmentFlag.AlignTop)
         col = QVBoxLayout()
-        col.setSpacing(4)
+        col.setSpacing(2)
         self.title = label(title, "modeTitle")
         self.text = label(text, "modeText", wrap=True)
         for w in (self.title, self.text):
@@ -58,7 +58,13 @@ class ModeCard(QPushButton):
         lay.addLayout(col, 1)
         self.setAccessibleName(title)
         self.setAccessibleDescription(text)
-        self.toggled.connect(lambda _on: self.dot.update())
+        self.toggled.connect(self._picked)
+
+    def _picked(self, _on: bool) -> None:
+        self.dot.update()
+        # The description brightens on the picked card; labels need a nudge to restyle.
+        self.text.style().unpolish(self.text)
+        self.text.style().polish(self.text)
 
     def sizeHint(self) -> QSize:  # noqa: N802
         return self.layout().sizeHint()

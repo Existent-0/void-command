@@ -67,16 +67,16 @@ class AccessPage:
         self._start = dict(a)
         w, lay = page(
             "Accessibility",
-            "Ways to make Void Command easier to talk to, see, hear and use. Turn on whatever "
-            "helps you, and none of it changes how commands reach the game.",
+            "Turn on whatever makes Void Command easier for you to talk to, see, hear and use. "
+            "None of it changes how commands reach the game.",
         )
 
         # -- Speaking --
         box, bl = card("Speaking")
         bl.addWidget(
             label(
-                "You'll find “Press once to talk” and “Stop listening after silence” on the "
-                "Talking page, with your push-to-talk key.",
+                "“Press once to talk” and “Stop listening after silence” are with your "
+                "push-to-talk key on the Dictation page.",
                 "muted",
                 wrap=True,
             )
@@ -96,9 +96,9 @@ class AccessPage:
         bl.addWidget(self.stutter)
         bl.addWidget(
             label(
-                "Patient listening helps if you speak slowly or pause mid-phrase. It can "
-                "also make a wrong command a bit more likely, so pair it with Risky "
-                "Commands in Settings › Preferences.",
+                "Patient listening helps if you speak slowly or pause mid-phrase, but it makes a"
+                " wrong command a bit more likely, so consider turning on Risky Commands in "
+                "Preferences.",
                 "muted",
                 wrap=True,
             )
@@ -108,8 +108,7 @@ class AccessPage:
         # -- Voice control --
         box, bl = card(
             "Voice Control",
-            "Get around Void Command itself by voice: switch pages, open Settings, or bring "
-            "the window to the front without reaching for the mouse.",
+            "Switch pages, open Settings or bring the window to the front by voice.",
         )
         self.voice_control = QCheckBox("Control Void Command by voice")
         self.voice_control.setChecked(bool(a["voice_control"]))
@@ -124,8 +123,8 @@ class AccessPage:
         )
         bl.addWidget(
             label(
-                "Commands set to keep holding (in the Command Editor) let go when you say "
-                "“release” or “let go”. That always works, with or without this switch.",
+                "Commands set to keep holding let go when you say “release” or “let go”, with or"
+                " without this switch.",
                 "muted",
                 wrap=True,
             )
@@ -211,9 +210,8 @@ class AccessPage:
             label(
                 "Keyboard: Ctrl+1, 2 and 3 open Commands, Sequences and Diagnostics, Ctrl+4 "
                 "opens Settings, and Ctrl+K searches everything. Alt+Up and Alt+Down move a "
-                "sequence step. Alt+Left and Alt+Right move a filter chip. Tab to the dots "
-                "under a list and use the arrow keys to make it taller. Screen readers like "
-                "Narrator and NVDA can read every button.",
+                "sequence step, and Alt+Left and Alt+Right move a filter chip. Screen readers "
+                "like Narrator and NVDA can read every button.",
                 "muted",
                 wrap=True,
             )
@@ -224,7 +222,7 @@ class AccessPage:
 
     # -- helpers --
     def talk_form(self):
-        """Settings › Talking › Push-to-Talk: hold or press once, and stop after
+        """Settings › Dictation › Push-to-Talk: hold or press once, and stop after
         silence. Saved with the accessibility settings ("access"), where they started."""
         from dudecmd.ui.settings import form_layout
 

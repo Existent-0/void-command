@@ -280,7 +280,7 @@ def test_stylesheet_text_size_contrast_and_targets():
     base = {"access": {"high_contrast": "off"}}
     plain = access.stylesheet(theme, base)
     big = access.stylesheet(theme, {"access": {"text_size": "larger", "high_contrast": "off"}})
-    assert "font-size: 16pt" in plain and "font-size: 20.8pt" in big
+    assert "font-size: 15pt" in plain and "font-size: 19.5pt" in big
     hc = access.stylesheet(theme, {"access": {"high_contrast": "on"}})
     assert "#000000" in hc and "border-width: 2px" in hc
     targets = access.stylesheet(theme, {"access": {"big_targets": True, "high_contrast": "off"}})

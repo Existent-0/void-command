@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QFrame,
     QHBoxLayout,
+    QLabel,
     QLineEdit,
     QListWidget,
     QMessageBox,
@@ -61,22 +62,16 @@ DEFAULT = "System default"
 
 PTT, OPEN, VOICE = "ptt", "open", "voice"
 PTT_TEXT = (
-    "Hold your push-to-talk key while you say a command, and let go when you're done. Void "
-    "Command only listens while the key is down, so chatting with friends, music and game "
-    "sounds can never set anything off. It's the most dependable way to play, and the best "
-    "place to start if you're new."
+    "Hold your push-to-talk key while you speak. Nothing else you say can set off a "
+    "command, so it's the most dependable way to play."
 )
 OPEN_TEXT = (
-    "Void Command listens the whole time and runs a command the moment it hears one, with "
-    "no key to press and nothing to say first, so your hands never leave the stick and "
-    "throttle. Because it's always listening, it only acts when it's very sure, and it "
-    "works best with a headset."
+    "Void Command listens all the time and runs any command it's sure about, so you never "
+    "touch a key. A headset helps."
 )
 VOICE_TEXT = (
-    "Start each command with a wake phrase like “computer”, the way you'd talk to a smart "
-    "speaker. Void Command ignores everything else you say, so you can chat freely. You can "
-    "also set an override key that skips the wake phrase, for when you want a command to go "
-    "straight through."
+    "Say a wake phrase like “computer” before each command. Void Command ignores "
+    "everything else, so you can chat freely."
 )
 TIER_TEXT = {
     "light": "Light – fastest, recommended",
@@ -99,8 +94,8 @@ SENS_TEXT = {
 def page(title: str, subtitle: str = "") -> tuple[QWidget, QVBoxLayout]:
     w = QWidget()
     lay = QVBoxLayout(w)
-    lay.setContentsMargins(22, 18, 22, 18)
-    lay.setSpacing(14)
+    lay.setContentsMargins(20, 14, 20, 16)
+    lay.setSpacing(10)
     lay.addWidget(label(title, "title"))
     if subtitle:
         lay.addWidget(label(subtitle, "subtitle", wrap=True))
@@ -118,7 +113,7 @@ def scrolled(w: QWidget) -> QScrollArea:
     return area
 
 
-KEY_LIST_HEIGHT = 84
+KEY_LIST_HEIGHT = 70
 
 
 LABEL_W = 170  # one label column on every Settings page, so all the fields line up
@@ -132,7 +127,7 @@ class Form(QFormLayout):
     def __init__(self) -> None:
         super().__init__()
         self.setHorizontalSpacing(16)
-        self.setVerticalSpacing(10)
+        self.setVerticalSpacing(8)
         self.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         self.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
 
@@ -176,12 +171,46 @@ def card(title: str, text: str = "") -> tuple[QFrame, QVBoxLayout]:
     box = QFrame()
     box.setObjectName("card")
     lay = QVBoxLayout(box)
-    lay.setContentsMargins(18, 14, 18, 16)
-    lay.setSpacing(10)
+    lay.setContentsMargins(16, 12, 16, 14)
+    lay.setSpacing(8)
     lay.addWidget(label(title, "cardTitle"))
     if text:
         lay.addWidget(label(text, "muted", wrap=True))
     return box, lay
+
+
+def set_in_use(box: QFrame, on: bool, why: str) -> None:
+    """Dim a card the current mode doesn't use, with a line saying when it is used."""
+    from PySide6.QtWidgets import QGraphicsOpacityEffect
+
+    note = box.findChild(QLabel, "cardUnused")
+    if note is None:
+        note = label("", "cardUnused", wrap=True)
+        box.layout().insertWidget(1, note)
+    note.setText(why)
+    note.setVisible(not on)
+    for i in range(2, box.layout().count()):
+        item = box.layout().itemAt(i)
+        if item.widget() is not None:
+            item.widget().setEnabled(on)
+        elif item.layout() is not None:
+            _enable_layout(item.layout(), on)
+    if on:
+        box.setGraphicsEffect(None)
+    elif not isinstance(box.graphicsEffect(), QGraphicsOpacityEffect):
+        fade = QGraphicsOpacityEffect(box)
+        fade.setOpacity(0.5)
+        box.setGraphicsEffect(fade)
+    box.setProperty("inUse", on)
+
+
+def _enable_layout(lay, on: bool) -> None:
+    for i in range(lay.count()):
+        item = lay.itemAt(i)
+        if item.widget() is not None:
+            item.widget().setEnabled(on)
+        elif item.layout() is not None:
+            _enable_layout(item.layout(), on)
 
 
 class SettingsDialog(QDialog):
@@ -215,7 +244,7 @@ class SettingsDialog(QDialog):
         self.access_page = AccessPage(self)
         for name, build in (
             ("General", self._general),
-            ("Talking", self._talking),
+            ("Dictation", self._dictation),
             ("Keybinds", self._keybinds),
             ("Preferences", self._preferences),
             ("Game", self._game),
@@ -256,10 +285,8 @@ class SettingsDialog(QDialog):
     def _game(self) -> QWidget:
         w, lay = page(
             "Game",
-            "Point Void Command at the LIVE folder of your Star Citizen install, the one that "
-            "contains Data.p4k. Add your PTU folder too if you play it. Keybinds are read "
-            "from whichever one is active, and they refresh on their own when you change "
-            "them in the game.",
+            "Add your Star Citizen LIVE folder (the one with Data.p4k), and PTU too if you play "
+            "it. Keybinds refresh on their own when you change them in the game.",
         )
         box, bl = card("Game Folders")
         self.channels = QListWidget()
@@ -394,9 +421,8 @@ class SettingsDialog(QDialog):
 
         w, lay = page(
             "Vocal Feedback",
-            "Void Command can answer you out loud, so you know a command landed without "
-            "taking your eyes off the game. Pick the voice you like, set how loud it is, "
-            "and choose when it should speak up.",
+            "Void Command can answer out loud, so you know a command landed without looking away"
+            " from the game.",
         )
         fb = self.cfg["feedback"]
         box, bl = card("Voice")
@@ -456,10 +482,8 @@ class SettingsDialog(QDialog):
 
         box, bl = card(
             "Custom Voices",
-            "Make a voice from your own recordings, or any sound clips you like. You give it "
-            "a name and pick a sound for each moment: when a command is recognized, when it "
-            "didn't catch what you said, and so on. Your voices show up in the Voice list "
-            "above, and in the Command Editor so one command can answer in a different voice.",
+            "Make a voice from your own recordings or sound clips. It shows up in the Voice list"
+            " above and in the Command Editor.",
         )
         self.make_voice = QPushButton("Make a Voice…")
         self.make_voice.setObjectName("primary")
@@ -582,15 +606,13 @@ class SettingsDialog(QDialog):
     def _keybinds(self) -> QWidget:
         w, lay = page(
             "Keybinds",
-            "Hotkeys that control Void Command itself. Keyboard keys, mouse buttons and "
-            "joystick or HOTAS buttons all work, and they still reach the game as usual. "
-            "Your push-to-talk key is on the Talking page.",
+            "Hotkeys for Void Command itself. Keys, mouse buttons and joystick buttons all work,"
+            " and they still reach the game. Your push-to-talk key is on the Dictation page.",
         )
         b = self.cfg["behavior"]
         box, bl = card(
             "Abort Sequence",
-            "Stops a running sequence or a long hold straight away and lets go of any keys "
-            "it's holding. Steps that already went through stay done.",
+            "Stops a running sequence or hold straight away and lets go of any keys it's holding.",
         )
         self.abort_keys = TriggerList(
             self.service, b.get("abort_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add…"
@@ -612,8 +634,8 @@ class SettingsDialog(QDialog):
 
         box, bl = card(
             "Arrange Overlay",
-            "Shows the on-screen overlay so you can drag it into place, resize it and "
-            "change how it looks. Press it again when you're done.",
+            "Shows the overlay so you can move it, resize it and change how it looks. Press it "
+            "again when you're done.",
         )
         self.overlay_key = HotkeyField(
             self.service,
@@ -633,29 +655,24 @@ class SettingsDialog(QDialog):
     def _talk_keys(self) -> list[str]:
         return [trigger_label(t) for t in self.triggers.texts()]
 
-    # -- Talking --
+    # -- Dictation --
     def _talk_keys(self) -> list[str]:
         return [trigger_label(t) for t in self.triggers.texts()]
 
-    def _talking(self) -> QWidget:
+    def _dictation(self) -> QWidget:
         from dudecmd.speech.capture import list_input_devices
         from dudecmd.speech.engine import available_tiers
         from dudecmd.ui.widgets.discord_tip import DiscordTip, Keycap
         from dudecmd.ui.widgets.mode_card import ModeCard
 
         w, lay = page(
-            "Talking",
-            "Set up how you talk to Void Command, which microphone it uses, and how closely "
-            "it listens to what you say.",
+            "Dictation",
+            "How you talk to Void Command, and how it hears you.",
         )
         p = self.cfg["push_to_talk"]
 
         # How you talk: three ways, one picked.
-        box, bl = card(
-            "How You Talk",
-            "Choose how Void Command knows you're talking to it. You can change this "
-            "whenever you like, and your commands work the same way in all three.",
-        )
+        box, bl = card("How You Talk", "Your commands work the same in all three.")
         self.mode_cards = {
             PTT: ModeCard("Push-to-Talk", PTT_TEXT),
             OPEN: ModeCard("Open Mic", OPEN_TEXT),
@@ -672,45 +689,22 @@ class SettingsDialog(QDialog):
         # Push-to-Talk.
         self.ptt_card, bl = card(
             "Push-to-Talk",
-            "Hold one of these keys or buttons while you speak, and let go when you're "
-            "done. You can add more than one, like a keyboard key and a button on your stick.",
+            "Hold one of these while you speak. Joystick buttons work while the game has focus.",
         )
         self.triggers = TriggerList(
             self.service, self.cfg["push_to_talk"]["triggers"], KEY_LIST_HEIGHT
         )
         bl.addWidget(self.triggers)
         bl.addLayout(self.access_page.talk_form())
-        bl.addWidget(
-            label(
-                "Joystick buttons work while Star Citizen has focus, and your devices are "
-                "remembered even if you plug them into a different USB port.",
-                "muted",
-                wrap=True,
-            )
-        )
         self.discord_tip = DiscordTip(self._talk_keys())
         self.triggers.changed.connect(lambda: self.discord_tip.set_keys(self._talk_keys()))
         bl.addWidget(self.discord_tip)
         lay.addWidget(self.ptt_card)
 
         # Open Mic and Voice Activated both listen all the time.
-        self.open_card, bl = card(
-            "Always Listening",
-            "In Open Mic and Voice Activated, Void Command listens whenever it's running. "
-            "Your Mute key pauses it.",
-        )
-        bl.addWidget(
-            label(
-                "Your microphone hears everything around you, including game audio from "
-                "speakers and friends on Discord, so a headset works best. Void Command stays "
-                "quiet unless a command actually runs. Friends in a Discord call will hear "
-                "your commands too, unless you mute yourself there.",
-                "muted",
-                wrap=True,
-            )
-        )
+        self.open_card, bl = card("Always Listening")
         self.open_mic_history = QCheckBox(
-            "List what it heard on the Diagnostics page (for this session only)"
+            "Show everything it hears on the Diagnostics page, for this session only"
         )
         self.open_mic_history.setChecked(bool(p.get("open_mic_history")))
         bl.addWidget(self.open_mic_history)
@@ -718,17 +712,11 @@ class SettingsDialog(QDialog):
 
         # Voice Activated: the wake phrase.
         self.wake_card, bl = card(
-            "Wake Phrase",
-            "Void Command waits for one of these before it listens for a command. Say "
-            "“computer, landing gear” in one go, or say “computer”, wait for the tone, "
-            "then say the command.",
+            "Wake Phrase", "Say one first, like “computer, landing gear”. Use commas for more."
         )
         form = form_layout()
         self.wake = QLineEdit(", ".join(p.get("wake_phrases") or []))
         self.wake.setPlaceholderText("For example: computer, hey ship")
-        self.wake.setToolTip(
-            "Separate several wake phrases with commas, and any of them will work."
-        )
         form.addRow("Wake phrases", self.wake)
         self.wake_grace = QSpinBox()
         self.wake_grace.setRange(2, 30)
@@ -744,16 +732,6 @@ class SettingsDialog(QDialog):
         self.wake_warn.setStyleSheet(f"color: {PALETTE['warning']};")
         self.wake_warn.setVisible(False)
         bl.addWidget(self.wake_warn)
-        bl.addWidget(
-            label(
-                "Add as many wake phrases as you like, separated by commas. If Void Command "
-                "doesn't catch the command, say it again within the time above, and you "
-                "won't need the wake phrase again. Commands after a wake phrase use your "
-                "normal Sensitivity, since Void Command knows you're talking to it.",
-                "muted",
-                wrap=True,
-            )
-        )
         self.wake.textChanged.connect(self._check_wake)
         self._check_wake()
         lay.addWidget(self.wake_card)
@@ -761,10 +739,8 @@ class SettingsDialog(QDialog):
         # Voice Activated: the override key, which skips the wake phrase.
         self.override_card, bl = card(
             "Override Key",
-            "The override key lets you skip the wake phrase and give a command directly. "
-            "Hold it while you say the command and it runs as soon as you let go, just like "
-            "push-to-talk. Or tap it once, wait for the tone, and the next thing you say "
-            "is taken as a command.",
+            "Hold it to skip the wake phrase and give a command directly, or tap it once and "
+            "say the command after the tone.",
         )
         self.om_ptt = QCheckBox("Use an override key")
         self.om_ptt.setChecked(bool(p.get("open_mic_ptt", True)))
@@ -808,56 +784,48 @@ class SettingsDialog(QDialog):
         form.addRow("Input level", self.meter)
         bl.addLayout(form)
         cur = self.service.mic.opened_name if self.service.mic else ""
-        now = (
-            f"The meter shows the microphone in use right now: {cur}."
-            if cur
-            else "No microphone is open yet, so the meter stays still for now."
-        )
+        now = f"Void Command is using {cur} right now. " if cur else ""
         bl.addWidget(
-            label(f"{now} A new choice takes effect when you press OK.", "muted", wrap=True)
+            label(f"{now}A new choice takes effect when you press OK.", "muted", wrap=True)
         )
         lay.addWidget(box)
 
         # How your words become a command.
         box, bl = card(
             "Speech Recognition",
-            "How Void Command turns what you say into a command. Light and Loose suit most "
-            "people, since they're quick and forgiving of how you phrase things.",
+            "Light and Loose suit most people.",
         )
         form = form_layout()
         self.tier = QComboBox()
         for t in available_tiers() or ["standard"]:
             self.tier.addItem(TIER_TEXT.get(t, t), t)
         self._select(self.tier, self.cfg["recognition"]["tier"])
+        self.tier.setToolTip(
+            "Light is quickest and handles short phrases well. Standard and Accurate catch a "
+            "little more but take longer."
+        )
         form.addRow("Model", self.tier)
         self.sens = QComboBox()
         for k, v in SENS_TEXT.items():
             self.sens.addItem(v, k)
         self._select(self.sens, self.cfg["recognition"]["sensitivity"])
+        self.sens.setToolTip(
+            "How close your words must be to one of your commands. Loose forgives small "
+            "slips, and Strict asks you to repeat yourself more often."
+        )
         form.addRow("Sensitivity", self.sens)
         self.fillers = QLineEdit(", ".join(self.cfg["recognition"]["fillers"]))
         form.addRow("Ignore words", self.fillers)
         bl.addLayout(form)
         bl.addWidget(
             label(
-                "The model turns your voice into words. Light is quickest and handles short "
-                "phrases well; Standard and Accurate catch a little more but take longer. "
-                "Sensitivity decides how close those words must be to one of your phrases: "
-                "Loose forgives small slips, Strict asks you to repeat yourself more often.",
-                "muted",
-                wrap=True,
-            )
-        )
-        bl.addWidget(
-            label(
-                "Ignored words are skipped before matching, so “uh, landing gear please” "
-                "still works. The speed test shows how quickly your PC turns speech into "
-                "text with the model above.",
+                "Ignored words are skipped, so “uh, landing gear please” still works.",
                 "muted",
                 wrap=True,
             )
         )
         bench = QPushButton("Run Speed Test")
+        bench.setToolTip("See how quickly your PC turns speech into text with this model.")
         bench.clicked.connect(self._bench)
         self.bench_result = note(None)
         bl.addLayout(row(bench))
@@ -899,12 +867,11 @@ class SettingsDialog(QDialog):
             self.wake_on.setChecked(picked == VOICE)
             self.open_mic.blockSignals(False)
             self.wake_on.blockSignals(False)
-        self.ptt_card.setVisible(picked == PTT)
-        self.open_card.setVisible(picked != PTT)
-        self.wake_card.setVisible(picked == VOICE)
-        self.override_card.setVisible(picked == VOICE)
-        if "Talking" in self.pages:  # the sidebar lists only the sections on show
-            self.nav.refresh_sections(self.pages["Talking"])
+        # Every section stays on the page; the ones this mode doesn't use are dimmed.
+        set_in_use(self.ptt_card, picked != OPEN, "Not used with Open Mic.")
+        set_in_use(self.open_card, picked != PTT, "Only used with Open Mic and Voice Activated.")
+        set_in_use(self.wake_card, picked == VOICE, "Only used with Voice Activated.")
+        set_in_use(self.override_card, picked == VOICE, "Only used with Voice Activated.")
 
     def _om_refresh(self) -> None:
         """The override key: the push-to-talk key unless it has one of its own."""
@@ -923,8 +890,7 @@ class SettingsDialog(QDialog):
             )
         elif main:
             self.om_note.setText(
-                "This is your push-to-talk key, so the same key works in every mode. Click "
-                "Change… if you'd rather use a different one here."
+                "This is your push-to-talk key. Click Change… to use a different one here."
             )
         else:
             self.om_note.setText("No key is set yet. Click Change… to pick one.")
@@ -1013,8 +979,8 @@ class SettingsDialog(QDialog):
 
         w, lay = page(
             "Overlay",
-            "A small box over the game that shows what you said and whether it worked. "
-            "Clicks go straight through it to the game, and it never takes focus.",
+            "A small box over the game that shows what you said and whether it worked. Clicks "
+            "pass straight through it.",
         )
         o = self.cfg["overlay"]
         box, bl = card("Show the Overlay")
@@ -1026,17 +992,15 @@ class SettingsDialog(QDialog):
         bl.addWidget(self.ov_listening)
         bl.addWidget(
             label(
-                "A green edge means the command ran, amber means it didn't catch what you "
-                "said, and red means it heard you but couldn't run it, for example because "
-                "the action has no keybind.",
+                "Green means the command ran, amber means it didn't catch you, and red means it "
+                "couldn't run, for example because the action has no keybind.",
                 "muted",
                 wrap=True,
             )
         )
         bl.addWidget(
             label(
-                "Star Citizen needs to be in Borderless or Windowed mode for the overlay to "
-                "show on top. In exclusive Fullscreen the game hides it.",
+                "The overlay only shows over Star Citizen in Borderless or Windowed mode.",
                 "muted",
                 wrap=True,
             )
@@ -1074,8 +1038,7 @@ class SettingsDialog(QDialog):
         bl.addLayout(form)
         bl.addWidget(
             label(
-                "The overlay appears the moment you start talking, stays for this long "
-                "after the result, then fades out in under a second.",
+                "It appears when you start talking and stays this long after the result.",
                 "muted",
                 wrap=True,
             )
@@ -1189,9 +1152,8 @@ class SettingsDialog(QDialog):
 
         w, lay = page(
             "Preferences",
-            "How commands are pressed, and your own starting times. A time here is used "
-            "wherever one hasn't been set by hand, so changing it updates every command and "
-            "sequence step that uses it.",
+            "Starting times for commands and sequence steps. Anything you haven't set by hand "
+            "follows these.",
         )
         prefs = {**DEFAULTS["preferences"], **self.cfg.get("preferences", {})}
 
@@ -1209,9 +1171,9 @@ class SettingsDialog(QDialog):
 
         box, bl = card(
             "Holding a Key",
-            "How long a key is held for actions you hold down in the game, like Engines Set "
-            "to Max (Hold). Star Citizen needs some holds to last a certain time before they "
-            "count, so a hold never goes shorter than that, whatever you set here.",
+            "How long keys are held for hold actions, like Engines Set to Max (Hold). Star "
+            "Citizen needs some holds to last a minimum time, so they never go shorter than "
+            "that.",
         )
         self.pref_hold = spin(prefs["hold_ms"], 0, 30_000, 50)
         self.pref_hold.setSpecialValueText(f"Default game time ({self._typical_hold()} ms)")
@@ -1220,9 +1182,9 @@ class SettingsDialog(QDialog):
         bl.addLayout(form)
         bl.addWidget(
             label(
-                "Most holds take this long. A few, like Self Destruct, need longer and "
-                "always get it. Actions that keep working while held, like throttle, also "
-                "use this setting, and hold for one second when it's left at the default.",
+                "A few, like Self Destruct, always get the longer hold they need. Actions that "
+                "keep working while held, like throttle, hold for one second when this is left "
+                "at the default.",
                 "muted",
                 wrap=True,
             )
@@ -1296,8 +1258,8 @@ class SettingsDialog(QDialog):
 
         box, bl = card(
             "Updates",
-            "Void Command can check GitHub for a newer version. Updates only download when "
-            "you click Update, and your commands and settings are kept as they are.",
+            "Void Command can check GitHub for new versions. Nothing downloads until you click "
+            "Update, and your commands and settings are kept.",
         )
         self.check_updates = QCheckBox("Check for updates when Void Command starts")
         self.check_updates.setChecked(self.cfg.get("updates", {}).get("check_on_start", True))
@@ -1453,7 +1415,7 @@ class SettingsDialog(QDialog):
 
     def accept(self) -> None:
         if self.mode() == VOICE and not parse_wake_phrases(self.wake.text()):
-            self.nav.setCurrentRow(self.pages["Talking"])
+            self.nav.setCurrentRow(self.pages["Dictation"])
             self.wake_warn.setText(
                 "⚠ Voice Activated needs a wake phrase. Add one here, or choose another way "
                 "to talk."

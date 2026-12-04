@@ -154,9 +154,9 @@ def test_settings_switch_shows_the_wake_fields(qapp, service):  # noqa: F811
 
     d = SettingsDialog(service, None, "Keybinds")
     d.open_mic.setChecked(True)  # Open Mic: no wake phrase
-    assert not d.wake_on.isChecked() and d.wake_card.isHidden()
+    assert not d.wake_on.isChecked() and not d.wake.isEnabled()
     d.wake_on.setChecked(True)  # Voice Activated
-    assert d.mode_cards["voice"].isChecked() and not d.wake_card.isHidden()
+    assert d.mode_cards["voice"].isChecked() and d.wake.isEnabled()
     d.wake.setText("computer,  hey ship ,,computer")
     c = d.result_config()["push_to_talk"]
     assert c["wake_enabled"] is True and c["wake_phrases"] == ["computer", "hey ship"]
@@ -228,31 +228,30 @@ def test_talk_triggers_follow_the_mode():
 
 
 def test_talking_page_modes_and_override_key(service, qapp):  # noqa: F811
+    from PySide6.QtWidgets import QLabel
+
     from dudecmd.ui.settings import SettingsDialog
 
     service.config["push_to_talk"]["triggers"] = ["capslock"]
-    d = SettingsDialog(service, None, "Talking")
+    d = SettingsDialog(service, None, "Dictation")
     d.show()
-    row = d.pages["Talking"]
-    shown = lambda: [  # noqa: E731
-        d.nav.item(row).child(i).text(0)
-        for i in range(d.nav.item(row).childCount())
-        if not d.nav.item(row).child(i).isHidden()
-    ]
+    row = d.pages["Dictation"]
+    used = lambda box: box.property("inUse") is not False  # noqa: E731
+    sections = [d.nav.item(row).child(i).text(0) for i in range(d.nav.item(row).childCount())]
     modes = d.mode_cards
-    # Push-to-Talk mode: its settings show, the others' don't, in the page and the sidebar.
+    # Every section is always on the page and in the sidebar; the unused ones are dimmed.
+    assert {"Push-to-Talk", "Always Listening", "Wake Phrase", "Override Key"} <= set(sections)
     assert modes["ptt"].isChecked() and not d.open_mic.isChecked()
-    assert d.ptt_card.isVisible() and not d.open_card.isVisible()
-    assert "Push-to-Talk" in shown() and "Always Listening" not in shown()
+    assert used(d.ptt_card) and not used(d.open_card) and not used(d.wake_card)
+    assert not d.override_card.findChild(QLabel, "cardUnused").isHidden()
+    assert not d.om_change.isEnabled() and d.ptt_card.isVisible() and d.wake_card.isVisible()
     modes["open"].click()
     assert d.open_mic.isChecked() and not d.wake_on.isChecked()
-    assert d.open_card.isVisible() and not d.ptt_card.isVisible()
-    assert not d.wake_card.isVisible() and not d.override_card.isVisible()
-    assert "Always Listening" in shown() and "Override Key" not in shown()
+    assert used(d.open_card) and not used(d.ptt_card) and not used(d.wake_card)
     modes["voice"].click()
     assert d.open_mic.isChecked() and d.wake_on.isChecked()
-    assert d.wake_card.isVisible() and d.override_card.isVisible()
-    assert "Wake Phrase" in shown() and "Override Key" in shown()
+    assert used(d.ptt_card) and used(d.open_card) and used(d.wake_card) and used(d.override_card)
+    assert d.override_card.findChild(QLabel, "cardUnused").isHidden() and d.om_change.isEnabled()
     # The override key is the usual push-to-talk key to start with.
     main = d.triggers.texts()
     assert main and d.om_ptt.isChecked() and d.om_key.text == trigger_label(main[0])

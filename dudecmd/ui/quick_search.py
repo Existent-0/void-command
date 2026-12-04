@@ -12,7 +12,7 @@ from dudecmd.ui.widgets.common import label
 
 SETTINGS_PAGES = {
     "General": "tray, start with Windows, start when I log in, updates, files",
-    "Talking": "push-to-talk, open mic, voice activated, voice activation, hands free, "
+    "Dictation": "push-to-talk, open mic, voice activated, voice activation, hands free, "
     "wake phrase, hotword, override key, skip the wake phrase, always listening, discord, "
     "push to mute, toggle to talk, press to talk, press once, "
     "stop after silence, microphone, mic, input level, headset, speech recognition, speech "

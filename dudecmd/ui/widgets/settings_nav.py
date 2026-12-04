@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
     QStyleOptionViewItem,
     QTreeWidget,
     QTreeWidgetItem,
+    QWidget,
 )
 
 from dudecmd.ui.widgets.rows import SelectionEdge, _c, style_tree
@@ -92,6 +93,14 @@ class _NavDelegate(SelectionEdge):
         painter.restore()
 
 
+def _card_of(title: QLabel) -> QWidget:
+    """The boxed card a title belongs to."""
+    w = title.parentWidget()
+    while w is not None and w.objectName() != "card":
+        w = w.parentWidget()
+    return w or title.parentWidget()
+
+
 class SettingsNav(QTreeWidget):
     currentRowChanged = Signal(int)  # noqa: N815 - the page, as QListWidget names it
 
@@ -118,6 +127,7 @@ class SettingsNav(QTreeWidget):
         self._turn: dict[int, float] = {}  # rows sliding open or closed: how far open
         self._full: dict[int, list[QSize]] = {}  # their sections' full sizes
         self._anim: QVariantAnimation | None = None
+        self.prepare = None  # called with a page's row before it opens (to build it)
         self.currentItemChanged.connect(self._changed)
 
     # -- like a QListWidget --
@@ -143,26 +153,30 @@ class SettingsNav(QTreeWidget):
     # -- sections --
     def add_sections(self, stack: QStackedWidget) -> None:
         """List the boxed sections of every page in the stack under its page name."""
+        for row in range(self.count()):
+            self.add_page_sections(stack, row)
+
+    def add_page_sections(self, stack: QStackedWidget, row: int) -> None:
+        """List one page's boxed sections under its name (pages can be built later)."""
         self._stack = stack
         small = QFont(self.font())
         small.setPointSizeF(max(7.0, small.pointSizeF() - 1))
-        for row in range(self.count()):
-            area = stack.widget(row)
-            page = area.widget() if isinstance(area, QScrollArea) else area
-            titles = [lb for lb in page.findChildren(QLabel) if lb.objectName() == "cardTitle"]
-            if len(titles) < 2:
-                continue  # one box: nothing to pick between
-            self._cards[row] = [lb.parentWidget() for lb in titles]
-            parent = self.topLevelItem(row)
-            for lb in titles:
-                child = _Item([lb.text()])
-                child.setFont(0, small)
-                child.setData(0, Qt.ItemDataRole.UserRole, "section")
-                parent.addChild(child)
-            if isinstance(area, QScrollArea):
-                bar = area.verticalScrollBar()
-                bar.valueChanged.connect(lambda _v, r=row: self._follow(r))
-                bar.sliderMoved.connect(lambda _v, r=row: self._follow(r))
+        area = stack.widget(row)
+        page = area.widget() if isinstance(area, QScrollArea) else area
+        titles = [lb for lb in page.findChildren(QLabel) if lb.objectName() == "cardTitle"]
+        parent = self.topLevelItem(row)
+        if len(titles) < 2 or parent is None or parent.childCount():
+            return  # one box: nothing to pick between
+        self._cards[row] = [_card_of(lb) for lb in titles]
+        for lb in titles:
+            child = _Item([lb.text()])
+            child.setFont(0, small)
+            child.setData(0, Qt.ItemDataRole.UserRole, "section")
+            parent.addChild(child)
+        if isinstance(area, QScrollArea):
+            bar = area.verticalScrollBar()
+            bar.valueChanged.connect(lambda _v, r=row: self._follow(r))
+            bar.sliderMoved.connect(lambda _v, r=row: self._follow(r))
 
     def sections(self, row: int) -> list[str]:
         it = self.topLevelItem(row)
@@ -248,6 +262,8 @@ class SettingsNav(QTreeWidget):
         parent = cur.parent()
         row = self.indexOfTopLevelItem(parent or cur)
         if row != self._row:
+            if self.prepare is not None:
+                self.prepare(row)
             self._row = row
             self._hide_missing(row)
             # Open pages stay open until the player closes them; a page they closed stays

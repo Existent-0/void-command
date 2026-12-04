@@ -226,14 +226,21 @@ class DockSplitter(QSplitter):
     def _glide(self, start: list[int], end: list[int]) -> None:
         if self._anim is not None:
             self._anim.stop()
+            for dock in self._docks:
+                dock.setMinimumWidth(0)
         if self.slide_ms <= 0 or not self.isVisible():
             self.setSizes(end)
             return
+        # A panel can't normally be narrower than its contents need, so an opening dock
+        # would jump straight to that width, wait for the slide to catch up, then grow the
+        # rest. While sliding, let every dock go as narrow as its strip.
+        for dock in self._docks:
+            dock.setMinimumWidth(VerticalTab.WIDTH)
         anim = QVariantAnimation(self)
         anim.setStartValue(0.0)
         anim.setEndValue(1.0)
         anim.setDuration(self.slide_ms)
-        anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        anim.setEasingCurve(QEasingCurve.Type.InOutCubic)
 
         def step(t) -> None:
             t = float(t)
@@ -241,7 +248,12 @@ class DockSplitter(QSplitter):
             sizes[-1] = sum(end) - sum(sizes[:-1])  # no gaps from rounding
             self.setSizes(sizes)
 
+        def done() -> None:
+            for dock in self._docks:
+                dock.setMinimumWidth(0)  # back to what its contents need
+            self.setSizes(end)
+
         anim.valueChanged.connect(step)
-        anim.finished.connect(lambda: self.setSizes(end))
+        anim.finished.connect(done)
         self._anim = anim
         anim.start()

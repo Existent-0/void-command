@@ -7,7 +7,7 @@ import os
 import random
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
@@ -110,6 +110,9 @@ def scrolled(w: QWidget) -> QScrollArea:
 
 
 KEY_LIST_HEIGHT = 70
+# The longest section name in the sidebar, so it's wide enough before every page is built
+# (and doesn't widen as they arrive).
+WIDEST_SECTION = "Reading and Getting Around"
 
 
 LABEL_W = 170  # one label column on every Settings page, so all the fields line up
@@ -274,7 +277,10 @@ class SettingsDialog(QDialog):
         from dudecmd.ui.access_page import AccessPage
 
         self.access_page = AccessPage(self)
-        for name, build in (
+        # Only the page you open is built straight away; the rest follow one at a time
+        # once the window is up, or the moment you click one. (Styling every widget of
+        # every page up front made Settings slow to open.)
+        self._builders = [
             ("General", self._general),
             ("Dictation", self._dictation),
             ("Audio", self._audio),
@@ -284,18 +290,69 @@ class SettingsDialog(QDialog):
             ("Vocal Feedback", self._feedback),
             ("Overlay", self._overlay),
             ("Accessibility", self.access_page.build),
-        ):
-            self.pages[name] = self.stack.addWidget(scrolled(build()))
+        ]
+        self._built: set[int] = set()
+        for i, (name, _build) in enumerate(self._builders):
+            self.pages[name] = i
+            self.stack.addWidget(QWidget())  # a stand-in until the page is built
             self.nav.addItem(name)
         # Wide enough for the longest page name at any text size, never a sideways bar.
         self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.nav.ensurePolished()
-        self.nav.add_sections(self.stack)
         from dudecmd.ui.access import reduce_motion
-        from dudecmd.ui.widgets.settings_nav import ARROW_W
 
         if reduce_motion(self.cfg):
             self.nav.slide_ms = 0
+        start = self.pages.get(start_page or "", 0)
+        self.build_page(start)
+        self.nav.prepare = self.build_page
+        self.nav.currentRowChanged.connect(self._open_page)
+        self.nav.setCurrentRow(start)
+        self._fill = QTimer(self)
+        self._fill.setInterval(10)
+        self._fill.timeout.connect(self._build_next)
+        self._fill.start()
+        self._ready = True
+
+    # -- pages, built as they're needed --
+    def build_page(self, row: int) -> None:
+        if row in self._built:
+            return
+        self._built.add(row)
+        name, build = self._builders[row]
+        if name == "Keybinds":
+            self.build_page(self.pages["Dictation"])  # shares the push-to-talk keys
+        area = scrolled(build())
+        old = self.stack.widget(row)
+        self.stack.insertWidget(row, area)
+        self.stack.removeWidget(old)
+        old.deleteLater()
+        self.nav.add_page_sections(self.stack, row)
+        if name == "Dictation":
+            self._show_mode()  # the sidebar now has its sections to tidy
+        self._fit_nav()
+
+    def ensure_all(self) -> None:
+        """Build every page (before reading the settings back, for example)."""
+        for r in range(len(self._builders)):
+            self.build_page(r)
+        if hasattr(self, "_fill"):
+            self._fill.stop()
+
+    def _build_next(self) -> None:
+        left = [r for r in range(len(self._builders)) if r not in self._built]
+        if not left:
+            self._fill.stop()
+            return
+        self.build_page(left[0])
+
+    def _open_page(self, row: int) -> None:
+        self.build_page(row)
+        self.stack.setCurrentIndex(row)
+
+    def _fit_nav(self) -> None:
+        from dudecmd.ui.widgets.settings_nav import ARROW_W
+
         fm = self.nav.fontMetrics()
         longest = max(
             [
@@ -306,12 +363,20 @@ class SettingsDialog(QDialog):
             + [
                 fm.horizontalAdvance(t) + self.nav.indentation()
                 for i in range(self.nav.count())
-                for t in self.nav.sections(i)
+                for t in [*self.nav.sections(i), WIDEST_SECTION]
             ]
         )
-        self.nav.setFixedWidth(max(180, longest + 40))
-        self.nav.currentRowChanged.connect(self.stack.setCurrentIndex)
-        self.nav.setCurrentRow(self.pages.get(start_page or "", 0))
+        width = max(200, longest + 40)
+        if width > self.nav.maximumWidth():  # only ever widens, never jumps back
+            self.nav.setFixedWidth(width)
+
+    def __getattr__(self, name: str):
+        # A setting on a page that isn't built yet: build the rest, then look again.
+        d = self.__dict__
+        if name.startswith("__") or not d.get("_ready") or len(d["_built"]) == len(d["_builders"]):
+            raise AttributeError(name)
+        self.ensure_all()
+        return getattr(self, name)
 
     # -- Game --
     def _game(self) -> QWidget:
@@ -1415,6 +1480,7 @@ class SettingsDialog(QDialog):
 
     # -- apply --
     def result_config(self) -> dict:
+        self.ensure_all()
         c = copy.deepcopy(self.cfg)
         c["channels"] = [self.channels.item(i).text() for i in range(self.channels.count())]
         c["active_channel"] = self.active.currentText() or None
@@ -1482,6 +1548,7 @@ class SettingsDialog(QDialog):
         return c
 
     def accept(self) -> None:
+        self.ensure_all()
         if self.mode() == VOICE and not parse_wake_phrases(self.wake.text()):
             self.nav.setCurrentRow(self.pages["Dictation"])
             self.wake_warn.setText(

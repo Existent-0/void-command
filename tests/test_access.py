@@ -293,6 +293,7 @@ def test_accessibility_page_round_trip(service, qapp):  # noqa: F811
     from dudecmd.ui.settings import SettingsDialog
 
     d = SettingsDialog(service, None, "Accessibility")
+    d.ensure_all()
     ap = d.access_page
     ap.talk_mode.setCurrentIndex(ap.talk_mode.findData("toggle"))
     ap.auto_stop.setCurrentIndex(ap.auto_stop.findData(1.5))

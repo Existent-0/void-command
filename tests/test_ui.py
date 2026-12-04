@@ -469,6 +469,35 @@ def test_action_columns_hide_and_every_divider_drags(service, qapp):
     again.close()
 
 
+def test_a_dock_slides_open_smoothly_from_its_strip(service, qapp):
+    """It grows from the strip the whole way, instead of jumping to the width its
+    contents need, waiting, then finishing."""
+    import time
+
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.sequences_tab import SequencesTab
+
+    tab = SequencesTab(service, Bridge(service))
+    tab.resize(1300, 700)
+    tab.show()
+    qapp.processEvents()
+    tab.split.slide_ms = 0
+    tab.dock.set_shown(False)
+    qapp.processEvents()
+    tab.split.slide_ms = 200
+    tab.dock.set_shown(True)
+    widths, t0 = [], time.monotonic()
+    while time.monotonic() - t0 < 0.35:
+        qapp.processEvents()
+        widths.append(tab.split.sizes()[1])
+    final = widths[-1]
+    assert final > 400
+    assert widths[0] < final * 0.4  # no jump at the start
+    assert widths == sorted(widths)  # and it only ever grows
+    assert tab.dock.minimumWidth() == 0  # back to what its contents need
+    tab.close()
+
+
 def test_sequence_panels_snap_to_a_strip(service, qapp):
     """Dragged too narrow, a panel docks to a strip instead of vanishing; the strip brings
     it back. One panel always stays open."""
@@ -854,6 +883,7 @@ def test_settings_nav_lists_and_jumps_to_sections(service, qapp):
     d.nav.slide_ms = 0  # the slide itself has its own test
     d.resize(920, 560)
     d.show()
+    d.ensure_all()  # the rest of the pages build just after the window opens
     qapp.processEvents()
     row = d.pages["Accessibility"]
     assert d.nav.sections(row)[0] == "Speaking" and "Seeing" in d.nav.sections(row)
@@ -883,6 +913,24 @@ def _wait(qapp, ms: int) -> None:
     end = time.monotonic() + ms / 1000
     while time.monotonic() < end:
         qapp.processEvents()
+
+
+def test_settings_opens_with_one_page_and_builds_the_rest(service, qapp):
+    from dudecmd.ui.settings import SettingsDialog
+
+    d = SettingsDialog(service, None, "Overlay")
+    assert d._built == {d.pages["Overlay"]}  # only the page you open, at first
+    assert d.stack.currentIndex() == d.pages["Overlay"]
+    d.show()
+    _wait(qapp, 600)  # the rest arrive one at a time once the window is up
+    assert len(d._built) == len(d.pages)
+    assert "Push-to-Talk Override" in d.nav.sections(d.pages["Dictation"])
+    # A setting on a page that isn't built yet is still there when you ask for it.
+    e = SettingsDialog(service, None, "General")
+    assert e.tap.value() == service.config["behavior"]["tap_ms"]
+    assert e.result_config()["behavior"]["tap_ms"] == e.tap.value()
+    d.reject()
+    e.reject()
 
 
 def test_a_quick_second_click_closes_sections_straight_away(service, qapp):
@@ -938,6 +986,7 @@ def test_settings_sections_slide_and_can_stay_closed(service, qapp):
     d = SettingsDialog(service)
     d.resize(920, 560)
     d.show()
+    d.ensure_all()
     qapp.processEvents()
     nav, listening = d.nav, d.pages["Dictation"]
     assert nav.slide_ms > 0 and nav.is_open(0)

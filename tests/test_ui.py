@@ -1,4 +1,4 @@
-"""Milestone 5: command sets, suggestions, trigger capture, test-mode pipeline, theme, and
+"""Command sets, suggestions, trigger capture, test-mode pipeline, theme, and
 the Commands tab (Qt, offscreen)."""
 
 from __future__ import annotations

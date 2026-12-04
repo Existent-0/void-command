@@ -1,6 +1,6 @@
 """Match a transcript to a saved phrase.
 
-Scoring uses RapidFuzz's full-phrase ratio. The spec named weighted ratio (WRatio), but
+Scoring uses RapidFuzz's full-phrase ratio rather than its weighted ratio (WRatio):
 WRatio's partial matching let a short phrase match inside unrelated speech ("power down
 the ship" scored 86 against "power on"); the plain ratio scores that 59.
 

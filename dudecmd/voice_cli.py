@@ -1,4 +1,4 @@
-"""dudecmd-voice: run the voice pipeline from a console (milestone 4, before the UI).
+"""dudecmd-voice: run the voice pipeline from a console (without the UI).
 
 Examples:
   dudecmd-voice --channel "X:\\StarCitizen\\LIVE" --ptt capslock

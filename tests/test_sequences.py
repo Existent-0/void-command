@@ -1,4 +1,4 @@
-"""Milestone 6: sequences (store, runner, pipeline, editor), joystick triggers, hotkeys."""
+"""Sequences (store, runner, pipeline, editor), joystick triggers, hotkeys."""
 
 from __future__ import annotations
 

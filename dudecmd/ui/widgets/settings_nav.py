@@ -2,9 +2,9 @@
 
 Click a page to open it. The small arrow on the right slides its sections open or closed
 underneath; clicking the page's name never does. Open sections stay open until the
-player closes them. Click a section to jump straight to it. As you scroll a page, the section you're in lights up. Rows are counted by
-page, like a plain list (item(row), currentRow(), currentRowChanged), so callers don't
-need to know about the sections.
+player closes them. Click a section to jump straight to it. As you scroll a page, the
+section you're in lights up. Rows are counted by page, like a plain list (item(row),
+currentRow(), currentRowChanged), so callers don't need to know about the sections.
 """
 
 from __future__ import annotations

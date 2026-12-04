@@ -20,7 +20,7 @@ In the app these map to the clip names `confirmed` (affirmative), `repeat` (misu
 ## What's in this folder
 
 - `lines.csv` is every line, the one place to edit. After editing, run `.venv\Scripts\python tools\voice_lines.py scripts` to rebuild `paste/`.
-- `paste/<Pack>/<clip>.txt` holds every line of one kind for one character, ready to paste: `confirmed.txt`, `repeat.txt`, `aborted.txt` and `unavailable.txt`. That's 36 files in all, and the longest is about 1,600 characters.
+- `paste/<Pack>/<clip>.txt` holds every line of one kind for one character, ready to paste: `confirmed.txt`, `repeat.txt`, `aborted.txt` and `unavailable.txt`. They're generated from `lines.csv` and not committed to git.
 - `cast.json` holds each character's description in the app and its longest sensible clip length.
 - `voices.json` holds voice IDs and settings, used only by the API route.
 - `recordings/<Pack>/` is where your downloads go (not committed to git).

@@ -13,13 +13,13 @@ Releases are built by GitHub Actions (`.github/workflows/release.yml`) when a ve
 
 ## Each release
 
-1. Set the version in `dudecmd/__init__.py`, for example `__version__ = "0.10.0"`.
+1. Set the version in `dudecmd/__init__.py`, for example `__version__ = "1.1.0"`.
 2. Add the version's entry to `CHANGELOG.md`. [WHATS_NEW.md](WHATS_NEW.md) covers the layout and how to write it.
 3. Commit, then tag and push:
 
    ```powershell
-   git tag v0.10.0
-   git push origin main v0.10.0
+   git tag v1.1.0
+   git push origin main v1.1.0
    ```
 
 4. The workflow builds Windows and Linux side by side, and publishes only once both work. The Windows build:
@@ -74,7 +74,7 @@ Pushing any branch other than `main` that changes the build (`dudecmd.spec`, `to
 out\stage\VoidCommand.exe
 ```
 
-The installer needs [Inno Setup 6](https://jrsoftware.org/isinfo.php): `iscc /DAppVersion=0.10.0 packaging\installer.iss`.
+The installer needs [Inno Setup 6](https://jrsoftware.org/isinfo.php): `iscc /DAppVersion=1.1.0 packaging\installer.iss`.
 
 On Linux (Fedora/RHEL, with `portaudio` installed), after `stage`:
 

@@ -1,4 +1,4 @@
-# Updates from GitHub (built in M8)
+# Updates
 
 Goal: when the app starts, see whether a newer release is on GitHub and, if the user agrees, download **only the parts that changed**, then apply them on restart. Commands, sets and settings live in the user data folder and are never touched by an update.
 
@@ -68,7 +68,11 @@ Settings → General:
 - The installed version, and a **Check now** button.
 - **Roll back** to the previous version, when a backup exists.
 
-The spec said the update check was the app's only network call and opt-in. It's still the only network call and can be turned off. The first-run wizard now asks the question directly rather than hiding it in Settings.
+The update check is the app's only network call, and it can be turned off.
+
+## Linux
+
+An AppImage can't replace itself while it runs, so Linux builds only check. When a newer version is out, the banner offers **Get the new version**, which opens its release page, and the README explains how to swap in the new AppImage.
 
 ## Install location
 

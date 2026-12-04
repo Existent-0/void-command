@@ -12,7 +12,7 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 $py = Join-Path $root ".venv\Scripts\python.exe"
-if (-not (Test-Path $py)) { throw "No .venv found. See For developers in README.md." }
+if (-not (Test-Path $py)) { throw "No .venv found. See Building From Source in README.md." }
 
 function Step($text) { Write-Host "`n== $text" -ForegroundColor Cyan }
 function Run {

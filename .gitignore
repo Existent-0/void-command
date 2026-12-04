@@ -13,3 +13,5 @@ models/
 out/
 voice-lines/*/recordings/
 packaging/version_info.txt
+voice-lines/*/paste/
+promo/

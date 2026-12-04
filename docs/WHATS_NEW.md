@@ -1,6 +1,6 @@
-# Changelog and "What's New"
+# Release Notes and "What's New"
 
-How release notes are written, where they live, and how the app shows them after an update. Parts 1 and 2 apply from 0.11.0 on. Part 3 is planned and not built yet.
+How release notes are written, where they live, and how the app shows them after an update.
 
 ## 1. One source: CHANGELOG.md
 
@@ -9,7 +9,7 @@ How release notes are written, where they live, and how the app shows them after
 Each version follows the same layout, so the app can read it:
 
 ```markdown
-## 0.12.0 · January 10, 2027
+## 1.1.0 · January 10, 2027
 
 One sentence on what this release is about.
 
@@ -42,15 +42,15 @@ The notes should read like good product documentation: clear, specific, and frie
 - Only claim what's been checked. If something hasn't been tried on real hardware yet, don't say it's tested.
 - Never mention things the app keeps quiet on purpose (such as timing variance in Sequences).
 
-Write the entry while the work is fresh, in the same commit as the feature or at the latest before tagging. A test will check that the version in `dudecmd/__init__.py` has an entry, so a release can't go out without notes.
+Write the entry while the work is fresh, in the same commit as the feature or at the latest before tagging. A test checks that the version in `dudecmd/__init__.py` has an entry, so a release can't go out without notes.
 
-## 3. "See What's New" in the app (planned)
+## 3. "See What's New" in the app
 
 ### What the player sees
 
-- **After an update** (the first start on a new version), a small banner at the top of the window says *"Updated to 0.12.0. See What's New"*, with **See What's New** and **Dismiss** buttons. It doesn't pop up over the game or steal focus, and it goes away once dismissed.
+- **After an update** (the first start on a new version), a small banner at the top of the window says *"Updated to 1.1.0. See What's New"*, with **See What's New** and **Dismiss** buttons. It doesn't pop up over the game or steal focus, and it goes away once dismissed.
 - **See What's New** opens a short window with the release summary and its Highlights, styled like the rest of the app. A **Full Changelog** link at the bottom shows every version.
-- If someone skipped versions (0.10.0 straight to 0.12.0), the window shows the Highlights of every version they missed, newest first.
+- If someone skipped versions (1.0.0 straight to 1.2.0), the window shows the Highlights of every version they missed, newest first.
 - **File → What's New** opens the same window any time.
 - **Settings → General:** "Show what's new after an update" (on by default).
 - Brand new installs don't get the banner. The guided tour covers them instead.
@@ -62,7 +62,7 @@ Write the entry while the work is fresh, in the same commit as the feature or at
 - The config keeps the last version the player saw (`ui.last_seen_version`). On start, if the running version is newer, the banner appears. Dismissing it or opening the window records the new version.
 - The release workflow copies the version's section of `CHANGELOG.md` to the top of the GitHub release page, under the Download section, in place of GitHub's automatic list of commits.
 
-### Tests to add
+### Tests
 
 - The reader handles every version already in `CHANGELOG.md`, and a missing section doesn't break it.
 - The current version has an entry, with no more than five Highlights.

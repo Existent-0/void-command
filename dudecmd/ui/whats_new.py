@@ -184,9 +184,10 @@ class WhatsNewBanner(QFrame):
         mark_seen(self.window_.service.config)
 
 
-def mark_seen(config: dict, version: str = __version__) -> None:
+def mark_seen(config: dict, version: str | None = None) -> None:
     from dudecmd.store.config import save_config
 
+    version = version or __version__
     if config["ui"].get("last_seen_version") == version:
         return
     config["ui"]["last_seen_version"] = version

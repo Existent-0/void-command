@@ -87,6 +87,6 @@ def _release_tool():
 def test_release_needs_a_changelog_entry_and_the_page_shows_it():
     tool = _release_tool()
     assert any("CHANGELOG.md" in p for p in tool.release_blockers("0.99.0"))
-    notes = tool.release_notes("0.11.0", "owner/repo")
-    assert notes.index("## Download") < notes.index("## What's New in 0.11.0")
-    assert "**Record your Sequences.**" in notes and "owner/repo/blob/main/CHANGELOG.md" in notes
+    notes = tool.release_notes("1.0.0", "owner/repo")
+    assert notes.index("## Download") < notes.index("## What's New in 1.0.0")
+    assert "**Undo and Redo.**" in notes and "owner/repo/blob/main/CHANGELOG.md" in notes

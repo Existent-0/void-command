@@ -5,7 +5,8 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "dudecmd"
 dynamic = ["version"]
-description = "Push-to-talk voice commands for Star Citizen keybinds"
+description = "Free, open-source voice commands for Star Citizen that work from your existing keybinds"
+readme = "README.md"
 requires-python = ">=3.12,<3.13"
 license = { text = "MIT" }
 dependencies = [
@@ -20,6 +21,12 @@ dependencies = [
     "pysdl2>=0.9.16",  # joystick/HOTAS push-to-talk (zlib license)
     "pysdl2-dll>=2.30",  # bundled SDL2.dll (zlib license)
 ]
+
+[project.urls]
+Homepage = "https://github.com/Existent-0/void-command"
+Changelog = "https://github.com/Existent-0/void-command/blob/main/CHANGELOG.md"
+Issues = "https://github.com/Existent-0/void-command/issues"
+Donate = "https://ko-fi.com/existent_0"
 
 [project.optional-dependencies]
 # av: tests compare the decoder with it. soundfile: writes the voice packs' Ogg files.

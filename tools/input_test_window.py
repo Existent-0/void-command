@@ -1,4 +1,4 @@
-"""Milestone 3 check: inject real input into a test window and verify what arrives.
+"""Input check: inject real input into a test window and verify what arrives.
 
 Run:  python tools/input_test_window.py            (click "Run check")
       python tools/input_test_window.py --auto     (runs at once, exits with 0/1)

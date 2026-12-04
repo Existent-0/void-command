@@ -277,7 +277,7 @@ class MainWindow(QMainWindow):
         bar = QFrame()
         bar.setObjectName("topbar")
         h = QHBoxLayout(bar)
-        h.setContentsMargins(16, 3, 12, 3)
+        h.setContentsMargins(26, 3, 12, 3)
         h.setSpacing(6)
 
         logo = QLabel()

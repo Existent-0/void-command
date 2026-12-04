@@ -1,9 +1,8 @@
 """The Settings sidebar: the pages, and under a page, its sections.
 
-Click a page to open it. Its sections slide open underneath (or stay closed, if the player
-turned that off; the small arrow on the right opens and closes them by hand). Open
-sections stay open until the player closes them. Click a section to jump
-straight to it. As you scroll a page, the section you're in lights up. Rows are counted by
+Click a page to open it. The small arrow on the right slides its sections open or closed
+underneath; clicking the page's name never does. Open sections stay open until the
+player closes them. Click a section to jump straight to it. As you scroll a page, the section you're in lights up. Rows are counted by
 page, like a plain list (item(row), currentRow(), currentRowChanged), so callers don't
 need to know about the sections.
 """
@@ -116,7 +115,7 @@ class SettingsNav(QTreeWidget):
         self.setMouseTracking(True)
         style_tree(self)
         self.setItemDelegateForColumn(0, _NavDelegate(self))
-        self.auto_open = True  # a page's sections open when the page does
+        self.auto_open = False  # True: a page's sections open when the page does
         self.slide_ms = SLIDE_MS  # 0: no sliding (reduce motion)
         self._row = -1
         self._quiet = False  # changing the highlight ourselves: don't jump
@@ -247,11 +246,11 @@ class SettingsNav(QTreeWidget):
         ):
             row = self.indexOfTopLevelItem(it)
             on_arrow = pos.x() >= self.viewport().width() - ARROW_W
-            # The arrow, or the page you're already on, opens or closes its sections.
-            if on_arrow or (row == self._row and self.currentItem() is it):
+            # Only the arrow opens or closes a page's sections; clicking the name just
+            # shows the page.
+            if on_arrow:
                 self.toggle(row)
-                if on_arrow:
-                    return
+                return
         before = self._row
         super().mousePressEvent(event)
         self._press_moved = self._row != before

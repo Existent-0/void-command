@@ -889,9 +889,12 @@ def test_settings_nav_lists_and_jumps_to_sections(service, qapp):
     assert d.nav.sections(row)[0] == "Speaking" and "Seeing" in d.nav.sections(row)
     d.nav.setCurrentRow(row)
     qapp.processEvents()
-    # The new page shows its sections, and the one opened before stays open.
-    assert d.nav.item(row).isExpanded() and d.nav.item(0).isExpanded()
+    # Showing a page doesn't open its sections; only the arrow does.
+    assert not d.nav.item(row).isExpanded() and not d.nav.item(0).isExpanded()
     assert d.nav.currentRow() == row and d.stack.currentIndex() == row
+    d.nav.toggle(row)
+    qapp.processEvents()
+    assert d.nav.item(row).isExpanded()
     # Picking a section scrolls the page to it, and keeps the page selected.
     area = d.stack.widget(row)
     bar = area.verticalScrollBar()
@@ -968,14 +971,12 @@ def test_a_quick_second_click_closes_sections_straight_away(service, qapp):
     click(QEvent.Type.MouseButtonDblClick)  # ...and straight away closed again, mid-slide
     _wait(qapp, nav.slide_ms + 100)
     assert not nav.is_open(row)
-    # Clicking the page you're on opens and closes it too.
-    nav.setCurrentRow(row)
-    _wait(qapp, nav.slide_ms + 100)
-    state = nav.is_open(row)
+    # Clicking a page's name, even the page you're on, never opens its sections.
     at = QPointF(30, nav.visualItemRect(nav.item(row)).center().y())
-    click(QEvent.Type.MouseButtonPress)
-    _wait(qapp, nav.slide_ms + 100)
-    assert nav.is_open(row) != state
+    for _ in range(2):
+        click(QEvent.Type.MouseButtonPress)
+        _wait(qapp, nav.slide_ms + 100)
+        assert nav.currentRow() == row and not nav.is_open(row)
     d.reject()
 
 
@@ -989,9 +990,12 @@ def test_settings_sections_slide_and_can_stay_closed(service, qapp):
     d.ensure_all()
     qapp.processEvents()
     nav, listening = d.nav, d.pages["Dictation"]
-    assert nav.slide_ms > 0 and nav.is_open(0)
-    # The new page's sections slide open; the old page's stay open.
+    assert nav.slide_ms > 0 and not nav.is_open(0)
+    nav.toggle(0)
+    _wait(qapp, nav.slide_ms + 150)
+    # The arrow slides a page's sections open; others that are open stay open.
     nav.setCurrentRow(listening)
+    nav.toggle(listening)
     _wait(qapp, nav.slide_ms // 2)
     assert 0 < nav.openness(listening) < 1 and nav.openness(0) == 1
     half = nav.visualItemRect(nav.item(listening).child(0)).height()
@@ -1019,6 +1023,7 @@ def test_reduce_motion_opens_sections_at_once(service, qapp):
     d = SettingsDialog(service)
     d.show()
     d.nav.setCurrentRow(d.pages["Dictation"])
+    d.nav.toggle(d.pages["Dictation"])
     assert d.nav.slide_ms == 0 and d.nav.item(d.pages["Dictation"]).isExpanded()
     d.reject()
 

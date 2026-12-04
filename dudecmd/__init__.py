@@ -5,10 +5,9 @@ __version__ = "0.11.0"
 # The creator's Star Citizen referral code: on the splash screen, in About and the README.
 REFERRAL_CODE = "STAR-KPRV-4SN6"
 
-# The creator's Ko-fi page, which Donate (the coins in the bottom-right corner) opens, e.g.
-# "https://ko-fi.com/yourname". Empty until there's a page: Donate then says it's coming soon.
+# The creator's Ko-fi page, which Donate (the coins in the bottom-right corner) opens.
 # Version 1.0 can't be released without it (tools/release.py and tests/test_ui.py check).
-DONATE_URL = ""
+DONATE_URL = "https://ko-fi.com/existent_0"
 
 
 def donations_ready() -> bool:

@@ -24,7 +24,7 @@ class Trigger:
 
     @classmethod
     def parse(cls, text: str) -> Trigger:
-        """ "lalt+v", "f13", "mouse4", "joy:<guid>:<n>:<button>:<name>" -> Trigger."""
+        """ "lalt+v", "f10", "mouse4", "joy:<guid>:<n>:<button>:<name>" -> Trigger."""
         if is_joystick_text(text):
             j = JoyButton.parse(text)
             return cls("joystick", f"button{j.button}", (), j)

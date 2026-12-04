@@ -44,8 +44,6 @@ def test_known_linux_codes():
         "a": 30,
         "capslock": 58,
         "f12": 88,
-        "f13": 183,
-        "f24": 194,
         "rctrl": 97,
         "up": 103,
         "delete": 111,

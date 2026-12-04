@@ -86,7 +86,7 @@ Because commands are tied to the game action rather than a key, they keep workin
 - Give any action one or more spoken commands: "gear", "landing gear", "drop the gear".
 - Matching is forgiving, so close enough counts. You can make it stricter overall or per command.
 - Start with an empty list and add only what you need (**Specific Mapping**), or see every action in the game and fill in as you go (**Total Mapping**).
-- Push-to-talk on any key, mouse button or joystick/HOTAS button. Or turn on **Open Mic**, with optional wake words like "computer" or "ship".
+- Push-to-talk on any key, mouse button or joystick/HOTAS button. Or go hands-free with **Open Mic**, or **Voice Activated** with a wake phrase like "computer" and an override key.
 - It knows the difference between a tap and a hold. Actions the game wants held are held long enough for the game to register them.
 
 **Sequences**

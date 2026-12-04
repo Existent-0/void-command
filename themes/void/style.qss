@@ -123,7 +123,6 @@ QLabel#modeTitle {
     font-family: "{title_font}"; font-size: 12pt; font-weight: 600; color: {text};
     background: transparent;
 }
-QLabel#modeLine { color: {accent_light}; font-weight: 600; background: transparent; }
 QLabel#modeText { color: {text}; background: transparent; padding-top: 2px; }
 QPushButton#chip {
     border-radius: 12px; padding: 3px 12px; background: {surface};

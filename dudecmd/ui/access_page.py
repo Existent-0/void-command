@@ -67,15 +67,16 @@ class AccessPage:
         self._start = dict(a)
         w, lay = page(
             "Accessibility",
-            "Ways to make Void Command easier to talk to, see, hear and use. Turn on "
-            "whatever helps. None of it changes how commands reach the game.",
+            "Ways to make Void Command easier to talk to, see, hear and use. Turn on whatever "
+            "helps you, and none of it changes how commands reach the game.",
         )
 
         # -- Speaking --
         box, bl = card("Speaking")
         bl.addWidget(
             label(
-                "Press once to talk and Stop listening after silence are on the Talking page.",
+                "You'll find “Press once to talk” and “Stop listening after silence” on the "
+                "Talking page, with your push-to-talk key.",
                 "muted",
                 wrap=True,
             )

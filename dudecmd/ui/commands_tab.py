@@ -75,7 +75,8 @@ TOGGLE_NOTICE = (
 )
 JOYSTICK_NOTE = (
     "This is only bound on a joystick, gamepad or axis, and Star Citizen reads those "
-    "straight from the device, so voice can't press them. Add a keyboard bind too. Combos "
+    "straight from the device, so voice can't press them until you add a keyboard bind as "
+    "well. Combos "
     "you'd never press by hand work well, like Left Alt + Left Shift + a letter."
 )
 MODE_NAMES = {
@@ -283,7 +284,9 @@ class CommandEditor(FitScroll):
         self.lay.addWidget(label("Commands", "section"))
         self.phrases = QListWidget()
         self.phrases.setObjectName("phraseList")
-        empty_hint(self.phrases, "No commands yet. Type one below, or pick a suggestion.")
+        empty_hint(
+            self.phrases, "This action has no commands yet. Type one below, or pick a suggestion."
+        )
         self.phrases.itemChanged.connect(self._edited)
         self.lay.addWidget(self.phrases)
         from dudecmd.ui.widgets import phrase_modes
@@ -1222,13 +1225,13 @@ class CommandsTab(QWidget):
         self.count_label.setText(f"{shown} of {total}")
         if not self.service.index.actions:
             msg = (
-                "No keybinds loaded yet. Open Settings › Game and add your Star Citizen "
-                "LIVE folder (…\\StarCitizen\\LIVE, the one with Data.p4k)."
+                "Your keybinds haven't been loaded yet. Open Settings › Game and add "
+                "your Star Citizen LIVE folder (…\\StarCitizen\\LIVE, the one with Data.p4k)."
             )
         elif self.service.commands.mode == SPECIFIC and total == 0:
             msg = (
-                "No commands yet.\nClick “Add Command” to pick the game actions you want "
-                "to control by voice."
+                "You haven't added any commands yet.\nClick “Add Command” to pick the game "
+                "actions you want to control by voice."
             )
         elif shown == 0:
             msg = "Nothing matches the search or filter."

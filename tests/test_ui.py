@@ -136,7 +136,7 @@ def test_capture_modifier_alone_and_escape():
 def test_capture_mouse_buttons():
     assert _capture([("mouse", 1, True), ("mouse", 4, True)]) == ["mouse4"]  # left click ignored
     assert _capture([("key", "lshift", True), ("mouse", 5, True)]) == ["lshift+mouse5"]
-    assert _capture([("key", "f13", True), ("key", "f14", True)]) == ["f13"]  # first one wins
+    assert _capture([("key", "f9", True), ("key", "f10", True)]) == ["f9"]  # first one wins
 
 
 def test_trigger_conflicts(index):  # noqa: F811
@@ -147,7 +147,7 @@ def test_trigger_conflicts(index):  # noqa: F811
     b = voice_binds(action)[0]
     hits = trigger_conflicts("+".join([*b.modifiers, b.input]), index)
     assert action.label in hits
-    assert trigger_conflicts("f24", index) == []
+    assert trigger_conflicts("scrolllock", index) == []
 
 
 # -- pipeline: test mode, mute, trace, probe ----------------------------------------------
@@ -341,7 +341,7 @@ def test_commands_tab_specific_and_total(service, qapp):
     bound = [a for a in actions if a.status != "unbound"]
     assert tab.count_label.text() == f"{len(bound)} of {len(bound)}"
     tab.mode_pick.setCurrentIndex(tab.mode_pick.findData(SPECIFIC))
-    assert "No commands yet" in tab.empty.text()
+    assert "added any commands yet" in tab.empty.text()
     service.commands.add("ship_general/v_toggle_gear")
     tab.reload()
     assert tab.count_label.text() == "1 of 1"

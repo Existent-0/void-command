@@ -37,7 +37,11 @@ class AboutDialog(QDialog):
         lay.addWidget(label("Void Command", "title"))
         lay.addWidget(label(f"Version {__version__}  ·  Created by Existent_0", "subtitle"))
         lay.addWidget(
-            label("Push-to-talk voice commands for Star Citizen. Works offline.", wrap=True)
+            label(
+                "Voice commands for Star Citizen. Speech recognition runs on your own PC, so it "
+                "works offline.",
+                wrap=True,
+            )
         )
         lay.addWidget(label(DISCLAIMER, "muted", wrap=True))
         lay.addWidget(

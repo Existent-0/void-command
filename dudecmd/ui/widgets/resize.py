@@ -38,8 +38,8 @@ class BoxGrip(QWidget):
         self.setCursor(Qt.CursorShape.SizeVerCursor)
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus)  # Up/Down arrows resize from the keyboard
         self.setToolTip(
-            "Drag to make this box taller or shorter. Double-click to reset. "
-            "Or Tab here and use the Up and Down arrows."
+            "Drag to make this box taller or shorter, or double-click to reset it. You can "
+            "also Tab here and use the Up and Down arrows."
         )
         self.setAccessibleName("Resize the box above")
         self._start: QPoint | None = None

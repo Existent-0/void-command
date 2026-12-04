@@ -59,9 +59,7 @@ EXTENDED = {
     (0x5C, True): 126,  # right Windows / Super
     (0x5D, True): 127,  # Menu
 }
-F13_F24 = {**{0x64 + i: 183 + i for i in range(11)}, 0x76: 194}
 _SCAN_OF = {code: key for key, code in EXTENDED.items()}
-_SCAN_OF.update({code: (scan, False) for scan, code in F13_F24.items()})
 
 # struct input_event on 64-bit Linux: timeval (two longs), type, code, value.
 EVENT = struct.Struct("llHHi")
@@ -93,8 +91,6 @@ def key_code(key: KeyInfo) -> int | None:
         return EXTENDED[(key.scan, key.extended)]
     if key.extended:
         return None
-    if key.scan in F13_F24:
-        return F13_F24[key.scan]
     if 1 <= key.scan <= 0x58:
         return key.scan
     return None

@@ -1,7 +1,7 @@
 {
   "name": "Deckhand",
   "author": "Void Command",
-  "description": "Male voice, casual and friendly.",
+  "description": "A male voice that sounds casual and friendly.",
   "license": "Voices generated with ElevenLabs under the creator's plan.",
   "captions": {
     "aborted.wav": "Stopping.",

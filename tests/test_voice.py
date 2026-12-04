@@ -183,15 +183,15 @@ def test_trigger_parse():
 def test_hold_to_talk_with_two_triggers():
     calls = []
     st = PushToTalkState(
-        [Trigger.parse("f13"), Trigger.parse("mouse4"), Trigger.parse("lalt+v")],
+        [Trigger.parse("f10"), Trigger.parse("mouse4"), Trigger.parse("lalt+v")],
         lambda: calls.append("start"),
         lambda: calls.append("stop"),
     )
-    f13, m4 = ("key", 0x64, False), ("mouse", 4)
-    st.event(f13, True)
-    st.event(f13, True)  # auto-repeat
+    f10, m4 = ("key", 0x44, False), ("mouse", 4)
+    st.event(f10, True)
+    st.event(f10, True)  # auto-repeat
     st.event(m4, True)  # second trigger while held: nothing extra
-    st.event(f13, False)
+    st.event(f10, False)
     assert calls == ["start"]
     st.event(m4, False)  # last trigger released
     assert calls == ["start", "stop"]
@@ -242,11 +242,11 @@ def test_stores_roundtrip_and_backup(tmp_path, monkeypatch):
     cfg = load_config()
     assert cfg["recognition"]["sensitivity"] == "loose"
     assert cfg["recognition"]["tier"] == "light"
-    cfg["push_to_talk"]["triggers"] = ["f13"]
+    cfg["push_to_talk"]["triggers"] = ["f10"]
     save_config(cfg)
     save_config(cfg)
     assert (tmp_path / "config.json.bak").is_file()
-    assert load_config()["push_to_talk"]["triggers"] == ["f13"]
+    assert load_config()["push_to_talk"]["triggers"] == ["f10"]
 
     cs = CommandSet([Command("c_01", "a/b", ["hi"], uses=3)])
     save_commands(cs)

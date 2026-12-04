@@ -100,7 +100,7 @@ def beeps() -> None:
     pack(
         "Beeps",
         "beeps",
-        "Plain, friendly tones.",
+        "Simple, friendly beeps that stay out of your way.",
         {
             "confirmed": [
                 np.concatenate([tone(880, 70), gap(30), tone(1320, 90)]),
@@ -128,7 +128,7 @@ def cockpit() -> None:
     pack(
         "Cockpit",
         "cockpit",
-        "Short avionics-style tones: rising pips, a falling pair, a low buzz.",
+        "Short cockpit-style tones, like rising pips, a falling pair and a low buzz.",
         {
             "confirmed": [
                 np.concatenate([pip(1200), gap(35), pip(1600)]),
@@ -165,7 +165,7 @@ def radio() -> None:
     pack(
         "Radio",
         "radio",
-        "Mic clicks and squelch: two clicks for yes, static for say again.",
+        "Radio mic clicks and squelch, with two clicks for yes and a burst of static for say again.",
         {
             "confirmed": [
                 np.concatenate([click(), squelch(60), gap(90), click(), squelch(80)]),

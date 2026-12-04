@@ -32,7 +32,7 @@ from PySide6.QtWidgets import (
 
 from dudecmd import system
 from dudecmd.service import VoiceService
-from dudecmd.store.config import parse_wake_phrases
+from dudecmd.store.config import parse_wake_phrases, talk_mode
 from dudecmd.store.files import data_root, user_files_root
 from dudecmd.triggers.joystick import trigger_label
 from dudecmd.ui.sets import sets_dir
@@ -41,7 +41,6 @@ from dudecmd.ui.widgets.common import (
     FitScroll,
     LevelMeter,
     QtCall,
-    hline,
     label,
     note,
     row,
@@ -60,19 +59,24 @@ __all__ = ["DEFAULT", "TIER_TEXT", "SettingsDialog", "TriggerDialog"]
 
 DEFAULT = "System default"
 
-PTT_LINE = "Hold a key, say the command, let go."
+PTT, OPEN, VOICE = "ptt", "open", "voice"
 PTT_TEXT = (
-    "Void Command only listens while you hold your push-to-talk key, and nothing you say "
-    "at any other time can set off a command. Chatting with friends, music and game sounds "
-    "are never a problem. It's the most dependable way to play, and the best place to "
-    "start if you're new."
+    "Hold your push-to-talk key while you say a command, and let go when you're done. Void "
+    "Command only listens while the key is down, so chatting with friends, music and game "
+    "sounds can never set anything off. It's the most dependable way to play, and the best "
+    "place to start if you're new."
 )
-OPEN_LINE = "Voice activation: no key, just say it."
 OPEN_TEXT = (
-    "Void Command listens the whole time and acts as soon as it hears one of your "
-    "commands, so your hands stay on the stick and throttle. Since it's always listening, "
-    "it only acts on commands it's very sure about, and a headset helps a lot. Add a wake "
-    "phrase like “computer” if you'd like it to react only when you say that first."
+    "Void Command listens the whole time and runs a command the moment it hears one, with "
+    "no key to press and nothing to say first, so your hands never leave the stick and "
+    "throttle. Because it's always listening, it only acts when it's very sure, and it "
+    "works best with a headset."
+)
+VOICE_TEXT = (
+    "Start each command with a wake phrase like “computer”, the way you'd talk to a smart "
+    "speaker. Void Command ignores everything else you say, so you can chat freely. You can "
+    "also set an override key that skips the wake phrase, for when you want a command to go "
+    "straight through."
 )
 TIER_TEXT = {
     "light": "Light – fastest, recommended",
@@ -279,7 +283,7 @@ class SettingsDialog(QDialog):
         info = (
             f"{len(idx.actions)} actions loaded from {idx.channel}."
             if idx.actions
-            else "No keybinds loaded yet."
+            else "Your keybinds haven't been loaded yet."
         )
         if self.service.index_error:
             info = f"Couldn't read your keybinds: {self.service.index_error}"
@@ -545,8 +549,8 @@ class SettingsDialog(QDialog):
         n = sum(len(v) for v in pk.clips.values())
         desc = f"{pk.description} " if pk.description else ""
         self.pack_info.setText(
-            f"{desc}{n} lines in all, and a different one plays each time. Press a Listen "
-            "button to hear one."
+            f"{desc}This voice has {n} lines, and a different one plays each time. Press a "
+            "Listen button to hear one."
         )
         self.sample_info.setText("")
         self.sample_info.setVisible(False)
@@ -641,38 +645,35 @@ class SettingsDialog(QDialog):
 
         w, lay = page(
             "Talking",
-            "How you give Void Command its orders. Pick the way you'd like to talk, set it "
-            "up underneath, then check your microphone and how closely Void Command listens.",
+            "Set up how you talk to Void Command, which microphone it uses, and how closely "
+            "it listens to what you say.",
         )
         p = self.cfg["push_to_talk"]
 
-        # How you talk: the two modes, side by side.
+        # How you talk: three ways, one picked.
         box, bl = card(
             "How You Talk",
-            "Pick one. You can switch whenever you like, and your commands work the same "
-            "either way.",
+            "Choose how Void Command knows you're talking to it. You can change this "
+            "whenever you like, and your commands work the same way in all three.",
         )
-        self.mode_ptt = ModeCard("Push-to-Talk", PTT_LINE, PTT_TEXT)
-        self.mode_open = ModeCard("Open Mic", OPEN_LINE, OPEN_TEXT)
+        self.mode_cards = {
+            PTT: ModeCard("Push-to-Talk", PTT_TEXT),
+            OPEN: ModeCard("Open Mic", OPEN_TEXT),
+            VOICE: ModeCard("Voice Activated", VOICE_TEXT),
+        }
         self.mode_group = QButtonGroup(self)
         self.mode_group.setExclusive(True)
-        modes = QHBoxLayout()
-        modes.setSpacing(12)
-        for m in (self.mode_ptt, self.mode_open):
+        for m in self.mode_cards.values():
             self.mode_group.addButton(m)
-            modes.addWidget(m, 1)
-        bl.addLayout(modes)
+            m.toggled.connect(lambda on: on and self._show_mode())
+            bl.addWidget(m)
         lay.addWidget(box)
-        # The setting itself; the cards drive it.
-        self.open_mic = QCheckBox()
-        self.open_mic.setVisible(False)
-        self.open_mic.setChecked(bool(p.get("open_mic")))
 
-        # Push-to-Talk mode.
+        # Push-to-Talk.
         self.ptt_card, bl = card(
             "Push-to-Talk",
-            "The key or button you hold while you speak. Let go and the command runs. You "
-            "can add more than one, like a keyboard key and a button on your stick.",
+            "Hold one of these keys or buttons while you speak, and let go when you're "
+            "done. You can add more than one, like a keyboard key and a button on your stick.",
         )
         self.triggers = TriggerList(
             self.service, self.cfg["push_to_talk"]["triggers"], KEY_LIST_HEIGHT
@@ -692,39 +693,41 @@ class SettingsDialog(QDialog):
         bl.addWidget(self.discord_tip)
         lay.addWidget(self.ptt_card)
 
-        # Open Mic mode.
+        # Open Mic and Voice Activated both listen all the time.
         self.open_card, bl = card(
-            "Open Mic",
-            "Void Command is listening whenever it's running. Your Mute key pauses it.",
+            "Always Listening",
+            "In Open Mic and Voice Activated, Void Command listens whenever it's running. "
+            "Your Mute key pauses it.",
         )
         bl.addWidget(
             label(
-                "Anything your microphone picks up can run a command if it sounds close "
-                "enough to one of yours, including friends on Discord or game audio from "
-                "speakers, so a headset works best. To keep mistakes rare, Open Mic only "
-                "acts on very close matches and stays quiet unless a command actually runs. "
-                "Friends in a Discord call will hear your commands too, unless you mute "
-                "yourself there.",
+                "Your microphone hears everything around you, including game audio from "
+                "speakers and friends on Discord, so a headset works best. Void Command stays "
+                "quiet unless a command actually runs. Friends in a Discord call will hear "
+                "your commands too, unless you mute yourself there.",
                 "muted",
                 wrap=True,
             )
         )
-        self.wake_on = QCheckBox("Require a wake phrase before each command")
-        self.wake_on.setChecked(bool(p.get("wake_enabled")))
-        self.wake_on.setToolTip(
-            "Off: any of your phrases works on its own. On: Open Mic only acts on what you "
-            "say right after the wake phrase, like “Hey Siri”."
+        self.open_mic_history = QCheckBox(
+            "List what it heard on the Diagnostics page (for this session only)"
         )
-        bl.addWidget(self.wake_on)
-        self.wake_box = QWidget()
-        wl = QVBoxLayout(self.wake_box)
-        wl.setContentsMargins(0, 0, 0, 0)
+        self.open_mic_history.setChecked(bool(p.get("open_mic_history")))
+        bl.addWidget(self.open_mic_history)
+        lay.addWidget(self.open_card)
+
+        # Voice Activated: the wake phrase.
+        self.wake_card, bl = card(
+            "Wake Phrase",
+            "Void Command waits for one of these before it listens for a command. Say "
+            "“computer, landing gear” in one go, or say “computer”, wait for the tone, "
+            "then say the command.",
+        )
         form = form_layout()
         self.wake = QLineEdit(", ".join(p.get("wake_phrases") or []))
-        self.wake.setPlaceholderText("Like “computer” or “computer, hey ship”")
+        self.wake.setPlaceholderText("For example: computer, hey ship")
         self.wake.setToolTip(
-            "Say one of these first, then the command: “computer, landing gear”. Separate "
-            "several with commas."
+            "Separate several wake phrases with commas, and any of them will work."
         )
         form.addRow("Wake phrases", self.wake)
         self.wake_grace = QSpinBox()
@@ -736,49 +739,36 @@ class SettingsDialog(QDialog):
             "the command without the wake phrase."
         )
         form.addRow("Time to try again", self.wake_grace)
-        wl.addLayout(form)
+        bl.addLayout(form)
         self.wake_warn = label("", wrap=True)
         self.wake_warn.setStyleSheet(f"color: {PALETTE['warning']};")
         self.wake_warn.setVisible(False)
-        wl.addWidget(self.wake_warn)
-        wl.addWidget(
-            label(
-                "Add as many wake phrases as you like, separated by commas, and any of them "
-                "works. With a wake phrase, Open Mic only listens to what comes right after "
-                "it, so you can say “computer, landing gear” in one go, or say “computer”, "
-                "wait for the tone, then the command. If it doesn't catch the command, just "
-                "say it again within the time above. Commands then use your normal "
-                "Sensitivity instead of Open Mic's extra-close matching.",
-                "muted",
-                wrap=True,
-            )
-        )
-        bl.addWidget(self.wake_box)
-        self.wake_box.setVisible(self.wake_on.isChecked())
-        self.wake_on.toggled.connect(self.wake_box.setVisible)
-        self.wake.textChanged.connect(self._check_wake)
-        self._check_wake()
-        self.open_mic_history = QCheckBox(
-            "List what Open Mic heard on the Diagnostics page (for this session only)"
-        )
-        self.open_mic_history.setChecked(bool(p.get("open_mic_history")))
-        bl.addWidget(self.open_mic_history)
-
-        # Push-to-talk alongside Open Mic: the usual key, or one of its own.
-        bl.addWidget(hline())
-        bl.addWidget(label("Push-to-Talk With Open Mic", "section"))
-        self.om_ptt = QCheckBox("Also use a push-to-talk key while Open Mic is on")
-        self.om_ptt.setChecked(bool(p.get("open_mic_ptt", True)))
-        bl.addWidget(self.om_ptt)
+        bl.addWidget(self.wake_warn)
         bl.addWidget(
             label(
-                "Hold it to give a command the sure way, for when it's noisy or Open Mic "
-                "isn't catching you. Tap it once and the next thing you say counts as a "
-                "command, with no wake phrase needed.",
+                "Add as many wake phrases as you like, separated by commas. If Void Command "
+                "doesn't catch the command, say it again within the time above, and you "
+                "won't need the wake phrase again. Commands after a wake phrase use your "
+                "normal Sensitivity, since Void Command knows you're talking to it.",
                 "muted",
                 wrap=True,
             )
         )
+        self.wake.textChanged.connect(self._check_wake)
+        self._check_wake()
+        lay.addWidget(self.wake_card)
+
+        # Voice Activated: the override key, which skips the wake phrase.
+        self.override_card, bl = card(
+            "Override Key",
+            "The override key lets you skip the wake phrase and give a command directly. "
+            "Hold it while you say the command and it runs as soon as you let go, just like "
+            "push-to-talk. Or tap it once, wait for the tone, and the next thing you say "
+            "is taken as a command.",
+        )
+        self.om_ptt = QCheckBox("Use an override key")
+        self.om_ptt.setChecked(bool(p.get("open_mic_ptt", True)))
+        bl.addWidget(self.om_ptt)
         own = p.get("open_mic_triggers")
         self._om_keys: list[str] | None = list(own) if own else None
         self.om_row = QWidget()
@@ -790,7 +780,7 @@ class SettingsDialog(QDialog):
         self.om_change = QPushButton("Change…")
         self.om_change.clicked.connect(self._om_pick)
         self.om_same = QPushButton("Use My Push-to-Talk Key")
-        self.om_same.setToolTip("Go back to the same key as Push-to-Talk mode.")
+        self.om_same.setToolTip("Go back to using your push-to-talk key as the override key.")
         self.om_same.clicked.connect(self._om_use_main)
         orl.addWidget(self.om_change)
         orl.addWidget(self.om_same)
@@ -803,9 +793,9 @@ class SettingsDialog(QDialog):
         self.om_ptt.toggled.connect(lambda _on: self._om_refresh())
         self.triggers.changed.connect(self._om_refresh)
         self._om_refresh()
-        lay.addWidget(self.open_card)
+        lay.addWidget(self.override_card)
 
-        # The microphone, for both modes.
+        # The microphone, for every mode.
         box, bl = card("Microphone")
         form = form_layout()
         self.mic = QComboBox()
@@ -832,7 +822,7 @@ class SettingsDialog(QDialog):
         box, bl = card(
             "Speech Recognition",
             "How Void Command turns what you say into a command. Light and Loose suit most "
-            "people: quick, and forgiving of how you phrase things.",
+            "people, since they're quick and forgiving of how you phrase things.",
         )
         form = form_layout()
         self.tier = QComboBox()
@@ -875,25 +865,49 @@ class SettingsDialog(QDialog):
         lay.addWidget(box)
         lay.addStretch(1)
 
-        # Wire the mode cards to the setting, and show the settings for the picked mode.
-        (self.mode_open if self.open_mic.isChecked() else self.mode_ptt).setChecked(True)
-        self.mode_open.toggled.connect(self.open_mic.setChecked)
-        self.open_mic.toggled.connect(
-            lambda on: (self.mode_open if on else self.mode_ptt).setChecked(True)
-        )
-        self.open_mic.toggled.connect(lambda _on: self._show_mode())
-        self._show_mode()
+        # The settings behind the mode cards: Open Mic, and a wake phrase on top of it.
+        self.open_mic = QCheckBox()
+        self.open_mic.setVisible(False)
+        self.open_mic.setChecked(bool(p.get("open_mic")))
+        self.wake_on = QCheckBox()
+        self.wake_on.setVisible(False)
+        self.wake_on.setChecked(talk_mode(self.cfg) == VOICE)
+        self.open_mic.toggled.connect(lambda _on: self._sync_mode())
+        self.wake_on.toggled.connect(lambda _on: self._sync_mode())
+        self._sync_mode()
         return w
 
+    def mode(self) -> str:
+        if not self.open_mic.isChecked():
+            return PTT
+        return VOICE if self.wake_on.isChecked() else OPEN
+
+    def set_mode(self, mode: str) -> None:
+        self.mode_cards[mode].setChecked(True)
+
+    def _sync_mode(self) -> None:
+        """Pick the card that matches the settings, then show that mode's sections."""
+        self.mode_cards[self.mode()].setChecked(True)
+        self._show_mode()
+
     def _show_mode(self) -> None:
-        on = self.open_mic.isChecked()
-        self.ptt_card.setVisible(not on)
-        self.open_card.setVisible(on)
+        picked = next(k for k, m in self.mode_cards.items() if m.isChecked())
+        if picked != self.mode():
+            self.open_mic.blockSignals(True)
+            self.wake_on.blockSignals(True)
+            self.open_mic.setChecked(picked != PTT)
+            self.wake_on.setChecked(picked == VOICE)
+            self.open_mic.blockSignals(False)
+            self.wake_on.blockSignals(False)
+        self.ptt_card.setVisible(picked == PTT)
+        self.open_card.setVisible(picked != PTT)
+        self.wake_card.setVisible(picked == VOICE)
+        self.override_card.setVisible(picked == VOICE)
         if "Talking" in self.pages:  # the sidebar lists only the sections on show
             self.nav.refresh_sections(self.pages["Talking"])
 
     def _om_refresh(self) -> None:
-        """The Open Mic push-to-talk key: the usual one unless it has its own."""
+        """The override key: the push-to-talk key unless it has one of its own."""
         main = self.triggers.texts()
         keys = self._om_keys or main
         self.om_key.set_text(trigger_label(keys[0]) if keys else "")
@@ -905,16 +919,15 @@ class SettingsDialog(QDialog):
         if self._om_keys:
             usual = ", ".join(trigger_label(t) for t in main) or "not set"
             self.om_note.setText(
-                f"A separate key, only used while Open Mic is on. Your push-to-talk key in "
-                f"Push-to-Talk mode is still {usual}."
+                f"This key is only used in Voice Activated. Your push-to-talk key is still {usual}."
             )
         elif main:
             self.om_note.setText(
-                "The same key as Push-to-Talk mode. Change it if you'd like a different key "
-                "for Open Mic."
+                "This is your push-to-talk key, so the same key works in every mode. Click "
+                "Change… if you'd rather use a different one here."
             )
         else:
-            self.om_note.setText("No push-to-talk key is set yet. Click Change… to pick one.")
+            self.om_note.setText("No key is set yet. Click Change… to pick one.")
 
     def _om_use_main(self) -> None:
         self._om_keys = None
@@ -923,16 +936,16 @@ class SettingsDialog(QDialog):
     def _om_pick(self) -> None:
         dlg = TriggerDialog(
             self,
-            "Push-to-Talk With Open Mic",
-            "Press the key or button you want to use for push-to-talk while Open Mic is on.",
+            "Override Key",
+            "Press the key or button you want to hold to skip the wake phrase.",
         )
         if dlg.exec() != QDialog.DialogCode.Accepted or not dlg.result_text:
             return
         self.set_open_mic_key(dlg.result_text)
 
     def set_open_mic_key(self, text: str, choice: str | None = None) -> None:
-        """Use text as push-to-talk with Open Mic. If it isn't the usual push-to-talk key,
-        ask: a separate key just for Open Mic, or the new push-to-talk key everywhere?
+        """Use text as the override key. If it isn't the usual push-to-talk key, ask: a
+        separate key just for Voice Activated, or the new push-to-talk key everywhere?
         (choice "separate" / "everywhere" skips the question, for tests.)"""
         main = self.triggers.texts()
         if not main or text in main:  # nothing to keep apart: it is the push-to-talk key
@@ -958,12 +971,13 @@ class SettingsDialog(QDialog):
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Question)
         box.setWindowTitle("Use a Separate Key?")
-        box.setText(f"Use {new} as a separate key just for Open Mic?")
+        box.setText(f"Use {new} as a separate override key?")
         box.setInformativeText(
             f"Your push-to-talk key is {usual}.\n\n"
-            f"Separate Key: {new} works only while Open Mic is on, and {usual} stays your "
-            "key in Push-to-Talk mode.\n\n"
-            f"Use Everywhere: {new} replaces {usual} as your push-to-talk key in both modes."
+            f"Separate Key: {new} becomes your override key in Voice Activated, and {usual} "
+            "stays your push-to-talk key.\n\n"
+            f"Use Everywhere: {new} replaces {usual} as your push-to-talk key and your "
+            "override key."
         )
         sep = box.addButton("Separate Key", QMessageBox.ButtonRole.AcceptRole)
         every = box.addButton("Use Everywhere", QMessageBox.ButtonRole.ActionRole)
@@ -1007,7 +1021,7 @@ class SettingsDialog(QDialog):
         self.ov_enabled = QCheckBox("Turn on the on-screen overlay")
         self.ov_enabled.setChecked(bool(o.get("enabled")))
         bl.addWidget(self.ov_enabled)
-        self.ov_listening = QCheckBox("Show it while you hold push-to-talk")
+        self.ov_listening = QCheckBox("Show it while Void Command is listening")
         self.ov_listening.setChecked(bool(o.get("show_listening", True)))
         bl.addWidget(self.ov_listening)
         bl.addWidget(
@@ -1249,7 +1263,7 @@ class SettingsDialog(QDialog):
                 "Leave this on so a misheard command never types into another window."
                 if system.focus_check_available()
                 else "Your desktop doesn't let apps see which window is in front (Wayland), "
-                "so keys are pressed wherever you are. Mute when you're not playing.",
+                "so keys are pressed wherever you are. Mute Void Command when you're not playing.",
                 "muted",
                 wrap=True,
             )
@@ -1438,6 +1452,15 @@ class SettingsDialog(QDialog):
         return c
 
     def accept(self) -> None:
+        if self.mode() == VOICE and not parse_wake_phrases(self.wake.text()):
+            self.nav.setCurrentRow(self.pages["Talking"])
+            self.wake_warn.setText(
+                "⚠ Voice Activated needs a wake phrase. Add one here, or choose another way "
+                "to talk."
+            )
+            self.wake_warn.setVisible(True)
+            self.wake.setFocus()
+            return
         clash = self._hotkey_clash()
         if clash:
             self.nav.setCurrentRow(self.pages["Keybinds"])

@@ -573,9 +573,10 @@ class MainWindow(QMainWindow):
         self._message(f"Exported a copy to {path}. You're still working in your own file.")
 
     def open_settings(self, page: str | None = None) -> None:
-        from dudecmd.store.config import talk_triggers
+        from dudecmd.store.config import TALK_MODES, talk_mode, talk_triggers
 
         old_ptt = talk_triggers(self.service.config)
+        old_mode = talk_mode(self.service.config)
         dlg = SettingsDialog(self.service, self, page)
         if dlg.exec() == SettingsDialog.DialogCode.Accepted:
             self.centralWidget().enabled = self.service.config["ui"].get("backdrops", True)
@@ -588,8 +589,11 @@ class MainWindow(QMainWindow):
                     "No push-to-talk key is set, so voice commands can't start. "
                     "Add one in Settings › Talking."
                 )
+            elif old_mode != talk_mode(self.service.config):
+                self._message(f"You're now using {TALK_MODES[talk_mode(self.service.config)]}.")
             elif old_ptt != talk_triggers(self.service.config):
-                self._message("Push-to-talk updated.")
+                which = "Override key" if old_mode == "voice" else "Push-to-talk key"
+                self._message(f"{which} updated.")
             self._reload_pages()
             self.apply_appearance()
             self.overlay.settings_changed()

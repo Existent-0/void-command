@@ -1,5 +1,5 @@
-"""A big, clickable choice: a title, a short line, and a fuller description. Used for
-picking how you talk to Void Command (Push-to-Talk or Open Mic). Only one in a group is on.
+"""A big, clickable choice: a title and a description. Used for picking how you talk to
+Void Command (Push-to-Talk, Open Mic or Voice Activated). Only one in a group is on.
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ class _Dot(QWidget):
 
 
 class ModeCard(QPushButton):
-    def __init__(self, title: str, line: str, text: str, parent=None) -> None:
+    def __init__(self, title: str, text: str, parent=None) -> None:
         super().__init__(parent)
         self.setObjectName("modeCard")
         self.setCheckable(True)
@@ -50,15 +50,14 @@ class ModeCard(QPushButton):
         col = QVBoxLayout()
         col.setSpacing(4)
         self.title = label(title, "modeTitle")
-        self.line = label(line, "modeLine", wrap=True)
         self.text = label(text, "modeText", wrap=True)
-        for w in (self.title, self.line, self.text):
+        for w in (self.title, self.text):
             w.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
             col.addWidget(w)
         col.addStretch(1)
         lay.addLayout(col, 1)
         self.setAccessibleName(title)
-        self.setAccessibleDescription(f"{line} {text}")
+        self.setAccessibleDescription(text)
         self.toggled.connect(lambda _on: self.dot.update())
 
     def sizeHint(self) -> QSize:  # noqa: N802

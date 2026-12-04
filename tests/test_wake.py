@@ -153,10 +153,10 @@ def test_settings_switch_shows_the_wake_fields(qapp, service):  # noqa: F811
     from dudecmd.ui.settings import SettingsDialog
 
     d = SettingsDialog(service, None, "Keybinds")
-    d.open_mic.setChecked(True)
-    assert not d.wake_on.isChecked() and d.wake_box.isHidden()
-    d.wake_on.setChecked(True)
-    assert not d.wake_box.isHidden()
+    d.open_mic.setChecked(True)  # Open Mic: no wake phrase
+    assert not d.wake_on.isChecked() and d.wake_card.isHidden()
+    d.wake_on.setChecked(True)  # Voice Activated
+    assert d.mode_cards["voice"].isChecked() and not d.wake_card.isHidden()
     d.wake.setText("computer,  hey ship ,,computer")
     c = d.result_config()["push_to_talk"]
     assert c["wake_enabled"] is True and c["wake_phrases"] == ["computer", "hey ship"]
@@ -206,23 +206,28 @@ def test_a_quick_push_to_talk_tap_skips_the_wake_phrase(service, monkeypatch):  
 
 
 def test_talk_triggers_follow_the_mode():
-    from dudecmd.store.config import DEFAULTS, talk_triggers
+    from dudecmd.store.config import DEFAULTS, talk_mode, talk_triggers
 
     c = copy.deepcopy(DEFAULTS)
     p = c["push_to_talk"]
     p["triggers"] = ["capslock"]
     assert talk_triggers(c) == ["capslock"]
-    p["open_mic"] = True  # Open Mic: the usual key, unless it has its own or none
-    assert talk_triggers(c) == ["capslock"]
-    p["open_mic_triggers"] = ["f13"]
-    assert talk_triggers(c) == ["f13"]
-    p["open_mic_ptt"] = False
+    assert talk_mode(c) == "ptt"
+    p["open_mic"] = True  # plain Open Mic has no key at all
+    assert talk_mode(c) == "open" and talk_triggers(c) == []
+    p["wake_enabled"] = True  # no wake phrase yet: still plain Open Mic
+    assert talk_mode(c) == "open" and talk_triggers(c) == []
+    p["wake_phrases"] = ["computer"]  # Voice Activated: the override key is the usual one...
+    assert talk_mode(c) == "voice" and talk_triggers(c) == ["capslock"]
+    p["open_mic_triggers"] = ["f10"]  # ...unless it has its own...
+    assert talk_triggers(c) == ["f10"]
+    p["open_mic_ptt"] = False  # ...or it's turned off
     assert talk_triggers(c) == []
-    p["open_mic"] = False  # Push-to-Talk mode never uses Open Mic's key
+    p["open_mic"] = False  # Push-to-Talk mode never uses the override key
     assert talk_triggers(c) == ["capslock"]
 
 
-def test_talking_page_modes_and_open_mic_key(service, qapp):  # noqa: F811
+def test_talking_page_modes_and_override_key(service, qapp):  # noqa: F811
     from dudecmd.ui.settings import SettingsDialog
 
     service.config["push_to_talk"]["triggers"] = ["capslock"]
@@ -234,34 +239,48 @@ def test_talking_page_modes_and_open_mic_key(service, qapp):  # noqa: F811
         for i in range(d.nav.item(row).childCount())
         if not d.nav.item(row).child(i).isHidden()
     ]
-    # Push-to-Talk mode: its settings show, Open Mic's don't, in the page and the sidebar.
-    assert d.mode_ptt.isChecked() and not d.open_mic.isChecked()
+    modes = d.mode_cards
+    # Push-to-Talk mode: its settings show, the others' don't, in the page and the sidebar.
+    assert modes["ptt"].isChecked() and not d.open_mic.isChecked()
     assert d.ptt_card.isVisible() and not d.open_card.isVisible()
-    assert "Push-to-Talk" in shown() and "Open Mic" not in shown()
-    d.mode_open.click()
-    assert d.open_mic.isChecked() and d.open_card.isVisible() and not d.ptt_card.isVisible()
-    assert "Open Mic" in shown() and "Push-to-Talk" not in shown()
-    # With Open Mic, push-to-talk uses the usual key to start with.
+    assert "Push-to-Talk" in shown() and "Always Listening" not in shown()
+    modes["open"].click()
+    assert d.open_mic.isChecked() and not d.wake_on.isChecked()
+    assert d.open_card.isVisible() and not d.ptt_card.isVisible()
+    assert not d.wake_card.isVisible() and not d.override_card.isVisible()
+    assert "Always Listening" in shown() and "Override Key" not in shown()
+    modes["voice"].click()
+    assert d.open_mic.isChecked() and d.wake_on.isChecked()
+    assert d.wake_card.isVisible() and d.override_card.isVisible()
+    assert "Wake Phrase" in shown() and "Override Key" in shown()
+    # The override key is the usual push-to-talk key to start with.
     main = d.triggers.texts()
     assert main and d.om_ptt.isChecked() and d.om_key.text == trigger_label(main[0])
     assert not d.om_same.isVisible()
     # A different key: kept separate, or made the key everywhere.
-    d.set_open_mic_key("f13", choice="separate")
-    assert d.triggers.texts() == main and d.om_key.text == "F13" and d.om_same.isVisible()
+    d.set_open_mic_key("f9", choice="separate")
+    assert d.triggers.texts() == main and d.om_key.text == "F9" and d.om_same.isVisible()
     c = d.result_config()["push_to_talk"]
-    assert c["open_mic"] and c["open_mic_triggers"] == ["f13"] and c["triggers"] == main
+    assert c["open_mic"] and c["wake_enabled"]
+    assert c["open_mic_triggers"] == ["f9"] and c["triggers"] == main
     d.om_same.click()
     assert d.result_config()["push_to_talk"]["open_mic_triggers"] is None
-    d.set_open_mic_key("f14", choice="everywhere")
+    d.set_open_mic_key("f10", choice="everywhere")
     assert (
-        d.triggers.texts() == ["f14"]
+        d.triggers.texts() == ["f10"]
         and d.result_config()["push_to_talk"]["open_mic_triggers"] is None
     )
     # Cancelled: nothing changes.
-    d.set_open_mic_key("f15", choice="")
-    assert d.triggers.texts() == ["f14"] and d._om_keys is None
+    d.set_open_mic_key("f11", choice="")
+    assert d.triggers.texts() == ["f10"] and d._om_keys is None
     d.om_ptt.setChecked(False)
     assert d.result_config()["push_to_talk"]["open_mic_ptt"] is False
-    d.mode_ptt.click()
-    assert not d.result_config()["push_to_talk"]["open_mic"]
+    # Voice Activated can't be saved without a wake phrase.
+    d.wake.setText("")
+    d.nav.setCurrentRow(d.pages["General"])
+    d.accept()
+    assert d.isVisible() and d.nav.currentRow() == row and "wake phrase" in d.wake_warn.text()
+    modes["ptt"].click()
+    c = d.result_config()["push_to_talk"]
+    assert not c["open_mic"] and not c["wake_enabled"]
     d.reject()

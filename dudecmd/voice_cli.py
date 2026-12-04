@@ -1,7 +1,7 @@
 """dudecmd-voice: run the voice pipeline from a console (milestone 4, before the UI).
 
 Examples:
-  dudecmd-voice --channel "X:\\StarCitizen\\LIVE" --ptt f13
+  dudecmd-voice --channel "X:\\StarCitizen\\LIVE" --ptt capslock
   dudecmd-voice --find "landing"
   dudecmd-voice --add "landing gear=spaceship_movement/v_toggle_landing_system"
   dudecmd-voice --wav clip1.wav clip2.wav     (recognize files, press nothing)
@@ -369,7 +369,7 @@ def run_live(args, config, index) -> int:
         return 3
     triggers = [Trigger.parse(t) for t in config["push_to_talk"]["triggers"]]
     if not triggers:
-        _print("No push-to-talk key. Add one with --ptt KEY (e.g. --ptt f13, --ptt lalt+v).")
+        _print("No push-to-talk key. Add one with --ptt KEY (e.g. --ptt capslock, --ptt lalt+v).")
         return 2
     lower_process_priority()
     pipeline, commands = build(args, config, index, dry=args.dry_run)

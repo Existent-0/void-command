@@ -37,27 +37,27 @@ BREAK = '<break time="1.5s" />'
 
 PACKS = {
     "Commander": {
-        "description": "Deep male voice, serious and calm.",
+        "description": "A deep male voice that sounds serious and calm.",
         "look_for": "Deep, mature male. Calm, authoritative, unhurried. British/neutral.",
         "max_s": 1.6,
     },
     "Officer": {
-        "description": "Female voice, serious and crisp.",
+        "description": "A female voice that sounds serious and crisp.",
         "look_for": "Female, composed and precise. Bridge-officer professional. British/neutral.",
         "max_s": 1.6,
     },
     "Deckhand": {
-        "description": "Male voice, casual and friendly.",
+        "description": "A male voice that sounds casual and friendly.",
         "look_for": "Male, relaxed and friendly. Working-crew casual. American.",
         "max_s": 1.6,
     },
     "Ops": {
-        "description": "Female voice, casual and upbeat.",
+        "description": "A female voice that sounds casual and upbeat.",
         "look_for": "Female, warm and upbeat. Quick, easygoing. American.",
         "max_s": 1.6,
     },
     "Burnout": {
-        "description": "Laid-back, sleepy, very chill.",
+        "description": "A laid-back, sleepy voice that never gets worked up.",
         "look_for": "Male, slow and drawly, sleepy and good-natured. Laid-back surfer energy.",
         "max_s": 2.5,
     },

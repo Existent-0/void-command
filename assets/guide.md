@@ -154,10 +154,11 @@ Choose whether Void Command keeps running in the tray when you close the window,
 
 ### Talking
 
-How you give Void Command its orders. At the top, pick one of two ways to talk. You can switch whenever you like.
+Here you choose how you talk to Void Command, which microphone it uses, and how closely it listens. At the top, pick one of three ways to talk. You can switch whenever you like, and your commands work the same way in all three.
 
-- **Push-to-Talk:** hold a key, say the command, let go. Void Command only listens while the key is down, so nothing else you say can set off a command. It's the most dependable way to play and the best place to start.
-- **Open Mic:** no key. Void Command listens the whole time and acts when it hears one of your commands. It only acts on very close matches and stays quiet unless a command runs, but anything your mic picks up could still trigger one, so a headset works best.
+- **Push-to-Talk:** hold your push-to-talk key while you say a command, and let go when you're done. Void Command only listens while the key is down, so nothing else you say can set off a command. It's the most dependable way to play and the best place to start.
+- **Open Mic:** Void Command listens the whole time and runs a command the moment it hears one. There's no key to press and nothing to say first. Because it's always listening, it only acts on very close matches, and a headset works best.
+- **Voice Activated:** start each command with a wake phrase like “computer”. Void Command ignores everything that doesn't start with it, so you can chat freely. An override key lets you skip the wake phrase when you want a command to go straight through.
 
 The settings for the way you picked show underneath.
 
@@ -168,10 +169,12 @@ The settings for the way you picked show underneath.
 - **Stop listening:** ends listening on its own once you've been quiet for the time you pick.
 - **Discord:** if you play with friends on Discord, give Discord's **Push to Mute** the same key so your voice commands don't go out to everyone in your channel. In Discord, open **User Settings** (the gear next to your name at the bottom left), go to **System › Custom Keybinds**, choose **Push to Mute** and press your push-to-talk key. This only matters when Discord is set to Voice Activity.
 
-**With Open Mic:**
+**With Open Mic or Voice Activated:** Void Command listens whenever it's running, and your Mute key pauses it. It stays quiet unless a command actually runs. Tick **List what it heard on the Diagnostics page** if you'd like to see what it picked up; that list is kept for the current session only.
 
-- **Wake phrase (optional):** off unless you tick **Require a wake phrase before each command**. Then Open Mic listens for a word you pick, like “computer”, and ignores everything that doesn't start with it. You can give it several, separated by commas (“computer, ship”), and any of them works. Say “computer, landing gear” in one go, or “computer”, wait for the tone, then the command. If it doesn't catch the command, say it again within the time you set (6 seconds to start with) without the wake phrase. You get three tries before it goes back to waiting for the wake phrase. With a wake phrase, commands use your normal Sensitivity.
-- **Push-to-Talk With Open Mic:** on unless you turn it off. Hold the key to give a command the sure way, or tap it once and the next thing you say counts as a command, no wake phrase needed. It uses your push-to-talk key to start with. Click **Change…** to pick another; Void Command asks whether it should be a separate key just for Open Mic or your new push-to-talk key everywhere. **Use My Push-to-Talk Key** goes back to the usual one.
+**With Voice Activated:**
+
+- **Wake phrases:** the words that come before a command, like “computer”. You can give it several, separated by commas (“computer, ship”), and any of them works. Say “computer, landing gear” in one go, or say “computer”, wait for the tone, then say the command. If it doesn't catch the command, say it again within the time you set (6 seconds to start with) without the wake phrase. You get three tries before it goes back to waiting for the wake phrase. Commands after a wake phrase use your normal Sensitivity.
+- **Override key:** skips the wake phrase so you can give a command directly. Hold it while you say the command and it runs when you let go, just like push-to-talk. Or tap it once, wait for the tone, and the next thing you say is taken as a command. It's on unless you turn it off, and it uses your push-to-talk key to start with. Click **Change…** to pick another; Void Command asks whether it should be a separate key just for Voice Activated or your new push-to-talk key everywhere. **Use My Push-to-Talk Key** goes back to the usual one.
 
 **Microphone:** pick the microphone Void Command listens to. The meter shows the level while you talk.
 
@@ -337,4 +340,4 @@ On Wayland desktops, Void Command can't tell which window is in front, so "Only 
 
 ## Privacy
 
-Void Command listens only while you hold push-to-talk, or all the time if you turn on Open Mic. Audio is checked in memory and thrown away straight after. Nothing you say is recorded, saved or sent anywhere. The only time Void Command goes online is to check for updates, and you can turn that off in Settings › General.
+Void Command listens only while you hold push-to-talk, or all the time if you pick Open Mic or Voice Activated. Audio is checked in memory and thrown away straight after. Nothing you say is recorded, saved or sent anywhere. The only time Void Command goes online is to check for updates, and you can turn that off in Settings › General.

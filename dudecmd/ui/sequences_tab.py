@@ -207,7 +207,10 @@ class SequenceEditor(FitScroll):
         bl.addWidget(label("Sequence Commands", "section"))
         self.phrases = QListWidget()
         self.phrases.setObjectName("phraseList")
-        empty_hint(self.phrases, "No commands yet. Type one below to say this sequence.")
+        empty_hint(
+            self.phrases,
+            "This sequence has no commands yet. Type one below, then say it to run the sequence.",
+        )
         from dudecmd.ui.widgets import phrase_modes
 
         phrase_modes.install(
@@ -539,7 +542,7 @@ class SequenceEditor(FitScroll):
             self.hold.setValue(st.hold_ms or self._hold_default)
             self.hold_row.setVisible(not getattr(self, "simple", False))
             self.press_info.setText(
-                "This action keeps working while the key is held. Choose how long. "
+                "This action keeps working while the key is held, so choose how long to hold it. "
                 + HOLD_LIMIT_TEXT
             )
         elif plan.family == TAP and not plan.is_wheel:
@@ -550,7 +553,7 @@ class SequenceEditor(FitScroll):
             self.hold.setValue(st.hold_ms or 0)
             self.hold_row.setVisible(not getattr(self, "simple", False))
             self.press_info.setText(
-                "Normally a quick tap. To keep the key held down, like holding forward to "
+                "This is normally a quick tap. To keep the key held down, like holding forward to "
                 "move, set how long to hold it. " + HOLD_LIMIT_TEXT
             )
         else:
@@ -844,13 +847,13 @@ class SequencesTab(QWidget):
         self.import_btn = QPushButton("Import")
         set_icon(self.import_btn, "import")
         self.import_btn.setToolTip(
-            "Add sequences from a sequence file someone shared with you. You pick which ones."
+            "Add sequences from a file someone shared with you, choosing which ones to bring in."
         )
         self.import_btn.clicked.connect(lambda: self.import_sequences())
         self.export_btn = QPushButton("Export")
         set_icon(self.export_btn, "export")
         self.export_btn.setToolTip(
-            "Save one or more of your sequences to a file you can share. You pick which ones."
+            "Save any of your sequences to a file you can share with others."
         )
         # A lambda: clicked() passes a "checked" flag that mustn't land in `seqs`.
         self.export_btn.clicked.connect(lambda: self.export_sequences())
@@ -883,8 +886,8 @@ class SequencesTab(QWidget):
         self.list.customContextMenuRequested.connect(self._menu)
         ll.addWidget(self.list, 1)
         self.empty = label(
-            "No sequences yet. Click “+ New Sequence”, give it a command, and add the "
-            "actions it should press.",
+            "You don't have any sequences yet. Click “+ New Sequence”, give it a "
+            "command, and add the actions it should press.",
             "muted",
             wrap=True,
         )
@@ -1046,7 +1049,7 @@ class SequencesTab(QWidget):
             dlg = SequenceChooser(
                 self,
                 "Import Sequences",
-                "This file has more than one sequence. Tick the ones you want. You can "
+                "This file has more than one sequence, so tick the ones you want. You can "
                 "always delete any you don't end up needing.",
                 names,
                 "Import",

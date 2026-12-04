@@ -30,7 +30,7 @@ from PySide6.QtWidgets import (
 
 from dudecmd.pipeline import EXECUTE, LogEntry
 from dudecmd.service import VoiceService
-from dudecmd.store.config import talk_triggers
+from dudecmd.store.config import TALK_MODES, talk_mode, talk_triggers
 from dudecmd.triggers.joystick import trigger_label
 from dudecmd.ui.widgets.common import PALETTE, LevelMeter, label
 
@@ -197,7 +197,7 @@ class CoachPanel(QFrame):
                 "recognize, commands that sound alike, and quick ways to fix them."
             )
         elif not tips:
-            self.intro.setText("Everything sounds good so far. Nothing to fix.")
+            self.intro.setText("Everything sounds good so far, and there's nothing to fix.")
         else:
             self.intro.setText("")
         self.intro.setVisible(bool(self.intro.text()))
@@ -338,7 +338,7 @@ class TestTab(QWidget):
         split = QSplitter(Qt.Orientation.Vertical)
         split.setChildrenCollapsible(False)
         self.table = EmptyTable(
-            0, len(COLUMNS), "Nothing yet. Hold push-to-talk and say a command to see it here."
+            0, len(COLUMNS), "Say a command and each attempt will show up here."
         )
         self.table.setHorizontalHeaderLabels(COLUMNS)
         for i, name in enumerate(COLUMNS):
@@ -381,18 +381,24 @@ class TestTab(QWidget):
         self._coach()
 
     def refresh_hint(self) -> None:
-        keys = (
-            ", ".join(trigger_label(t) for t in talk_triggers(self.service.config)) or "no key set"
-        )
+        p = self.service.config["push_to_talk"]
+        kind = talk_mode(self.service.config)
+        mode = "" if kind == "ptt" else TALK_MODES[kind]
+        keys = ", ".join(trigger_label(t) for t in talk_triggers(self.service.config))
+        which = "override key" if mode == "Voice Activated" else "push-to-talk key"
         text = (
-            f"Hold your push-to-talk key ({keys}) or the button below and say a command. "
+            f"Hold your {which} ({keys}) or the button below and say a command. "
+            if keys
+            else "Hold the button below and say a command. "
+        )
+        text += (
             "Each attempt shows what was heard, which command it matched, and how long every "
             "step took. Hover over any heading for details."
         )
-        if self.service.config["push_to_talk"].get("open_mic"):
-            text += " Open Mic is on, so the commands it runs are listed here" + (
+        if mode:
+            text += f" {mode} is on, so the commands it runs are listed here" + (
                 ", along with anything it heard but didn't run."
-                if self.service.config["push_to_talk"].get("open_mic_history")
+                if p.get("open_mic_history")
                 else ". Nothing else it hears is shown or kept."
             )
         self.hint.setText(text)

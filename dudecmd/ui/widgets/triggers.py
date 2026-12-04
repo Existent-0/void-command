@@ -41,7 +41,7 @@ class TriggerDialog(QDialog):
         lay.addWidget(
             label(
                 "Keyboard keys (with modifiers, like holding Left Alt and pressing V), mouse "
-                "buttons 3–5, and joystick or HOTAS buttons all work. Esc cancels.",
+                "buttons 3–5, and joystick or HOTAS buttons all work. Press Esc to cancel.",
                 "subtitle",
                 wrap=True,
             )
@@ -135,9 +135,7 @@ class TriggerList(QWidget):
         self.list = QListWidget()
         self.list.setObjectName("keyList")
         self.list.setFixedHeight(height)
-        self.empty = empty_hint(
-            self.list, f"Not set. Click {add_text.rstrip('…')} to pick a key or button."
-        )
+        self.empty = empty_hint(self.list, f"Click {add_text.rstrip('…')} to pick a key or button.")
         for t in texts:
             self._add_item(t)
         self.list.currentRowChanged.connect(lambda _r: self._warn())

@@ -1,6 +1,6 @@
 {
   "name": "Cockpit",
   "author": "Void Command",
-  "description": "Short avionics-style tones: rising pips, a falling pair, a low buzz.",
+  "description": "Short cockpit-style tones, like rising pips, a falling pair and a low buzz.",
   "license": "CC0"
 }

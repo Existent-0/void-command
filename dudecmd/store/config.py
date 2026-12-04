@@ -16,10 +16,10 @@ DEFAULTS: dict = {
         "triggers": [],
         "press_click": False,
         "open_mic": False,  # listen all the time; off unless the user turns it on
-        "open_mic_ptt": True,  # with Open Mic on, push-to-talk still works too
-        "open_mic_triggers": None,  # a separate push-to-talk key for Open Mic; None = the usual
+        "open_mic_ptt": True,  # Voice Activated: an override key skips the wake phrase
+        "open_mic_triggers": None,  # its own override key; None = the push-to-talk key
         "open_mic_history": False,  # list what Open Mic heard on the Diagnostics page (memory only)
-        "wake_enabled": False,  # opt-in: Open Mic needs the wake phrase first
+        "wake_enabled": False,  # with open_mic: Voice Activated, the wake phrase comes first
         "wake_phrases": [],  # Open Mic only acts on what follows one ("computer, landing gear")
         "wake_grace_s": 6.0,  # after the wake phrase or a miss, say a command without it
     },
@@ -137,6 +137,17 @@ def load_config(path: Path | None = None) -> dict:
     return config
 
 
+TALK_MODES = {"ptt": "Push-to-Talk", "open": "Open Mic", "voice": "Voice Activated"}
+
+
+def talk_mode(config: dict) -> str:
+    """ "ptt", "open" (Open Mic) or "voice" (Voice Activated: Open Mic with a wake phrase)."""
+    p = config["push_to_talk"]
+    if not p.get("open_mic"):
+        return "ptt"
+    return "voice" if p.get("wake_enabled") and p.get("wake_phrases") else "open"
+
+
 def talk_triggers(config: dict) -> list[str]:
     """The push-to-talk keys in use right now. In Push-to-Talk mode, the usual ones. With
     Open Mic: none if push-to-talk is switched off there, else Open Mic's own key if one
@@ -144,8 +155,8 @@ def talk_triggers(config: dict) -> list[str]:
     p = config["push_to_talk"]
     if not p.get("open_mic"):
         return list(p.get("triggers") or [])
-    if not p.get("open_mic_ptt", True):
-        return []
+    if talk_mode(config) != "voice" or not p.get("open_mic_ptt", True):
+        return []  # plain Open Mic has no key; Voice Activated may have an override key
     own = p.get("open_mic_triggers")
     return list(own) if own else list(p.get("triggers") or [])
 

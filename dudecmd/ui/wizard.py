@@ -132,8 +132,8 @@ class GamePage(_Page):
             ready = sum(1 for a in index.actions if a.status == "ready")
             self.status.setStyleSheet(f"color: {PALETTE['success']};")
             text = (
-                f"All set. Found {len(index.actions)} actions, and {ready} of them have a "
-                "keyboard or mouse bind."
+                f"Found {len(index.actions)} actions, and {ready} of them have a keyboard or "
+                "mouse bind. You're all set."
             )
             for w in index.warnings:
                 text += f"\n\u26a0 {w}"

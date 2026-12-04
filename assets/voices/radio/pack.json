@@ -1,6 +1,6 @@
 {
   "name": "Radio",
   "author": "Void Command",
-  "description": "Mic clicks and squelch: two clicks for yes, static for say again.",
+  "description": "Radio mic clicks and squelch, with two clicks for yes and a burst of static for say again.",
   "license": "CC0"
 }

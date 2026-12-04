@@ -386,3 +386,19 @@ def test_files_moving_from_runtime_to_app_survive_the_update(tmp_path, monkeypat
     assert (installed / "_internal/python312.dll").read_text() == "runtime"
     record = json.loads((installed / "install.json").read_text())
     assert "_internal/base_library.zip" in record["components"]["app"]["files"]
+
+
+def test_version_1_needs_the_donation_link(monkeypatch):
+    """A reminder that can't be missed: 1.0 doesn't ship without the Donate link."""
+    import dudecmd
+
+    tool = _release_tool()
+    monkeypatch.setattr(dudecmd, "DONATE_URL", "")
+    assert tool.release_blockers("0.10.0") == []
+    assert "DONATE_URL" in tool.release_blockers("1.0.0")[0]
+    monkeypatch.setattr(dudecmd, "DONATE_URL", "https://www.paypal.com/donate/?x")
+    assert tool.release_blockers("1.0.0") == []
+
+
+def test_this_version_is_ready_to_ship():
+    assert _release_tool().release_blockers() == []

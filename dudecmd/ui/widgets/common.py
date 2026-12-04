@@ -7,7 +7,7 @@ import threading
 from collections.abc import Callable
 
 from PySide6.QtCore import QEvent, QObject, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -348,3 +348,37 @@ def install_scroll_containment(app) -> ScrollContainment:
     f = ScrollContainment(app)
     app.installEventFilter(f)
     return f
+
+
+def coins_icon(size: int = 18) -> QIcon:
+    """A small stack of gold coins, for Donate. Painted, so it's sharp at any scale."""
+    scale = 3  # drawn large, shown small
+    s = size * scale
+    pm = QPixmap(s, s)
+    pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    w, h = s * 0.74, s * 0.24  # one coin seen from the side: an ellipse on a short rim
+    rim = s * 0.09
+    edge, face, shine = QColor("#9A6414"), QColor("#F2C14E"), QColor("#FBE3A0")
+    side = QColor("#D69A2D")
+    for i, dx in enumerate((0.0, -0.05, 0.04)):  # bottom coin first, a little uneven
+        x = (s - w) / 2 + dx * s
+        y = s - h - rim - i * (rim + s * 0.1) - s * 0.03
+        p.setPen(QPen(edge, scale * 0.8))
+        p.setBrush(side)
+        body = QPainterPath()
+        body.moveTo(x, y + h / 2)
+        body.lineTo(x, y + h / 2 + rim)
+        body.arcTo(QRectF(x, y + rim, w, h), 180, 180)
+        body.lineTo(x + w, y + h / 2)
+        body.closeSubpath()
+        p.drawPath(body)
+        p.setBrush(face)
+        p.drawEllipse(QRectF(x, y, w, h))
+        p.setPen(QPen(shine, scale * 0.8))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawEllipse(QRectF(x + w * 0.2, y + h * 0.22, w * 0.6, h * 0.56))
+    p.end()
+    pm.setDevicePixelRatio(scale)
+    return QIcon(pm)

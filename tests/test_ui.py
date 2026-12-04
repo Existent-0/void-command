@@ -695,3 +695,28 @@ def _call(fn):
         return fn(), None
     except Exception as exc:
         return None, exc
+
+
+def test_referral_and_donate_in_the_corner(service, qapp, monkeypatch):
+    import webbrowser
+
+    import dudecmd
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.main_window import MainWindow
+    from dudecmd.ui.theme import load_theme
+
+    w = MainWindow(service, Bridge(service), load_theme("void"))
+    assert dudecmd.REFERRAL_CODE in w.referral.text()
+    w.copy_referral()
+    from PySide6.QtGui import QGuiApplication
+
+    assert QGuiApplication.clipboard().text() == dudecmd.REFERRAL_CODE
+    opened = []
+    monkeypatch.setattr(webbrowser, "open", opened.append)
+    monkeypatch.setattr(dudecmd, "DONATE_URL", "")
+    w.donate_btn.click()
+    assert opened == [] and "aren't set up" in w.message_label.text()
+    monkeypatch.setattr(dudecmd, "DONATE_URL", "https://www.paypal.com/donate/?x")
+    w.donate()
+    assert opened == ["https://www.paypal.com/donate/?x"]
+    w.close()

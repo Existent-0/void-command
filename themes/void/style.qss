@@ -289,3 +289,10 @@ QLabel#calloutTitle {
     background: transparent; border: none;
 }
 QLabel#calloutText { color: {text}; background: transparent; border: none; }
+
+/* Bottom-right corner: referral code and Donate, quiet until hovered */
+QPushButton#statusLink {
+    background: transparent; border: 1px solid transparent; border-radius: 4px;
+    color: {muted}; padding: 1px 8px; min-height: 0;
+}
+QPushButton#statusLink:hover { color: {accent_light}; border-color: {border}; background: {raised}; }

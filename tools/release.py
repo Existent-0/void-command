@@ -56,8 +56,20 @@ DEFAULT_MODELS = ("tiny.en", "base.en")  # Light and Standard; Accurate is too b
 # -- stage ------------------------------------------------------------------------------
 
 
+def release_blockers(version: str = __version__) -> list[str]:
+    """Things that must be done before this version can ship."""
+    import dudecmd
+
+    out = []
+    if int(version.split(".")[0]) >= 1 and not dudecmd.donations_ready():
+        out.append("Set DONATE_URL in dudecmd/__init__.py (your PayPal link) before 1.0.")
+    return out
+
+
 def cmd_stage(args) -> None:
     """dist/VoidCommand (+ VoidUpdater.exe) + assets, themes, models -> out/stage."""
+    for problem in release_blockers():
+        sys.exit(problem)
     dist = Path(args.dist)
     stage = Path(args.out)
     if stage.exists():

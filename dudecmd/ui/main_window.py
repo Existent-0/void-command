@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QObject, QRectF, Qt, QTimer
+from PySide6.QtCore import QEvent, QObject, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QCloseEvent, QColor, QFont, QKeySequence, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
@@ -267,6 +267,7 @@ class MainWindow(QMainWindow):
         menu.addAction(self._shortcut("Take the Tour", self.tour))
         menu.addAction(self._shortcut("Check for Updates…", self.check_updates))
         menu.addAction(self._shortcut("About Void Command", self.about))
+        menu.addAction(self._shortcut("Donate…", self.donate))
         menu.addAction(self._shortcut("Exit", self.quit_app, "Ctrl+Q"))
         self.file_btn = QToolButton()
         self.file_btn.setObjectName("navFile")
@@ -352,6 +353,27 @@ class MainWindow(QMainWindow):
         self._message_timer.setSingleShot(True)
         self._message_timer.timeout.connect(lambda: self.message_label.setText(""))
         sb.addPermanentWidget(self.latency_label)
+        # Bottom-right: the creator's referral code (click to copy) and Donate.
+        from dudecmd import REFERRAL_CODE
+        from dudecmd.ui.widgets.common import coins_icon
+
+        self.referral = QPushButton(f"Referral: {REFERRAL_CODE}")
+        self.referral.setObjectName("statusLink")
+        self.referral.setToolTip(
+            "New to Star Citizen? Use this referral code when you sign up. Click to copy it."
+        )
+        self.referral.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.referral.clicked.connect(self.copy_referral)
+        self.donate_btn = QPushButton()
+        self.donate_btn.setObjectName("statusLink")
+        self.donate_btn.setIcon(coins_icon(18))
+        self.donate_btn.setIconSize(QSize(18, 18))
+        self.donate_btn.setToolTip("Donate: if Void Command helps you, you can say thanks")
+        self.donate_btn.setAccessibleName("Donate")
+        self.donate_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.donate_btn.clicked.connect(self.donate)
+        sb.addPermanentWidget(self.referral)
+        sb.addPermanentWidget(self.donate_btn)
 
     # -- events from the service --
     def _state(self, s: str) -> None:
@@ -608,6 +630,25 @@ class MainWindow(QMainWindow):
 
         self._tour = Tour(self)
         self._tour.start()
+
+    def copy_referral(self) -> None:
+        from PySide6.QtGui import QGuiApplication
+
+        from dudecmd import REFERRAL_CODE
+
+        QGuiApplication.clipboard().setText(REFERRAL_CODE)
+        self._message(f"Copied the referral code {REFERRAL_CODE}.")
+
+    def donate(self) -> None:
+        """Open the donation page in the browser."""
+        import dudecmd
+
+        if not dudecmd.donations_ready():
+            self._message("Donations aren't set up yet. Thanks for thinking of it!")
+            return
+        import webbrowser
+
+        webbrowser.open(dudecmd.DONATE_URL)
 
     def about(self) -> None:
         from dudecmd.ui.about import AboutDialog

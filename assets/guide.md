@@ -99,7 +99,6 @@ A sequence presses several actions in order from one command. For example, "atta
 - Select a step to change how long its key is held and how long Void Command waits before the next step. Any step can hold its key for up to 30 seconds, even one that's normally a quick tap, so you can hold forward to fly for a while. New steps start with the times from **Settings › Preferences**.
 - **Record** turns the keys you press into steps. Press **Start Recording**, press your keys the way you would in the game (you can switch to Star Citizen while it records), then come back and press **Stop Recording**. Each key becomes a step for the action it's bound to, held as long as you held it, with the pause you left before the next key. Where one key does several things in the game, pick the one you meant. Keys show up in the list as you press them. Keys that aren't bound to anything are skipped. Once you stop, you can change how long each key is held and the wait after it right there, one at a time or all at once with **Set All Timings**.
 - Right-click a sequence in the list to enable, disable, duplicate, export or delete it. Select several with Ctrl or Shift to do the same to all of them at once.
-- **Undo** and **Redo** (Ctrl+Z and Ctrl+Y) step back and forward through your changes to sequences, including a deleted sequence.
 
 To try a sequence out, say its command in the game, or on the Diagnostics page with Test Mode on.
 
@@ -294,7 +293,7 @@ Your commands are saved in a command set, a small file in your Documents folder 
 - **Save As** saves your current set under a new name and keeps working in the copy.
 - **Export a Copy** saves a copy somewhere else, such as your desktop, without switching to it.
 
-Changes are saved as you go, so there's no need to press Save unless you want to be sure.
+Changes are saved as you go, so there's no need to press Save unless you want to be sure. Made a mistake? **Undo** and **Redo** in the **File** menu step back and forward through your changes to commands and sequences, even a deleted sequence. Opening another set starts the history over.
 
 ## Keyboard Shortcuts
 
@@ -305,6 +304,8 @@ Changes are saved as you go, so there's no need to press Save unless you want to
 | F5 | Refresh your keybinds from Star Citizen |
 | Ctrl+N | New command set |
 | Ctrl+O | Open a command set |
+| Ctrl+Z | Undo |
+| Ctrl+Y or Ctrl+Shift+Z | Redo |
 | Ctrl+S | Save |
 | Ctrl+Shift+S | Save As |
 | Ctrl+1 / Ctrl+2 / Ctrl+3 | Commands / Sequences / Diagnostics |

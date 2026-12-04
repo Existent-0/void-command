@@ -177,6 +177,10 @@ class MainWindow(QMainWindow):
         self.test_tab.phrases_changed.connect(self.commands_tab.reload)
         self.sequences_tab.show_action.connect(self.show_action)
         self.test_tab.phrases_changed.connect(self.sequences_tab.reload)
+        from dudecmd.ui.history import History
+
+        self.history = History(service, self)
+        self.history.restored.connect(self._undone)
 
         lay.addWidget(self._topbar())
         from dudecmd.ui.update_banner import UpdateBanner
@@ -289,6 +293,15 @@ class MainWindow(QMainWindow):
         h.addSpacing(16)
 
         menu = QMenu(self)
+        # A text box that has the keyboard keeps Ctrl+Z for its own typing.
+        self.undo_action = self._shortcut("Undo", self.history.undo, "Ctrl+Z")
+        self.redo_action = self._shortcut("Redo", self.history.redo, "Ctrl+Y")
+        self.redo_action.setShortcuts([QKeySequence("Ctrl+Y"), QKeySequence("Ctrl+Shift+Z")])
+        menu.addAction(self.undo_action)
+        menu.addAction(self.redo_action)
+        self.history.changed.connect(self._show_undo)
+        self._show_undo()
+        menu.addSeparator()
         menu.addAction(self._shortcut("New Command Set…", self.new_set, "Ctrl+N"))
         menu.addAction(self._shortcut("Open Command Set…", self.open_set, "Ctrl+O"))
         menu.addSeparator()
@@ -485,6 +498,30 @@ class MainWindow(QMainWindow):
         for o in (self.test_overlay, self.muted_overlay):
             if o.isVisible():
                 o.raise_()
+
+    def _show_undo(self) -> None:
+        self.undo_action.setEnabled(self.history.can_undo())
+        self.redo_action.setEnabled(self.history.can_redo())
+
+    def _undone(self, before, after) -> None:
+        """Undo or Redo: refresh both pages and go to the one whose content changed."""
+        seqs = before.sequences != after.sequences
+        cmds = before.commands != after.commands or before.mode != after.mode
+        self.commands_tab.reload()
+        if seqs:
+            self.sequences_tab.after_undo(before, after)
+        else:
+            self.sequences_tab.reload()
+        if cmds and not seqs:
+            old = {c.id: c for c in before.commands}
+            new = {c.id: c for c in after.commands}
+            edited = [c for i, c in {**old, **new}.items() if old.get(i) != new.get(i)]
+            aid = edited[0].action_id if edited else None
+            if aid and aid != self.commands_tab.editor.action_id:
+                self.commands_tab.reveal(aid)
+            self.tabs.setCurrentWidget(self.commands_tab)
+        elif seqs and not cmds:
+            self.tabs.setCurrentWidget(self.sequences_tab)
 
     def _reload_pages(self) -> None:
         self.commands_tab.reload()

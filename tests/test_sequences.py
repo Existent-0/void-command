@@ -578,43 +578,60 @@ def test_hold_time_ms_or_seconds(qapp):
     assert not box.seconds() and box.value() == 3000
 
 
-def test_sequences_undo_and_redo(service, qapp):
+def test_undo_and_redo_cover_sequences_and_commands(service, qapp):
+    from dudecmd.store.commands import CommandSet
     from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.history import History
     from dudecmd.ui.sequences_tab import SequencesTab
 
     tab = SequencesTab(service, Bridge(service))
-    assert not tab.undo_btn.isEnabled() and not tab.redo_btn.isEnabled()
+    history = History(service)
+    history.restored.connect(tab.after_undo)
+    assert not history.can_undo() and not history.can_redo()
     tab.new_sequence()
     ed = tab.editor
     ed._insert([act(SELF_DESTRUCT), act(GEAR)])
     seq_id = service.commands.sequences[0].id
-    assert len(service.commands.sequences[0].steps) == 2
     ed.steps.setCurrentRow(1)
     ed._remove_step()
     assert len(service.commands.sequences[0].steps) == 1
 
-    tab.undo()  # the removed step comes back, in the editor too
+    history.undo()  # the removed step comes back, in the editor too
     assert [s.action_id for s in service.commands.sequences[0].steps] == [SELF_DESTRUCT, GEAR]
     assert ed.seq is service.commands.sequences[0] and ed.steps.count() == 2
-    assert tab.redo_btn.isEnabled()
-    tab.redo()
+    assert history.can_redo()
+    history.redo()
     assert len(service.commands.sequences[0].steps) == 1
-    tab.undo()
+    history.undo()
 
     # Deleting a whole sequence can be undone, and the editor shows it again.
     tab.delete([service.commands.sequences[0]], ask=False)
     assert not service.commands.sequences and ed.seq is None
-    tab.undo()
+    history.undo()
     assert service.commands.sequences[0].id == seq_id and ed.seq.id == seq_id
     assert len(ed.seq.steps) == 2
 
-    # A new change after undoing drops what could have been redone.
-    tab.undo()
-    assert tab.redo_btn.isEnabled()
-    ed._add_wait()
-    assert not tab.redo_btn.isEnabled()
+    # Commands are in the same history. Use counts aren't edits and survive an undo.
+    cmd = service.commands.add(GEAR, ["gear down"])
+    service.commands_changed()
+    cmd.uses = 7
+    service.commands_changed()  # only the count changed: nothing new to undo
+    service.commands.get(cmd.id).phrases.append("wheels")
+    service.commands_changed()
+    history.undo()
+    back = service.commands.get(cmd.id)
+    assert back.phrases == ["gear down"] and back.uses == 7
+    history.undo()
+    assert service.commands.get(cmd.id) is None
 
-    # Undo all the way back to before the sequence existed.
-    while tab.undo_btn.isEnabled():
-        tab.undo()
-    assert not service.commands.sequences
+    # A new change after undoing drops what could have been redone.
+    assert history.can_redo()
+    ed._add_wait()
+    assert not history.can_redo()
+
+    # Opening another command set starts a fresh history.
+    assert history.can_undo()
+    service.use_set(CommandSet(name="Other"), service.commands_path.with_name("other.json"))
+    assert not history.can_undo() and not history.can_redo()
+    history.undo()
+    assert service.commands.name == "Other" and not service.commands.sequences

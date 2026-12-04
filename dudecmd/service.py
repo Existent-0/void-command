@@ -108,6 +108,7 @@ def is_game_focused() -> bool | None:
 class VoiceService:
     def __init__(self, config: dict) -> None:
         self.config = config
+        self.change_hooks: list = []  # called after every edit to the command set (Undo)
         self.index: ActionIndex = empty_index()
         self.index_error: str | None = None
         self.commands_path: Path = active_set_path(config)
@@ -637,6 +638,8 @@ class VoiceService:
         self.save()
         if self.pipeline is not None:
             self.pipeline.reload_phrases()
+        for hook in self.change_hooks:
+            hook()
 
     def use_set(self, commands: CommandSet, path: Path) -> None:
         self.commands, self.commands_path = commands, Path(path)
@@ -645,6 +648,8 @@ class VoiceService:
         self.save()
         if self.pipeline is not None:
             self.pipeline.set_commands(commands)
+        for hook in self.change_hooks:  # a new set: Undo starts over
+            hook()
 
     def save_copy(self, path: Path) -> None:
         """Write a backup copy of the current set; keep working in the current file."""

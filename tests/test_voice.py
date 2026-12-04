@@ -681,7 +681,9 @@ def test_cast2_lines_batches_and_captions():
     assert vl.caption("[Calm, dry] Done,  sir.") == "Done, sir."
     try:
         vl.use_cast("cast2")
-        assert set(vl.PACKS) == packs and vl.BATCH == 5
+        assert set(vl.PACKS) == packs and vl.BATCH == 0  # one take per kind of line
+        assert vl.batches(list(range(12))) == [("", list(range(12)))]
+        vl.BATCH = 5
         parts = vl.batches(list(range(12)))
         assert [s for s, _ in parts] == ["_a", "_b", "_c"] and parts[-1][1] == [10, 11]
     finally:

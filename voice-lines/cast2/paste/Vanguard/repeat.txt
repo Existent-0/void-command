@@ -1,0 +1,69 @@
+[Stern] Repeat yourself.
+
+[long pause]
+
+[Deep, impatient] Speak clearly.
+
+[long pause]
+
+[Gravelly] I did not understand.
+
+[long pause]
+
+[Commanding] Again.
+
+[long pause]
+
+[Grave] Your words were unclear.
+
+[long pause]
+
+[Stern] State your order plainly.
+
+[long pause]
+
+[Low, firm] Say it again.
+
+[long pause]
+
+[Irritated growl] What?
+
+[long pause]
+
+[Deep] That is not an order I know.
+
+[long pause]
+
+[Commanding] Speak up.
+
+[long pause]
+
+[Stern] Unclear. Repeat.
+
+[long pause]
+
+[Heavy sigh] Again. Clearly this time.
+
+[long pause]
+
+[Grave] I heard nothing worth answering.
+
+[long pause]
+
+[Low] Your command was lost.
+
+[long pause]
+
+[Stern] Say again.
+
+[long pause]
+
+[Impatient] Do not mumble.
+
+[long pause]
+
+[Deep] I await a clear order.
+
+[long pause]
+
+[Gravelly] Repeat the command.

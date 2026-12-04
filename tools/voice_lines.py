@@ -281,26 +281,34 @@ def cmd_import(args) -> None:
                             f"{len(part)}. Check the pauses, or generate it again."
                         )
                     takes += got
-            elif singles:
-                takes = [pp.decode(singles[k]) for k in sorted(singles)]
             else:
                 take = _find_take(src, clip)
-                if take is None:
+                takes = []
+                if take is not None:
+                    audio = pp.decode(take)
+                    takes = pp.split_on_silence(audio, expected=len(expected) or None)
+                    if expected and len(takes) != len(expected):
+                        problems.append(
+                            f"{pack}/{clip}: found {len(takes)} lines in {take.name}, "
+                            f"expected {len(expected)}. Check the pauses between lines."
+                        )
+                    elif expected and pp.split_margin(audio, len(expected)) < 1.3:
+                        problems.append(
+                            f"{pack}/{clip}: the breaks between lines in {take.name} are "
+                            "barely longer than pauses inside lines; listen to check the split."
+                        )
+                if singles and (take is None or len(takes) == len(expected)):
+                    # Lines redone one at a time (confirmed_7.mp3) replace that line.
+                    if take is None:
+                        takes = [pp.decode(singles[k]) for k in sorted(singles)]
+                    else:
+                        for n, path in singles.items():
+                            if 1 <= n <= len(takes):
+                                takes[n - 1] = pp.decode(path)
+                if not takes:
                     if expected:
                         problems.append(f"{pack}/{clip}: no recording found")
                     continue
-                audio = pp.decode(take)
-                takes = pp.split_on_silence(audio, expected=len(expected) or None)
-                if expected and len(takes) != len(expected):
-                    problems.append(
-                        f"{pack}/{clip}: found {len(takes)} lines in {take.name}, "
-                        f"expected {len(expected)}. Check the pauses between lines."
-                    )
-                elif expected and pp.split_margin(audio, len(expected)) < 1.3:
-                    problems.append(
-                        f"{pack}/{clip}: the breaks between lines in {take.name} are barely "
-                        "longer than pauses inside lines; listen to check the split."
-                    )
             clips_out[clip] = [pp.process(t, radio_filter=args.radio) for t in takes]
         if not clips_out.get("confirmed") or not clips_out.get("repeat"):
             problems.append(f"{pack}: needs at least confirmed and repeat; skipped")

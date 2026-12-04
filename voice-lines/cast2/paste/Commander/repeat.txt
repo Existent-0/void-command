@@ -1,0 +1,61 @@
+[Polite] I beg your pardon?
+
+[long pause]
+
+[Courteous] Once more, sir?
+
+[long pause]
+
+[Measured] I didn't quite catch that.
+
+[long pause]
+
+[Calm] Say again, please.
+
+[long pause]
+
+[Dry] I'm afraid that eluded me.
+
+[long pause]
+
+[Polished] Could you repeat that?
+
+[long pause]
+
+[Courteous] Sorry, sir?
+
+[long pause]
+
+[Composed] Not understood.
+
+[long pause]
+
+[Dry wit] I don't believe that was English, sir.
+
+[long pause]
+
+[Measured] Again, if you would.
+
+[long pause]
+
+[Polite] Pardon?
+
+[long pause]
+
+[Calm] I missed that, sir.
+
+[long pause]
+
+[Refined] Would you mind repeating that?
+
+[long pause]
+
+[Dry] Unclear, I'm afraid.
+
+[long pause]
+
+[Courteous] One more time, please.
+
+[long pause]
+
+[Composed] I didn't recognise that order.

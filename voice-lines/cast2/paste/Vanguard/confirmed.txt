@@ -1,0 +1,101 @@
+[Deep, grave] It is done.
+
+[long pause]
+
+[Commanding] Done.
+
+[long pause]
+
+[Low, firm] Acknowledged.
+
+[long pause]
+
+[Stern] As you command.
+
+[long pause]
+
+[Gravelly] Executed.
+
+[long pause]
+
+[Heavy, resolute] It shall be done.
+
+[long pause]
+
+[Deep] Understood.
+
+[long pause]
+
+[Grim satisfaction] Good.
+
+[long pause]
+
+[Stern] Without delay.
+
+[long pause]
+
+[Low, powerful] Complete.
+
+[long pause]
+
+[Proud] A worthy order.
+
+[long pause]
+
+[Gravelly] Confirmed.
+
+[long pause]
+
+[Grave] It is finished.
+
+[long pause]
+
+[Commanding] Proceeding.
+
+[long pause]
+
+[Stern approval] Acceptable.
+
+[long pause]
+
+[Deep] Done. Without hesitation.
+
+[long pause]
+
+[Resolute] It is seen to.
+
+[long pause]
+
+[Low growl] Carried out.
+
+[long pause]
+
+[Heavy] Your order stands.
+
+[long pause]
+
+[Proud] Swiftly done.
+
+[long pause]
+
+[Grave] So it is.
+
+[long pause]
+
+[Commanding] Affirmative.
+
+[long pause]
+
+[Stern] Executed with honor.
+
+[long pause]
+
+[Deep, satisfied] Good. It is complete.
+
+[long pause]
+
+[Resolute] Your will is done.
+
+[long pause]
+
+[Low, firm] At once.

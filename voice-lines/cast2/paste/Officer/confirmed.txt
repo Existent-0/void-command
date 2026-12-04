@@ -1,0 +1,93 @@
+[Crisp] Confirmed.
+
+[long pause]
+
+[Professional] Acknowledged.
+
+[long pause]
+
+[Brisk] Done.
+
+[long pause]
+
+[Composed] Copy.
+
+[long pause]
+
+[Efficient] Executing.
+
+[long pause]
+
+[Firm] Understood.
+
+[long pause]
+
+[Crisp] Order received.
+
+[long pause]
+
+[Calm] Complete.
+
+[long pause]
+
+[Professional] On it.
+
+[long pause]
+
+[Brisk] Right away.
+
+[long pause]
+
+[Composed] Carried out.
+
+[long pause]
+
+[Crisp] Affirmative.
+
+[long pause]
+
+[Efficient] Handled.
+
+[long pause]
+
+[Calm] Done, Captain.
+
+[long pause]
+
+[Professional] Roger.
+
+[long pause]
+
+[Firm] Proceeding.
+
+[long pause]
+
+[Composed] As ordered.
+
+[long pause]
+
+[Crisp] Copy that.
+
+[long pause]
+
+[Efficient] Complete. Standing by.
+
+[long pause]
+
+[Professional] Confirmed, Captain.
+
+[long pause]
+
+[Brisk] Underway.
+
+[long pause]
+
+[Calm] Taken care of.
+
+[long pause]
+
+[Crisp] Aye.
+
+[long pause]
+
+[Composed] Done. Next?

@@ -21,7 +21,7 @@ In the app these map to the clip names `confirmed` (affirmative), `repeat` (misu
 ## What's in this folder
 
 - `lines.csv` is every line, the one place to edit. After editing, run `.venv\Scripts\python tools\voice_lines.py --cast cast2 scripts` to rebuild `paste/`.
-- `paste/<Pack>/<clip>_<letter>.txt` holds five lines per file, ready to paste: `confirmed_a.txt` is lines 1–5, `confirmed_b.txt` is lines 6–10, and so on. That's 105 files in all.
+- `paste/<Pack>/<clip>.txt` holds every line of one kind for one character, ready to paste: `confirmed.txt`, `repeat.txt`, `aborted.txt` and `unavailable.txt`. That's 36 files in all, and the longest is about 1,600 characters.
 - `cast.json` holds each character's description in the app and its longest sensible clip length.
 - `voices.json` holds voice IDs and settings, used only by the API route.
 - `recordings/<Pack>/` is where your downloads go (not committed to git).
@@ -121,16 +121,16 @@ v4 has no `<break>` tag (that was the old model). Pauses come from tags, punctua
 
 Choose one of two routes. Both end at the same import.
 
-### Route A: the web page, five lines at a time (no code)
+### Route A: the web page, one kind of line at a time (no code)
 
-About 105 generations in all, 11 or 12 per character.
+Four generations per character, 36 in all.
 
-1. Open `paste/<Pack>/confirmed_a.txt`, copy all of it, and paste it into Text to Speech with that character's voice.
+1. Open `paste/<Pack>/confirmed.txt`, copy all of it, and paste it into Text to Speech with that character's voice.
 2. Generate and listen. Regenerate if a tag gets read aloud (it happens now and then), a line sounds off, or the gaps between lines are short.
-3. Download it and save it as `recordings/<Pack>/confirmed_a.mp3`: the same name as the text file, with the audio extension. MP3 or WAV both work.
-4. Carry on through `_b`, `_c` … then `repeat_*`, `unavailable_a` and `aborted_a`.
+3. Download it and save it as `recordings/<Pack>/confirmed.mp3`. ElevenLabs gives downloads a long name, so rename it to match the text file. MP3 or WAV both work.
+4. Do the same for `repeat`, `aborted` and `unavailable`.
 
-If a batch keeps misbehaving, record its five lines one at a time instead and name them by line number: for `confirmed_b`, that's `confirmed_6.mp3` … `confirmed_10.mp3`. Once all five are there, the importer uses them in place of that batch and keeps using the other batch files as normal.
+If one line in a long take comes out wrong, you don't have to redo the whole take. Generate just that line and save it by its number: the 7th confirmed line is `confirmed_7.mp3`. The importer swaps it in for line 7 and keeps the rest of the take.
 
 ### Route B: dial in on the web, generate with one command
 
@@ -157,7 +157,7 @@ The whole cast is about 13,600 characters of text, tags included. ElevenLabs may
 
 - Each character with recordings becomes a pack in `assets/voices/<pack>/`, with captions taken from the lines minus their tags.
 - Every clip is trimmed, levelled to about −16 LUFS, peak-limited and saved as 48 kHz WAV.
-- It reports any batch where it found a different number of lines than expected, and any clip that runs longer than that character's limit in `cast.json`.
+- It reports any take where it found a different number of lines than expected, and any clip that runs longer than that character's limit in `cast.json`.
 - Add `--radio` for radio-filtered copies, e.g. "Comms (Radio)".
 - The new **Commander** and **Officer** replace the old packs of the same name. Burnout, Deckhand and Ops stay until we decide what to do with them.
 

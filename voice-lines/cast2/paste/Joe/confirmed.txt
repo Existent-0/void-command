@@ -1,0 +1,117 @@
+[Matter-of-fact] Done.
+
+[long pause]
+
+[Casual] Got it.
+
+[long pause]
+
+[Flat] Yep.
+
+[long pause]
+
+[Neutral] Okay, done.
+
+[long pause]
+
+[Casual] On it.
+
+[long pause]
+
+[Plain] Sure.
+
+[long pause]
+
+[Matter-of-fact] Handled.
+
+[long pause]
+
+[Casual] Alright.
+
+[long pause]
+
+[Neutral] There you go.
+
+[long pause]
+
+[Flat] Yeah, done.
+
+[long pause]
+
+[Practical] Taken care of.
+
+[long pause]
+
+[Casual] Okay.
+
+[long pause]
+
+[Matter-of-fact] All set.
+
+[long pause]
+
+[Plain] Sure thing.
+
+[long pause]
+
+[Easy] No problem.
+
+[long pause]
+
+[Neutral] Did it.
+
+[long pause]
+
+[Casual] Yep, got it.
+
+[long pause]
+
+[Matter-of-fact] That's done.
+
+[long pause]
+
+[Brief] Okay. Next.
+
+[long pause]
+
+[Practical] Easy enough.
+
+[long pause]
+
+[Casual] You got it.
+
+[long pause]
+
+[Flat] Done deal.
+
+[long pause]
+
+[Neutral] Alright, that's set.
+
+[long pause]
+
+[Casual] Copy.
+
+[long pause]
+
+[Matter-of-fact] Okay, doing it.
+
+[long pause]
+
+[Plain] Can do.
+
+[long pause]
+
+[Easy] Yep, no problem.
+
+[long pause]
+
+[Neutral] Right.
+
+[long pause]
+
+[Casual] Sorted.
+
+[long pause]
+
+[Matter-of-fact] Okay. Finished.

@@ -1,7 +1,8 @@
 """The Settings sidebar: the pages, and under a page, its sections.
 
 Click a page to open it. Its sections slide open underneath (or stay closed, if the player
-turned that off; the small arrow on the right opens them by hand). Click a section to jump
+turned that off; the small arrow on the right opens and closes them by hand). Open
+sections stay open until the player closes them. Click a section to jump
 straight to it. As you scroll a page, the section you're in lights up. Rows are counted by
 page, like a plain list (item(row), currentRow(), currentRowChanged), so callers don't
 need to know about the sections.
@@ -113,6 +114,7 @@ class SettingsNav(QTreeWidget):
         self._jumping = False
         self._stack: QStackedWidget | None = None
         self._cards: dict[int, list] = {}
+        self._shut: set[int] = set()  # pages whose sections the player closed
         self._turn: dict[int, float] = {}  # rows sliding open or closed: how far open
         self._full: dict[int, list[QSize]] = {}  # their sections' full sizes
         self._anim: QVariantAnimation | None = None
@@ -201,8 +203,10 @@ class SettingsNav(QTreeWidget):
         if it is None or not self.has_sections(it):
             return
         if self.is_open(row) and self._turn.get(row, 1.0) >= 0.5:
+            self._shut.add(row)
             self._slide(opening=[], closing=[row])
         else:
+            self._shut.discard(row)
             self._hide_missing(row)
             self._slide(opening=[row], closing=[])
 
@@ -232,12 +236,15 @@ class SettingsNav(QTreeWidget):
         if row != self._row:
             self._row = row
             self._hide_missing(row)
-            want = self.auto_open or parent is not None
-            opening = [row] if want and not self.is_open(row) else []
-            closing = [i for i in range(self.count()) if i != row and self.is_open(i)]
-            self._slide(opening, closing)
+            # Open pages stay open until the player closes them; a page they closed stays
+            # closed until they open it again (picking one of its sections does that).
+            want = (self.auto_open and row not in self._shut) or parent is not None
+            if want and not self.is_open(row):
+                self._shut.discard(row)
+                self._slide(opening=[row], closing=[])
             self.currentRowChanged.emit(row)
         elif parent is not None and not self.is_open(row):
+            self._shut.discard(row)
             self._slide(opening=[row], closing=[])
         if not self._quiet:
             index = parent.indexOfChild(cur) if parent is not None else -1

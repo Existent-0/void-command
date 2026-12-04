@@ -14,7 +14,6 @@ from PySide6.QtWidgets import (
     QLabel,
     QScrollArea,
     QStyle,
-    QVBoxLayout,
     QWidget,
 )
 
@@ -37,61 +36,6 @@ def label(text: str = "", name: str | None = None, wrap: bool = False) -> QLabel
     # boxes and text below it.
     w.setIndent(0)
     return w
-
-
-class BellIcon(QWidget):
-    """A small bell on a soft accent circle: "worth knowing". Drawn in the theme's colours,
-    so it follows high contrast too."""
-
-    def __init__(self, size: int = 34, parent=None) -> None:
-        super().__init__(parent)
-        self.setFixedSize(size, size)
-        self.setAccessibleName("Tip")
-
-    def paintEvent(self, _e) -> None:
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        s = float(self.width())
-        ring = QColor(PALETTE["accent"])
-        ring.setAlpha(70)
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(ring)
-        p.drawEllipse(QRectF(0, 0, s, s))
-        bell = QColor(PALETTE["accent_light"] if "accent_light" in PALETTE else PALETTE["text"])
-        p.setBrush(bell)
-        u = s / 34  # drawn on a 34 px grid
-        path = QPainterPath()
-        path.moveTo(9 * u, 22 * u)
-        path.cubicTo(11 * u, 20 * u, 11 * u, 17 * u, 11 * u, 15 * u)
-        path.cubicTo(11 * u, 10.5 * u, 13.5 * u, 8 * u, 17 * u, 8 * u)
-        path.cubicTo(20.5 * u, 8 * u, 23 * u, 10.5 * u, 23 * u, 15 * u)
-        path.cubicTo(23 * u, 17 * u, 23 * u, 20 * u, 25 * u, 22 * u)
-        path.closeSubpath()
-        p.drawPath(path)
-        p.drawRoundedRect(QRectF(8 * u, 21.5 * u, 18 * u, 2.6 * u), 1.3 * u, 1.3 * u)
-        p.drawEllipse(QRectF(14.8 * u, 24.2 * u, 4.4 * u, 4.4 * u))
-        p.setPen(QPen(bell, 1.6 * u, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        p.drawLine(int(17 * u), int(6 * u), int(17 * u), int(8 * u))
-
-
-def callout(title: str, text: str) -> QFrame:
-    """A tip that should stand out: bell icon, bold title, then the text (rich text ok)."""
-    box = QFrame()
-    box.setObjectName("callout")
-    lay = QHBoxLayout(box)
-    lay.setContentsMargins(12, 10, 12, 10)
-    lay.setSpacing(12)
-    lay.addWidget(BellIcon(), 0, Qt.AlignmentFlag.AlignTop)
-    col = QVBoxLayout()
-    col.setSpacing(2)
-    col.addWidget(label(title, "calloutTitle"))
-    body = label(text, "calloutText", wrap=True)
-    body.setTextFormat(Qt.TextFormat.RichText)
-    col.addWidget(body)
-    lay.addLayout(col, 1)
-    box.setAccessibleName(title)
-    box.setAccessibleDescription(text)
-    return box
 
 
 FIELD_LABEL_W = 104  # the label column in the Command and Sequence editors

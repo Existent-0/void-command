@@ -148,7 +148,8 @@ def test_preferences_and_keybinds_layout(service, qapp):  # noqa: F811
     assert d.pref_hold.specialValueText().endswith(" ms)")
     texts = [w.text() for w in d.findChildren(QLabel)]
     assert any("sub-optimal performance" in t for t in texts)
-    assert "User Settings" not in texts  # no card by that name
+    cards = [w.text() for w in d.findChildren(QLabel) if w.objectName() == "cardTitle"]
+    assert "User Settings" not in cards  # no card by that name
 
     # Push-to-Talk and Open Mic share the Listening page; hotkeys stay on Keybinds; how
     # keys are pressed and Risky Commands are Preferences.

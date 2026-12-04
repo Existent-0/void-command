@@ -27,7 +27,6 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QSpinBox,
-    QSplitter,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -861,11 +860,14 @@ class SequencesTab(QWidget):
             head.addWidget(b, 0, Qt.AlignmentFlag.AlignTop)
         lay.addLayout(head)
 
-        split = QSplitter(Qt.Orientation.Horizontal)
+        from dudecmd.ui.widgets.dock import DockSplitter, SideDock, VerticalTab
+
+        split = self.split = DockSplitter()
         left = QWidget()
         ll = QVBoxLayout(left)
-        ll.setContentsMargins(0, 0, 0, 0)
+        ll.setContentsMargins(4, 0, 4, 4)
         self.list = QTreeWidget()
+        self.list.setObjectName("sequenceList")
         self.list.setHeaderLabels(["Name", "Sequence Commands", "Steps", "On"])
         style_tree(self.list)
         self.list.setRootIsDecorated(False)
@@ -885,13 +887,24 @@ class SequencesTab(QWidget):
             wrap=True,
         )
         ll.addWidget(self.empty)
-        split.addWidget(left)
+        ui = service.config["ui"]
+        self.list_dock = SideDock(left, "Your Sequences", "left")
+        self.list_dock.toggled.connect(lambda on: ui.__setitem__("sequence_list_hidden", not on))
+        split.add_dock(self.list_dock, 480)
         self.editor = SequenceEditor(service)
         self.editor.changed.connect(self.refresh)
         self.editor.show_action.connect(self.show_action)
-        split.addWidget(self.editor)
+        self.dock = SideDock(self.editor, "Sequence Editor", "right")
+        self.dock.toggled.connect(lambda on: ui.__setitem__("sequence_editor_hidden", not on))
+        split.add_dock(self.dock, 620)
         split.setStretchFactor(0, 2)
         split.setStretchFactor(1, 3)
+        if ui.get("sequence_editor_hidden"):
+            self.dock.set_shown(False)
+        elif ui.get("sequence_list_hidden"):
+            self.list_dock.set_shown(False)
+        strip = VerticalTab.WIDTH
+        split.setSizes([480 if self.list_dock.shown else strip, 620 if self.dock.shown else strip])
         lay.addWidget(split, 1)
         bridge.index.connect(lambda _i: self.reload())
         self.reload()
@@ -931,6 +944,7 @@ class SequencesTab(QWidget):
             self.editor.show_sequence(seq)
 
     def new_sequence(self) -> None:
+        self.dock.set_shown(True)
         seq = self.service.commands.add_sequence("New Sequence")
         self.service.commands_changed()
         self.refresh()

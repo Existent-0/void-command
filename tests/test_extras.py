@@ -245,6 +245,7 @@ def test_category_views_and_docks(service, qapp):  # noqa: F811
     from dudecmd.ui.commands_tab import CommandsTab
 
     tab = CommandsTab(service, None)
+    tab.split.slide_ms = 0
     tab.resize(1300, 700)
     tab.show()
     assert tab.view == CATEGORIZED  # the default

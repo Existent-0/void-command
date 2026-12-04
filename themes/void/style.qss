@@ -264,7 +264,9 @@ QProgressBar#updateBar { max-height: 8px; }
 QFrame#editorDock { background: {surface}; border: 1px solid {hairline}; border-radius: 10px; }
 QFrame#editorDock QScrollArea#editorScroll { border: none; background: transparent; }
 QLabel#dockTitle { font-family: "{title_font}"; color: {text}; font-size: 12pt; font-weight: 600; }
-QFrame#editorDock QTreeWidget#categoryTree { border: none; background: transparent; }
+QFrame#editorDock QTreeWidget#categoryTree, QFrame#editorDock QTreeWidget#sequenceList {
+    border: none; background: transparent;
+}
 QTreeWidget#categoryTree::item { padding: 3px 14px 3px 8px; }
 QTreeWidget#categoryTree QHeaderView::section { padding: 6px 14px 6px 8px; }
 QPushButton#segment {
@@ -316,6 +318,16 @@ QLabel#calloutTitle {
     background: transparent; border: none;
 }
 QLabel#calloutText { color: {text}; background: transparent; border: none; }
+QLabel#calloutNote { color: {muted}; font-size: 9pt; background: transparent; border: none; }
+QLabel#stepNumber {
+    background: {accent_tint}; color: {accent_light}; border-radius: 10px;
+    font-size: 8pt; font-weight: 600;
+}
+QLabel#pathChip {
+    background: {surface}; color: {text}; border: 1px solid {border}; border-radius: 5px;
+    padding: 2px 7px;
+}
+QLabel#pathSep { color: {muted}; background: transparent; }
 
 /* Bottom-right corner: referral code and Donate, quiet until hovered */
 QPushButton#statusLink {

@@ -40,7 +40,6 @@ from dudecmd.ui.widgets.common import (
     FitScroll,
     LevelMeter,
     QtCall,
-    callout,
     label,
     note,
     row,
@@ -700,6 +699,9 @@ class SettingsDialog(QDialog):
         lay.addStretch(1)
         return w
 
+    def _talk_keys(self) -> list[str]:
+        return [trigger_label(t) for t in self.triggers.texts()]
+
     # -- Listening --
     def _listening(self) -> QWidget:
         w, lay = page(
@@ -725,15 +727,11 @@ class SettingsDialog(QDialog):
                 wrap=True,
             )
         )
-        bl.addWidget(
-            callout(
-                "Using Discord? Set Push to Mute",
-                "Give Discord's <b>Push to Mute</b> this same key, so your voice commands "
-                "don't go out to everyone in your channel. In Discord, go to <b>User "
-                "Settings › System › Custom Keybinds › Push to Mute</b> and press your "
-                "push-to-talk key.",
-            )
-        )
+        from dudecmd.ui.widgets.discord_tip import DiscordTip
+
+        self.discord_tip = DiscordTip(self._talk_keys())
+        self.triggers.changed.connect(lambda: self.discord_tip.set_keys(self._talk_keys()))
+        bl.addWidget(self.discord_tip)
         lay.addWidget(box)
 
         p = self.cfg["push_to_talk"]

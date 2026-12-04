@@ -156,7 +156,7 @@ Choose whether Void Command keeps running in the tray when you close the window,
 
 How you talk to Void Command. You can use both.
 
-- **Push-to-Talk:** the keys or buttons you hold while speaking. If you use Discord, set the same key as **Push to Mute** there (**User Settings › System › Custom Keybinds › Push to Mute**) so your voice commands don't go out to everyone in your channel.
+- **Push-to-Talk:** the keys or buttons you hold while speaking. If you use Discord with friends, give Discord's **Push to Mute** the same key (**User Settings › Keybinds › Add a Keybind**, pick Push to Mute, then press the key) so your voice commands don't go out to everyone in your channel. This only matters when Discord is on Voice Activity.
 - **How to talk:** hold the key while you talk, or press once to start and again to stop.
 - **Stop listening:** ends listening on its own once you've been quiet for the time you pick.
 - **Open Mic:** listens all the time without a key. It only accepts very close matches and stays quiet unless a command runs, but anything your mic picks up could still trigger one, so a headset works best.

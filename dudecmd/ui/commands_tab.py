@@ -8,27 +8,22 @@ Two ways to work, chosen per command set:
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics, QPainter
+from PySide6.QtCore import QEvent, QPoint, Qt, QTimer, Signal
+from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
-    QAbstractButton,
     QAbstractItemView,
     QButtonGroup,
     QCheckBox,
     QComboBox,
     QDialog,
     QDialogButtonBox,
-    QFrame,
     QHBoxLayout,
     QHeaderView,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
     QPushButton,
-    QSizePolicy,
     QSpinBox,
-    QSplitter,
-    QToolButton,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -59,6 +54,7 @@ from dudecmd.ui.widgets.common import (
     label,
     row,
 )
+from dudecmd.ui.widgets.dock import DockSplitter, SideDock, VerticalTab
 from dudecmd.ui.widgets.reply import ReplyPicker, main_voice_name
 from dudecmd.ui.widgets.resize import BoxGrip
 from dudecmd.ui.widgets.rows import KeycapLabel, set_icon, style_tree, theme_icon
@@ -755,122 +751,6 @@ class CommandEditor(FitScroll):
 # -- the tab -------------------------------------------------------------------------------
 
 
-class VerticalTab(QAbstractButton):
-    """The slim strip a hidden panel leaves behind: an arrow and a sideways label,
-    both centred in the strip. The whole strip is the button."""
-
-    WIDTH = 30
-    ARROW_H = 34
-
-    def __init__(self, text: str, arrow: str = "‹", parent=None) -> None:
-        super().__init__(parent)
-        self.setText(text)
-        self.arrow = arrow
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setFixedWidth(self.WIDTH)
-        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
-        self.setAttribute(Qt.WidgetAttribute.WA_Hover)
-
-    def sizeHint(self) -> QSize:  # noqa: N802
-        return QSize(self.WIDTH, 200)
-
-    def label_rect(self) -> QRect:
-        """Where the sideways label is drawn, in the strip's coordinates."""
-        f = QFont(self.font())
-        f.setBold(True)
-        fm = QFontMetrics(f)
-        tw = fm.horizontalAdvance(self.text())
-        th = fm.ascent() + fm.descent()
-        top = self.ARROW_H + max(6, (self.height() - self.ARROW_H - tw) // 2)
-        return QRect((self.width() - th) // 2, top, th, tw)
-
-    def paintEvent(self, _event) -> None:  # noqa: N802
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        hover = self.underMouse()
-        r = self.rect().adjusted(1, 1, -1, -1)
-        p.setPen(QColor(PALETTE["accent"] if hover else PALETTE["border"]))
-        p.setBrush(QColor(PALETTE["raised"] if hover else PALETTE["surface"]))
-        p.drawRoundedRect(r, 6, 6)
-        p.setPen(QColor(PALETTE["text"] if hover else PALETTE["accent_light"]))
-        f = QFont(self.font())
-        f.setBold(True)
-        big = QFont(f)
-        big.setPointSize(16)
-        p.setFont(big)
-        p.drawText(
-            QRect(0, 4, self.width(), self.ARROW_H - 4), Qt.AlignmentFlag.AlignCenter, self.arrow
-        )
-        # Turned a quarter clockwise, the text's ascent runs to the right of its baseline,
-        # so the baseline sits left of centre by half the glyph height.
-        p.setFont(f)
-        fm = QFontMetrics(f)
-        box = self.label_rect()
-        p.translate(box.left() + fm.descent(), box.top())
-        p.rotate(90)
-        p.drawText(0, 0, self.text())
-        p.end()
-
-
-class SideDock(QWidget):
-    """A panel with a header and a hide button. Hidden, it docks to a slim strip on its
-    edge of the page that says what it is; click the strip to bring it back."""
-
-    toggled = Signal(bool)  # True when shown
-
-    def __init__(self, body: QWidget, title: str, side: str = "right", parent=None) -> None:
-        super().__init__(parent)
-        self.body = body
-        self.side = side
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(0)
-        self.panel = QFrame()
-        self.panel.setObjectName("editorDock")
-        pl = QVBoxLayout(self.panel)
-        pl.setContentsMargins(0, 0, 0, 0)
-        pl.setSpacing(0)
-        head = QHBoxLayout()
-        head.setContentsMargins(14, 8, 8, 4)
-        self.title = label(title, "dockTitle")
-        head.addWidget(self.title)
-        head.addStretch(1)
-        self.hide_btn = QToolButton()
-        self.hide_btn.setObjectName("dockButton")
-        self.hide_btn.setText("›" if side == "right" else "‹")
-        edge = "right" if side == "right" else "left"
-        self.hide_btn.setToolTip(f"Hide the {title.lower()} (it stays docked on the {edge})")
-        self.hide_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.hide_btn.clicked.connect(lambda: self.set_shown(False))
-        head.addWidget(self.hide_btn)
-        pl.addLayout(head)
-        pl.addWidget(body, 1)
-        self.tab = VerticalTab(title, "‹" if side == "right" else "›")
-        self.tab.setToolTip(f"Show the {title.lower()}")
-        self.tab.clicked.connect(lambda: self.set_shown(True))
-        if side == "right":
-            lay.addWidget(self.panel, 1)
-            lay.addWidget(self.tab)
-        else:
-            lay.addWidget(self.tab)
-            lay.addWidget(self.panel, 1)
-        self.shown = True
-        self.tab.hide()
-
-    def set_shown(self, on: bool) -> None:
-        if on == self.shown:
-            return
-        self.shown = on
-        self.panel.setVisible(on)
-        self.tab.setVisible(not on)
-        if on:
-            self.setMinimumWidth(0)
-            self.setMaximumWidth(16777215)
-        else:
-            self.setFixedWidth(self.tab.width())
-        self.toggled.emit(on)
-
-
 class EditorDock(SideDock):
     """The command editor, docked on the right."""
 
@@ -929,9 +809,7 @@ class CommandsTab(QWidget):
         top.addWidget(self.add_btn)
         outer.addLayout(top)
 
-        split = QSplitter(Qt.Orientation.Horizontal)
-        split.setHandleWidth(12)
-        split.setChildrenCollapsible(False)  # dragging never snaps a panel shut
+        split = DockSplitter()
         self.split = split
         self.categories = QTreeWidget()
         self.categories.setObjectName("categoryTree")
@@ -1023,7 +901,7 @@ class CommandsTab(QWidget):
         self.actions.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         widths = ui.get("action_columns") or self.COLUMN_WIDTHS
         # Saved widths from older versions may be anything: keep each column sensible.
-        limits = {1: (120, 320), 2: (72, 140), 3: (64, 110)}
+        limits = {1: (80, 480), 2: (60, 280), 3: (50, 240)}
         for i, w in enumerate(widths[:4]):
             if i:
                 lo, hi = limits[i]
@@ -1051,9 +929,9 @@ class CommandsTab(QWidget):
 
         self.dock = EditorDock(self.editor)
         self.dock.toggled.connect(self._dock_toggled)
-        split.addWidget(self.cat_dock)
+        split.add_dock(self.cat_dock, 280)
         split.addWidget(center)
-        split.addWidget(self.dock)
+        split.add_dock(self.dock, 420)
         split.setStretchFactor(0, 0)
         split.setStretchFactor(1, 3)
         split.setStretchFactor(2, 2)
@@ -1110,27 +988,9 @@ class CommandsTab(QWidget):
 
     def _dock_toggled(self, shown: bool) -> None:
         self.service.config["ui"]["editor_hidden"] = not shown
-        self._resize_side(2, shown, 420)
 
     def _cat_dock_toggled(self, shown: bool) -> None:
         self.service.config["ui"]["categories_hidden"] = not shown
-        self._resize_side(0, shown, 280)
-
-    def _resize_side(self, i: int, shown: bool, want: int) -> None:
-        """A side panel was hidden or shown: the action list in the middle takes the room
-        it gives up, or gives back what it needs."""
-        sizes = self.split.sizes()
-        if sum(sizes) == 0:  # not laid out yet; the splitter sorts it out on show
-            return
-        if shown:
-            take = min(max(0, want - sizes[i]), max(0, sizes[1] - 300))
-            sizes[i] += take
-            sizes[1] -= take
-        else:
-            strip = VerticalTab.WIDTH
-            sizes[1] += max(0, sizes[i] - strip)
-            sizes[i] = strip
-        self.split.setSizes(sizes)
 
     def set_view(self, view: str) -> None:
         """Switch between the Categorized View and the In-Game View."""

@@ -437,29 +437,82 @@ def test_action_columns_hide_and_every_divider_drags(service, qapp):
     tab.columns_btn.actions_[2].setChecked(True)
     assert not h.isSectionHidden(2) and service.config["ui"]["hidden_columns"] == []
 
-    # The divider after Action (which stretches) still drags: Binds grows from the left.
-    edge = h.sectionViewportPosition(0) + h.sectionSize(0)
-    assert h.divider_at(edge) == 0 and h.divider_at(edge + 30) == -1
-    before = h.sectionSize(1)
-
+    # Every divider stays under the mouse, and only its two neighbours change.
     def mouse(kind, x):
         btn = Qt.MouseButton.LeftButton
         buttons = Qt.MouseButton.NoButton if kind == QMouseEvent.Type.MouseButtonRelease else btn
         return QMouseEvent(kind, QPointF(x, 10), QPointF(x, 10), btn, buttons,
                            Qt.KeyboardModifier.NoModifier)  # fmt: skip
 
-    h.mousePressEvent(mouse(QMouseEvent.Type.MouseButtonPress, edge))
-    h.mouseMoveEvent(mouse(QMouseEvent.Type.MouseMove, edge - 40))
-    h.mouseReleaseEvent(mouse(QMouseEvent.Type.MouseButtonRelease, edge - 40))
-    assert h.sectionSize(1) == before + 40
-    # And the next one resizes Binds the usual way.
-    edge = h.sectionViewportPosition(1) + h.sectionSize(1)
-    h.mousePressEvent(mouse(QMouseEvent.Type.MouseButtonPress, edge))
-    h.mouseMoveEvent(mouse(QMouseEvent.Type.MouseMove, edge - 20))
-    h.mouseReleaseEvent(mouse(QMouseEvent.Type.MouseButtonRelease, edge - 20))
-    assert h.sectionSize(1) == before + 20
+    def edges():
+        return [h.sectionViewportPosition(c) + h.sectionSize(c) for c in range(4)]
+
+    def drag(col, dx):
+        x = edges()[col]
+        assert h.divider_at(x) == col
+        h.mousePressEvent(mouse(QMouseEvent.Type.MouseButtonPress, x))
+        h.mouseMoveEvent(mouse(QMouseEvent.Type.MouseMove, x + dx))
+        h.mouseReleaseEvent(mouse(QMouseEvent.Type.MouseButtonRelease, x + dx))
+        qapp.processEvents()
+
+    assert h.divider_at(edges()[0] + 30) == -1
+    for col in (0, 1, 2):
+        for dx in (-25, 25):
+            before = edges()
+            drag(col, dx)
+            after = edges()
+            assert after[col] == before[col] + dx, (col, dx)
+            assert [e for i, e in enumerate(after) if i != col] == [
+                e for i, e in enumerate(before) if i != col
+            ], (col, dx)
     tab.close()
     again.close()
+
+
+def test_sequence_panels_snap_to_a_strip(service, qapp):
+    """Dragged too narrow, a panel docks to a strip instead of vanishing; the strip brings
+    it back. One panel always stays open."""
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.sequences_tab import SequencesTab
+    from dudecmd.ui.widgets.dock import VerticalTab
+
+    tab = SequencesTab(service, Bridge(service))
+    tab.split.slide_ms = 0
+    tab.resize(1300, 700)
+    tab.show()
+    qapp.processEvents()
+    sp = tab.split
+    sp.moveSplitter(sp.width() - 40, 1)
+    qapp.processEvents()
+    assert not tab.dock.shown and sp.sizes()[1] == VerticalTab.WIDTH
+    assert service.config["ui"]["sequence_editor_hidden"] is True
+    # The list is the last open panel now: it can't be hidden or dragged shut.
+    assert not tab.list_dock.hide_btn.isVisible() and not sp.isCollapsible(0)
+    tab.dock.tab.click()
+    qapp.processEvents()
+    assert tab.dock.shown and sp.sizes()[1] > 400
+    sp.moveSplitter(20, 1)
+    qapp.processEvents()
+    assert not tab.list_dock.shown and sp.sizes()[0] == VerticalTab.WIDTH
+    tab.list_dock.tab.click()
+    qapp.processEvents()
+    assert tab.list_dock.shown and sp.sizes()[0] > 200
+    tab.close()
+
+
+def test_discord_tip_shows_the_push_to_talk_key(service, qapp):
+    from dudecmd.ui.settings import SettingsDialog
+
+    d = SettingsDialog(service)
+    tip = d.discord_tip
+    for _ in d.triggers.texts():  # start with no push-to-talk key
+        d.triggers.list.setCurrentRow(0)
+        d.triggers.remove()
+    assert not tip.key.isVisible() and "your push-to-talk key" in tip.accessibleDescription()
+    d.triggers.add_text("capslock")
+    assert d._talk_keys() == ["Caps Lock"] and tip.key.text == "Caps Lock"
+    assert "press Caps Lock" in tip.accessibleDescription()
+    d.reject()
 
 
 def test_filter_chips_are_exclusive_and_movable(qapp):
@@ -807,8 +860,8 @@ def test_settings_nav_lists_and_jumps_to_sections(service, qapp):
     assert d.nav.sections(row)[0] == "Talking" and "Seeing" in d.nav.sections(row)
     d.nav.setCurrentRow(row)
     qapp.processEvents()
-    # Only the open page shows its sections.
-    assert d.nav.item(row).isExpanded() and not d.nav.item(0).isExpanded()
+    # The new page shows its sections, and the one opened before stays open.
+    assert d.nav.item(row).isExpanded() and d.nav.item(0).isExpanded()
     assert d.nav.currentRow() == row and d.stack.currentIndex() == row
     # Picking a section scrolls the page to it, and keeps the page selected.
     area = d.stack.widget(row)
@@ -843,22 +896,32 @@ def test_settings_sections_slide_and_can_stay_closed(service, qapp):
     qapp.processEvents()
     nav, listening = d.nav, d.pages["Listening"]
     assert nav.slide_ms > 0 and nav.is_open(0)
-    # The old page's sections slide closed while the new page's slide open.
+    # The new page's sections slide open; the old page's stay open.
     nav.setCurrentRow(listening)
     _wait(qapp, nav.slide_ms // 2)
-    assert 0 < nav.openness(listening) < 1 and 0 < nav.openness(0) < 1
+    assert 0 < nav.openness(listening) < 1 and nav.openness(0) == 1
     half = nav.visualItemRect(nav.item(listening).child(0)).height()
     _wait(qapp, nav.slide_ms + 150)
     full = nav.visualItemRect(nav.item(listening).child(0)).height()
     assert 0 < half < full
-    assert nav.is_open(listening) and not nav.item(0).isExpanded()
+    assert nav.is_open(listening) and nav.is_open(0)
+    # Closed by hand (the arrow), a page stays closed, even when you go back to it.
+    nav.toggle(0)
+    _wait(qapp, nav.slide_ms + 150)
+    assert not nav.is_open(0)
+    nav.setCurrentRow(0)
+    _wait(qapp, nav.slide_ms + 150)
+    assert not nav.is_open(0) and nav.is_open(listening)
+    nav.toggle(0)
+    _wait(qapp, nav.slide_ms + 150)
+    assert nav.is_open(0)
     # Turned off in General: pages open without their sections; the arrow opens them.
     d.open_sections.setChecked(False)
     audio = d.pages["Audio"]
     nav.setCurrentRow(audio)
     _wait(qapp, nav.slide_ms + 150)
     assert d.stack.currentIndex() == audio and not nav.is_open(audio)
-    assert not nav.is_open(listening)
+    assert nav.is_open(listening)
     nav.toggle(audio)
     _wait(qapp, nav.slide_ms + 150)
     assert nav.is_open(audio)

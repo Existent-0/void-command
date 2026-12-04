@@ -1,9 +1,10 @@
 """List headers with visible column dividers you can drag, and a small menu to show or
 hide columns.
 
-The first column of the action list stretches to fill the room, which Qt won't let you
-drag. Here every divider works: dragging the one after a stretching column resizes the
-column on its other side instead, so the line still follows the mouse.
+The first column of the action list stretches to fill the room. With Qt's own dragging,
+widening a column there pushes the dividers on its left instead of following the mouse,
+and the divider after the stretching column doesn't move at all. Here a divider trades
+width between the two columns either side of it, so it always stays under the mouse.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ from PySide6.QtWidgets import QHeaderView, QMenu, QToolButton, QTreeWidget
 from dudecmd.ui.widgets.rows import _c, _mix, set_icon
 
 GRAB = 4  # how close to a divider the mouse has to be, in pixels
+STRETCH_MIN = 160  # a stretching column (the action name) never gets narrower than this
 
 
 class ColumnHeader(QHeaderView):
@@ -27,7 +29,8 @@ class ColumnHeader(QHeaderView):
         self.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         self.setHighlightSections(False)
         self._hover = -1  # the section whose right-hand divider is under the mouse
-        self._drag: tuple[int, int, int] | None = None  # (section to resize, start x, width)
+        # While dragging: (left column, right column, start x, their widths then).
+        self._drag: tuple[int, int, int, int, int] | None = None
 
     # -- where the dividers are --
     def _visible(self) -> list[int]:
@@ -74,13 +77,20 @@ class ColumnHeader(QHeaderView):
     def _resizable(self, section: int) -> bool:
         return self.sectionResizeMode(section) == QHeaderView.ResizeMode.Interactive
 
+    def _stretching(self) -> int:
+        return next(
+            (
+                s
+                for s in self._visible()
+                if self.sectionResizeMode(s) != QHeaderView.ResizeMode.Interactive
+            ),
+            -1,
+        )
+
     def mouseMoveEvent(self, event) -> None:  # noqa: N802
         x = int(event.position().x())
         if self._drag is not None:
-            section, start, width = self._drag
-            sign = -1 if section != self._drag_from else 1
-            want = max(self.minimumSectionSize(), width + sign * (x - start))
-            self.resizeSection(section, want)
+            self._drag_to(x)
             return
         hover = self.divider_at(x)
         if hover != self._hover:
@@ -92,15 +102,37 @@ class ColumnHeader(QHeaderView):
             self.unsetCursor()
         super().mouseMoveEvent(event)
 
+    def _drag_to(self, x: int) -> None:
+        """Move the divider to x by trading width between the two columns beside it, so
+        the line stays under the mouse and nothing else moves."""
+        left, right, start, wl, wr = self._drag
+        low = self.minimumSectionSize()
+        dx = x - start
+        if not self._resizable(left):  # a stretching column on the left: only the right
+            stretch_room = self.sectionSize(left) + (self.sectionSize(right) - wr) - STRETCH_MIN
+            dx = max(dx, -max(0, stretch_room))
+            dx = min(dx, wr - low)
+            self.resizeSection(right, wr - dx)
+        elif not self._resizable(right):  # a stretching column on the right: only the left
+            self.resizeSection(left, max(low, wl + dx))
+        else:
+            dx = max(-(wl - low), min(dx, wr - low))
+            # Shrink first, so the stretching column never has to jump in between.
+            if dx > 0:
+                self.resizeSection(right, wr - dx)
+                self.resizeSection(left, wl + dx)
+            else:
+                self.resizeSection(left, wl + dx)
+                self.resizeSection(right, wr - dx)
+
     def mousePressEvent(self, event) -> None:  # noqa: N802
         s = self.divider_at(int(event.position().x()))
         if event.button() == Qt.MouseButton.LeftButton and s >= 0:
-            # Resize the column on the left of the divider if it can be; otherwise the one
-            # on the right, the other way round.
-            target = s if self._resizable(s) else self._next(s)
-            if target >= 0 and self._resizable(target):
+            n = self._next(s)
+            if n >= 0 and (self._resizable(s) or self._resizable(n)):
                 self._drag_from = s
-                self._drag = (target, int(event.position().x()), self.sectionSize(target))
+                x = int(event.position().x())
+                self._drag = (s, n, x, self.sectionSize(s), self.sectionSize(n))
                 self.viewport().update()
                 return
         super().mousePressEvent(event)

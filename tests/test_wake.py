@@ -240,11 +240,21 @@ def test_talking_page_modes_and_override_key(service, qapp):  # noqa: F811
     sections = [d.nav.item(row).child(i).text(0) for i in range(d.nav.item(row).childCount())]
     modes = d.mode_cards
     # Every section is always on the page and in the sidebar; the unused ones are dimmed.
-    assert {"Push-to-Talk", "Always Listening", "Wake Phrase", "Override Key"} <= set(sections)
+    assert {"Push-to-Talk", "Always Listening", "Wake Phrase", "Push-to-Talk Override"} <= set(
+        sections
+    )
     assert modes["ptt"].isChecked() and not d.open_mic.isChecked()
     assert used(d.ptt_card) and not used(d.open_card) and not used(d.wake_card)
     assert not d.override_card.findChild(QLabel, "cardUnused").isHidden()
     assert not d.om_change.isEnabled() and d.ptt_card.isVisible() and d.wake_card.isVisible()
+    # Unused cards fold down to their title row, all the same height; Show peeks inside.
+    folded = (d.open_card, d.wake_card, d.override_card)
+    qapp.processEvents()
+    assert all(not box._fold[2].isVisible() for box in folded)
+    assert len({box.sizeHint().height() for box in folded}) == 1
+    assert not d.om_ptt.isVisible()  # Voice Activated's own switch
+    d.wake_card._fold[1].click()
+    assert d.wake_card._fold[2].isVisible() and not d.wake.isEnabled()
     modes["open"].click()
     assert d.open_mic.isChecked() and not d.wake_on.isChecked()
     assert used(d.open_card) and not used(d.ptt_card) and not used(d.wake_card)
@@ -252,6 +262,11 @@ def test_talking_page_modes_and_override_key(service, qapp):  # noqa: F811
     assert d.open_mic.isChecked() and d.wake_on.isChecked()
     assert used(d.ptt_card) and used(d.open_card) and used(d.wake_card) and used(d.override_card)
     assert d.override_card.findChild(QLabel, "cardUnused").isHidden() and d.om_change.isEnabled()
+    assert d.om_ptt.isVisible() and d.wake_card._fold[2].isVisible()
+    d.om_ptt.setChecked(False)  # no override: its card folds, with a note saying why
+    assert not used(d.override_card) and "Tick" in d.override_card._fold[0].text()
+    d.om_ptt.setChecked(True)
+    assert used(d.override_card)
     # The override key is the usual push-to-talk key to start with.
     main = d.triggers.texts()
     assert main and d.om_ptt.isChecked() and d.om_key.text == trigger_label(main[0])

@@ -156,10 +156,16 @@ def test_preferences_and_keybinds_layout(service, qapp):  # noqa: F811
     def cards(page):
         return [w.text() for w in d.stack.widget(d.pages[page]).findChildren(QLabel)]
 
-    assert {"Push-to-Talk", "Open Mic", "Microphone", "Speech Recognition"} <= set(
-        cards("Dictation")
-    )
-    assert "Abort Sequence" in cards("Keybinds") and "Push-to-Talk" not in cards("Keybinds")
+    assert {"Push-to-Talk", "Open Mic", "Speech Recognition"} <= set(cards("Dictation"))
+    assert {"Microphone", "Play through"} <= set(cards("Audio"))
+    assert "Microphone" not in cards("Dictation") and "Play through" not in cards("Vocal Feedback")
+    # Push-to-talk is on Keybinds too, always the same keys (and no Discord tip there).
+    assert {"Abort Sequence", "Push-to-Talk"} <= set(cards("Keybinds"))
+    assert "Using Discord with Friends?" not in cards("Keybinds")
+    d.kb_triggers.add_text("f9")
+    assert d.triggers.texts() == d.kb_triggers.texts() and "f9" in d.triggers.texts()
+    d.triggers.set_texts(["f10"])
+    assert d.kb_triggers.texts() == ["f10"] == d.result_config()["push_to_talk"]["triggers"]
     assert {"Key Presses", "Risky Commands"} <= set(cards("Preferences"))
     assert "Risky Commands" not in cards("Accessibility")
     # Each "When to Speak" reply has its own switch.
@@ -171,6 +177,15 @@ def test_preferences_and_keybinds_layout(service, qapp):  # noqa: F811
     # The Listen buttons live in the Voice card; there's no separate samples card.
     assert "Hear Samples" not in texts
     assert d.result_config()["preferences"]["prefer_device"] == "keyboard"
+    # Reset to Defaults puts the times back (applied with OK, like everything else).
+    from dudecmd.store.config import DEFAULTS
+
+    d.pref_wait.setValue(4000)
+    d.tap.setValue(120)
+    d.reset_preferences()
+    c = d.result_config()
+    assert c["preferences"]["wait_ms"] == DEFAULTS["preferences"]["wait_ms"]
+    assert c["behavior"]["tap_ms"] == DEFAULTS["behavior"]["tap_ms"]
 
 
 def test_export_button_writes_a_file_that_imports(service, qapp, tmp_path, monkeypatch):  # noqa: F811

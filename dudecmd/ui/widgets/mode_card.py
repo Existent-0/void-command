@@ -55,10 +55,15 @@ class ModeCard(QPushButton):
             w.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
             col.addWidget(w)
         col.addStretch(1)
+        self.col = col
         lay.addLayout(col, 1)
         self.setAccessibleName(title)
         self.setAccessibleDescription(text)
         self.toggled.connect(self._picked)
+
+    def add_extra(self, widget: QWidget) -> None:
+        """A control of the card's own, under the description (clicks reach it)."""
+        self.col.insertWidget(self.col.count() - 1, widget)
 
     def _picked(self, _on: bool) -> None:
         self.dot.update()

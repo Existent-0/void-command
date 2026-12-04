@@ -128,13 +128,6 @@ class DiscordTip(QFrame):
                 path.append(_sep())
             path.append(_chip(part))
         col.addLayout(_step(1, label("In Discord, go to", "calloutText"), *path))
-        gear = label(
-            "User Settings is the gear next to your name, at the bottom left.",
-            "calloutNote",
-            wrap=True,
-        )
-        gear.setContentsMargins(28, 0, 0, 0)
-        col.addWidget(gear)
         self.key = Keycap()
         self.press = label("", "calloutText")
         col.addLayout(

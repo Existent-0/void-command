@@ -121,7 +121,7 @@ STOPS = (
         "Dictation",
         "Choose how you talk. Push-to-Talk listens while you hold a key (Caps Lock to start "
         "with), Open Mic listens all the time, and Voice Activated waits for a wake phrase "
-        "like “computer”. Your microphone and speech settings are here too, and the hotkeys "
+        "like “computer”. Your microphone and speakers are on the Audio page, and the hotkeys "
         "for Mute, Abort Sequence and the overlay are on the Keybinds page.",
         None,
         settings="Dictation",
@@ -289,6 +289,8 @@ class Tour(QWidget):
 
     def _dialog_closed(self, *_args) -> None:
         # Closed from its own title bar during the tour: end the tour too.
+        if self.dialog is not None:
+            self.dialog.deleteLater()
         self.dialog = None
         self._move_to(self.window_)
         self.finish()

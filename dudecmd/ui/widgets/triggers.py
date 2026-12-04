@@ -171,6 +171,16 @@ class TriggerList(QWidget):
     def texts(self) -> list[str]:
         return [self.list.item(i).data(RAW) for i in range(self.list.count())]
 
+    def set_texts(self, texts: list[str]) -> None:
+        """Replace every entry (keeping another list in step with this one)."""
+        self.list.clear()
+        for text in texts:
+            self._add_item(text)
+        if self.list.count():
+            self.list.setCurrentRow(0)
+        self._warn()
+        self.changed.emit()
+
     def add_text(self, text: str) -> None:
         if text not in self.texts():
             self._add_item(text)

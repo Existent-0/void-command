@@ -25,6 +25,7 @@ QScrollArea#editorScroll > QWidget > QWidget { background: {surface}; }
 QFrame#card { background: {surface}; border: 1px solid {hairline}; border-radius: 10px; }
 QLabel#cardTitle { font-family: "{title_font}"; font-size: 11pt; font-weight: 600; color: {text}; }
 QLabel#cardUnused { color: {accent_light}; font-style: italic; }
+QToolButton#cardMore { padding: 2px 10px; font-size: 9pt; color: {muted}; }
 QLabel#title { font-family: "{title_font}"; font-size: 15pt; font-weight: 600; }
 QLabel#subtitle { color: {muted}; }
 QLabel#muted { color: {muted}; }

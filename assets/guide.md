@@ -154,29 +154,27 @@ Choose whether Void Command keeps running in the tray when you close the window,
 
 ### Dictation
 
-Here you choose how you talk to Void Command, which microphone it uses, and how closely it listens. At the top, pick one of three ways to talk. You can switch whenever you like, and your commands work the same way in all three.
+Here you choose how you talk to Void Command and how closely it listens. Under **Dictation Method**, pick one of three ways to talk. You can switch whenever you like, and your commands work the same way in all three.
 
-- **Push-to-Talk:** hold your push-to-talk key while you say a command, and let go when you're done. Void Command only listens while the key is down, so nothing else you say can set off a command. It's the most dependable way to play and the best place to start.
-- **Open Mic:** Void Command listens the whole time and runs a command the moment it hears one. There's no key to press and nothing to say first. Because it's always listening, it only acts on very close matches, and a headset works best.
-- **Voice Activated:** start each command with a wake phrase like “computer”. Void Command ignores everything that doesn't start with it, so you can chat freely. An override key lets you skip the wake phrase when you want a command to go straight through.
+- **Push-to-Talk:** hold your push-to-talk key while you say a command, and let go when you're done. Void Command only listens while the key is down, so nothing else you say can set off a command.
+- **Open Mic:** Void Command listens the whole time and runs a command the moment it hears one. There's no key to press and nothing to say first. Because it's always listening, it only acts on very close matches.
+- **Voice Activated:** start each command with a wake phrase like “computer”. Void Command ignores everything that doesn't start with it, so you can chat freely. Tick **Enable push-to-talk override** on its card to also use a key that skips the wake phrase, for commands on demand.
 
-Every setting stays on the page, and the ones the way you picked doesn't use are dimmed.
+Sections the way you picked doesn't use fold down to their title, with a note saying when they're used. Click **Show** to read one anyway.
 
 **With Push-to-Talk:**
 
 - **Keys:** the keys or buttons you hold while speaking. You can add more than one.
 - **How to talk:** hold the key while you talk, or press once to start and again to stop.
 - **Stop listening:** ends listening on its own once you've been quiet for the time you pick.
-- **Discord:** if you play with friends on Discord, give Discord's **Push to Mute** the same key so your voice commands don't go out to everyone in your channel. In Discord, open **User Settings** (the gear next to your name at the bottom left), go to **System › Custom Keybinds**, choose **Push to Mute** and press your push-to-talk key. This only matters when Discord is set to Voice Activity.
+- **Discord:** if you play with friends on Discord, give Discord's **Push to Mute** the same key so your voice commands don't go out to everyone in your channel. In Discord, open **User Settings** and go to **System › Custom Keybinds**, choose **Push to Mute** and press your push-to-talk key. This only matters when Discord is set to Voice Activity.
 
 **With Open Mic or Voice Activated:** Void Command listens whenever it's running, and your Mute key pauses it. It stays quiet unless a command actually runs. Tick **Show everything it hears on the Diagnostics page** to see what it picked up. That list is only kept until you close Void Command.
 
 **With Voice Activated:**
 
 - **Wake phrases:** the words that come before a command, like “computer”. You can give it several, separated by commas (“computer, ship”), and any of them works. Say “computer, landing gear” in one go, or say “computer”, wait for the tone, then say the command. If it doesn't catch the command, say it again within the time you set (6 seconds to start with) without the wake phrase. You get three tries before it goes back to waiting for the wake phrase. Commands after a wake phrase use your normal Sensitivity.
-- **Override key:** skips the wake phrase so you can give a command directly. Hold it while you say the command and it runs when you let go, just like push-to-talk. Or tap it once, wait for the tone, and the next thing you say is taken as a command. It's on unless you turn it off, and it uses your push-to-talk key to start with. Click **Change…** to pick another; Void Command asks whether it should be a separate key just for Voice Activated or your new push-to-talk key everywhere. **Use My Push-to-Talk Key** goes back to the usual one.
-
-**Microphone:** pick the microphone Void Command listens to. The meter shows the level while you talk.
+- **Push-to-Talk Override:** skips the wake phrase so you can give a command directly. Hold it while you say the command and it runs when you let go, just like push-to-talk. Or tap it once, wait for the tone, and the next thing you say is taken as a command. Turn it on with **Enable push-to-talk override** on the Voice Activated card. It uses your push-to-talk key to start with. Click **Change…** to pick another; Void Command asks whether it should be a separate key just for Voice Activated or your new push-to-talk key everywhere. **Use My Push-to-Talk Key** goes back to the usual one.
 
 **Speech Recognition:** pick the speech model and how strict matching should be. **Light** and **Loose** are the defaults and suit most people.
 
@@ -186,17 +184,22 @@ Every setting stays on the page, and the ones the way you picked doesn't use are
 
 **Sensitivity** decides how close a match needs to be. **Strict** asks you to repeat yourself more often but almost never runs the wrong command. **Loose**, the default, forgives small slips in how you say a phrase, with a slightly higher chance of picking the wrong command. **Ignore words** are filler words that are skipped, so "uh, landing gear please" still works.
 
+### Audio
+
+Pick the **Microphone** Void Command listens to (the meter shows the level while you talk), and where its voice and sounds play (**Play through**).
+
 ### Keybinds
 
 Hotkeys for Void Command itself:
 
+- **Push-to-Talk:** the same keys as on the Dictation page. Change them in either place and the other follows.
 - **Abort Sequence:** stops a running sequence or long hold straight away.
 - **Mute:** switches voice commands off until you press it again.
 - **Arrange Overlay:** shows the on-screen overlay so you can move and resize it, even in the middle of a game.
 
 ### Preferences
 
-How keys are pressed, which commands ask first, and your own starting times.
+How keys are pressed, which commands ask first, and your own starting times. **Reset to Defaults** at the bottom puts the times back to how they started.
 
 - **Key Presses:** keeps keys from being pressed unless Star Citizen is the active window, and sets how long a quick tap lasts.
 - **Risky Commands:** actions on the list (Self Destruct and Eject to start with) wait for you to say "confirm" within ten seconds. You hear a short rising tone and the overlay shows what's waiting. Say anything else and it's cancelled. Use **Add…** and **Remove** to change the list.
@@ -217,7 +220,7 @@ Add your Star Citizen LIVE folder, plus PTU if you play it, and choose which one
 
 ### Vocal Feedback
 
-Pick a voice, where it plays (**Play through**), how loud it is, and when it speaks. Each moment has its own switch: when a command is recognized, when a sequence or hold is aborted, when a command isn't understood, and when a command has no keybind. The **Listen** buttons right under the voice play one of its lines for each moment. **"Say again" volume** lets the "didn't catch that" and "no keybind" lines play louder or quieter than the rest, so a miss stands out.
+Pick a voice, how loud it is, and when it speaks. Each moment has its own switch: when a command is recognized, when a sequence or hold is aborted, when a command isn't understood, and when a command has no keybind. The **Listen** buttons right under the voice play one of its lines for each moment. **"Say again" volume** lets the "didn't catch that" and "no keybind" lines play louder or quieter than the rest, so a miss stands out.
 
 #### Custom Voices
 

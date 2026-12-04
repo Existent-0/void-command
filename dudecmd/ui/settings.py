@@ -18,7 +18,6 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QFrame,
     QHBoxLayout,
-    QLabel,
     QLineEdit,
     QListWidget,
     QMessageBox,
@@ -61,17 +60,14 @@ __all__ = ["DEFAULT", "TIER_TEXT", "SettingsDialog", "TriggerDialog"]
 DEFAULT = "System default"
 
 PTT, OPEN, VOICE = "ptt", "open", "voice"
-PTT_TEXT = (
-    "Hold your push-to-talk key while you speak. Nothing else you say can set off a "
-    "command, so it's the most dependable way to play."
-)
+PTT_TEXT = "Hold your push-to-talk key while you speak. Nothing else you say can set off a command."
 OPEN_TEXT = (
     "Void Command listens all the time and runs any command it's sure about, so you never "
-    "touch a key. A headset helps."
+    "touch a key."
 )
 VOICE_TEXT = (
-    "Say a wake phrase like “computer” before each command. Void Command ignores "
-    "everything else, so you can chat freely."
+    "Say a wake phrase like “computer” before each command, and Void Command ignores "
+    "everything else. Optionally supports push-to-talk for commands on demand."
 )
 TIER_TEXT = {
     "light": "Light – fastest, recommended",
@@ -179,38 +175,74 @@ def card(title: str, text: str = "") -> tuple[QFrame, QVBoxLayout]:
     return box, lay
 
 
+def fold_card(title: str, text: str = "") -> tuple[QFrame, QVBoxLayout]:
+    """A card that folds down to its title when the current mode doesn't use it.
+
+    The title row holds a short note saying when it's used and a button to look inside
+    anyway. Everything else lives in the body, which is what folds away."""
+    from PySide6.QtWidgets import QToolButton
+
+    box = QFrame()
+    box.setObjectName("card")
+    outer = QVBoxLayout(box)
+    outer.setContentsMargins(16, 12, 16, 12)
+    outer.setSpacing(8)
+    head = QHBoxLayout()
+    head.setSpacing(10)
+    head.addWidget(label(title, "cardTitle"))
+    note = label("", "cardUnused")
+    note.setVisible(False)
+    head.addWidget(note)
+    head.addStretch(1)
+    more = QToolButton()
+    more.setObjectName("cardMore")
+    more.setCheckable(True)
+    more.setText("Show")
+    more.setVisible(False)
+    head.addWidget(more)
+    outer.addLayout(head)
+    body = QWidget()
+    body.setObjectName("cardBody")
+    lay = QVBoxLayout(body)
+    lay.setContentsMargins(0, 0, 0, 0)
+    lay.setSpacing(8)
+    if text:
+        lay.addWidget(label(text, "muted", wrap=True))
+    outer.addWidget(body)
+
+    def peek(on: bool) -> None:
+        body.setVisible(on)
+        more.setText("Hide" if on else "Show")
+
+    more.toggled.connect(peek)
+    box._fold = (note, more, body)  # type: ignore[attr-defined]
+    return box, lay
+
+
 def set_in_use(box: QFrame, on: bool, why: str) -> None:
-    """Dim a card the current mode doesn't use, with a line saying when it is used."""
+    """Fold a card the current mode doesn't use down to its title, with a note saying
+    when it is used. Show opens it up again to read (still dimmed, and switched off)."""
     from PySide6.QtWidgets import QGraphicsOpacityEffect
 
-    note = box.findChild(QLabel, "cardUnused")
-    if note is None:
-        note = label("", "cardUnused", wrap=True)
-        box.layout().insertWidget(1, note)
+    note, more, body = box._fold  # type: ignore[attr-defined]
+    was = box.property("inUse")
     note.setText(why)
     note.setVisible(not on)
-    for i in range(2, box.layout().count()):
-        item = box.layout().itemAt(i)
-        if item.widget() is not None:
-            item.widget().setEnabled(on)
-        elif item.layout() is not None:
-            _enable_layout(item.layout(), on)
+    more.setVisible(not on)
+    body.setEnabled(on)
     if on:
+        more.setChecked(False)
+        body.setVisible(True)
         box.setGraphicsEffect(None)
-    elif not isinstance(box.graphicsEffect(), QGraphicsOpacityEffect):
-        fade = QGraphicsOpacityEffect(box)
-        fade.setOpacity(0.5)
-        box.setGraphicsEffect(fade)
+    else:
+        if was is not False:  # just stopped being used: fold it
+            more.setChecked(False)
+            body.setVisible(False)
+        if not isinstance(box.graphicsEffect(), QGraphicsOpacityEffect):
+            fade = QGraphicsOpacityEffect(box)
+            fade.setOpacity(0.6)
+            box.setGraphicsEffect(fade)
     box.setProperty("inUse", on)
-
-
-def _enable_layout(lay, on: bool) -> None:
-    for i in range(lay.count()):
-        item = lay.itemAt(i)
-        if item.widget() is not None:
-            item.widget().setEnabled(on)
-        elif item.layout() is not None:
-            _enable_layout(item.layout(), on)
 
 
 class SettingsDialog(QDialog):
@@ -245,6 +277,7 @@ class SettingsDialog(QDialog):
         for name, build in (
             ("General", self._general),
             ("Dictation", self._dictation),
+            ("Audio", self._audio),
             ("Keybinds", self._keybinds),
             ("Preferences", self._preferences),
             ("Game", self._game),
@@ -261,7 +294,6 @@ class SettingsDialog(QDialog):
         from dudecmd.ui.access import reduce_motion
         from dudecmd.ui.widgets.settings_nav import ARROW_W
 
-        self.nav.set_auto_open(self.cfg["ui"].get("open_sections", True))
         if reduce_motion(self.cfg):
             self.nav.slide_ms = 0
         fm = self.nav.fontMetrics()
@@ -433,15 +465,6 @@ class SettingsDialog(QDialog):
             self.pack.addItem(name, name)
         self._select(self.pack, fb["pack"])
         form.addRow("Voice", self.pack)
-        from dudecmd.feedback.player import list_output_devices
-
-        self.speaker = QComboBox()
-        self.speaker.addItem(DEFAULT, None)
-        for _i, n in list_output_devices():
-            self.speaker.addItem(n, n)
-        self._select(self.speaker, self.cfg["audio"]["output_device"])
-        self.speaker.setToolTip("Where Void Command's voice and sounds play.")
-        form.addRow("Play through", self.speaker)
         self.volume = QSlider(Qt.Orientation.Horizontal)
         self.volume.setRange(0, 100)
         self.volume.setValue(int(fb["volume"] * 100))
@@ -602,14 +625,64 @@ class SettingsDialog(QDialog):
         self.sample_info.setText(f"{text}, line {files.index(path) + 1} of {len(files)}")
         self.sample_info.setVisible(True)
 
+    # -- Audio --
+    def _audio(self) -> QWidget:
+        from dudecmd.feedback.player import list_output_devices
+        from dudecmd.speech.capture import list_input_devices
+
+        w, lay = page("Audio", "Where Void Command listens, and where its voice plays.")
+        box, bl = card("Input")
+        form = form_layout()
+        self.mic = QComboBox()
+        self.mic.addItem(DEFAULT, None)
+        for d in list_input_devices():
+            self.mic.addItem(d.name, d.name)
+        self._select(self.mic, self.cfg["audio"]["input_device"])
+        form.addRow("Microphone", self.mic)
+        self.meter = LevelMeter(lambda: self.service.mic.buffer.level if self.service.mic else 0)
+        form.addRow("Input level", self.meter)
+        bl.addLayout(form)
+        cur = self.service.mic.opened_name if self.service.mic else ""
+        now = f"Void Command is using {cur} right now. " if cur else ""
+        bl.addWidget(
+            label(f"{now}A new choice takes effect when you press OK.", "muted", wrap=True)
+        )
+        lay.addWidget(box)
+
+        box, bl = card("Output")
+        form = form_layout()
+        self.speaker = QComboBox()
+        self.speaker.addItem(DEFAULT, None)
+        for _i, n in list_output_devices():
+            self.speaker.addItem(n, n)
+        self._select(self.speaker, self.cfg["audio"]["output_device"])
+        form.addRow("Play through", self.speaker)
+        bl.addLayout(form)
+        bl.addWidget(label("Void Command's voice and sounds play here.", "muted", wrap=True))
+        lay.addWidget(box)
+        lay.addStretch(1)
+        return w
+
     # -- Keybinds --
     def _keybinds(self) -> QWidget:
         w, lay = page(
             "Keybinds",
             "Hotkeys for Void Command itself. Keys, mouse buttons and joystick buttons all work,"
-            " and they still reach the game. Your push-to-talk key is on the Dictation page.",
+            " and they still reach the game.",
         )
         b = self.cfg["behavior"]
+        box, bl = card("Push-to-Talk", "The same keys as on the Dictation page.")
+        self.kb_triggers = TriggerList(self.service, self.triggers.texts(), KEY_LIST_HEIGHT)
+        bl.addWidget(self.kb_triggers)
+        lay.addWidget(box)
+
+        def sync(src: TriggerList, dst: TriggerList) -> None:
+            if dst.texts() != src.texts():
+                dst.set_texts(src.texts())
+
+        self.kb_triggers.changed.connect(lambda: sync(self.kb_triggers, self.triggers))
+        self.triggers.changed.connect(lambda: sync(self.triggers, self.kb_triggers))
+
         box, bl = card(
             "Abort Sequence",
             "Stops a running sequence or hold straight away and lets go of any keys it's holding.",
@@ -652,15 +725,11 @@ class SettingsDialog(QDialog):
         lay.addStretch(1)
         return w
 
-    def _talk_keys(self) -> list[str]:
-        return [trigger_label(t) for t in self.triggers.texts()]
-
     # -- Dictation --
     def _talk_keys(self) -> list[str]:
         return [trigger_label(t) for t in self.triggers.texts()]
 
     def _dictation(self) -> QWidget:
-        from dudecmd.speech.capture import list_input_devices
         from dudecmd.speech.engine import available_tiers
         from dudecmd.ui.widgets.discord_tip import DiscordTip, Keycap
         from dudecmd.ui.widgets.mode_card import ModeCard
@@ -672,7 +741,7 @@ class SettingsDialog(QDialog):
         p = self.cfg["push_to_talk"]
 
         # How you talk: three ways, one picked.
-        box, bl = card("How You Talk", "Your commands work the same in all three.")
+        box, bl = card("Dictation Method", "Your commands work the same in all three.")
         self.mode_cards = {
             PTT: ModeCard("Push-to-Talk", PTT_TEXT),
             OPEN: ModeCard("Open Mic", OPEN_TEXT),
@@ -685,9 +754,16 @@ class SettingsDialog(QDialog):
             m.toggled.connect(lambda on: on and self._show_mode())
             bl.addWidget(m)
         lay.addWidget(box)
+        # Voice Activated's own switch, on its card: push-to-talk as an override.
+        self.om_ptt = QCheckBox("Enable push-to-talk override")
+        self.om_ptt.setToolTip(
+            "Hold your push-to-talk key to give a command without the wake phrase."
+        )
+        self.om_ptt.setChecked(bool(p.get("open_mic_ptt", True)))
+        self.mode_cards[VOICE].add_extra(self.om_ptt)
 
         # Push-to-Talk.
-        self.ptt_card, bl = card(
+        self.ptt_card, bl = fold_card(
             "Push-to-Talk",
             "Hold one of these while you speak. Joystick buttons work while the game has focus.",
         )
@@ -702,7 +778,7 @@ class SettingsDialog(QDialog):
         lay.addWidget(self.ptt_card)
 
         # Open Mic and Voice Activated both listen all the time.
-        self.open_card, bl = card("Always Listening")
+        self.open_card, bl = fold_card("Always Listening")
         self.open_mic_history = QCheckBox(
             "Show everything it hears on the Diagnostics page, for this session only"
         )
@@ -711,7 +787,7 @@ class SettingsDialog(QDialog):
         lay.addWidget(self.open_card)
 
         # Voice Activated: the wake phrase.
-        self.wake_card, bl = card(
+        self.wake_card, bl = fold_card(
             "Wake Phrase", "Say one first, like “computer, landing gear”. Use commas for more."
         )
         form = form_layout()
@@ -737,14 +813,11 @@ class SettingsDialog(QDialog):
         lay.addWidget(self.wake_card)
 
         # Voice Activated: the override key, which skips the wake phrase.
-        self.override_card, bl = card(
-            "Override Key",
-            "Hold it to skip the wake phrase and give a command directly, or tap it once and "
-            "say the command after the tone.",
+        self.override_card, bl = fold_card(
+            "Push-to-Talk Override",
+            "Hold this key to skip the wake phrase and give a command directly, or tap it once "
+            "and say the command after the tone.",
         )
-        self.om_ptt = QCheckBox("Use an override key")
-        self.om_ptt.setChecked(bool(p.get("open_mic_ptt", True)))
-        bl.addWidget(self.om_ptt)
         own = p.get("open_mic_triggers")
         self._om_keys: list[str] | None = list(own) if own else None
         self.om_row = QWidget()
@@ -766,29 +839,10 @@ class SettingsDialog(QDialog):
         bl.addLayout(om_form)
         self.om_note = label("", "muted", wrap=True)
         bl.addWidget(self.om_note)
-        self.om_ptt.toggled.connect(lambda _on: self._om_refresh())
+        self.om_ptt.toggled.connect(lambda _on: (self._om_refresh(), self._show_mode()))
         self.triggers.changed.connect(self._om_refresh)
         self._om_refresh()
         lay.addWidget(self.override_card)
-
-        # The microphone, for every mode.
-        box, bl = card("Microphone")
-        form = form_layout()
-        self.mic = QComboBox()
-        self.mic.addItem(DEFAULT, None)
-        for d in list_input_devices():
-            self.mic.addItem(d.name, d.name)
-        self._select(self.mic, self.cfg["audio"]["input_device"])
-        form.addRow("Microphone", self.mic)
-        self.meter = LevelMeter(lambda: self.service.mic.buffer.level if self.service.mic else 0)
-        form.addRow("Input level", self.meter)
-        bl.addLayout(form)
-        cur = self.service.mic.opened_name if self.service.mic else ""
-        now = f"Void Command is using {cur} right now. " if cur else ""
-        bl.addWidget(
-            label(f"{now}A new choice takes effect when you press OK.", "muted", wrap=True)
-        )
-        lay.addWidget(box)
 
         # How your words become a command.
         box, bl = card(
@@ -871,7 +925,14 @@ class SettingsDialog(QDialog):
         set_in_use(self.ptt_card, picked != OPEN, "Not used with Open Mic.")
         set_in_use(self.open_card, picked != PTT, "Only used with Open Mic and Voice Activated.")
         set_in_use(self.wake_card, picked == VOICE, "Only used with Voice Activated.")
-        set_in_use(self.override_card, picked == VOICE, "Only used with Voice Activated.")
+        self.om_ptt.setVisible(picked == VOICE)
+        set_in_use(
+            self.override_card,
+            picked == VOICE and self.om_ptt.isChecked(),
+            "Only used with Voice Activated."
+            if picked != VOICE
+            else "Tick Enable push-to-talk override above to use it.",
+        )
 
     def _om_refresh(self) -> None:
         """The override key: the push-to-talk key unless it has one of its own."""
@@ -1084,23 +1145,12 @@ class SettingsDialog(QDialog):
             "How Void Command starts and closes, where your files live, and updates.",
         )
         ui = self.cfg["ui"]
-        box, bl = card("Window")
+        box, bl = card("Application")
         self.tray = QCheckBox("Keep Void Command running in the tray when the window is closed")
         self.tray.setChecked(ui.get("minimize_to_tray", True))
         self.startup = QCheckBox(system.START_AT_LOGIN_LABEL)
         self.startup.setChecked(ui.get("start_with_windows", False))
-        self.notice = QCheckBox("Show the toggle warning in the command editor")
-        self.notice.setChecked(ui.get("show_toggle_notice", True))
-        self.backdrops = QCheckBox("Show background images")
-        self.backdrops.setChecked(ui.get("backdrops", True))
-        self.open_sections = QCheckBox("Show each page's sections in the Settings sidebar")
-        self.open_sections.setToolTip(
-            "Off: the sections stay tucked away. Click the small arrow next to a page to "
-            "open them yourself."
-        )
-        self.open_sections.setChecked(ui.get("open_sections", True))
-        self.open_sections.toggled.connect(lambda on: self.nav.set_auto_open(on))
-        for cb in (self.tray, self.startup, self.notice, self.backdrops, self.open_sections):
+        for cb in (self.tray, self.startup):
             bl.addWidget(cb)
         lay.addWidget(box)
 
@@ -1249,8 +1299,27 @@ class SettingsDialog(QDialog):
         )
         lay.addWidget(box)
         lay.addWidget(self.access_page.risky_card())
+        reset = QPushButton("Reset to Defaults")
+        reset.setToolTip(
+            "Put the hold, wait and tap times and the active-window setting back to how they "
+            "started. Nothing changes until you press OK."
+        )
+        reset.clicked.connect(self.reset_preferences)
+        lay.addLayout(row(reset))
         lay.addStretch(1)
         return w
+
+    def reset_preferences(self) -> None:
+        from dudecmd.store.config import DEFAULTS
+
+        d = DEFAULTS["preferences"]
+        self.pref_hold.setValue(d["hold_ms"])
+        self.pref_wait.setValue(d["wait_ms"])
+        self.pref_after_press.setValue(d["after_press_ms"])
+        self.pref_after_hold.setValue(d["after_hold_ms"])
+        self.tap.setValue(DEFAULTS["behavior"]["tap_ms"])
+        if self.focus_only.isEnabled():
+            self.focus_only.setChecked(DEFAULTS["behavior"]["only_when_game_focused"])
 
     def _updates_card(self) -> QWidget:
         from dudecmd import __version__
@@ -1402,9 +1471,8 @@ class SettingsDialog(QDialog):
         c.setdefault("ui", {})["whats_new"] = self.show_whats_new.isChecked()
         ui = c["ui"]
         ui["minimize_to_tray"] = self.tray.isChecked()
-        ui["show_toggle_notice"] = self.notice.isChecked()
-        ui["backdrops"] = self.backdrops.isChecked()
-        ui["open_sections"] = self.open_sections.isChecked()
+        for gone in ("show_toggle_notice", "backdrops", "open_sections"):  # retired settings
+            ui.pop(gone, None)
         if ui.get("start_with_windows") != self.startup.isChecked():
             try:
                 system.set_start_at_login(self.startup.isChecked())

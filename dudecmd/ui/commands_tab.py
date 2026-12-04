@@ -440,8 +440,7 @@ class CommandEditor(FitScroll):
             self.binds.set_binds([badge(b, self.service.index.devices) for b in a.binds])
             self.binds.setVisible(True)
         toggle = is_toggle(a, cmd)
-        show_notice = toggle and self.service.config["ui"].get("show_toggle_notice", True)
-        self.notice.setVisible(bool(show_notice))
+        self.notice.setVisible(bool(toggle))
         self.phrases.clear()
         for p in cmd.phrases if cmd else []:
             self._phrase_item(p)

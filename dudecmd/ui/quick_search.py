@@ -15,15 +15,18 @@ SETTINGS_PAGES = {
     "Dictation": "push-to-talk, open mic, voice activated, voice activation, hands free, "
     "wake phrase, hotword, override key, skip the wake phrase, always listening, discord, "
     "push to mute, toggle to talk, press to talk, press once, "
-    "stop after silence, microphone, mic, input level, headset, speech recognition, speech "
-    "model, light, standard, accurate, sensitivity, loose, strict, ignore words, speed test",
-    "Keybinds": "hotkeys, abort, mute, overlay key, arrange overlay",
+    "stop after silence, dictation method, speech recognition, speech model, light, "
+    "standard, accurate, sensitivity, loose, strict, ignore words, speed test",
+    "Audio": "microphone, mic, input level, headset, output, speakers, play through, "
+    "audio device, sound",
+    "Keybinds": "hotkeys, push-to-talk key, abort, mute, overlay key, arrange overlay",
     "Preferences": "default hold time, default wait time, wait after hold, wait after press, "
-    "timing, key presses, tap length, only when the game is in front, focus, confirm, "
+    "timing, reset to defaults, key presses, tap length, only when the game is in front, "
+    "focus, confirm, "
     "risky commands, self destruct",
     "Game": "game folder, LIVE, PTU, refresh binds",
-    "Vocal Feedback": "voice, volume, output, speakers, play through, audio device, "
-    "samples, when to speak, recognized, aborted, not understood, no keybind, custom "
+    "Vocal Feedback": "voice, volume, samples, when to speak, recognized, aborted, "
+    "not understood, no keybind, custom "
     "voices, your own voices, make a voice",
     "Overlay": "on-screen overlay, transcription, text size, colour, position, arrange, "
     "large and clear",

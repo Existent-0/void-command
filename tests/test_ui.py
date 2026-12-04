@@ -625,6 +625,7 @@ def test_settings_pages_and_random_samples(service, qapp, monkeypatch):
     assert names == [
         "General",
         "Dictation",
+        "Audio",
         "Keybinds",
         "Preferences",
         "Game",
@@ -959,17 +960,6 @@ def test_settings_sections_slide_and_can_stay_closed(service, qapp):
     nav.toggle(0)
     _wait(qapp, nav.slide_ms + 150)
     assert nav.is_open(0)
-    # Turned off in General: pages open without their sections; the arrow opens them.
-    d.open_sections.setChecked(False)
-    audio = d.pages["Vocal Feedback"]
-    nav.setCurrentRow(audio)
-    _wait(qapp, nav.slide_ms + 150)
-    assert d.stack.currentIndex() == audio and not nav.is_open(audio)
-    assert nav.is_open(listening)
-    nav.toggle(audio)
-    _wait(qapp, nav.slide_ms + 150)
-    assert nav.is_open(audio)
-    assert d.result_config()["ui"]["open_sections"] is False
     d.reject()
 
 

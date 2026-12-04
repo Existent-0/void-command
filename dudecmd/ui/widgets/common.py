@@ -151,8 +151,18 @@ class LevelMeter(QWidget):
         self._db = -90.0
         self._peak = -90.0
         self._timer = QTimer(self)
+        self._timer.setInterval(50)
         self._timer.timeout.connect(self._tick)
-        self._timer.start(50)
+
+    # Only poll while it's on screen: a hidden meter (another page, a closed dialog)
+    # costs nothing.
+    def showEvent(self, event) -> None:  # noqa: N802
+        self._timer.start()
+        super().showEvent(event)
+
+    def hideEvent(self, event) -> None:  # noqa: N802
+        self._timer.stop()
+        super().hideEvent(event)
 
     def _tick(self) -> None:
         try:

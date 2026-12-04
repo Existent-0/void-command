@@ -3,6 +3,7 @@ Mute, Settings), the current page in a framed box, the status bar and the tray."
 
 from __future__ import annotations
 
+import copy
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QObject, QRectF, QSize, Qt, QTimer
@@ -162,7 +163,6 @@ class MainWindow(QMainWindow):
 
         backdrop = theme.image("backdrop") if theme else None
         central = Backdrop(backdrop, theme.backdrop_opacity if theme else 0.15)
-        central.enabled = service.config["ui"].get("backdrops", True)
         self.setCentralWidget(central)
         lay = QVBoxLayout(central)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -577,10 +577,13 @@ class MainWindow(QMainWindow):
 
         old_ptt = talk_triggers(self.service.config)
         old_mode = talk_mode(self.service.config)
+        old_look = copy.deepcopy(self.service.config.get("access"))
         dlg = SettingsDialog(self.service, self, page)
-        if dlg.exec() == SettingsDialog.DialogCode.Accepted:
-            self.centralWidget().enabled = self.service.config["ui"].get("backdrops", True)
-            self.centralWidget().update()
+        accepted = dlg.exec() == SettingsDialog.DialogCode.Accepted
+        # Free the dialog now: a closed one left alive keeps its timers running, and every
+        # later restyle has to walk through it too.
+        dlg.deleteLater()
+        if accepted:
             self.test_tab.refresh_hint()
             self._state(self.service.state)
             ptt = self.service.config["push_to_talk"]
@@ -594,8 +597,11 @@ class MainWindow(QMainWindow):
             elif old_ptt != talk_triggers(self.service.config):
                 which = "Override key" if old_mode == "voice" else "Push-to-talk key"
                 self._message(f"{which} updated.")
-            self._reload_pages()
-            self.apply_appearance()
+            if self.service.config.get("access") != old_look:
+                self.apply_appearance()  # restyles everything: only when the look changed
+                self.sequences_tab.reload()
+            else:
+                self._reload_pages()
             self.overlay.settings_changed()
             if dlg.arrange_overlay:
                 QTimer.singleShot(150, self.overlay.arrange)

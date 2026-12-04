@@ -95,7 +95,7 @@ def start_updates(window, config) -> None:
     except OSError:
         pass
     if config.get("updates", {}).get("check_on_start", True):
-        QTimer.singleShot(3000, window.update_banner.check)
+        window.update_banner.start_checking()
 
 
 def main() -> int:

@@ -1,0 +1,105 @@
+"""Recording sequence steps from real key presses."""
+
+from __future__ import annotations
+
+from dudecmd.importer.model import Action, Bind
+from dudecmd.sequences import recorder
+from dudecmd.store.commands import ACTION_STEP, MAX_HOLD_MS
+from dudecmd.system.events import HookEvent
+
+SCAN = {"w": 0x11, "q": 0x10, "lalt": 0x38, "lshift": 0x2A, "space": 0x39}
+
+
+def key(name: str, down: bool, t: float) -> HookEvent:
+    return HookEvent("key", down, t, scan=SCAN[name])
+
+
+def action(aid: str, inp: str, mods=(), source="default") -> Action:
+    return Action(
+        aid, "map", aid, "Flight", "Spaceship", aid.title(), aid, "", None,
+        [Bind("keyboard", 1, inp, list(mods), source=source)],
+    )  # fmt: skip
+
+
+def test_presses_keep_order_hold_times_and_modifiers():
+    events = [
+        key("w", True, 0.0),
+        key("w", True, 0.5),  # auto-repeat while held
+        key("w", False, 2.0),
+        key("lalt", True, 2.5),
+        key("q", True, 2.6),
+        key("q", False, 2.7),
+        key("lalt", False, 2.8),
+        key("lshift", True, 3.0),  # a modifier on its own
+        key("lshift", False, 3.1),
+    ]
+    found = recorder.presses(events)
+    assert [(p.token, p.modifiers) for p in found] == [
+        ("w", ()),
+        ("q", ("lalt",)),
+        ("lshift", ()),
+    ]
+    assert found[0].held_ms == 2000
+    assert found[0].name == "W" and found[1].name == "Left Alt + Q"
+
+
+def test_keys_still_down_end_when_recording_stops_and_our_presses_are_ignored():
+    events = [
+        key("w", True, 1.0),
+        HookEvent("key", True, 1.1, scan=SCAN["space"], ours=True),
+    ]
+    (p,) = recorder.presses(events, end_t=4.0)
+    assert (p.token, p.held_ms) == ("w", 3000)
+
+
+def test_mouse_wheel_and_the_click_on_stop():
+    events = [
+        HookEvent("mouse", True, 0.0, button=4),
+        HookEvent("mouse", False, 0.1, button=4),
+        HookEvent("wheel", True, 0.5, wheel=-1),
+        HookEvent("mouse", True, 1.0, button=1),  # clicking Stop
+        HookEvent("mouse", False, 1.1, button=1),
+    ]
+    found = recorder.drop_stop_click(recorder.presses(events))
+    assert [p.token for p in found] == ["mouse4", "mwheel_down"]
+
+
+def test_presses_become_steps_with_recorded_timings():
+    actions = [
+        action("forward", "w"),
+        action("walk", "w"),
+        action("missiles", "q", ["lalt"], source="user"),
+    ]
+    found = recorder.presses(
+        [
+            key("w", True, 0.0),
+            key("w", False, 45.0),  # longer than any step may hold
+            key("space", True, 45.25),  # bound to nothing
+            key("space", False, 45.3),
+            key("lalt", True, 46.0),
+            key("q", True, 46.05),
+            key("q", False, 46.1),
+            key("lalt", False, 46.2),
+        ]
+    )
+    # Your own commands come first where one key does several things.
+    rank = lambda a, b: (a.id != "walk",)  # noqa: E731
+    rec = recorder.build(found, actions, rank)
+    assert [a.id for a, _ in rec[0].choices] == ["walk", "forward"]
+    assert rec[0].hold_ms == MAX_HOLD_MS
+    assert not rec[1].usable
+    assert rec[2].hold_ms is None  # a quick tap
+    steps = recorder.to_steps(rec, picks={0: 1})
+    assert [s.action_id for s in steps] == ["forward", "missiles"]
+    assert all(s.type == ACTION_STEP for s in steps)
+    assert steps[0].bind_choice and steps[1].bind_choice
+    # The skipped Space press keeps its time: 250 ms gap + 50 ms held + 750 ms after.
+    assert steps[0].delay_after_ms == 250 + 50 + 750
+
+
+def test_overlapping_keys_are_flagged():
+    found = recorder.presses(
+        [key("w", True, 0.0), key("q", True, 0.5), key("w", False, 1.0), key("q", False, 1.2)]
+    )
+    rec = recorder.build(found, [action("forward", "w"), action("q", "q")])
+    assert rec[0].overlapped and rec[0].delay_after_ms == 0

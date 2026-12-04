@@ -595,6 +595,16 @@ class VoicePipeline:
             self._log_wake(transcript, "no wake phrase, ignored")
         return None
 
+    def wake_now(self) -> bool:
+        """The skip-the-wake-phrase key: listen for a command as if the wake phrase had
+        just been said. False when there's no wake phrase to skip."""
+        if not self.wake_phrase:
+            return False
+        self._wake_misses = 0
+        self._wake(time.monotonic())
+        self.feedback.prompt()
+        return True
+
     def _wake(self, now: float) -> None:
         self._awake_until = now + self.wake_grace_s
         self.on_state(LISTENING)

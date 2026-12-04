@@ -148,10 +148,31 @@ def test_preferences_and_keybinds_layout(service, qapp):  # noqa: F811
     assert d.pref_hold.specialValueText().endswith(" ms)")
     texts = [w.text() for w in d.findChildren(QLabel)]
     assert any("sub-optimal performance" in t for t in texts)
-    assert not any("User Settings" in t for t in texts)
-    # Open Mic comes straight after Push-to-Talk on the Keybinds page.
-    titles = [t for t in texts if t in ("Push-to-Talk", "Open Mic", "Abort Sequence")]
-    assert titles[:3] == ["Push-to-Talk", "Open Mic", "Abort Sequence"]
+    assert "User Settings" not in texts  # no card by that name
+
+    # Push-to-Talk and Open Mic share the Listening page; hotkeys stay on Keybinds; how
+    # keys are pressed and Risky Commands are Preferences.
+    def cards(page):
+        return [w.text() for w in d.stack.widget(d.pages[page]).findChildren(QLabel)]
+
+    assert {"Push-to-Talk", "Open Mic"} <= set(cards("Listening"))
+    assert "Abort Sequence" in cards("Keybinds") and "Push-to-Talk" not in cards("Keybinds")
+    assert {"Key Presses", "Risky Commands"} <= set(cards("Preferences"))
+    assert "Risky Commands" not in cards("Accessibility")
+    # Each "When to Speak" reply has its own switch.
+    d.aborted_on.setChecked(False)
+    d.unavailable_on.setChecked(False)
+    fb = d.result_config()["feedback"]
+    assert fb["confirmed_on"] and fb["repeat_on"]
+    assert not fb["aborted_on"] and not fb["unavailable_on"]
+    # The skip-the-wake-phrase key is saved, and can't be a push-to-talk key.
+    d.wake_on.setChecked(True)
+    d.wake_skip.set_value("f8")
+    assert d.result_config()["push_to_talk"]["wake_skip_hotkey"] == "f8"
+    assert d._wake_skip_clash() == ""
+    d.wake_skip.set_value(d.triggers.texts()[0] if d.triggers.texts() else "capslock")
+    if d.triggers.texts():
+        assert "push-to-talk" in d._wake_skip_clash()
     # The Listen buttons live in the Voice card; there's no separate samples card.
     assert "Hear Samples" not in texts
     assert d.result_config()["preferences"]["prefer_device"] == "keyboard"

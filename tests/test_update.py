@@ -86,6 +86,10 @@ def test_components_and_versions():
     assert component_of("assets/benchmark.wav") == "app"
     assert component_of("assets/voices/ops/confirmed.wav") == "voices"
     assert component_of("_internal/python312.dll") == "runtime"
+    # Rebuilt every time even when no library changed: kept out of the big runtime.
+    assert component_of("_internal/base_library.zip") == "app"
+    assert component_of("_internal/numpy-2.5.5.dist-info/RECORD") == "app"
+    assert component_of("_internal/numpy/core/_multiarray_umath.pyd") == "runtime"
     assert component_of("models/base.en/model.bin") == "model-base.en"
     assert component_of("install.json") is None
     assert newer("1.10.0", "1.9.3") and not newer("1.0.0", "1.0.0") and newer("v0.9", "0.8.5")
@@ -337,3 +341,48 @@ def test_cleanup_keeps_a_newer_partial_download(tmp_path, monkeypatch):
         (root / d).mkdir(parents=True)
     client.cleanup("0.8.0")
     assert sorted(p.name for p in root.iterdir()) == ["9.9.9", "backup"]
+
+
+def test_files_moving_from_runtime_to_app_survive_the_update(tmp_path, monkeypatch):
+    """Updating from 0.10.0, whose base_library.zip was still part of the runtime."""
+    from dudecmd.update import manifest as man
+
+    monkeypatch.setenv("DUDECMD_HOME", str(tmp_path / "home"))
+    tool = _release_tool()
+    v1 = {**V1, "_internal/base_library.zip": "stdlib v1"}
+    v2 = {**V1, "VoidCommand.exe": "app v2", "_internal/base_library.zip": "stdlib v2"}
+    new_rule = man.component_of
+
+    def old_rule(rel):
+        return "runtime" if rel.startswith("_internal/") else new_rule(rel)
+
+    installed, stage1, stage2 = tmp_path / "app", tmp_path / "s1", tmp_path / "s2"
+    _write(installed, v1)
+    _write(stage1, v1)
+    _write(stage2, v2)
+    monkeypatch.setattr(man, "component_of", old_rule)
+    (installed / "install.json").write_text(json.dumps(install_record("1.0.0", scan(installed))))
+    (stage1 / "install.json").write_text(json.dumps(install_record("1.0.0", scan(stage1))))
+    m1 = tool.build_manifest(stage1, tmp_path / "r1", "1.0.0", REPO, SECRET)
+    monkeypatch.setattr(man, "component_of", new_rule)
+    (stage2 / "install.json").write_text(json.dumps(install_record("2.0.0", scan(stage2))))
+    m2 = tool.build_manifest(stage2, tmp_path / "r2", "2.0.0", REPO, SECRET, previous=m1)
+    assert "_internal/base_library.zip" in m2["components"]["app"]["files"]
+    assert "_internal/base_library.zip" not in m2["components"]["runtime"]["files"]
+
+    served = {
+        f"https://github.com/{REPO}/releases/download/update-files/{f.name}": f.read_bytes()
+        for f in (tmp_path / "r2" / "packages").iterdir()
+    }
+    offer = client.Offer("2.0.0", "1.0.0", "", m2, client.changed_components(m2, json.loads(
+        (installed / "install.json").read_text())))  # fmt: skip
+    assert set(offer.changed) == {"app", "runtime"}  # once, while the file moves over
+    staged = client.download(
+        offer, opener=lambda url, start=0: FakeResponse(served[url][start:], 200)
+    )
+    pending = client.prepare(offer, staged, installed, restart=False)
+    assert swap.run(pending, wait=False, start_app=False)
+    assert (installed / "_internal/base_library.zip").read_text() == "stdlib v2"
+    assert (installed / "_internal/python312.dll").read_text() == "runtime"
+    record = json.loads((installed / "install.json").read_text())
+    assert "_internal/base_library.zip" in record["components"]["app"]["files"]

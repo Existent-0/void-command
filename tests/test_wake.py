@@ -133,3 +133,21 @@ def test_settings_switch_shows_the_wake_fields(qapp, service):  # noqa: F811
     d.wake_on.setChecked(False)
     c = d.result_config()["push_to_talk"]
     assert c["wake_enabled"] is False and c["wake_phrase"] == "computer"  # kept for later
+
+
+def test_skip_key_works_like_saying_the_wake_phrase(index, tmp_path):  # noqa: F811
+    p, sender, fb, states = setup(index, tmp_path)
+    assert p.wake_now()
+    assert fb.played == ["prompt"] and states[-1] == LISTENING
+    d = hear(p, "landing gear")  # no wake phrase needed now
+    assert d.kind == EXECUTE
+    p2, _s, fb2, _st = setup(index, tmp_path, wake="")
+    assert not p2.wake_now() and fb2.played == []  # no wake phrase: nothing to skip
+
+
+def test_service_ignores_the_skip_key_when_open_mic_is_off(service, monkeypatch):  # noqa: F811
+    calls = []
+    monkeypatch.setattr(service.pipeline, "wake_now", lambda: calls.append(1))
+    service._detector = None
+    service.skip_wake_phrase()
+    assert calls == []

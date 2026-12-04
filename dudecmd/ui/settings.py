@@ -39,6 +39,7 @@ from dudecmd.ui.widgets.common import (
     FitScroll,
     LevelMeter,
     QtCall,
+    callout,
     label,
     note,
     row,
@@ -192,9 +193,10 @@ class SettingsDialog(QDialog):
         self.access_page = AccessPage(self)
         for name, build in (
             ("General", self._general),
+            ("Listening", self._listening),
+            ("Keybinds", self._keybinds),
             ("Preferences", self._preferences),
             ("Game", self._game),
-            ("Keybinds", self._keybinds),
             ("Audio", self._audio),
             ("Speech Recognition", self._speech),
             ("Vocal Feedback", self._feedback),
@@ -526,13 +528,17 @@ class SettingsDialog(QDialog):
         bl.addWidget(self.own_hint)
         lay.addWidget(box)
 
-        box, bl = card("When to Speak")
-        self.confirmed_on = QCheckBox("When a command is recognized, or a sequence is aborted")
+        box, bl = card("When to Speak", "Turn each reply on or off on its own.")
+        self.confirmed_on = QCheckBox("When a command is recognized")
         self.confirmed_on.setChecked(fb["confirmed_on"])
-        self.repeat_on = QCheckBox("When a command isn't understood or has no keybind")
+        self.aborted_on = QCheckBox("When a sequence or hold is aborted")
+        self.aborted_on.setChecked(fb["aborted_on"])
+        self.repeat_on = QCheckBox("When a command isn't understood")
         self.repeat_on.setChecked(fb["repeat_on"])
-        bl.addWidget(self.confirmed_on)
-        bl.addWidget(self.repeat_on)
+        self.unavailable_on = QCheckBox("When a command has no keybind")
+        self.unavailable_on.setChecked(fb["unavailable_on"])
+        for box_ in (self.confirmed_on, self.aborted_on, self.repeat_on, self.unavailable_on):
+            bl.addWidget(box_)
         lay.addWidget(box)
         lay.addStretch(1)
         self.pack.currentIndexChanged.connect(self._pack_changed)
@@ -627,113 +633,11 @@ class SettingsDialog(QDialog):
     def _keybinds(self) -> QWidget:
         w, lay = page(
             "Keybinds",
-            "The keys and buttons that control Void Command. Keyboard keys, mouse buttons "
-            "and joystick or HOTAS buttons all work, and they still reach the game as usual.",
+            "Hotkeys that control Void Command itself. Keyboard keys, mouse buttons and "
+            "joystick or HOTAS buttons all work, and they still reach the game as usual. "
+            "Your push-to-talk key is on the Listening page.",
         )
         b = self.cfg["behavior"]
-        box, bl = card(
-            "Push-to-Talk",
-            "Hold one of these while you speak, then let go to send the command.",
-        )
-        self.triggers = TriggerList(
-            self.service, self.cfg["push_to_talk"]["triggers"], KEY_LIST_HEIGHT
-        )
-        bl.addWidget(self.triggers)
-        bl.addWidget(
-            label(
-                "Joystick buttons work while Star Citizen has focus, and your devices are "
-                "remembered even if you plug them into a different USB port.",
-                "muted",
-                wrap=True,
-            )
-        )
-        tip = label(
-            "<b>Tip:</b> in Discord, set this same key as <b>Push to Mute</b>, so your voice "
-            "commands don't go out to everyone in your channel.",
-            "muted",
-            wrap=True,
-        )
-        tip.setObjectName("tipText")
-        bl.addWidget(tip)
-        lay.addWidget(box)
-
-        p = self.cfg["push_to_talk"]
-        box, bl = card(
-            "Open Mic",
-            "Lets Void Command listen all the time, so you don't need to hold a key. "
-            "Push-to-talk keeps working alongside it.",
-        )
-        self.open_mic = QCheckBox("Turn on Open Mic")
-        self.open_mic.setChecked(bool(p.get("open_mic")))
-        bl.addWidget(self.open_mic)
-        bl.addWidget(
-            label(
-                "Anything your microphone picks up can run a command if it sounds close "
-                "enough to one of your phrases, including friends on Discord or game audio "
-                "from speakers, so a headset works best. To keep mistakes rare, Open Mic "
-                "only accepts very close matches and stays quiet unless a command actually "
-                "runs. Your Mute key pauses it.",
-                "muted",
-                wrap=True,
-            )
-        )
-        self.wake_on = QCheckBox("Require a wake phrase before each command")
-        self.wake_on.setChecked(bool(p.get("wake_enabled")))
-        self.wake_on.setToolTip(
-            "Off: any of your phrases works on its own. On: Open Mic only acts on what you "
-            "say right after the wake phrase, like “Hey Siri”."
-        )
-        bl.addWidget(self.wake_on)
-        self.wake_box = QWidget()
-        wl = QVBoxLayout(self.wake_box)
-        wl.setContentsMargins(0, 0, 0, 0)
-        form = form_layout()
-        self.wake = QLineEdit(str(p.get("wake_phrase") or ""))
-        self.wake.setPlaceholderText("Like “computer” or “hey ship”")
-        self.wake.setToolTip("Say this first, then the command: “computer, landing gear”.")
-        form.addRow("Wake phrase", self.wake)
-        self.wake_grace = QSpinBox()
-        self.wake_grace.setRange(2, 30)
-        self.wake_grace.setSuffix(" s")
-        self.wake_grace.setValue(round(float(p.get("wake_grace_s") or 6.0)))
-        self.wake_grace.setToolTip(
-            "After the wake phrase, or a command it didn't catch, you have this long to say "
-            "the command without the wake phrase."
-        )
-        form.addRow("Time to try again", self.wake_grace)
-        wl.addLayout(form)
-        self.wake_warn = label("", wrap=True)
-        self.wake_warn.setStyleSheet(f"color: {PALETTE['warning']};")
-        self.wake_warn.setVisible(False)
-        wl.addWidget(self.wake_warn)
-        wl.addWidget(
-            label(
-                "With a wake phrase, Open Mic only listens to what comes right after it, "
-                "so you can say “computer, landing gear” in one go, or say “computer”, wait "
-                "for the tone, then the command. If it doesn't catch the command, just say it "
-                "again within the time above. Commands then use your normal Sensitivity "
-                "instead of Open Mic's extra-close matching.",
-                "muted",
-                wrap=True,
-            )
-        )
-        bl.addWidget(self.wake_box)
-        self.wake_box.setVisible(self.wake_on.isChecked())
-        self.wake_on.toggled.connect(self.wake_box.setVisible)
-        self.wake.textChanged.connect(self._check_wake)
-        self._check_wake()
-        self.open_mic_history = QCheckBox(
-            "List what Open Mic heard on the Diagnostics page (for this session only)"
-        )
-        self.open_mic_history.setChecked(bool(p.get("open_mic_history")))
-        self.open_mic_history.setEnabled(self.open_mic.isChecked())
-        self.open_mic.toggled.connect(self.open_mic_history.setEnabled)
-        for field in (self.wake_on, self.wake, self.wake_grace):
-            field.setEnabled(self.open_mic.isChecked())
-            self.open_mic.toggled.connect(field.setEnabled)
-        bl.addWidget(self.open_mic_history)
-        lay.addWidget(box)
-
         box, bl = card(
             "Abort Sequence",
             "Stops a running sequence or a long hold straight away and lets go of any keys "
@@ -774,40 +678,150 @@ class SettingsDialog(QDialog):
         self.hotkey_warn.setVisible(False)
         lay.addWidget(self.hotkey_warn)
 
-        box, bl = card("Key Presses")
-        self.focus_only = QCheckBox("Only press keys while Star Citizen is the active window")
-        self.focus_only.setChecked(b["only_when_game_focused"])
-        bl.addWidget(self.focus_only)
+        lay.addStretch(1)
+        return w
+
+    # -- Listening --
+    def _listening(self) -> QWidget:
+        w, lay = page(
+            "Listening",
+            "How you talk to Void Command: hold a push-to-talk key, or let it listen all the "
+            "time with Open Mic. You can use both.",
+        )
+        box, bl = card(
+            "Push-to-Talk",
+            "Hold one of these while you speak, then let go to send the command.",
+        )
+        self.triggers = TriggerList(
+            self.service, self.cfg["push_to_talk"]["triggers"], KEY_LIST_HEIGHT
+        )
+        bl.addWidget(self.triggers)
         bl.addWidget(
             label(
-                "Leave this on so a misheard command never types into another window."
-                if system.focus_check_available()
-                else "Your desktop doesn't let apps see which window is in front (Wayland), "
-                "so keys are pressed wherever you are. Mute when you're not playing.",
+                "Joystick buttons work while Star Citizen has focus, and your devices are "
+                "remembered even if you plug them into a different USB port.",
                 "muted",
                 wrap=True,
             )
         )
-        if not system.focus_check_available():
-            self.focus_only.setEnabled(False)
-        self.tap = QSpinBox()
-        self.tap.setRange(20, 200)
-        self.tap.setSuffix(" ms")
-        self.tap.setValue(b["tap_ms"])
-        form = form_layout()
-        form.addRow("Tap length", self.tap)
-        bl.addLayout(form)
         bl.addWidget(
-            label(
-                "How long each quick key press lasts. If the game sometimes misses a tap, "
-                "raise it a little.",
-                "muted",
-                wrap=True,
+            callout(
+                "Using Discord? Set Push to Mute",
+                "Give Discord's <b>Push to Mute</b> this same key, so your voice commands "
+                "don't go out to everyone in your channel. In Discord, open <b>User "
+                "Settings › Keybinds</b>, click <b>Add a Keybind</b>, choose <b>Push to "
+                "Mute</b> and press your push-to-talk key.",
             )
         )
         lay.addWidget(box)
+
+        p = self.cfg["push_to_talk"]
+        box, bl = card(
+            "Open Mic",
+            "Lets Void Command listen all the time, so you don't need to hold a key. "
+            "Push-to-talk keeps working alongside it.",
+        )
+        self.open_mic = QCheckBox("Turn on Open Mic")
+        self.open_mic.setChecked(bool(p.get("open_mic")))
+        bl.addWidget(self.open_mic)
+        bl.addWidget(
+            label(
+                "Anything your microphone picks up can run a command if it sounds close "
+                "enough to one of your commands, including friends on Discord or game audio "
+                "from speakers, so a headset works best. To keep mistakes rare, Open Mic "
+                "only accepts very close matches and stays quiet unless a command actually "
+                "runs. Your Mute key pauses it.",
+                "muted",
+                wrap=True,
+            )
+        )
+        self.wake_on = QCheckBox("Require a wake phrase before each command")
+        self.wake_on.setChecked(bool(p.get("wake_enabled")))
+        self.wake_on.setToolTip(
+            "Off: any of your phrases works on its own. On: Open Mic only acts on what you "
+            "say right after the wake phrase, like “Hey Siri”."
+        )
+        bl.addWidget(self.wake_on)
+        self.wake_box = QWidget()
+        wl = QVBoxLayout(self.wake_box)
+        wl.setContentsMargins(0, 0, 0, 0)
+        form = form_layout()
+        self.wake = QLineEdit(str(p.get("wake_phrase") or ""))
+        self.wake.setPlaceholderText("Like “computer” or “hey ship”")
+        self.wake.setToolTip("Say this first, then the command: “computer, landing gear”.")
+        form.addRow("Wake phrase", self.wake)
+        self.wake_grace = QSpinBox()
+        self.wake_grace.setRange(2, 30)
+        self.wake_grace.setSuffix(" s")
+        self.wake_grace.setValue(round(float(p.get("wake_grace_s") or 6.0)))
+        self.wake_grace.setToolTip(
+            "After the wake phrase, or a command it didn't catch, you have this long to say "
+            "the command without the wake phrase."
+        )
+        form.addRow("Time to try again", self.wake_grace)
+        wl.addLayout(form)
+        self.wake_skip = HotkeyField(
+            self.service,
+            p.get("wake_skip_hotkey"),
+            "Press the key or button that skips the wake phrase.",
+        )
+        form.addRow("Skip the wake phrase", self.wake_skip)
+        wl.addWidget(
+            label(
+                "Optional. Press this key instead of saying the wake phrase, then say the "
+                "command. Handy when you'd rather not say “computer” every time.",
+                "muted",
+                wrap=True,
+            )
+        )
+        self.wake_warn = label("", wrap=True)
+        self.wake_warn.setStyleSheet(f"color: {PALETTE['warning']};")
+        self.wake_warn.setVisible(False)
+        wl.addWidget(self.wake_warn)
+        wl.addWidget(
+            label(
+                "With a wake phrase, Open Mic only listens to what comes right after it, "
+                "so you can say “computer, landing gear” in one go, or say “computer”, wait "
+                "for the tone, then the command. If it doesn't catch the command, just say it "
+                "again within the time above. Commands then use your normal Sensitivity "
+                "instead of Open Mic's extra-close matching.",
+                "muted",
+                wrap=True,
+            )
+        )
+        bl.addWidget(self.wake_box)
+        self.wake_box.setVisible(self.wake_on.isChecked())
+        self.wake_on.toggled.connect(self.wake_box.setVisible)
+        self.wake.textChanged.connect(self._check_wake)
+        self._check_wake()
+        self.open_mic_history = QCheckBox(
+            "List what Open Mic heard on the Diagnostics page (for this session only)"
+        )
+        self.open_mic_history.setChecked(bool(p.get("open_mic_history")))
+        self.open_mic_history.setEnabled(self.open_mic.isChecked())
+        self.open_mic.toggled.connect(self.open_mic_history.setEnabled)
+        for field in (self.wake_on, self.wake, self.wake_grace, self.wake_skip):
+            field.setEnabled(self.open_mic.isChecked())
+            self.open_mic.toggled.connect(field.setEnabled)
+        bl.addWidget(self.open_mic_history)
+        lay.addWidget(box)
+        self.listen_warn = label("", wrap=True)
+        self.listen_warn.setStyleSheet(f"color: {PALETTE['error']};")
+        self.listen_warn.setVisible(False)
+        lay.addWidget(self.listen_warn)
         lay.addStretch(1)
         return w
+
+    def _wake_skip_clash(self) -> str:
+        """The skip-the-wake-phrase key can't be push-to-talk or another hotkey."""
+        s = self.wake_skip.value()
+        if not s or not self.wake_on.isChecked():
+            return ""
+        if s in set(self.triggers.texts()):
+            return f"{trigger_label(s)} is already your push-to-talk key."
+        if s in (*self.abort_keys.texts(), self.mute_key.value(), self.overlay_key.value()):
+            return f"{trigger_label(s)} is already a hotkey on the Keybinds page."
+        return ""
 
     def _hotkey_clash(self) -> str:
         """A hotkey can't also be push-to-talk or the other hotkey."""
@@ -1004,8 +1018,9 @@ class SettingsDialog(QDialog):
 
         w, lay = page(
             "Preferences",
-            "Your own starting values. They're used whenever a time hasn't been set by hand, "
-            "so changing one here updates every command and sequence step that uses it.",
+            "How commands are pressed, and your own starting times. A time here is used "
+            "wherever one hasn't been set by hand, so changing it updates every command and "
+            "sequence step that uses it.",
         )
         prefs = {**DEFAULTS["preferences"], **self.cfg.get("preferences", {})}
 
@@ -1067,6 +1082,40 @@ class SettingsDialog(QDialog):
             )
         )
         lay.addWidget(box)
+
+        box, bl = card("Key Presses")
+        self.focus_only = QCheckBox("Only press keys while Star Citizen is the active window")
+        self.focus_only.setChecked(self.cfg["behavior"]["only_when_game_focused"])
+        bl.addWidget(self.focus_only)
+        bl.addWidget(
+            label(
+                "Leave this on so a misheard command never types into another window."
+                if system.focus_check_available()
+                else "Your desktop doesn't let apps see which window is in front (Wayland), "
+                "so keys are pressed wherever you are. Mute when you're not playing.",
+                "muted",
+                wrap=True,
+            )
+        )
+        if not system.focus_check_available():
+            self.focus_only.setEnabled(False)
+        self.tap = QSpinBox()
+        self.tap.setRange(20, 200)
+        self.tap.setSuffix(" ms")
+        self.tap.setValue(self.cfg["behavior"]["tap_ms"])
+        form = form_layout()
+        form.addRow("Tap length", self.tap)
+        bl.addLayout(form)
+        bl.addWidget(
+            label(
+                "How long each quick key press lasts. If the game sometimes misses a tap, "
+                "raise it a little.",
+                "muted",
+                wrap=True,
+            )
+        )
+        lay.addWidget(box)
+        lay.addWidget(self.access_page.risky_card())
         lay.addStretch(1)
         return w
 
@@ -1176,6 +1225,7 @@ class SettingsDialog(QDialog):
         c["push_to_talk"]["wake_enabled"] = self.wake_on.isChecked()
         c["push_to_talk"]["wake_phrase"] = " ".join(self.wake.text().split())
         c["push_to_talk"]["wake_grace_s"] = float(self.wake_grace.value())
+        c["push_to_talk"]["wake_skip_hotkey"] = self.wake_skip.value()
         r = c["recognition"]
         r.pop("use_gpu", None)
         r["tier"] = self.tier.currentData()
@@ -1186,6 +1236,8 @@ class SettingsDialog(QDialog):
         f["volume"] = self.volume.value() / 100
         f["confirmed_on"] = self.confirmed_on.isChecked()
         f["repeat_on"] = self.repeat_on.isChecked()
+        f["aborted_on"] = self.aborted_on.isChecked()
+        f["unavailable_on"] = self.unavailable_on.isChecked()
         f["repeat_volume"] = (
             None if self.repeat_same.isChecked() else self.repeat_volume.value() / 100
         )
@@ -1225,6 +1277,12 @@ class SettingsDialog(QDialog):
         return c
 
     def accept(self) -> None:
+        clash = self._wake_skip_clash()
+        if clash:
+            self.nav.setCurrentRow(self.pages["Listening"])
+            self.listen_warn.setText(clash)
+            self.listen_warn.setVisible(True)
+            return
         clash = self._hotkey_clash()
         if clash:
             self.nav.setCurrentRow(self.pages["Keybinds"])

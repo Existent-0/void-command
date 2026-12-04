@@ -360,3 +360,27 @@ def test_overlay_captions_prompt_and_symbols(service, qapp):  # noqa: F811
     ov.show_prompt("Say “confirm” to run Self Destruct")
     assert ov.status == "prompt" and "Self Destruct" in ov.command
     ov._hide_now()
+
+
+def test_when_to_speak_switches_are_separate_and_old_settings_carry_over(tmp_path):
+    import json
+
+    from dudecmd.feedback.packs import ABORTED, CONFIRMED, REPEAT, UNAVAILABLE
+    from dudecmd.feedback.player import FeedbackPlayer, FeedbackSettings
+    from dudecmd.store.config import load_config
+
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({"feedback": {"confirmed_on": False, "repeat_on": True}}))
+    fb = load_config(path)["feedback"]
+    assert (fb["confirmed_on"], fb["aborted_on"]) == (False, False)
+    assert (fb["repeat_on"], fb["unavailable_on"]) == (True, True)
+
+    class Pack:
+        def pick(self, name):
+            return tmp_path / f"{name}.wav"
+
+    s = FeedbackSettings(Pack(), confirmed_on=True, repeat_on=True, aborted_on=False,
+                         unavailable_on=False)  # fmt: skip
+    player = FeedbackPlayer(s)
+    assert player._path_for(CONFIRMED) and player._path_for(REPEAT)
+    assert player._path_for(ABORTED) is None and player._path_for(UNAVAILABLE) is None

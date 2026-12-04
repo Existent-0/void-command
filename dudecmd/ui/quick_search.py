@@ -12,20 +12,23 @@ from dudecmd.ui.widgets.common import label
 
 SETTINGS_PAGES = {
     "General": "tray, start with Windows, start when I log in, updates, files",
+    "Listening": "push-to-talk, open mic, wake phrase, hotword, skip the wake phrase, "
+    "discord, push to mute",
+    "Keybinds": "hotkeys, abort, mute, overlay key, arrange overlay",
     "Preferences": "default hold time, default wait time, wait after hold, wait after press, "
-    "timing",
+    "timing, key presses, tap length, only when the game is in front, focus, confirm, "
+    "risky commands, self destruct",
     "Game": "game folder, LIVE, PTU, refresh binds",
-    "Keybinds": "push-to-talk, abort, mute, overlay key, open mic, wake phrase, hotword, "
-    "key presses, tap length",
     "Audio": "microphone, input level, output, speakers, headset",
     "Speech Recognition": "speech model, light, standard, accurate, sensitivity, loose, "
     "strict, ignore words, speed test",
-    "Vocal Feedback": "voice, volume, samples, when to speak, your own voices, make a voice",
+    "Vocal Feedback": "voice, volume, samples, when to speak, recognized, aborted, not "
+    "understood, no keybind, your own voices, make a voice",
     "Overlay": "on-screen overlay, transcription, text size, colour, position, arrange, "
     "large and clear",
     "Accessibility": "accessibility, toggle to talk, press to talk, stop after silence, "
-    "patient listening, stutter, repeated words, voice control, repeat that, confirm, risky, "
-    "self destruct, release, let go, scale, zoom, text size, high contrast, bigger buttons, "
+    "patient listening, stutter, repeated words, voice control, repeat that, release, "
+    "let go, scale, zoom, text size, high contrast, bigger buttons, "
     "focus outline, symbols, colour blind, reduce motion, animation, visual only, deaf, "
     "captions, subtitles, simple mode, tooltips, screen reader, narrator, keyboard",
 }

@@ -17,6 +17,9 @@ from dudecmd.ui.widgets.common import QtCall, run_in_thread
 from dudecmd.update import REPO
 
 log = logging.getLogger(__name__)
+FIRST_CHECK_S = 3  # after launch
+RETRY_AFTER_S = (60, 300)  # when a check fails: no network yet, GitHub busy
+RECHECK_S = 12 * 3600  # while the app stays open
 
 
 class UpdateBanner(QFrame):
@@ -72,16 +75,53 @@ class UpdateBanner(QFrame):
         self.show()
 
     # -- checking --
-    def check(self, silent: bool = True, report=None) -> None:
-        """Ask GitHub in the background. silent: say nothing unless there's an update."""
+    def start_checking(self) -> None:
+        """At launch, then every few hours while the app stays open. If a check fails (no
+        network yet, right after logging in), it tries again a little later."""
+        from PySide6.QtCore import QTimer
+
+        self._failures = 0
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.timeout.connect(lambda: self.check(after=self._schedule_next))
+        self._timer.start(FIRST_CHECK_S * 1000)
+
+    def _schedule_next(self, ok: bool) -> None:
+        if ok or self._failures >= len(RETRY_AFTER_S):
+            self._failures = 0
+            delay = RECHECK_S
+        else:
+            delay = RETRY_AFTER_S[self._failures]
+            self._failures += 1
+        self._timer.start(delay * 1000)
+
+    def _notify(self, version: str) -> None:
+        """The window may be hidden in the tray: say so there too."""
+        tray = getattr(self.window, "tray", None)
+        if tray is None or self.window.isVisible() and not self.window.isMinimized():
+            return
+        try:
+            tray.showMessage(
+                "Void Command",
+                f"Version {version} is available. Open Void Command to update.",
+            )
+        except Exception:  # no tray on this desktop
+            pass
+
+    def check(self, silent: bool = True, report=None, after=None) -> None:
+        """Ask GitHub in the background. silent: say nothing unless there's an update.
+        after(ok) is called when the check is done."""
         from dudecmd.update import client
 
         def done(offer, err):
+            if after is not None:
+                after(err is None)
             if err is not None:
                 log.info("Update check failed: %s", err)
                 if report:
                     report(f"Couldn't check for updates: {err}")
                 return
+            log.info("Checked for updates: %s", offer.version if offer else "up to date")
             skipped = self.service.config.get("updates", {}).get("skipped")
             if offer is None:
                 if report:
@@ -89,9 +129,12 @@ class UpdateBanner(QFrame):
                 return
             if silent and offer.version == skipped:
                 return
+            new = self.offer is None or self.offer.version != offer.version
             self.offer = offer
             if report:
                 report(f"Version {offer.version} is available.")
+            elif new:
+                self._notify(offer.version)
             if not system.IN_PLACE_UPDATES:  # Linux: get the new download
                 self._show(
                     f"Version {offer.version} is available.",

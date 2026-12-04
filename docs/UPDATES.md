@@ -8,8 +8,10 @@ The build is a PyInstaller one-folder install of about 300 MB. Almost all of tha
 
 | Component | Contents | Changes when | Rough size |
 |---|---|---|---|
-| `app` | `VoidCommand.exe` (holds all of Void Command's own Python code), `themes/`, `assets/` except voices | Every release | a few MB |
-| `runtime` | Python, Qt, CTranslate2, SDL2 and other DLLs in `_internal/` | A dependency is upgraded | ~150 MB |
+| `app` | `VoidCommand.exe` (holds all of Void Command's own Python code), `themes/`, `assets/` except voices, plus `_internal/base_library.zip` and the `*.dist-info` folders | Every release | ~25 MB |
+| `runtime` | Python, Qt, CTranslate2, SDL2 and other DLLs in `_internal/` | A dependency is upgraded | ~115 MB |
+
+PyInstaller rewrites `base_library.zip` and the `*.dist-info/RECORD` files on every build, even when no library changed. They're tiny, so they ride with `app`; otherwise every release would re-send the whole runtime.
 | `model-<tier>` | One Whisper model per tier | Rarely | 75–250 MB each |
 | `voices` | The starter voice packs | When a pack is added or redone | ~10 MB |
 

@@ -261,6 +261,8 @@ def build(args, config, index, *, dry: bool):
             fb["volume"],
             fb["confirmed_on"],
             fb["repeat_on"],
+            fb["aborted_on"],
+            fb["unavailable_on"],
         )
     )
     t = time.perf_counter()

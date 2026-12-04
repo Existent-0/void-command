@@ -1,4 +1,5 @@
-"""Settings › Accessibility: talking, voice control, seeing, hearing, reading.
+"""Settings › Accessibility: talking, voice control, seeing, hearing, reading. Also the
+Risky Commands card on the Preferences page (saved with these settings).
 
 Built by the Settings dialog (`build`), written back by `apply` into the new config.
 """
@@ -102,8 +103,8 @@ class AccessPage:
         bl.addWidget(
             label(
                 "Patient listening helps if you speak slowly or pause mid-phrase. It can "
-                "also make a wrong command a bit more likely, so pair it with Confirm "
-                "Risky Commands below.",
+                "also make a wrong command a bit more likely, so pair it with Risky "
+                "Commands in Settings › Preferences.",
                 "muted",
                 wrap=True,
             )
@@ -113,7 +114,9 @@ class AccessPage:
         # -- Voice control --
         box, bl = card(
             "Voice Control",
-            "Say these to work Void Command itself, with no mouse or keyboard.",
+            "Enable these settings to enable voice controls within the Void Command "
+            "application, such as toggling between tabs or forcing the application to show "
+            "itself.",
         )
         self.voice_control = QCheckBox("Control Void Command by voice")
         self.voice_control.setChecked(bool(a["voice_control"]))
@@ -134,28 +137,6 @@ class AccessPage:
                 wrap=True,
             )
         )
-        self.confirm = QCheckBox("Confirm risky commands")
-        self.confirm.setChecked(bool(a["confirm_risky"]))
-        self.confirm.setToolTip(
-            "These wait for you to say “confirm” within 10 seconds. Anything else cancels."
-        )
-        bl.addWidget(self.confirm)
-        self.confirm_list = QListWidget()
-        self.confirm_list.setObjectName("keyList")
-        self.confirm_list.setMaximumHeight(120)
-        for aid in a["confirm_actions"]:
-            self._add_confirm(aid)
-        bl.addWidget(self.confirm_list)
-        add = QPushButton("Add…")
-        add.clicked.connect(self._pick_confirm)
-        rm = QPushButton("Remove")
-        rm.clicked.connect(
-            lambda: [
-                self.confirm_list.takeItem(self.confirm_list.row(it))
-                for it in self.confirm_list.selectedItems()
-            ]
-        )
-        bl.addLayout(row(add, rm, spacing=8))
         lay.addWidget(box)
 
         # -- Seeing --
@@ -249,6 +230,41 @@ class AccessPage:
         return w
 
     # -- helpers --
+    def risky_card(self) -> QWidget:
+        """Settings › Preferences › Risky Commands. Saved with the accessibility settings
+        ("access"), because it started out there."""
+        from dudecmd.ui.settings import card
+
+        a = {**_defaults(), **(self.dlg.cfg.get("access") or {})}
+        box, bl = card(
+            "Risky Commands",
+            "These wait for you to say “confirm” before they run, so a misheard command "
+            "can't set them off.",
+        )
+        self.confirm = QCheckBox("Confirm risky commands")
+        self.confirm.setChecked(bool(a["confirm_risky"]))
+        self.confirm.setToolTip(
+            "These wait for you to say “confirm” within 10 seconds. Anything else cancels."
+        )
+        bl.addWidget(self.confirm)
+        self.confirm_list = QListWidget()
+        self.confirm_list.setObjectName("keyList")
+        self.confirm_list.setMaximumHeight(120)
+        for aid in a["confirm_actions"]:
+            self._add_confirm(aid)
+        bl.addWidget(self.confirm_list)
+        add = QPushButton("Add…")
+        add.clicked.connect(self._pick_confirm)
+        rm = QPushButton("Remove")
+        rm.clicked.connect(
+            lambda: [
+                self.confirm_list.takeItem(self.confirm_list.row(it))
+                for it in self.confirm_list.selectedItems()
+            ]
+        )
+        bl.addLayout(row(add, rm, spacing=8))
+        return box
+
     def _add_confirm(self, aid: str) -> None:
         for i in range(self.confirm_list.count()):
             if self.confirm_list.item(i).data(ID_ROLE) == aid:

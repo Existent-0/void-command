@@ -15,6 +15,7 @@ from dudecmd.feedback.packs import (
     CONFIRMED,
     GENERIC_CAPTIONS,
     REPEAT,
+    UNAVAILABLE,
     Clip,
     VoicePack,
     read_wav,
@@ -66,6 +67,8 @@ class FeedbackSettings:
     volume: float = 0.8
     confirmed_on: bool = True
     repeat_on: bool = True
+    aborted_on: bool = True
+    unavailable_on: bool = True
     repeat_volume: float | None = None  # "didn't catch that" at its own volume
     silent: bool = False  # Visual Only: captions, no sound at all
 
@@ -114,12 +117,14 @@ class FeedbackPlayer:
         s = self.settings
         if s.pack is None:
             return None
-        # Two switches: "recognized" (it ran, or was aborted on purpose) and
-        # "not recognized" (say again, or the action has no usable bind).
-        recognized = name in (CONFIRMED, ABORTED)
-        if recognized and not s.confirmed_on:
-            return None
-        if not recognized and not s.repeat_on:
+        # One switch per reply in Settings › Vocal Feedback › When to Speak.
+        switch = {
+            CONFIRMED: s.confirmed_on,
+            ABORTED: s.aborted_on,
+            REPEAT: s.repeat_on,
+            UNAVAILABLE: s.unavailable_on,
+        }
+        if not switch.get(name, True):
             return None
         return s.pack.pick(name)
 

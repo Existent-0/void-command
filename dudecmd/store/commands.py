@@ -43,9 +43,10 @@ class Command:
 
 ACTION_STEP = "action"
 WAIT_STEP = "wait"
-MAX_STEPS = 50  # waits included
-MAX_ACTIONS = 20  # action steps per sequence
+MAX_STEPS = 60  # waits included
+MAX_ACTIONS = 30  # action steps per sequence
 MAX_RUNTIME_MS = 60_000
+MAX_HOLD_MS = 30_000  # one step can hold its key this long, e.g. moving forward
 DEFAULT_DELAY_MS = 150
 
 
@@ -61,7 +62,9 @@ class SequenceStep:
     type: str = ACTION_STEP  # action | wait
     action_id: str | None = None
     bind_choice: str | None = None
-    hold_ms: int | None = None  # can lengthen the game's minimum hold, never shorten it
+    # None: the game's own timing. Set: hold the key this long (up to MAX_HOLD_MS); a hold
+    # action is never held shorter than the game needs.
+    hold_ms: int | None = None
     delay_after_ms: int = DEFAULT_DELAY_MS
     wait_ms: int = 0
     enabled: bool = True
@@ -94,7 +97,7 @@ class SequenceStep:
                 ACTION_STEP,
                 str(d["action_id"]),
                 d.get("bind_choice") or None,
-                _ms(hold) if hold is not None else None,
+                min(_ms(hold), MAX_HOLD_MS) if hold is not None else None,
                 _ms(d.get("delay_after_ms", DEFAULT_DELAY_MS), DEFAULT_DELAY_MS),
                 enabled=enabled,
             )

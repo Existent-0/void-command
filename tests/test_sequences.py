@@ -399,7 +399,26 @@ def test_sequences_tab_edits_and_enforces_hold_minimum(service, qapp):
     assert seq.steps[0].hold_ms is None  # back to the game's own timing
     ed._add_wait()
     assert [s.type for s in seq.steps] == [ACTION_STEP, WAIT_STEP, ACTION_STEP]
-    assert "of 20 actions" in ed.total.text()
+    assert "of 30 actions" in ed.total.text()
+    # A quick-tap action can be held down too, up to 30 s (like holding forward).
+    ed.steps.setCurrentRow(2)
+    assert ed.hold_row.isVisibleTo(ed) and ed.hold.specialValueText() == "Quick tap"
+    assert ed.hold.value() == 0 and ed.hold.maximum() == 30_000
+    ed.hold.setValue(5000)
+    assert seq.steps[2].hold_ms == 5000 and "held 5 s" in ed.steps.item(2).text()
+    ed.hold.setValue(0)
+    assert seq.steps[2].hold_ms is None
+    # Recorded steps keep the recorded timings.
+    from dudecmd.sequences.recorder import Press
+    from dudecmd.ui.record_dialog import RecordDialog
+
+    gear = next(b for b in service.action(GEAR).binds if b.is_voice_usable)
+    dlg = RecordDialog(service, room=10, parent=ed)
+    dlg.show_presses([Press(gear.input, tuple(gear.modifiers), 0.0, 2.0)])
+    assert dlg.add_btn.isEnabled() and dlg.list.topLevelItemCount() == 1
+    (st,) = dlg.steps()
+    assert st.action_id == GEAR and st.hold_ms == 2000
+    dlg.reject()
     # A phrase already used elsewhere is refused.
     service.commands.commands.append(Command("c_01", GEAR, ["landing gear"]))
     ed.new_phrase.setText("landing gear")

@@ -502,9 +502,10 @@ def test_settings_pages_and_random_samples(service, qapp, monkeypatch):
     names = [d.nav.item(i).text() for i in range(d.nav.count())]
     assert names == [
         "General",
+        "Listening",
+        "Keybinds",
         "Preferences",
         "Game",
-        "Keybinds",
         "Audio",
         "Speech Recognition",
         "Vocal Feedback",
@@ -645,3 +646,45 @@ def test_migrate_from_the_old_name(tmp_path):
     assert (docs / "Dude Command" / "My commands.json").exists()  # copied, not moved
     assert not (appdata / "VoidCommand" / "logs").exists()
     assert migrate_old_name(appdata, docs) == []  # only once
+
+
+def test_update_checks_retry_then_repeat_and_tell_the_tray(service, qapp, monkeypatch):
+    import dudecmd.ui.update_banner as ub
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.main_window import MainWindow
+    from dudecmd.ui.theme import load_theme
+    from dudecmd.update import client
+    from dudecmd.update.client import Offer
+
+    w = MainWindow(service, Bridge(service), load_theme("void"))
+    banner = w.update_banner
+    monkeypatch.setattr(ub, "run_in_thread", lambda fn, done: done(*_call(fn)))
+    results = [OSError("no network"), OSError("still none"), OSError("again"), None]
+
+    def fake_check():
+        r = results.pop(0)
+        if isinstance(r, Exception):
+            raise r
+        return Offer("9.9.9", "0.8.0", "", {"components": {}}, [])
+
+    monkeypatch.setattr(client, "check", fake_check)
+    told = []
+    monkeypatch.setattr(w.tray, "showMessage", lambda *a: told.append(a[1]))
+    banner.start_checking()
+    delays = []
+    for _ in range(4):
+        banner._timer.stop()
+        banner.check(after=banner._schedule_next)
+        delays.append(banner._timer.interval() // 1000)
+    # Two quick retries, then back to the usual wait; the found update is shown and told.
+    assert delays == [ub.RETRY_AFTER_S[0], ub.RETRY_AFTER_S[1], ub.RECHECK_S, ub.RECHECK_S]
+    assert banner.offer.version == "9.9.9"
+    assert told and "9.9.9" in told[0]  # the window isn't shown, so the tray says it
+    w.close()
+
+
+def _call(fn):
+    try:
+        return fn(), None
+    except Exception as exc:
+        return None, exc

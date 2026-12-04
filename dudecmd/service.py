@@ -263,6 +263,8 @@ class VoiceService:
             fb["volume"],
             fb["confirmed_on"],
             fb["repeat_on"],
+            fb["aborted_on"],
+            fb["unavailable_on"],
             fb.get("repeat_volume"),
             bool(self.config.get("access", {}).get("visual_only")),
         )
@@ -313,6 +315,14 @@ class VoiceService:
             self._detector = None
         if self.mic is not None:
             self.mic.buffer.listener = self._mic_block
+
+    def skip_wake_phrase(self) -> None:
+        """Open Mic with a wake phrase: listen for one command without saying it."""
+        if self._detector is None or self.muted or self.pipeline is None:
+            return
+        if not self._open_mic_may_listen():
+            return
+        self.pipeline.wake_now()
 
     def _open_mic_may_listen(self) -> bool:
         """With "only while the game is in front" on, Open Mic also listens while Void
@@ -400,11 +410,16 @@ class VoiceService:
         arrange = parse_triggers(
             [b["overlay_hotkey"]] if b.get("overlay_hotkey") else [], self.message
         )
+        p = self.config["push_to_talk"]
+        skip_wake = parse_triggers(
+            [p["wake_skip_hotkey"]] if p.get("wake_skip_hotkey") else [], self.message
+        )
         states = [
             PushToTalkState(ptt, self._ptt_down, self._ptt_up),
             HotkeyState(abort, self.abort),
             HotkeyState(mute, lambda: self.set_muted(not self.muted)),
             HotkeyState(arrange, lambda: self._emit(self.on_overlay_hotkey, None)),
+            HotkeyState(skip_wake, self.skip_wake_phrase),
         ]
         if self.router is None:
             self.router = TriggerRouter(states)

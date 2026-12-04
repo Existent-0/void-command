@@ -20,6 +20,7 @@ DEFAULTS: dict = {
         "wake_enabled": False,  # opt-in: Open Mic needs the wake phrase first
         "wake_phrase": "",  # Open Mic only acts on what follows this ("computer, landing gear")
         "wake_grace_s": 6.0,  # after the wake phrase or a miss, say a command without it
+        "wake_skip_hotkey": None,  # press instead of saying the wake phrase
     },
     "recognition": {
         "tier": "light",
@@ -30,8 +31,10 @@ DEFAULTS: dict = {
         "pack": "Beeps",
         "volume": 0.8,
         "repeat_volume": None,  # "didn't catch that" replies; None = same as volume
-        "confirmed_on": True,
-        "repeat_on": True,
+        "confirmed_on": True,  # a command was recognized
+        "aborted_on": True,  # a sequence or hold was aborted
+        "repeat_on": True,  # didn't catch that
+        "unavailable_on": True,  # the action has no keybind
     },
     "behavior": {
         "only_when_game_focused": True,
@@ -111,7 +114,13 @@ def config_path() -> Path:
 
 
 def load_config(path: Path | None = None) -> dict:
-    config = _merge(DEFAULTS, read_json(path or config_path()) or {})
+    saved = read_json(path or config_path()) or {}
+    config = _merge(DEFAULTS, saved)
+    # "When to Speak" used to be two switches; each now splits in two, starting the same.
+    fb, fb_saved = config["feedback"], saved.get("feedback") or {}
+    for new, old_key in (("aborted_on", "confirmed_on"), ("unavailable_on", "repeat_on")):
+        if new not in fb_saved:
+            fb[new] = fb[old_key]
     b = config["behavior"]
     old = b.pop("abort_hotkey", None)  # one abort key before; a list now
     if old and old not in b["abort_hotkeys"]:

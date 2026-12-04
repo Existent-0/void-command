@@ -524,7 +524,7 @@ class MainWindow(QMainWindow):
             if not ptt["triggers"] and not ptt.get("open_mic"):
                 self._message(
                     "No push-to-talk key is set, so voice commands can't start. "
-                    "Add one in Settings › Keybinds."
+                    "Add one in Settings › Listening."
                 )
             elif old_ptt != ptt["triggers"]:
                 self._message("Push-to-talk updated.")

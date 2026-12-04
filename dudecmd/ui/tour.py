@@ -118,12 +118,12 @@ STOPS = (
         "settings_btn",
     ),
     Stop(
-        "Keybinds",
-        "Set your push-to-talk key here (Caps Lock to start with), plus hotkeys for Mute, "
-        "Abort Sequence and the overlay. Keyboard keys, mouse buttons and joystick buttons "
-        "all work.",
+        "Listening",
+        "Set your push-to-talk key here (Caps Lock to start with), or turn on Open Mic to "
+        "talk without one. Keyboard keys, mouse buttons and joystick buttons all work. "
+        "Hotkeys for Mute, Abort Sequence and the overlay are on the Keybinds page.",
         None,
-        settings="Keybinds",
+        settings="Listening",
     ),
     Stop(
         "Speech Recognition",

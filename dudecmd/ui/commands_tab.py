@@ -272,7 +272,7 @@ class CommandEditor(FitScroll):
         self.binds = label("", "badge", wrap=True)
         self.binds.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.empty = label(
-            "Pick an action on the left to give it voice phrases.", "muted", wrap=True
+            "Pick an action on the left to give it voice commands.", "muted", wrap=True
         )
         for w in (self.empty, self.title, self.path, self.status, self.binds):
             self.lay.addWidget(w)
@@ -281,7 +281,7 @@ class CommandEditor(FitScroll):
         self.lay.addWidget(self.notice)
 
         self.lay.addWidget(hline())
-        self.lay.addWidget(label("Phrases", "section"))
+        self.lay.addWidget(label("Commands", "section"))
         self.phrases = QListWidget()
         self.phrases.setObjectName("phraseList")
         self.phrases.itemChanged.connect(self._edited)
@@ -295,7 +295,7 @@ class CommandEditor(FitScroll):
         )
         self.lay.addWidget(BoxGrip(self.phrases, "command_phrases", service.config, 150))
         self.new_phrase = QLineEdit()
-        self.new_phrase.setPlaceholderText("Type a phrase and press Enter, e.g. “power on”")
+        self.new_phrase.setPlaceholderText("Type a command and press Enter, e.g. “power on”")
         self.new_phrase.returnPressed.connect(self._add_typed)
         add = QPushButton("Add")
         add.clicked.connect(self._add_typed)
@@ -429,7 +429,7 @@ class CommandEditor(FitScroll):
             if a.status == STATUS_JOYSTICK_ONLY:
                 tip = f"<br>{JOYSTICK_NOTE}"
             elif a.status == STATUS_UNBOUND:
-                tip = " – bind a key in Star Citizen and your phrases here will start working."
+                tip = " – bind a key in Star Citizen and your commands here will start working."
             self.status.setText(
                 f"<span style='color:{status_color(a.status)}'>● {st}</span>"
                 f"<span style='color:{PALETTE['muted']}'>{tip}</span>"
@@ -883,8 +883,8 @@ class CommandsTab(QWidget):
     FILTERS = (
         ("all", "All"),
         ("bound", "Current Keybinds"),
-        ("has_phrases", "Has Phrases"),
-        ("no_phrases", "No Phrases"),
+        ("has_phrases", "Has Commands"),
+        ("no_phrases", "No Commands"),
         ("toggle", "Toggle"),
         ("unbound", "Unbound"),
     )
@@ -908,7 +908,7 @@ class CommandsTab(QWidget):
         self.mode_pick.setToolTip(
             "Specific: only the actions you added.\n"
             "Standard: every action you have a keybind for.\n"
-            "Total: every action in the game.\nYour phrases are kept either way."
+            "Total: every action in the game.\nYour commands are kept either way."
         )
         self.mode_pick.currentIndexChanged.connect(self._mode_changed)
         self.add_btn = QPushButton("+  Add Command")
@@ -935,7 +935,7 @@ class CommandsTab(QWidget):
         self.categories.setHeaderLabels(["Category", "Voiced"])
         hdr = self.categories.headerItem()
         hdr.setTextAlignment(1, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        tip = "Actions that have phrases, out of the actions listed"
+        tip = "Actions that have commands, out of the actions listed"
         hdr.setToolTip(0, tip)
         hdr.setToolTip(1, tip)
         ch = self.categories.header()
@@ -986,7 +986,7 @@ class CommandsTab(QWidget):
         cl.setContentsMargins(0, 0, 0, 0)
         cl.setSpacing(6)
         self.search = QLineEdit()
-        self.search.setPlaceholderText("\U0001f50d  Search actions and phrases…")
+        self.search.setPlaceholderText("\U0001f50d  Search actions and commands…")
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self.refresh)
         self.count_label = label("", "muted")
@@ -998,7 +998,7 @@ class CommandsTab(QWidget):
         self.filters.reordered.connect(self._filters_moved)
         cl.addWidget(self.filters)
         self.actions = QTreeWidget()
-        self.actions.setHeaderLabels(["Action", "Binds", "Status", "Phrases"])
+        self.actions.setHeaderLabels(["Action", "Binds", "Status", "Commands"])
         self.actions.setRootIsDecorated(True)
         self.actions.setUniformRowHeights(True)
         self.actions.setIndentation(14)
@@ -1155,7 +1155,7 @@ class CommandsTab(QWidget):
         total_with = sum(1 for _, _, c in rows if c and c.phrases)
         everything = QTreeWidgetItem(self.categories, ["All", f"{total_with} / {len(rows)}"])
         everything.setData(0, ID_ROLE, ("all",))
-        everything.setToolTip(1, "Actions with phrases / actions listed")
+        everything.setToolTip(1, "Actions with commands / actions listed")
         groups: dict[str, QTreeWidgetItem] = {}
         subs: dict[tuple, QTreeWidgetItem] = {}
         counts: dict[tuple, list[int]] = {}
@@ -1184,7 +1184,7 @@ class CommandsTab(QWidget):
                 node.setText(1, f"{n[0]} / {n[1]}")
                 node.setTextAlignment(1, right)
                 node.setForeground(1, lit if n[0] else muted)
-                node.setToolTip(1, f"{n[0]} of {n[1]} actions have phrases")
+                node.setToolTip(1, f"{n[0]} of {n[1]} actions have commands")
             node.setToolTip(0, node.text(0))
         target = None
         if sel:
@@ -1284,7 +1284,7 @@ class CommandsTab(QWidget):
             it = QTreeWidgetItem(parent, [name, binds, status, str(n) if n else ""])
             it.setData(0, ID_ROLE, aid)
             it.setToolTip(1, all_binds)
-            it.setToolTip(0, f"{name}\nPhrases: {', '.join(c.phrases)}" if n else name)
+            it.setToolTip(0, f"{name}\nCommands: {', '.join(c.phrases)}" if n else name)
             st = a.status if a else MISSING
             it.setForeground(2, QBrush(QColor(status_color(st))))
             if st == STATUS_UNBOUND:
@@ -1356,7 +1356,7 @@ class CommandsTab(QWidget):
             n = len(c.phrases)
             items[0].setText(3, str(n) if n else "")
             name = items[0].text(0)
-            items[0].setToolTip(0, f"{name}\nPhrases: {', '.join(c.phrases)}" if n else name)
+            items[0].setToolTip(0, f"{name}\nCommands: {', '.join(c.phrases)}" if n else name)
         self._fill_categories()
         self.counts_changed.emit()
 

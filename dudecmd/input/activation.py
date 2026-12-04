@@ -81,6 +81,11 @@ class Plan:
     press_ms: int = 0  # how long the main key is held
     game_hold_ms: int | None = None  # hold actions: the game's own minimum
 
+    @property
+    def is_wheel(self) -> bool:
+        """A mouse wheel notch: there's no key to hold."""
+        return any(s.op == WHEEL for s in self.steps)
+
     def press_text(self) -> str:
         """Plain description of how the key is pressed, for the editor and sequences."""
         if self.family == HOLD:

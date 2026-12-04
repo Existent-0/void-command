@@ -274,3 +274,12 @@ QLabel#tipText {
     color: {text}; background: {raised}; border-left: 3px solid {accent}; border-radius: 0;
     padding: 8px 10px;
 }
+QFrame#callout {
+    background: {raised}; border: 1px solid {accent}; border-left: 4px solid {accent_light};
+    border-radius: 8px;
+}
+QLabel#calloutTitle {
+    font-family: "{title_font}"; font-size: 11pt; font-weight: 600; color: {text};
+    background: transparent; border: none;
+}
+QLabel#calloutText { color: {text}; background: transparent; border: none; }

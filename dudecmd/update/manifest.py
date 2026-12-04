@@ -26,6 +26,13 @@ def component_of(rel: str) -> str | None:
         return None
     parts = p.parts
     if parts[0] == "_internal":
+        # These few small files change on every build even when no library does, so they
+        # travel with the app. Then the big runtime is only downloaded when a library
+        # really changed.
+        if parts[1:] == ("base_library.zip",) or (
+            len(parts) > 2 and parts[1].endswith(".dist-info")
+        ):
+            return "app"
         return "runtime"
     if parts[0] == "models" and len(parts) > 2:
         return f"model-{parts[1]}"

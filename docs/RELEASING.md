@@ -52,8 +52,8 @@ The **Update files** release (tag `update-files`, marked as a pre-release so it'
 
 | Component | Contents |
 |---|---|
-| `app` | `VoidCommand.exe`, `VoidUpdater.exe`, `themes/`, `assets/` (except voices), notices |
-| `runtime` | `_internal/` (Python, Qt and other libraries) |
+| `app` | `VoidCommand.exe`, `VoidUpdater.exe`, `themes/`, `assets/` (except voices), notices, and the few `_internal/` files rebuilt every time (`base_library.zip`, `*.dist-info`) |
+| `runtime` | The rest of `_internal/` (Python, Qt and other libraries) |
 | `voices` | `assets/voices/` |
 | `model-tiny.en`, `model-base.en` | The Light and Standard speech models |
 

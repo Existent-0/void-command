@@ -34,7 +34,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from dudecmd.input.activation import CONTINUOUS, HOLD, TimingSettings
+from dudecmd.input.activation import CONTINUOUS, HOLD, TAP, TimingSettings
 from dudecmd.matching.conflicts import check_phrases, short_word_warning
 from dudecmd.pipeline import bind_key
 from dudecmd.sequences.runner import PlannedStep, plan_sequence
@@ -42,6 +42,7 @@ from dudecmd.service import VoiceService
 from dudecmd.store.commands import (
     ACTION_STEP,
     MAX_ACTIONS,
+    MAX_HOLD_MS,
     MAX_RUNTIME_MS,
     MAX_STEPS,
     WAIT_STEP,
@@ -64,7 +65,7 @@ from dudecmd.ui.widgets.resize import BoxGrip, rows_height
 ROLE = Qt.ItemDataRole.UserRole
 SHARE_FILTER = "Void Command sequences (*.json)"
 INTRO = (
-    "A sequence presses several actions in order when you say one phrase. For example, "
+    "A sequence presses several actions in order when you say one command. For example, "
     "“attack mode” could set weapons, engines and shields to maximum in one go. It runs "
     "once each time you say it."
 )
@@ -83,6 +84,10 @@ def minimum_text(game_ms: int, minimum_ms: int) -> str:
     )
 
 
+def _seconds(ms: int) -> str:
+    return f"{ms} ms" if ms < 1000 else f"{ms / 1000:g} s"
+
+
 def step_text(ps: PlannedStep | None, step: SequenceStep, number: int, label_: str) -> str:
     if step.type == WAIT_STEP:
         text = f"{number}.  Wait {step.wait_ms} ms"
@@ -92,8 +97,8 @@ def step_text(ps: PlannedStep | None, step: SequenceStep, number: int, label_: s
             p = ps.plan
             if p.family == HOLD:
                 text += f"   · hold {p.press_ms} ms (min {p.game_hold_ms + 100} ms)"
-            elif p.family == CONTINUOUS:
-                text += f"   · held {p.press_ms} ms"
+            elif p.family == CONTINUOUS or (p.family == TAP and step.hold_ms):
+                text += f"   · held {_seconds(p.press_ms)}"
             else:
                 text += "   · tap"
             if step.delay_after_ms:
@@ -198,7 +203,7 @@ class SequenceEditor(FitScroll):
         bl.addLayout(row(self.name, self.enabled, stretch_end=False))
 
         # phrases
-        bl.addWidget(label("Phrases", "section"))
+        bl.addWidget(label("Sequence Commands", "section"))
         self.phrases = QListWidget()
         self.phrases.setObjectName("phraseList")
         from dudecmd.ui.widgets import phrase_modes
@@ -217,7 +222,7 @@ class SequenceEditor(FitScroll):
             )
         )
         self.new_phrase = QLineEdit()
-        self.new_phrase.setPlaceholderText("Type a phrase and press Enter, e.g. “attack mode”")
+        self.new_phrase.setPlaceholderText("Type a command and press Enter, e.g. “attack mode”")
         self.new_phrase.returnPressed.connect(self._add_phrase)
         add = QPushButton("Add")
         add.clicked.connect(self._add_phrase)
@@ -250,7 +255,10 @@ class SequenceEditor(FitScroll):
         self.dup.clicked.connect(self._duplicate)
         self.del_step = QPushButton("Remove Step")
         self.del_step.clicked.connect(self._remove_step)
-        bl.addLayout(row(self.add_action, self.add_wait, self.dup, self.del_step))
+        self.record = QPushButton("●  Record…")
+        self.record.setToolTip("Press keys the way you would in the game and turn them into steps.")
+        self.record.clicked.connect(self._record)
+        bl.addLayout(row(self.add_action, self.record, self.add_wait, self.dup, self.del_step))
         # Reorder without dragging: buttons, or Alt+Up / Alt+Down in the list.
         self.up_btn = QPushButton("Move Up")
         self.up_btn.setToolTip("Move the selected step up (Alt+Up)")
@@ -288,8 +296,9 @@ class SequenceEditor(FitScroll):
         sl.addLayout(row(self.goto_btn))
         self.hold = QSpinBox()
         self.hold.setFixedWidth(EDITOR_NUMBER_W)
-        self.hold.setRange(0, MAX_RUNTIME_MS)
+        self.hold.setRange(0, MAX_HOLD_MS)
         self.hold.setSingleStep(50)
+        self.hold.setToolTip(f"Up to {MAX_HOLD_MS // 1000} seconds.")
         self.hold.setSuffix(" ms")
         self.hold.valueChanged.connect(self._hold_changed)
         self.hold_row = QWidget()
@@ -421,6 +430,7 @@ class SequenceEditor(FitScroll):
         self.total.setStyleSheet(f"color: {color};")
         full = len(self.seq.steps) >= MAX_STEPS
         self.add_action.setEnabled(not full and n < MAX_ACTIONS)
+        self.record.setEnabled(not full and n < MAX_ACTIONS)
         self.add_wait.setEnabled(not full)
         self.dup.setEnabled(not full and self.steps.currentRow() >= 0)
 
@@ -501,16 +511,30 @@ class SequenceEditor(FitScroll):
             floor = plan.game_hold_ms + timing.hold_margin_ms
             self._hold_default = max(floor, timing.default_hold_ms)
             self.hold.setMinimum(floor)
+            self.hold.setSpecialValueText("")
             self.hold.setValue(max(floor, st.hold_ms or self._hold_default))
             self.hold_row.setVisible(not getattr(self, "simple", False))
             self.press_info.setText(minimum_text(plan.game_hold_ms, floor))
         elif plan.family == CONTINUOUS:
             self._hold_default = timing.continuous_hold_ms
             self.hold.setMinimum(50)
+            self.hold.setSpecialValueText("")
             self.hold.setValue(st.hold_ms or self._hold_default)
             self.hold_row.setVisible(not getattr(self, "simple", False))
             self.press_info.setText(
-                "This action keeps working while the key is held. Choose how long."
+                "This action keeps working while the key is held. Choose how long, up to "
+                f"{MAX_HOLD_MS // 1000} seconds."
+            )
+        elif plan.family == TAP and not plan.is_wheel:
+            # A quick tap by default; or hold the key down, like holding W to fly forward.
+            self._hold_default = 0
+            self.hold.setMinimum(0)
+            self.hold.setSpecialValueText("Quick tap")
+            self.hold.setValue(st.hold_ms or 0)
+            self.hold_row.setVisible(not getattr(self, "simple", False))
+            self.press_info.setText(
+                "Normally a quick tap. To keep the key held down, like holding forward to "
+                f"move, set how long to hold it, up to {MAX_HOLD_MS // 1000} seconds."
             )
         else:
             self.press_info.setText("How it's pressed: " + plan.press_text())
@@ -666,6 +690,14 @@ class SequenceEditor(FitScroll):
         if dlg.exec() == QDialog.DialogCode.Accepted:
             self._insert([SequenceStep(ACTION_STEP, aid) for aid in dlg.chosen()])
 
+    def _record(self) -> None:
+        from dudecmd.ui.record_dialog import RecordDialog
+
+        room = min(MAX_ACTIONS - self.seq.action_count, MAX_STEPS - len(self.seq.steps))
+        dlg = RecordDialog(self.service, room, self)
+        if dlg.exec() == QDialog.DialogCode.Accepted:
+            self._insert(dlg.steps(), defaults=False)  # keep the recorded timings
+
     def _add_wait(self) -> None:
         self._insert([SequenceStep(WAIT_STEP, wait_ms=self._pref("wait_ms"))])
 
@@ -698,7 +730,7 @@ class SequenceEditor(FitScroll):
         if self._loading or st is None:
             return
         # At your default, store nothing: it follows your Preferences (and the game).
-        st.hold_ms = None if v == self._hold_default else v
+        st.hold_ms = None if v == self._hold_default or v == 0 else v
         self._save()
 
     def _delay_changed(self, v: int) -> None:
@@ -740,7 +772,7 @@ class SequenceEditor(FitScroll):
 
 def _seq_detail(seq: Sequence) -> str:
     """A short line under a sequence's name in the export list, and what search matches."""
-    phrases = ", ".join(seq.phrases) or "no phrases"
+    phrases = ", ".join(seq.phrases) or "no commands"
     n = len(seq.steps)
     return f"{phrases} · {n} step{'s' if n != 1 else ''}"
 
@@ -782,7 +814,7 @@ class SequencesTab(QWidget):
         ll = QVBoxLayout(left)
         ll.setContentsMargins(0, 0, 0, 0)
         self.list = QTreeWidget()
-        self.list.setHeaderLabels(["Name", "Phrases", "Steps", "On"])
+        self.list.setHeaderLabels(["Name", "Sequence Commands", "Steps", "On"])
         self.list.setRootIsDecorated(False)
         self.list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.list.header().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
@@ -794,7 +826,7 @@ class SequencesTab(QWidget):
         self.list.customContextMenuRequested.connect(self._menu)
         ll.addWidget(self.list, 1)
         self.empty = label(
-            "No sequences yet. Click “+ New Sequence”, give it a phrase, and add the "
+            "No sequences yet. Click “+ New Sequence”, give it a command, and add the "
             "actions it should press.",
             "muted",
             wrap=True,
@@ -971,7 +1003,7 @@ class SequencesTab(QWidget):
         lines = [f"Added {len(result.added)} sequence(s)."]
         if result.dropped_phrases:
             lines.append(
-                "These phrases were left off because another command already uses them: "
+                "These commands were left off because something else already uses them: "
                 + ", ".join(f"“{p}” ({n})" for n, p in result.dropped_phrases)
                 + "."
             )

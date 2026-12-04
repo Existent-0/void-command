@@ -32,7 +32,7 @@ REC_DIR = LINES_DIR / "recordings"
 VOICES_JSON = LINES_DIR / "voices.json"
 PACKS_DIR = ROOT / "assets" / "voices"
 CLIPS = ("confirmed", "repeat", "unavailable", "aborted")
-AUDIO_EXT = (".mp3", ".wav", ".ogg", ".flac", ".m4a")
+AUDIO_EXT = (".mp3", ".wav", ".ogg", ".flac")
 BREAK = '<break time="1.5s" />'
 
 PACKS = {

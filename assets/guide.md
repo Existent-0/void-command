@@ -233,7 +233,7 @@ You can make a voice from your own recordings, or any sound clips you like. Clic
 | No Keybind | It understood you, but the action has no key or button bound in Star Citizen | No, Didn't Catch That plays instead |
 | Sequence Aborted | You pressed your Abort key to stop a sequence | No, silent if empty |
 
-WAV, MP3, OGG, FLAC and M4A files all work. Short clips of a second or two are best, and anything over eight seconds is cut short. Add several sounds to one moment and a different one plays each time. Your voice then shows up in the Voice list, and in the Command Editor's **Reply** list, so one command can answer in a different voice from the rest. Pick one of your voices in the list to **Edit** or **Delete** it.
+WAV, MP3, OGG and FLAC files all work. (Recorded on a phone as M4A? Save it as MP3 first.) Short clips of a second or two are best, and anything over eight seconds is cut short. Add several sounds to one moment and a different one plays each time. Your voice then shows up in the Voice list, and in the Command Editor's **Reply** list, so one command can answer in a different voice from the rest. Pick one of your voices in the list to **Edit** or **Delete** it.
 
 ### Overlay
 

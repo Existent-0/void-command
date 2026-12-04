@@ -18,19 +18,11 @@ FRAME_S = 0.02
 
 
 def decode(path: Path, rate: int = RATE) -> np.ndarray:
-    """Any audio file PyAV can read (MP3, WAV, OGG, ...) as mono float32 at ``rate``."""
-    import av
+    """A WAV, MP3, OGG or FLAC file as mono float32 at ``rate``."""
+    from dudecmd.feedback.audiofile import read, resample
 
-    out = []
-    with av.open(str(path)) as f:
-        stream = f.streams.audio[0]
-        res = av.AudioResampler(format="flt", layout="mono", rate=rate)
-        for frame in f.decode(stream):
-            for r in res.resample(frame):
-                out.append(r.to_ndarray().reshape(-1))
-        for r in res.resample(None):
-            out.append(r.to_ndarray().reshape(-1))
-    return np.concatenate(out).astype(np.float32) if out else np.zeros(0, np.float32)
+    audio, src = read(path)
+    return resample(audio.mean(axis=1), src, rate) if len(audio) else np.zeros(0, np.float32)
 
 
 def _frame_db(audio: np.ndarray, rate: int) -> np.ndarray:

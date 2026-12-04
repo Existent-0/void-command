@@ -8,7 +8,8 @@ the wheel once you've clicked into it; until then the wheel scrolls the page.
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QObject
+from PySide6.QtCore import QObject
+from PySide6.QtGui import QWheelEvent
 from PySide6.QtWidgets import (
     QAbstractScrollArea,
     QAbstractSlider,
@@ -54,8 +55,9 @@ def _engaged(w: QWidget) -> bool:
 
 
 class WheelGuard(QObject):
+    # Qt calls this for every event in the app, so the first check is the cheapest one.
     def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt override
-        if event.type() != QEvent.Type.Wheel or not isinstance(obj, QWidget):
+        if not isinstance(event, QWheelEvent) or not isinstance(obj, QWidget):
             return False
         w = _taker(obj)
         if w is None:

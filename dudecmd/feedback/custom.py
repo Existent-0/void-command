@@ -1,7 +1,7 @@
 """Voices you make yourself: your own recordings for each moment Void Command speaks.
 
 A custom voice is an ordinary voice pack in the user voices folder, marked with
-"custom": true in pack.json. Sounds can be WAV, MP3, OGG, FLAC or M4A; each is converted
+"custom": true in pack.json. Sounds can be WAV, MP3, OGG or FLAC; each is converted
 to the 48 kHz 16-bit WAV the player uses, so any recording works.
 """
 
@@ -25,7 +25,7 @@ from dudecmd.feedback.packs import (
 )
 
 RATE = 48000
-AUDIO_TYPES = ("*.wav", "*.mp3", "*.ogg", "*.flac", "*.m4a")
+AUDIO_TYPES = ("*.wav", "*.mp3", "*.ogg", "*.flac")  # what feedback.audiofile reads
 MAX_SECONDS = 8.0  # longer clips are cut: a reply should be short
 NAME_MAX = 40
 
@@ -87,33 +87,20 @@ def slug(name: str) -> str:
 
 
 def decode(path: Path) -> np.ndarray:
-    """Any common audio file as 48 kHz 16-bit samples, mono or stereo."""
-    import av
+    """A WAV, MP3, OGG or FLAC file as 48 kHz 16-bit samples, mono or stereo."""
+    from dudecmd.feedback.audiofile import AudioFileError, read, resample, to_int16
 
     try:
-        with av.open(str(path)) as f:
-            stream = next((s for s in f.streams if s.type == "audio"), None)
-            if stream is None:
-                raise VoiceError(f"{path.name} has no sound in it.")
-            layout = "stereo" if (stream.channels or 1) > 1 else "mono"
-            resampler = av.AudioResampler(format="s16", layout=layout, rate=RATE)
-            chunks = []
-            for frame in f.decode(stream):
-                for out in resampler.resample(frame):
-                    chunks.append(out.to_ndarray())
-            for out in resampler.resample(None):
-                chunks.append(out.to_ndarray())
-    except VoiceError:
-        raise
-    except Exception as exc:
-        raise VoiceError(f"Couldn't read {path.name}. Is it an audio file?") from exc
-    if not chunks:
+        audio, rate = read(path, MAX_SECONDS)
+    except AudioFileError as exc:
+        raise VoiceError(
+            f"Couldn't read {path.name}. Save it as MP3, WAV, OGG or FLAC and try again."
+        ) from exc
+    if not len(audio):
         raise VoiceError(f"{path.name} is empty.")
-    # Packed s16: shape (1, samples * channels).
-    data = np.concatenate([c.reshape(-1) for c in chunks]).astype("<i2")
-    channels = 2 if layout == "stereo" else 1
-    data = data[: int(RATE * MAX_SECONDS) * channels]
-    return data.reshape(-1, channels) if channels > 1 else data
+    audio = audio[:, :2]  # stereo at most
+    data = to_int16(resample(audio, rate, RATE))
+    return data if data.shape[1] > 1 else data[:, 0]
 
 
 def write_wav(path: Path, samples: np.ndarray) -> None:

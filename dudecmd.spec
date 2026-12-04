@@ -41,7 +41,11 @@ a = Analysis(
     ],
     datas=[*collect_data_files("sdl2dll"), *collect_data_files("faster_whisper")],
     hiddenimports=["sdl2", "sdl2dll"],
+    # PyAV (FFmpeg, ~68 MB) is left out: Custom Voices read audio with miniaudio, and
+    # faster-whisper only needs PyAV for reading files, which the app never asks it to do.
+    runtime_hooks=["packaging/rthook_no_av.py"],
     excludes=[
+        "av",
         "tkinter",
         "pytest",
         "PyInstaller",

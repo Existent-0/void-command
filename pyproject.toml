@@ -16,12 +16,13 @@ dependencies = [
     "rapidfuzz>=3.0",
     "sounddevice>=0.4.6",
     "numpy>=1.26",
+    "miniaudio>=1.59",  # reads sound files for Custom Voices (MIT)
     "pysdl2>=0.9.16",  # joystick/HOTAS push-to-talk (zlib license)
     "pysdl2-dll>=2.30",  # bundled SDL2.dll (zlib license)
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.5", "pyinstaller>=6.6", "av>=12"]  # av: tools/voice_lines.py
+dev = ["pytest>=8", "ruff>=0.5", "pyinstaller>=6.6", "av>=12"]  # av: tests compare the decoder with it
 
 [project.scripts]
 dudecmd-import = "dudecmd.importer.cli:main"

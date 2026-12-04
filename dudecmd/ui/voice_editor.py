@@ -134,7 +134,7 @@ class VoiceEditor(QDialog):
                 "Record yourself, a friend, or anything you like, and Void Command will use "
                 "it to answer you. Add sounds for each moment below. Short clips of a second "
                 "or two work best. If you add several sounds for one moment, a different one "
-                "plays each time. WAV, MP3, OGG, FLAC and M4A files all work.",
+                "plays each time. WAV, MP3, OGG and FLAC files all work.",
                 "subtitle",
                 wrap=True,
             )

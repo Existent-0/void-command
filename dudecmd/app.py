@@ -51,6 +51,9 @@ def self_test(out: str | None) -> int:
         text = engine.transcribe(load_wav(sample_path())).text
         lines.append(f"heard: {text!r}")
         ok &= bool(text.strip())
+        from dudecmd.feedback.custom import decode  # Custom Voices' decoder (miniaudio)
+
+        lines.append(f"custom voice decode: {decode(sample_path()).shape}")
         packs = [p.name for p in discover_packs()]
         lines.append(f"voice packs: {packs}")
         ok &= len(packs) >= 3

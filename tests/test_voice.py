@@ -603,3 +603,59 @@ def test_voice_lines_csv_is_complete():
             assert counts[(pack, clip)] == n, (pack, clip)
     for r in rows:
         assert r["text"] and "<" not in r["text"] and len(r["text"]) <= 40, r
+
+
+def _write_wav(path, samples, rate):
+    import wave
+
+    data = np.round(np.clip(samples, -1, 1) * 32767).astype("<i2")
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1 if data.ndim == 1 else data.shape[1])
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(data.tobytes())
+
+
+def _tones(rate, seconds, freqs):
+    t = np.arange(int(rate * seconds)) / rate
+    return sum(0.3 * np.sin(2 * np.pi * f * t) for f in freqs)
+
+
+def _db(a, b):
+    a, b = a[2000:-2000], b[2000:-2000]  # leave out the edges
+    return 20 * np.log10(np.sqrt(np.mean((a - b) ** 2)) / np.sqrt(np.mean(b**2)))
+
+
+def test_custom_voice_decode_resamples_cleanly(tmp_path):
+    from dudecmd.feedback import custom
+
+    stereo = np.stack([_tones(44100, 1.5, [440, 6000]), _tones(44100, 1.5, [1000])], axis=1)
+    _write_wav(tmp_path / "s.wav", stereo, 44100)
+    out = custom.decode(tmp_path / "s.wav")
+    assert out.shape == (72000, 2) and out.dtype == np.int16
+    assert _db(out[:, 0] / 32767, _tones(48000, 1.5, [440, 6000])) < -60
+    assert _db(out[:, 1] / 32767, _tones(48000, 1.5, [1000])) < -60
+
+    _write_wav(tmp_path / "m.wav", _tones(22050, 1.0, [300]), 22050)
+    mono = custom.decode(tmp_path / "m.wav")
+    assert mono.shape == (48000,)
+
+
+def test_resample_down_drops_what_cannot_fit():
+    from dudecmd.feedback.audiofile import resample
+
+    out = resample(_tones(96000, 1.0, [1000, 30000]).astype(np.float32), 96000, 48000)
+    assert out.shape == (48000,)
+    assert _db(out, _tones(48000, 1.0, [1000])) < -50  # 30 kHz is gone, 1 kHz untouched
+
+
+def test_custom_voice_decode_rejects_other_files(tmp_path):
+    from dudecmd.feedback import custom
+
+    bad = tmp_path / "phone.m4a"
+    bad.write_bytes(b"\0\0\0\x20ftypM4A " + bytes(200))
+    with pytest.raises(custom.VoiceError, match="Couldn't read phone.m4a"):
+        custom.decode(bad)
+    _write_wav(tmp_path / "empty.wav", np.zeros(0), 48000)
+    with pytest.raises(custom.VoiceError):
+        custom.decode(tmp_path / "empty.wav")

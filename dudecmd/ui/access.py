@@ -247,19 +247,13 @@ def install_tooltips(app, config: dict) -> None:
     stay = bool(a.get("tooltips_stay"))
     state = getattr(app, "_access_tooltips", None)
     if state is None:
+        header_label = QStyle.ControlElement.CE_HeaderLabel
 
         class Style(QProxyStyle):
-            delay = 700
-
-            def styleHint(self, hint, option=None, widget=None, data=None):  # noqa: N802
-                if hint == QStyle.StyleHint.SH_ToolTip_WakeUpDelay:
-                    return self.delay
-                return super().styleHint(hint, option, widget, data)
-
+            # Only drawControl is overridden: every override here is a Python call from Qt,
+            # and the tooltip delay goes through the app's style hints instead.
             def drawControl(self, element, option, painter, widget=None):  # noqa: N802
-                if element == QStyle.ControlElement.CE_HeaderLabel and isinstance(
-                    option, QStyleOptionHeader
-                ):
+                if element == header_label and isinstance(option, QStyleOptionHeader):
                     option = QStyleOptionHeader(option)
                     option.text = option.text.upper()
                     f = QFont(painter.font())
@@ -273,11 +267,12 @@ def install_tooltips(app, config: dict) -> None:
                     return
                 super().drawControl(element, option, painter, widget)
 
-        class Filter(QObject):
-            stay = False
+        tooltip = QEvent.Type.ToolTip
 
+        class Filter(QObject):
+            # Installed only while "tooltips stay" is on, so it costs nothing otherwise.
             def eventFilter(self, obj, event):  # noqa: N802 - Qt override
-                if self.stay and event.type() == QEvent.Type.ToolTip:
+                if event.type() == tooltip:
                     text = obj.toolTip() if hasattr(obj, "toolTip") else ""
                     if text:
                         QToolTip.showText(event.globalPos(), text, obj, obj.rect(), TOOLTIP_STAY_MS)
@@ -286,12 +281,15 @@ def install_tooltips(app, config: dict) -> None:
 
         style = Style("Fusion")
         app.setStyle(style)
-        filt = Filter(app)
-        app.installEventFilter(filt)
-        state = app._access_tooltips = (style, filt)
-    style, filt = state
-    style.delay = delay
-    filt.stay = stay
+        state = app._access_tooltips = [style, Filter(app), False]
+    style, filt, installed = state
+    app.styleHints().setToolTipWakeUpDelay(delay)
+    if stay != installed:
+        if stay:
+            app.installEventFilter(filt)
+        else:
+            app.removeEventFilter(filt)
+        state[2] = stay
 
 
 # -- screen readers --------------------------------------------------------------------------------

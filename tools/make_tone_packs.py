@@ -165,7 +165,8 @@ def radio() -> None:
     pack(
         "Radio",
         "radio",
-        "Radio mic clicks and squelch, with two clicks for yes and a burst of static for say again.",
+        "Radio mic clicks and squelch, with two clicks for yes and a burst of static for "
+        "say again.",
         {
             "confirmed": [
                 np.concatenate([click(), squelch(60), gap(90), click(), squelch(80)]),

@@ -326,6 +326,11 @@ class SettingsNav(QTreeWidget):
         self.scheduleDelayedItemsLayout()
         self.viewport().update()
 
+    def refresh_sections(self, row: int) -> None:
+        """A page showed or hid some of its sections: list only the ones on show."""
+        if row in self._cards:
+            self._hide_missing(row)
+
     def _hide_missing(self, row: int) -> None:
         """Sections switched off on this page (e.g. Windows-only ones) aren't listed."""
         top, cards = self.topLevelItem(row), self._cards.get(row, [])

@@ -624,12 +624,10 @@ def test_settings_pages_and_random_samples(service, qapp, monkeypatch):
     names = [d.nav.item(i).text() for i in range(d.nav.count())]
     assert names == [
         "General",
-        "Listening",
+        "Talking",
         "Keybinds",
         "Preferences",
         "Game",
-        "Audio",
-        "Speech Recognition",
         "Vocal Feedback",
         "Overlay",
         "Accessibility",
@@ -857,7 +855,7 @@ def test_settings_nav_lists_and_jumps_to_sections(service, qapp):
     d.show()
     qapp.processEvents()
     row = d.pages["Accessibility"]
-    assert d.nav.sections(row)[0] == "Talking" and "Seeing" in d.nav.sections(row)
+    assert d.nav.sections(row)[0] == "Speaking" and "Seeing" in d.nav.sections(row)
     d.nav.setCurrentRow(row)
     qapp.processEvents()
     # The new page shows its sections, and the one opened before stays open.
@@ -894,7 +892,7 @@ def test_settings_sections_slide_and_can_stay_closed(service, qapp):
     d.resize(920, 560)
     d.show()
     qapp.processEvents()
-    nav, listening = d.nav, d.pages["Listening"]
+    nav, listening = d.nav, d.pages["Talking"]
     assert nav.slide_ms > 0 and nav.is_open(0)
     # The new page's sections slide open; the old page's stay open.
     nav.setCurrentRow(listening)
@@ -917,7 +915,7 @@ def test_settings_sections_slide_and_can_stay_closed(service, qapp):
     assert nav.is_open(0)
     # Turned off in General: pages open without their sections; the arrow opens them.
     d.open_sections.setChecked(False)
-    audio = d.pages["Audio"]
+    audio = d.pages["Vocal Feedback"]
     nav.setCurrentRow(audio)
     _wait(qapp, nav.slide_ms + 150)
     assert d.stack.currentIndex() == audio and not nav.is_open(audio)
@@ -935,8 +933,8 @@ def test_reduce_motion_opens_sections_at_once(service, qapp):
     service.config["access"]["reduce_motion"] = "on"
     d = SettingsDialog(service)
     d.show()
-    d.nav.setCurrentRow(d.pages["Listening"])
-    assert d.nav.slide_ms == 0 and d.nav.item(d.pages["Listening"]).isExpanded()
+    d.nav.setCurrentRow(d.pages["Talking"])
+    assert d.nav.slide_ms == 0 and d.nav.item(d.pages["Talking"]).isExpanded()
     d.reject()
 
 

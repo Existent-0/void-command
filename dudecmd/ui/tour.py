@@ -118,21 +118,12 @@ STOPS = (
         "settings_btn",
     ),
     Stop(
-        "Listening",
-        "Set your push-to-talk key here (Caps Lock to start with), choose to hold it or "
-        "press once, or turn on Open Mic to talk without one. Keyboard keys, mouse "
-        "buttons and joystick buttons all work. "
-        "Hotkeys for Mute, Abort Sequence and the overlay are on the Keybinds page.",
+        "Talking",
+        "Pick how you talk: Push-to-Talk (hold a key, Caps Lock to start with) or Open Mic "
+        "(no key, it listens all the time). Your microphone and speech settings are here "
+        "too. Hotkeys for Mute, Abort Sequence and the overlay are on the Keybinds page.",
         None,
-        settings="Listening",
-    ),
-    Stop(
-        "Speech Recognition",
-        "Light and Loose suit most people: fast, and easygoing about how you say things. "
-        "If commands get mixed up, try Standard or Strict. The speed test shows how quickly "
-        "your PC keeps up.",
-        None,
-        settings="Speech Recognition",
+        settings="Talking",
     ),
     Stop(
         "Vocal Feedback",

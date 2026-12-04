@@ -112,6 +112,19 @@ QPushButton#primary { background: {accent}; border-color: {accent}; font-weight:
 QPushButton#primary:hover { background: #8A63BC; }
 QPushButton#primary:pressed { background: {accent_deep}; }
 QPushButton#danger:hover { border-color: {error}; color: {error}; }
+QPushButton#modeCard {
+    background: {background}; border: 1px solid {border}; border-radius: 10px;
+    padding: 0; text-align: left; min-height: 0;
+}
+QPushButton#modeCard:hover { border-color: {accent}; }
+QPushButton#modeCard:pressed { background: {background}; }
+QPushButton#modeCard:checked { background: {accent_wash}; border: 2px solid {accent_light}; }
+QLabel#modeTitle {
+    font-family: "{title_font}"; font-size: 12pt; font-weight: 600; color: {text};
+    background: transparent;
+}
+QLabel#modeLine { color: {accent_light}; font-weight: 600; background: transparent; }
+QLabel#modeText { color: {text}; background: transparent; padding-top: 2px; }
 QPushButton#chip {
     border-radius: 12px; padding: 3px 12px; background: {surface};
 }

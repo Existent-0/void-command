@@ -19,8 +19,15 @@ INTRO = (
     "Set Discord's <b>push-to-mute</b> to the same keybind as Void Command's "
     "<b>push-to-talk</b> so your voice commands don't go out to everyone in your channel."
 )
-PATH = ("User Settings", "Keybinds", "Add a Keybind")
-FOOTNOTE = "Only needed when Discord is on Voice Activity. Push to Mute is in the desktop app."
+PATH = ("User Settings", "System", "Custom Keybinds")
+FOOTNOTE = (
+    "Only needed when Discord is set to Voice Activity. If you use Discord's own "
+    "push-to-talk, your friends already can't hear you unless you hold that key."
+)
+STEPS = (
+    "In Discord, open User Settings (the gear next to your name at the bottom left), then "
+    "go to System › Custom Keybinds. Choose Push to Mute"
+)
 
 
 class HeadsetIcon(QWidget):
@@ -52,7 +59,7 @@ class HeadsetIcon(QWidget):
         p.end()
 
 
-class _Keycap(QWidget):
+class Keycap(QWidget):
     """One key (or combo) drawn like the keycaps in the lists."""
 
     def __init__(self, text: str = "", parent=None) -> None:
@@ -120,12 +127,22 @@ class DiscordTip(QFrame):
             if i:
                 path.append(_sep())
             path.append(_chip(part))
-        col.addLayout(_step(1, label("In Discord, open", "calloutText"), *path))
-        self.key = _Keycap()
+        col.addLayout(_step(1, label("In Discord, go to", "calloutText"), *path))
+        gear = label(
+            "User Settings is the gear next to your name, at the bottom left.",
+            "calloutNote",
+            wrap=True,
+        )
+        gear.setContentsMargins(28, 0, 0, 0)
+        col.addWidget(gear)
+        self.key = Keycap()
         self.press = label("", "calloutText")
         col.addLayout(
             _step(
-                2, label("Pick <b>Push to Mute</b> and press", "calloutText"), self.key, self.press
+                2,
+                label("Choose <b>Push to Mute</b> and press", "calloutText"),
+                self.key,
+                self.press,
             )
         )
         col.addWidget(label(FOOTNOTE, "calloutNote", wrap=True))
@@ -139,7 +156,7 @@ class DiscordTip(QFrame):
         self.key.setVisible(bool(keys))
         self.press.setText("your push-to-talk key." if not keys else "")
         self.press.setVisible(not keys)
-        steps = "In Discord, open User Settings › Keybinds › Add a Keybind. Pick Push to Mute"
+        steps = STEPS
         said = f"and press {keys[0]}." if keys else "and press your push-to-talk key."
         self.setAccessibleDescription(
             f"{INTRO} {steps} {said} {FOOTNOTE}".replace("<b>", "").replace("</b>", "")

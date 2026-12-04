@@ -113,7 +113,7 @@ def coach(
         tips.append(
             Tip(
                 "Commands are taking a while to reach the game. The Light model in "
-                "Settings › Speech Recognition is quicker, and usually just as accurate "
+                "Settings › Talking › Speech Recognition is quicker, and usually just as accurate "
                 "for short phrases.",
                 key="slow",
             )

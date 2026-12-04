@@ -71,11 +71,11 @@ class AccessPage:
             "whatever helps. None of it changes how commands reach the game.",
         )
 
-        # -- Talking --
-        box, bl = card("Talking")
+        # -- Speaking --
+        box, bl = card("Speaking")
         bl.addWidget(
             label(
-                "Press once to talk and Stop listening after silence are on the Listening page.",
+                "Press once to talk and Stop listening after silence are on the Talking page.",
                 "muted",
                 wrap=True,
             )
@@ -223,7 +223,7 @@ class AccessPage:
 
     # -- helpers --
     def talk_form(self):
-        """Settings › Listening › Push-to-Talk: hold or press once, and stop after
+        """Settings › Talking › Push-to-Talk: hold or press once, and stop after
         silence. Saved with the accessibility settings ("access"), where they started."""
         from dudecmd.ui.settings import form_layout
 

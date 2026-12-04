@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import time
 
 import numpy as np
@@ -11,6 +12,7 @@ from test_voice import index, make_pipeline  # noqa: F401
 from dudecmd.matching.wake import split_wake
 from dudecmd.pipeline import EXECUTE, LISTENING, REJECT, WAKE_TRIES
 from dudecmd.store.commands import Command, CommandSet
+from dudecmd.triggers.joystick import trigger_label
 
 GEAR = "ship_general/v_toggle_gear"
 DESTRUCT = "ship_general/v_self_destruct"
@@ -201,3 +203,65 @@ def test_a_quick_push_to_talk_tap_skips_the_wake_phrase(service, monkeypatch):  
     service.pipeline.wake_phrases = []  # no wake phrase: a tap is just a tap
     clock[0] = 100.1
     assert not service._wake_tap()
+
+
+def test_talk_triggers_follow_the_mode():
+    from dudecmd.store.config import DEFAULTS, talk_triggers
+
+    c = copy.deepcopy(DEFAULTS)
+    p = c["push_to_talk"]
+    p["triggers"] = ["capslock"]
+    assert talk_triggers(c) == ["capslock"]
+    p["open_mic"] = True  # Open Mic: the usual key, unless it has its own or none
+    assert talk_triggers(c) == ["capslock"]
+    p["open_mic_triggers"] = ["f13"]
+    assert talk_triggers(c) == ["f13"]
+    p["open_mic_ptt"] = False
+    assert talk_triggers(c) == []
+    p["open_mic"] = False  # Push-to-Talk mode never uses Open Mic's key
+    assert talk_triggers(c) == ["capslock"]
+
+
+def test_talking_page_modes_and_open_mic_key(service, qapp):  # noqa: F811
+    from dudecmd.ui.settings import SettingsDialog
+
+    service.config["push_to_talk"]["triggers"] = ["capslock"]
+    d = SettingsDialog(service, None, "Talking")
+    d.show()
+    row = d.pages["Talking"]
+    shown = lambda: [  # noqa: E731
+        d.nav.item(row).child(i).text(0)
+        for i in range(d.nav.item(row).childCount())
+        if not d.nav.item(row).child(i).isHidden()
+    ]
+    # Push-to-Talk mode: its settings show, Open Mic's don't, in the page and the sidebar.
+    assert d.mode_ptt.isChecked() and not d.open_mic.isChecked()
+    assert d.ptt_card.isVisible() and not d.open_card.isVisible()
+    assert "Push-to-Talk" in shown() and "Open Mic" not in shown()
+    d.mode_open.click()
+    assert d.open_mic.isChecked() and d.open_card.isVisible() and not d.ptt_card.isVisible()
+    assert "Open Mic" in shown() and "Push-to-Talk" not in shown()
+    # With Open Mic, push-to-talk uses the usual key to start with.
+    main = d.triggers.texts()
+    assert main and d.om_ptt.isChecked() and d.om_key.text == trigger_label(main[0])
+    assert not d.om_same.isVisible()
+    # A different key: kept separate, or made the key everywhere.
+    d.set_open_mic_key("f13", choice="separate")
+    assert d.triggers.texts() == main and d.om_key.text == "F13" and d.om_same.isVisible()
+    c = d.result_config()["push_to_talk"]
+    assert c["open_mic"] and c["open_mic_triggers"] == ["f13"] and c["triggers"] == main
+    d.om_same.click()
+    assert d.result_config()["push_to_talk"]["open_mic_triggers"] is None
+    d.set_open_mic_key("f14", choice="everywhere")
+    assert (
+        d.triggers.texts() == ["f14"]
+        and d.result_config()["push_to_talk"]["open_mic_triggers"] is None
+    )
+    # Cancelled: nothing changes.
+    d.set_open_mic_key("f15", choice="")
+    assert d.triggers.texts() == ["f14"] and d._om_keys is None
+    d.om_ptt.setChecked(False)
+    assert d.result_config()["push_to_talk"]["open_mic_ptt"] is False
+    d.mode_ptt.click()
+    assert not d.result_config()["push_to_talk"]["open_mic"]
+    d.reject()

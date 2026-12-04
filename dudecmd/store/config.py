@@ -16,6 +16,8 @@ DEFAULTS: dict = {
         "triggers": [],
         "press_click": False,
         "open_mic": False,  # listen all the time; off unless the user turns it on
+        "open_mic_ptt": True,  # with Open Mic on, push-to-talk still works too
+        "open_mic_triggers": None,  # a separate push-to-talk key for Open Mic; None = the usual
         "open_mic_history": False,  # list what Open Mic heard on the Diagnostics page (memory only)
         "wake_enabled": False,  # opt-in: Open Mic needs the wake phrase first
         "wake_phrases": [],  # Open Mic only acts on what follows one ("computer, landing gear")
@@ -133,6 +135,19 @@ def load_config(path: Path | None = None) -> dict:
     if old and "wake_phrases" not in (saved.get("push_to_talk") or {}):
         p["wake_phrases"] = clean_wake_phrases([old])
     return config
+
+
+def talk_triggers(config: dict) -> list[str]:
+    """The push-to-talk keys in use right now. In Push-to-Talk mode, the usual ones. With
+    Open Mic: none if push-to-talk is switched off there, else Open Mic's own key if one
+    was set, else the usual ones."""
+    p = config["push_to_talk"]
+    if not p.get("open_mic"):
+        return list(p.get("triggers") or [])
+    if not p.get("open_mic_ptt", True):
+        return []
+    own = p.get("open_mic_triggers")
+    return list(own) if own else list(p.get("triggers") or [])
 
 
 def save_config(config: dict, path: Path | None = None) -> None:

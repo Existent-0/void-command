@@ -12,18 +12,18 @@ from dudecmd.ui.widgets.common import label
 
 SETTINGS_PAGES = {
     "General": "tray, start with Windows, start when I log in, updates, files",
-    "Listening": "push-to-talk, open mic, wake phrase, hotword, skip the wake phrase, "
-    "discord, push to mute, toggle to talk, press to talk, press once, stop after silence",
+    "Talking": "push-to-talk, open mic, voice activation, hands free, wake phrase, hotword, "
+    "skip the wake phrase, discord, push to mute, toggle to talk, press to talk, press once, "
+    "stop after silence, microphone, mic, input level, headset, speech recognition, speech "
+    "model, light, standard, accurate, sensitivity, loose, strict, ignore words, speed test",
     "Keybinds": "hotkeys, abort, mute, overlay key, arrange overlay",
     "Preferences": "default hold time, default wait time, wait after hold, wait after press, "
     "timing, key presses, tap length, only when the game is in front, focus, confirm, "
     "risky commands, self destruct",
     "Game": "game folder, LIVE, PTU, refresh binds",
-    "Audio": "microphone, input level, output, speakers, headset",
-    "Speech Recognition": "speech model, light, standard, accurate, sensitivity, loose, "
-    "strict, ignore words, speed test",
-    "Vocal Feedback": "voice, volume, samples, when to speak, recognized, aborted, not "
-    "understood, no keybind, custom voices, your own voices, make a voice",
+    "Vocal Feedback": "voice, volume, output, speakers, play through, audio device, "
+    "samples, when to speak, recognized, aborted, not understood, no keybind, custom "
+    "voices, your own voices, make a voice",
     "Overlay": "on-screen overlay, transcription, text size, colour, position, arrange, "
     "large and clear",
     "Accessibility": "accessibility, "

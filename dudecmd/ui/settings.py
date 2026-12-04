@@ -9,6 +9,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
+    QButtonGroup,
     QCheckBox,
     QComboBox,
     QDialog,
@@ -40,6 +41,7 @@ from dudecmd.ui.widgets.common import (
     FitScroll,
     LevelMeter,
     QtCall,
+    hline,
     label,
     note,
     row,
@@ -57,6 +59,21 @@ from dudecmd.ui.widgets.triggers import (
 __all__ = ["DEFAULT", "TIER_TEXT", "SettingsDialog", "TriggerDialog"]
 
 DEFAULT = "System default"
+
+PTT_LINE = "Hold a key, say the command, let go."
+PTT_TEXT = (
+    "Void Command only listens while you hold your push-to-talk key, and nothing you say "
+    "at any other time can set off a command. Chatting with friends, music and game sounds "
+    "are never a problem. It's the most dependable way to play, and the best place to "
+    "start if you're new."
+)
+OPEN_LINE = "Voice activation: no key, just say it."
+OPEN_TEXT = (
+    "Void Command listens the whole time and acts as soon as it hears one of your "
+    "commands, so your hands stay on the stick and throttle. Since it's always listening, "
+    "it only acts on commands it's very sure about, and a headset helps a lot. Add a wake "
+    "phrase like “computer” if you'd like it to react only when you say that first."
+)
 TIER_TEXT = {
     "light": "Light – fastest, recommended",
     "standard": "Standard – a little more accurate, a little slower",
@@ -194,12 +211,10 @@ class SettingsDialog(QDialog):
         self.access_page = AccessPage(self)
         for name, build in (
             ("General", self._general),
-            ("Listening", self._listening),
+            ("Talking", self._talking),
             ("Keybinds", self._keybinds),
             ("Preferences", self._preferences),
             ("Game", self._game),
-            ("Audio", self._audio),
-            ("Speech Recognition", self._speech),
             ("Vocal Feedback", self._feedback),
             ("Overlay", self._overlay),
             ("Accessibility", self.access_page.build),
@@ -324,107 +339,6 @@ class SettingsDialog(QDialog):
 
         run_in_thread(lambda: self.service.import_index(ch), done)
 
-    # -- Audio --
-    def _audio(self) -> QWidget:
-        from dudecmd.feedback.player import list_output_devices
-        from dudecmd.speech.capture import list_input_devices
-
-        w, lay = page(
-            "Audio",
-            "Choose the microphone Void Command listens to and where its voice plays.",
-        )
-        box, bl = card("Microphone")
-        form = form_layout()
-        self.mic = QComboBox()
-        self.mic.addItem(DEFAULT, None)
-        for d in list_input_devices():
-            self.mic.addItem(d.name, d.name)
-        self._select(self.mic, self.cfg["audio"]["input_device"])
-        form.addRow("Microphone", self.mic)
-        self.meter = LevelMeter(lambda: self.service.mic.buffer.level if self.service.mic else 0)
-        form.addRow("Input level", self.meter)
-        bl.addLayout(form)
-        cur = self.service.mic.opened_name if self.service.mic else ""
-        now = (
-            f"The meter shows the microphone in use right now: {cur}."
-            if cur
-            else "No microphone is open yet, so the meter stays still for now."
-        )
-        bl.addWidget(
-            label(
-                f"{now} A new choice takes effect when you press OK.",
-                "muted",
-                wrap=True,
-            )
-        )
-        lay.addWidget(box)
-
-        box, bl = card("Audio Output")
-        form = form_layout()
-        self.speaker = QComboBox()
-        self.speaker.addItem(DEFAULT, None)
-        for _i, n in list_output_devices():
-            self.speaker.addItem(n, n)
-        self._select(self.speaker, self.cfg["audio"]["output_device"])
-        form.addRow("Play through", self.speaker)
-        bl.addLayout(form)
-        bl.addWidget(label("Void Command's voice and sounds play here.", "muted", wrap=True))
-        lay.addWidget(box)
-        lay.addStretch(1)
-        return w
-
-    # -- Speech Recognition --
-    def _speech(self) -> QWidget:
-        from dudecmd.speech.engine import available_tiers
-
-        w, lay = page(
-            "Speech Recognition",
-            "How Void Command turns what you say into a command. Light and Loose suit most "
-            "people: quick, and forgiving of how you phrase things.",
-        )
-        box, bl = card("Model and Matching")
-        form = form_layout()
-        self.tier = QComboBox()
-        for t in available_tiers() or ["standard"]:
-            self.tier.addItem(TIER_TEXT.get(t, t), t)
-        self._select(self.tier, self.cfg["recognition"]["tier"])
-        form.addRow("Model", self.tier)
-        self.sens = QComboBox()
-        for k, v in SENS_TEXT.items():
-            self.sens.addItem(v, k)
-        self._select(self.sens, self.cfg["recognition"]["sensitivity"])
-        form.addRow("Sensitivity", self.sens)
-        self.fillers = QLineEdit(", ".join(self.cfg["recognition"]["fillers"]))
-        form.addRow("Ignore words", self.fillers)
-        bl.addLayout(form)
-        bl.addWidget(
-            label(
-                "The model turns your voice into words. Light is quickest and handles short "
-                "phrases well; Standard and Accurate catch a little more but take longer. "
-                "Sensitivity decides how close those words must be to one of your phrases: "
-                "Loose forgives small slips, Strict asks you to repeat yourself more often.",
-                "muted",
-                wrap=True,
-            )
-        )
-        bl.addWidget(
-            label(
-                "Ignored words are skipped before matching, so “uh, landing gear please” "
-                "still works. The speed test shows how quickly your PC turns speech into "
-                "text with the model above.",
-                "muted",
-                wrap=True,
-            )
-        )
-        bench = QPushButton("Run Speed Test")
-        bench.clicked.connect(self._bench)
-        self.bench_result = note(None)
-        bl.addLayout(row(bench))
-        bl.addWidget(self.bench_result)
-        lay.addWidget(box)
-        lay.addStretch(1)
-        return w
-
     @staticmethod
     def _select(combo: QComboBox, value) -> None:
         if value is None:
@@ -489,6 +403,15 @@ class SettingsDialog(QDialog):
             self.pack.addItem(name, name)
         self._select(self.pack, fb["pack"])
         form.addRow("Voice", self.pack)
+        from dudecmd.feedback.player import list_output_devices
+
+        self.speaker = QComboBox()
+        self.speaker.addItem(DEFAULT, None)
+        for _i, n in list_output_devices():
+            self.speaker.addItem(n, n)
+        self._select(self.speaker, self.cfg["audio"]["output_device"])
+        self.speaker.setToolTip("Where Void Command's voice and sounds play.")
+        form.addRow("Play through", self.speaker)
         self.volume = QSlider(Qt.Orientation.Horizontal)
         self.volume.setRange(0, 100)
         self.volume.setValue(int(fb["volume"] * 100))
@@ -657,7 +580,7 @@ class SettingsDialog(QDialog):
             "Keybinds",
             "Hotkeys that control Void Command itself. Keyboard keys, mouse buttons and "
             "joystick or HOTAS buttons all work, and they still reach the game as usual. "
-            "Your push-to-talk key is on the Listening page.",
+            "Your push-to-talk key is on the Talking page.",
         )
         b = self.cfg["behavior"]
         box, bl = card(
@@ -706,17 +629,50 @@ class SettingsDialog(QDialog):
     def _talk_keys(self) -> list[str]:
         return [trigger_label(t) for t in self.triggers.texts()]
 
-    # -- Listening --
-    def _listening(self) -> QWidget:
+    # -- Talking --
+    def _talk_keys(self) -> list[str]:
+        return [trigger_label(t) for t in self.triggers.texts()]
+
+    def _talking(self) -> QWidget:
+        from dudecmd.speech.capture import list_input_devices
+        from dudecmd.speech.engine import available_tiers
+        from dudecmd.ui.widgets.discord_tip import DiscordTip, Keycap
+        from dudecmd.ui.widgets.mode_card import ModeCard
+
         w, lay = page(
-            "Listening",
-            "How you talk to Void Command: hold a push-to-talk key, or let it listen all the "
-            "time with Open Mic. You can use both.",
+            "Talking",
+            "How you give Void Command its orders. Pick the way you'd like to talk, set it "
+            "up underneath, then check your microphone and how closely Void Command listens.",
         )
+        p = self.cfg["push_to_talk"]
+
+        # How you talk: the two modes, side by side.
         box, bl = card(
+            "How You Talk",
+            "Pick one. You can switch whenever you like, and your commands work the same "
+            "either way.",
+        )
+        self.mode_ptt = ModeCard("Push-to-Talk", PTT_LINE, PTT_TEXT)
+        self.mode_open = ModeCard("Open Mic", OPEN_LINE, OPEN_TEXT)
+        self.mode_group = QButtonGroup(self)
+        self.mode_group.setExclusive(True)
+        modes = QHBoxLayout()
+        modes.setSpacing(12)
+        for m in (self.mode_ptt, self.mode_open):
+            self.mode_group.addButton(m)
+            modes.addWidget(m, 1)
+        bl.addLayout(modes)
+        lay.addWidget(box)
+        # The setting itself; the cards drive it.
+        self.open_mic = QCheckBox()
+        self.open_mic.setVisible(False)
+        self.open_mic.setChecked(bool(p.get("open_mic")))
+
+        # Push-to-Talk mode.
+        self.ptt_card, bl = card(
             "Push-to-Talk",
-            "Hold one of these while you speak, then let go to send the command. Or "
-            "press once to start and again to stop, if you'd rather not hold it.",
+            "The key or button you hold while you speak. Let go and the command runs. You "
+            "can add more than one, like a keyboard key and a button on your stick.",
         )
         self.triggers = TriggerList(
             self.service, self.cfg["push_to_talk"]["triggers"], KEY_LIST_HEIGHT
@@ -731,29 +687,24 @@ class SettingsDialog(QDialog):
                 wrap=True,
             )
         )
-        from dudecmd.ui.widgets.discord_tip import DiscordTip
-
         self.discord_tip = DiscordTip(self._talk_keys())
         self.triggers.changed.connect(lambda: self.discord_tip.set_keys(self._talk_keys()))
         bl.addWidget(self.discord_tip)
-        lay.addWidget(box)
+        lay.addWidget(self.ptt_card)
 
-        p = self.cfg["push_to_talk"]
-        box, bl = card(
+        # Open Mic mode.
+        self.open_card, bl = card(
             "Open Mic",
-            "Lets Void Command listen all the time, so you don't need to hold a key. "
-            "Push-to-talk keeps working alongside it.",
+            "Void Command is listening whenever it's running. Your Mute key pauses it.",
         )
-        self.open_mic = QCheckBox("Turn on Open Mic")
-        self.open_mic.setChecked(bool(p.get("open_mic")))
-        bl.addWidget(self.open_mic)
         bl.addWidget(
             label(
                 "Anything your microphone picks up can run a command if it sounds close "
-                "enough to one of your commands, including friends on Discord or game audio "
-                "from speakers, so a headset works best. To keep mistakes rare, Open Mic "
-                "only accepts very close matches and stays quiet unless a command actually "
-                "runs. Your Mute key pauses it.",
+                "enough to one of yours, including friends on Discord or game audio from "
+                "speakers, so a headset works best. To keep mistakes rare, Open Mic only "
+                "acts on very close matches and stays quiet unless a command actually runs. "
+                "Friends in a Discord call will hear your commands too, unless you mute "
+                "yourself there.",
                 "muted",
                 wrap=True,
             )
@@ -794,13 +745,10 @@ class SettingsDialog(QDialog):
             label(
                 "Add as many wake phrases as you like, separated by commas, and any of them "
                 "works. With a wake phrase, Open Mic only listens to what comes right after "
-                "it, "
-                "so you can say “computer, landing gear” in one go, or say “computer”, wait "
-                "for the tone, then the command. If it doesn't catch the command, just say it "
-                "again within the time above. Commands then use your normal Sensitivity "
-                "instead of Open Mic's extra-close matching.<br><br><b>Don't want to say "
-                "it?</b> Tap your push-to-talk key, wait for the tone, then say the "
-                "command. Or hold push-to-talk while you say it, as usual.",
+                "it, so you can say “computer, landing gear” in one go, or say “computer”, "
+                "wait for the tone, then the command. If it doesn't catch the command, just "
+                "say it again within the time above. Commands then use your normal "
+                "Sensitivity instead of Open Mic's extra-close matching.",
                 "muted",
                 wrap=True,
             )
@@ -814,19 +762,220 @@ class SettingsDialog(QDialog):
             "List what Open Mic heard on the Diagnostics page (for this session only)"
         )
         self.open_mic_history.setChecked(bool(p.get("open_mic_history")))
-        self.open_mic_history.setEnabled(self.open_mic.isChecked())
-        self.open_mic.toggled.connect(self.open_mic_history.setEnabled)
-        for field in (self.wake_on, self.wake, self.wake_grace):
-            field.setEnabled(self.open_mic.isChecked())
-            self.open_mic.toggled.connect(field.setEnabled)
         bl.addWidget(self.open_mic_history)
+
+        # Push-to-talk alongside Open Mic: the usual key, or one of its own.
+        bl.addWidget(hline())
+        bl.addWidget(label("Push-to-Talk With Open Mic", "section"))
+        self.om_ptt = QCheckBox("Also use a push-to-talk key while Open Mic is on")
+        self.om_ptt.setChecked(bool(p.get("open_mic_ptt", True)))
+        bl.addWidget(self.om_ptt)
+        bl.addWidget(
+            label(
+                "Hold it to give a command the sure way, for when it's noisy or Open Mic "
+                "isn't catching you. Tap it once and the next thing you say counts as a "
+                "command, with no wake phrase needed.",
+                "muted",
+                wrap=True,
+            )
+        )
+        own = p.get("open_mic_triggers")
+        self._om_keys: list[str] | None = list(own) if own else None
+        self.om_row = QWidget()
+        orl = QHBoxLayout(self.om_row)
+        orl.setContentsMargins(0, 0, 0, 0)
+        orl.setSpacing(10)
+        self.om_key = Keycap()
+        orl.addWidget(self.om_key)
+        self.om_change = QPushButton("Change…")
+        self.om_change.clicked.connect(self._om_pick)
+        self.om_same = QPushButton("Use My Push-to-Talk Key")
+        self.om_same.setToolTip("Go back to the same key as Push-to-Talk mode.")
+        self.om_same.clicked.connect(self._om_use_main)
+        orl.addWidget(self.om_change)
+        orl.addWidget(self.om_same)
+        orl.addStretch(1)
+        om_form = form_layout()
+        om_form.addRow("Key", self.om_row)
+        bl.addLayout(om_form)
+        self.om_note = label("", "muted", wrap=True)
+        bl.addWidget(self.om_note)
+        self.om_ptt.toggled.connect(lambda _on: self._om_refresh())
+        self.triggers.changed.connect(self._om_refresh)
+        self._om_refresh()
+        lay.addWidget(self.open_card)
+
+        # The microphone, for both modes.
+        box, bl = card("Microphone")
+        form = form_layout()
+        self.mic = QComboBox()
+        self.mic.addItem(DEFAULT, None)
+        for d in list_input_devices():
+            self.mic.addItem(d.name, d.name)
+        self._select(self.mic, self.cfg["audio"]["input_device"])
+        form.addRow("Microphone", self.mic)
+        self.meter = LevelMeter(lambda: self.service.mic.buffer.level if self.service.mic else 0)
+        form.addRow("Input level", self.meter)
+        bl.addLayout(form)
+        cur = self.service.mic.opened_name if self.service.mic else ""
+        now = (
+            f"The meter shows the microphone in use right now: {cur}."
+            if cur
+            else "No microphone is open yet, so the meter stays still for now."
+        )
+        bl.addWidget(
+            label(f"{now} A new choice takes effect when you press OK.", "muted", wrap=True)
+        )
+        lay.addWidget(box)
+
+        # How your words become a command.
+        box, bl = card(
+            "Speech Recognition",
+            "How Void Command turns what you say into a command. Light and Loose suit most "
+            "people: quick, and forgiving of how you phrase things.",
+        )
+        form = form_layout()
+        self.tier = QComboBox()
+        for t in available_tiers() or ["standard"]:
+            self.tier.addItem(TIER_TEXT.get(t, t), t)
+        self._select(self.tier, self.cfg["recognition"]["tier"])
+        form.addRow("Model", self.tier)
+        self.sens = QComboBox()
+        for k, v in SENS_TEXT.items():
+            self.sens.addItem(v, k)
+        self._select(self.sens, self.cfg["recognition"]["sensitivity"])
+        form.addRow("Sensitivity", self.sens)
+        self.fillers = QLineEdit(", ".join(self.cfg["recognition"]["fillers"]))
+        form.addRow("Ignore words", self.fillers)
+        bl.addLayout(form)
+        bl.addWidget(
+            label(
+                "The model turns your voice into words. Light is quickest and handles short "
+                "phrases well; Standard and Accurate catch a little more but take longer. "
+                "Sensitivity decides how close those words must be to one of your phrases: "
+                "Loose forgives small slips, Strict asks you to repeat yourself more often.",
+                "muted",
+                wrap=True,
+            )
+        )
+        bl.addWidget(
+            label(
+                "Ignored words are skipped before matching, so “uh, landing gear please” "
+                "still works. The speed test shows how quickly your PC turns speech into "
+                "text with the model above.",
+                "muted",
+                wrap=True,
+            )
+        )
+        bench = QPushButton("Run Speed Test")
+        bench.clicked.connect(self._bench)
+        self.bench_result = note(None)
+        bl.addLayout(row(bench))
+        bl.addWidget(self.bench_result)
         lay.addWidget(box)
         lay.addStretch(1)
+
+        # Wire the mode cards to the setting, and show the settings for the picked mode.
+        (self.mode_open if self.open_mic.isChecked() else self.mode_ptt).setChecked(True)
+        self.mode_open.toggled.connect(self.open_mic.setChecked)
+        self.open_mic.toggled.connect(
+            lambda on: (self.mode_open if on else self.mode_ptt).setChecked(True)
+        )
+        self.open_mic.toggled.connect(lambda _on: self._show_mode())
+        self._show_mode()
         return w
+
+    def _show_mode(self) -> None:
+        on = self.open_mic.isChecked()
+        self.ptt_card.setVisible(not on)
+        self.open_card.setVisible(on)
+        if "Talking" in self.pages:  # the sidebar lists only the sections on show
+            self.nav.refresh_sections(self.pages["Talking"])
+
+    def _om_refresh(self) -> None:
+        """The Open Mic push-to-talk key: the usual one unless it has its own."""
+        main = self.triggers.texts()
+        keys = self._om_keys or main
+        self.om_key.set_text(trigger_label(keys[0]) if keys else "")
+        self.om_key.setVisible(bool(keys))
+        on = self.om_ptt.isChecked()
+        for wdg in (self.om_row, self.om_note):
+            wdg.setEnabled(on)
+        self.om_same.setVisible(bool(self._om_keys))
+        if self._om_keys:
+            usual = ", ".join(trigger_label(t) for t in main) or "not set"
+            self.om_note.setText(
+                f"A separate key, only used while Open Mic is on. Your push-to-talk key in "
+                f"Push-to-Talk mode is still {usual}."
+            )
+        elif main:
+            self.om_note.setText(
+                "The same key as Push-to-Talk mode. Change it if you'd like a different key "
+                "for Open Mic."
+            )
+        else:
+            self.om_note.setText("No push-to-talk key is set yet. Click Change… to pick one.")
+
+    def _om_use_main(self) -> None:
+        self._om_keys = None
+        self._om_refresh()
+
+    def _om_pick(self) -> None:
+        dlg = TriggerDialog(
+            self,
+            "Push-to-Talk With Open Mic",
+            "Press the key or button you want to use for push-to-talk while Open Mic is on.",
+        )
+        if dlg.exec() != QDialog.DialogCode.Accepted or not dlg.result_text:
+            return
+        self.set_open_mic_key(dlg.result_text)
+
+    def set_open_mic_key(self, text: str, choice: str | None = None) -> None:
+        """Use text as push-to-talk with Open Mic. If it isn't the usual push-to-talk key,
+        ask: a separate key just for Open Mic, or the new push-to-talk key everywhere?
+        (choice "separate" / "everywhere" skips the question, for tests.)"""
+        main = self.triggers.texts()
+        if not main or text in main:  # nothing to keep apart: it is the push-to-talk key
+            if not main:
+                self.triggers.add_text(text)
+            self._om_keys = None
+            self._om_refresh()
+            return
+        if choice is None:
+            choice = self._ask_separate(text, main)
+        if choice == "separate":
+            self._om_keys = [text]
+        elif choice == "everywhere":
+            for _ in range(self.triggers.list.count()):
+                self.triggers.list.takeItem(0)
+            self.triggers.add_text(text)
+            self._om_keys = None
+        self._om_refresh()
+
+    def _ask_separate(self, text: str, main: list[str]) -> str:
+        new = trigger_label(text)
+        usual = ", ".join(trigger_label(t) for t in main)
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle("Use a Separate Key?")
+        box.setText(f"Use {new} as a separate key just for Open Mic?")
+        box.setInformativeText(
+            f"Your push-to-talk key is {usual}.\n\n"
+            f"Separate Key: {new} works only while Open Mic is on, and {usual} stays your "
+            "key in Push-to-Talk mode.\n\n"
+            f"Use Everywhere: {new} replaces {usual} as your push-to-talk key in both modes."
+        )
+        sep = box.addButton("Separate Key", QMessageBox.ButtonRole.AcceptRole)
+        every = box.addButton("Use Everywhere", QMessageBox.ButtonRole.ActionRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(sep)
+        box.exec()
+        clicked = box.clickedButton()
+        return "separate" if clicked is sep else "everywhere" if clicked is every else ""
 
     def _hotkey_clash(self) -> str:
         """A hotkey can't also be push-to-talk or the other hotkey."""
-        ptt = set(self.triggers.texts())
+        ptt = set(self.triggers.texts()) | set(self._om_keys or [])
         aborts, m = self.abort_keys.texts(), self.mute_key.value()
         o = self.overlay_key.value()
         for v in aborts:
@@ -1228,6 +1377,8 @@ class SettingsDialog(QDialog):
         c["audio"]["output_device"] = self.speaker.currentData()
         c["push_to_talk"]["triggers"] = self.triggers.texts()
         c["push_to_talk"]["open_mic"] = self.open_mic.isChecked()
+        c["push_to_talk"]["open_mic_ptt"] = self.om_ptt.isChecked()
+        c["push_to_talk"]["open_mic_triggers"] = list(self._om_keys) if self._om_keys else None
         c["push_to_talk"]["open_mic_history"] = (
             self.open_mic.isChecked() and self.open_mic_history.isChecked()
         )

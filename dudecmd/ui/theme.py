@@ -93,6 +93,7 @@ def derived_colors(p: dict[str, str]) -> dict[str, str]:
     r, g, b = (int(a[i : i + 2], 16) for i in (1, 3, 5))
     return {
         "accent_tint": f"rgba({r}, {g}, {b}, 0.30)",  # a selected row
+        "accent_wash": f"rgba({r}, {g}, {b}, 0.12)",  # a picked choice card
         "hairline": _mix(p.get("surface", "#17141F"), p.get("border", "#2F2840"), 0.45),
         "faint": _mix(p.get("muted", "#9D96AE"), p.get("surface", "#17141F"), 0.35),
     }

@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
 
 from dudecmd.pipeline import EXECUTE, LogEntry
 from dudecmd.service import VoiceService
+from dudecmd.store.config import talk_triggers
 from dudecmd.triggers.joystick import trigger_label
 from dudecmd.ui.widgets.common import PALETTE, LevelMeter, label
 
@@ -381,8 +382,7 @@ class TestTab(QWidget):
 
     def refresh_hint(self) -> None:
         keys = (
-            ", ".join(trigger_label(t) for t in self.service.config["push_to_talk"]["triggers"])
-            or "no key set"
+            ", ".join(trigger_label(t) for t in talk_triggers(self.service.config)) or "no key set"
         )
         text = (
             f"Hold your push-to-talk key ({keys}) or the button below and say a command. "

@@ -398,6 +398,7 @@ class VoiceService:
 
     def start_triggers(self) -> None:
         """Push-to-talk plus the abort and mute hotkeys, from keys, mouse and joystick."""
+        from dudecmd.store.config import talk_triggers
         from dudecmd.triggers.base import (
             HookTriggerSource,
             HotkeyState,
@@ -406,7 +407,7 @@ class VoiceService:
             parse_triggers,
         )
 
-        ptt = parse_triggers(self.config["push_to_talk"]["triggers"], self.message)
+        ptt = parse_triggers(talk_triggers(self.config), self.message)
         b = self.config["behavior"]
         abort = parse_triggers(b.get("abort_hotkeys") or [], self.message)
         mute = parse_triggers([b["mute_hotkey"]] if b.get("mute_hotkey") else [], self.message)

@@ -277,7 +277,7 @@ class MainWindow(QMainWindow):
         bar = QFrame()
         bar.setObjectName("topbar")
         h = QHBoxLayout(bar)
-        h.setContentsMargins(26, 3, 12, 3)
+        h.setContentsMargins(16, 3, 12, 3)
         h.setSpacing(6)
 
         logo = QLabel()
@@ -290,7 +290,7 @@ class MainWindow(QMainWindow):
         logo.setToolTip(f"Void Command {__version__}")
         logo.setAccessibleName("Void Command")
         h.addWidget(logo, 0, Qt.AlignmentFlag.AlignVCenter)
-        h.addSpacing(22)
+        h.addSpacing(8)
 
         menu = QMenu(self)
         # A text box that has the keyboard keeps Ctrl+Z for its own typing.

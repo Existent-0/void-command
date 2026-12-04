@@ -204,21 +204,30 @@ QTabBar::tab {
 QTabBar::tab:selected { color: {text}; border-bottom: 2px solid {accent}; }
 QTabBar::tab:hover { color: {text}; }
 
-/* Top bar: File menu, pages, actions */
+/* Top bar: the logo menu, pages, actions */
 QFrame#topbar { background: {surface}; border-bottom: 1px solid {border}; }
 QLabel#brand {
     font-family: "{title_font}"; font-size: 13pt; font-weight: 600; color: {accent_light};
 }
 QFrame#navDivider { background: {border}; }
-QToolButton#navFile, QPushButton#navTab, QPushButton#navAction, QPushButton#navMute {
+QPushButton#navTab, QPushButton#navAction, QPushButton#navMute {
     font-family: "{title_font}"; font-size: 11pt;
     background: transparent; border: 1px solid transparent; border-radius: 6px;
     padding: 6px 14px; color: {muted};
 }
-QToolButton#navFile::menu-indicator { image: none; width: 0; }
-/* Narrower sides: "File" sits as far from the logo as the logo sits from the edge. */
-QToolButton#navFile { padding-left: 9px; padding-right: 9px; }
-QToolButton#navFile:hover, QPushButton#navTab:hover, QPushButton#navAction:hover,
+/* The logo is the menu: it lights up on hover, with a small arrow beside it. */
+QToolButton#brandMenu {
+    background: transparent; border: 1px solid transparent; border-radius: 10px;
+    padding: 0 18px 0 3px;
+}
+QToolButton#brandMenu:hover, QToolButton#brandMenu:pressed {
+    background: {raised}; border-color: {border};
+}
+QToolButton#brandMenu::menu-indicator {
+    image: url({images}/chevron-down.svg); width: 10px; height: 10px;
+    subcontrol-origin: padding; subcontrol-position: right center; right: 5px;
+}
+QPushButton#navTab:hover, QPushButton#navAction:hover,
 QPushButton#navMute:hover { color: {text}; background: {raised}; border-color: {border}; }
 /* The current page: an underline, not a filled box. */
 QPushButton#navTab:checked {

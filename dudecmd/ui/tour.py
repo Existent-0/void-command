@@ -2,7 +2,7 @@
 
 The window is dimmed except for one part at a time, with a card beside it saying what it
 is for. Back, Next and Skip move through it; Esc closes it. It runs once on first start
-and any time from File › Take the Tour. For the Settings stops it opens the Settings
+and any time from Take the Tour in the logo menu. For the Settings stops it opens the Settings
 window itself and moves onto it, then closes it again (nothing is changed).
 """
 
@@ -150,10 +150,10 @@ STOPS = (
         settings="Accessibility",
     ),
     Stop(
-        "File Menu",
-        "Open, save and share command sets here. Quick Search (Ctrl+K) jumps to anything in "
-        "the app, and the User Guide (F1) explains every feature in more detail. That's the "
-        "tour. Enjoy the flight!",
+        "The Menu",
+        "Click the logo for the menu, where you open, save and share command sets. Quick "
+        "Search (Ctrl+K) jumps to anything in the app, and the User Guide (F1) explains every "
+        "feature in more detail. That's the tour. Enjoy the flight!",
         "file_btn",
     ),
 )

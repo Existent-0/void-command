@@ -2,7 +2,7 @@
 
 Void Command lets you control Star Citizen with your voice. You hold a push-to-talk key, say a short phrase, and it presses the matching keybind in the game for you. Everything runs on your own PC, so it works offline.
 
-This guide walks through each part of the app. Press **F1** any time to open it again, or **File › Take the Tour** for a quick look around the main window and the Settings pages you'll use most.
+This guide walks through each part of the app. Press **F1** any time to open it again, or choose **Take the Tour** from the menu under the logo for a quick look around the main window and the Settings pages you'll use most.
 
 ## Getting Started
 
@@ -150,7 +150,7 @@ If a tip doesn't apply to you, click the **✕** in its corner. **Dismiss** hide
 
 ### General
 
-Choose whether Void Command keeps running in the tray when you close the window, whether it starts with Windows, and whether it checks for updates when it starts. You can also check any time from **File › Check for Updates**. You'll also find shortcuts to your command sets and log files here.
+Choose whether Void Command keeps running in the tray when you close the window, whether it starts with Windows, and whether it checks for updates when it starts. You can also check any time from **Check for Updates** in the menu under the logo. You'll also find shortcuts to your command sets and log files here.
 
 ### Dictation
 
@@ -286,14 +286,14 @@ Ways to make Void Command easier to talk to, see, hear and use. None of it chang
 
 ## Command Sets
 
-Your commands are saved in a command set, a small file in your Documents folder under *Void Command*. You can keep several, such as one for mining and one for combat, and switch between them from the **File** menu.
+Your commands are saved in a command set, a small file in your Documents folder under *Void Command*. You can keep several, such as one for mining and one for combat, and switch between them from the menu under the logo.
 
 - **New Command Set** starts a fresh one.
 - **Open Command Set** switches to another set, including one a friend sent you.
 - **Save As** saves your current set under a new name and keeps working in the copy.
 - **Export a Copy** saves a copy somewhere else, such as your desktop, without switching to it.
 
-Changes are saved as you go, so there's no need to press Save unless you want to be sure. Made a mistake? **Undo** and **Redo** in the **File** menu step back and forward through your changes to commands and sequences, even a deleted sequence. Opening another set starts the history over.
+Changes are saved as you go, so there's no need to press Save unless you want to be sure. Made a mistake? **Undo** and **Redo** in the menu under the logo step back and forward through your changes to commands and sequences, even a deleted sequence. Opening another set starts the history over.
 
 ## Keyboard Shortcuts
 

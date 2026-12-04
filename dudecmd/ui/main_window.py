@@ -1,5 +1,5 @@
-"""Main window: one top bar (File menu, the Commands / Sequences / Diagnostics pages, Refresh Binds,
-Mute, Settings), the current page in a framed box, the status bar and the tray."""
+"""Main window: one top bar (the logo menu, the Commands / Sequences / Diagnostics pages,
+Refresh Binds, Mute, Settings), the current page in a framed box, the status bar and the tray."""
 
 from __future__ import annotations
 
@@ -7,7 +7,16 @@ import copy
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QObject, QRectF, QSize, Qt, QTimer
-from PySide6.QtGui import QAction, QCloseEvent, QColor, QFont, QKeySequence, QPainter, QPixmap
+from PySide6.QtGui import (
+    QAction,
+    QCloseEvent,
+    QColor,
+    QFont,
+    QIcon,
+    QKeySequence,
+    QPainter,
+    QPixmap,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
@@ -41,7 +50,6 @@ from dudecmd.ui.widgets.rows import set_icon
 
 PAGES = ("Commands", "Sequences", "Diagnostics")
 LOGO_SIZE = 64  # the black hole, top left: big enough to notice, not so big it shouts
-LOGO_GAP = 1  # logo to the File button; with the button's own padding, equal to the left edge
 
 
 class Backdrop(QWidget):
@@ -278,24 +286,8 @@ class MainWindow(QMainWindow):
         bar = QFrame()
         bar.setObjectName("topbar")
         h = QHBoxLayout(bar)
-        h.setContentsMargins(16, 3, 12, 3)
+        h.setContentsMargins(12, 1, 12, 1)
         h.setSpacing(6)
-
-        logo = QLabel()
-        logo.setObjectName("brandLogo")
-        dpr = self.devicePixelRatioF() or 1.0
-        pm = icon_pixmap(int(LOGO_SIZE * dpr))
-        pm.setDevicePixelRatio(dpr)
-        logo.setPixmap(pm)
-        logo.setFixedSize(LOGO_SIZE, LOGO_SIZE)
-        logo.setToolTip(f"Void Command {__version__}")
-        logo.setAccessibleName("Void Command")
-        # The logo and File share a tighter row, so the gap from the logo to "File" matches
-        # the gap from the window's edge to the logo.
-        brand = QHBoxLayout()
-        brand.setSpacing(LOGO_GAP)
-        brand.addWidget(logo, 0, Qt.AlignmentFlag.AlignVCenter)
-        h.addLayout(brand)
 
         menu = QMenu(self)
         # A text box that has the keyboard keeps Ctrl+Z for its own typing.
@@ -321,12 +313,23 @@ class MainWindow(QMainWindow):
         menu.addAction(self._shortcut("Check for Updates…", self.check_updates))
         menu.addAction(self._shortcut("About Void Command", self.about))
         menu.addAction(self._shortcut("Exit", self.quit_app, "Ctrl+Q"))
+        # The logo is the menu button: it lights up on hover, and the small arrow beside it
+        # says there's a menu behind it.
         self.file_btn = QToolButton()
-        self.file_btn.setObjectName("navFile")
-        self.file_btn.setText("File")
+        self.file_btn.setObjectName("brandMenu")
+        dpr = self.devicePixelRatioF() or 1.0
+        pm = icon_pixmap(int(LOGO_SIZE * dpr))
+        pm.setDevicePixelRatio(dpr)
+        self.file_btn.setIcon(QIcon(pm))
+        self.file_btn.setIconSize(QSize(LOGO_SIZE, LOGO_SIZE))
+        self.file_btn.setFixedHeight(LOGO_SIZE + 4)  # the bar stays as tall as before
+        self.file_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
         self.file_btn.setMenu(menu)
         self.file_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        brand.addWidget(self.file_btn)
+        self.file_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.file_btn.setToolTip(f"Menu (Void Command {__version__})")
+        self.file_btn.setAccessibleName("Menu")
+        h.addWidget(self.file_btn, 0, Qt.AlignmentFlag.AlignVCenter)
         h.addWidget(self._divider())
 
         self.nav = QButtonGroup(self)
@@ -368,7 +371,6 @@ class MainWindow(QMainWindow):
         # One height and one baseline for everything in the bar. (Symbol glyphs such as
         # ⟳ and ⚙ came from fallback fonts and made their buttons taller than Mute.)
         for b in (
-            self.file_btn,
             *self.nav_buttons.values(),
             self.reload_btn,
             self.mute_btn,

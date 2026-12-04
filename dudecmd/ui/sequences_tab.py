@@ -251,35 +251,47 @@ class SequenceEditor(FitScroll):
         self.add_action.clicked.connect(self._add_actions)
         self.add_wait = QPushButton("+  Add Wait")
         self.add_wait.clicked.connect(self._add_wait)
-        self.dup = QPushButton("Duplicate")
-        self.dup.clicked.connect(self._duplicate)
-        self.del_step = QPushButton("Remove Step")
-        self.del_step.clicked.connect(self._remove_step)
         self.record = QPushButton("●  Record…")
         self.record.setToolTip("Press keys the way you would in the game and turn them into steps.")
         self.record.clicked.connect(self._record)
-        bl.addLayout(row(self.add_action, self.record, self.add_wait, self.dup, self.del_step))
-        # Reorder without dragging: buttons, or Alt+Up / Alt+Down in the list.
-        self.up_btn = QPushButton("Move Up")
-        self.up_btn.setToolTip("Move the selected step up (Alt+Up)")
-        self.up_btn.clicked.connect(lambda: self.move_step(-1))
-        self.down_btn = QPushButton("Move Down")
-        self.down_btn.setToolTip("Move the selected step down (Alt+Down)")
-        self.down_btn.clicked.connect(lambda: self.move_step(1))
-        bl.addLayout(row(self.up_btn, self.down_btn))
-        for keys, d in (("Alt+Up", -1), ("Alt+Down", 1)):
-            sc = QShortcut(QKeySequence(keys), self.steps)
-            sc.setContext(Qt.ShortcutContext.WidgetShortcut)
-            sc.activated.connect(lambda d=d: self.move_step(d))
+        self.set_all = QPushButton("Set All Timings…")
+        self.set_all.setToolTip("Change the hold and wait times of every step at once.")
+        self.set_all.clicked.connect(self._set_all)
+        bl.addLayout(row(self.add_action, self.record, self.add_wait, self.set_all))
         self.total = label("", wrap=True)
         bl.addWidget(self.total)
 
-        # selected step
+        # selected step: what it does, and buttons that act on it. Also on right-click,
+        # with Delete, Ctrl+D and Alt+Up / Alt+Down as shortcuts in the list.
         self.step_box = QWidget()
         sl = QVBoxLayout(self.step_box)
         sl.setContentsMargins(0, 0, 0, 0)
         self.step_title = label("", "section", wrap=True)
         sl.addWidget(self.step_title)
+        self.up_btn = QPushButton("Move Up")
+        self.up_btn.setToolTip("Move this step up (Alt+Up)")
+        self.up_btn.clicked.connect(lambda: self.move_step(-1))
+        self.down_btn = QPushButton("Move Down")
+        self.down_btn.setToolTip("Move this step down (Alt+Down)")
+        self.down_btn.clicked.connect(lambda: self.move_step(1))
+        self.dup = QPushButton("Duplicate")
+        self.dup.setToolTip("Add a copy right after it (Ctrl+D)")
+        self.dup.clicked.connect(self._duplicate)
+        self.del_step = QPushButton("Remove")
+        self.del_step.setToolTip("Remove this step (Delete)")
+        self.del_step.clicked.connect(self._remove_step)
+        sl.addLayout(row(self.up_btn, self.down_btn, self.dup, self.del_step))
+        for keys, fn in (
+            ("Alt+Up", lambda: self.move_step(-1)),
+            ("Alt+Down", lambda: self.move_step(1)),
+            ("Delete", self._remove_step),
+            ("Ctrl+D", self._duplicate),
+        ):
+            sc = QShortcut(QKeySequence(keys), self.steps)
+            sc.setContext(Qt.ShortcutContext.WidgetShortcut)
+            sc.activated.connect(fn)
+        self.steps.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.steps.customContextMenuRequested.connect(self._step_menu)
         self.bind_pick = QComboBox()
         self.bind_pick.currentIndexChanged.connect(self._bind_changed)
         self.bind_row = QWidget()
@@ -433,6 +445,7 @@ class SequenceEditor(FitScroll):
         self.record.setEnabled(not full and n < MAX_ACTIONS)
         self.add_wait.setEnabled(not full)
         self.dup.setEnabled(not full and self.steps.currentRow() >= 0)
+        self.set_all.setEnabled(bool(self.seq.steps))
 
     def _action_label(self, action_id: str | None) -> str:
         a = self.service.action(action_id or "")
@@ -453,6 +466,9 @@ class SequenceEditor(FitScroll):
         self.dup.setEnabled(st is not None and len(self.seq.steps) < MAX_STEPS)
         if st is None:
             return
+        i = self.steps.currentRow()
+        self.up_btn.setEnabled(i > 0)
+        self.down_btn.setEnabled(i < len(self.seq.steps) - 1)
         self._loading = True
         is_action = st.type == ACTION_STEP
         from dudecmd.ui.access import simple_mode
@@ -697,6 +713,39 @@ class SequenceEditor(FitScroll):
         dlg = RecordDialog(self.service, room, self)
         if dlg.exec() == QDialog.DialogCode.Accepted:
             self._insert(dlg.steps(), defaults=False)  # keep the recorded timings
+
+    def _step_menu(self, pos) -> None:
+        from PySide6.QtWidgets import QMenu
+
+        it = self.steps.itemAt(pos)
+        if it is None:
+            return
+        self.steps.setCurrentItem(it)
+        menu = QMenu(self)
+        for btn in (self.up_btn, self.down_btn, self.dup, self.del_step):
+            act = menu.addAction(btn.text(), btn.click)
+            act.setEnabled(btn.isEnabled())
+        menu.addSeparator()
+        menu.addAction("Set All Timings…", self._set_all)
+        menu.exec(self.steps.viewport().mapToGlobal(pos))
+
+    def _set_all(self) -> None:
+        from dudecmd.ui.timings import SetAllDialog
+
+        if self.seq is None or not self.seq.steps:
+            return
+        st = self._current_step()
+        actions = [s for s in self.seq.steps if s.type == ACTION_STEP]
+        waits = [s for s in self.seq.steps if s.type == WAIT_STEP]
+        start = st if st is not None and st.type == ACTION_STEP else (actions or [None])[0]
+        dlg = SetAllDialog(
+            self,
+            hold=(start.hold_ms or 0) if start else 0,
+            pause=start.delay_after_ms if start else self._pref("after_press_ms"),
+            wait=waits[0].wait_ms if waits else None,  # no Wait steps: nothing to set
+        )
+        if dlg.exec() == QDialog.DialogCode.Accepted and dlg.timings().apply(self.seq.steps):
+            self._save()
 
     def _add_wait(self) -> None:
         self._insert([SequenceStep(WAIT_STEP, wait_ms=self._pref("wait_ms"))])

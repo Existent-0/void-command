@@ -24,13 +24,14 @@ from PySide6.QtWidgets import (
 from dudecmd.sequences import recorder
 from dudecmd.service import VoiceService
 from dudecmd.system.events import HookEvent, SystemProblem
+from dudecmd.ui.timings import SetAllDialog, hold_box, pause_box
 from dudecmd.ui.widgets.common import PALETTE, label, row
 
 INTRO = (
     "Press Start, then press your keys the way you would in the game. You can switch to "
-    "Star Citizen while it records. Come back and press Stop when you're done. Each key "
-    "becomes a step, held as long as you held it, and you can fine-tune the timings "
-    "afterwards."
+    "Star Citizen while it records. Each key shows up below as you press it. Come back and "
+    "press Stop when you're done, then fine-tune how long each key is held and the wait "
+    "after it."
 )
 OVERLAP_NOTE = (
     "Steps run one after another, so keys you held at the same time will be pressed one "
@@ -58,32 +59,40 @@ class RecordDialog(QDialog):
         self.hooks = None
         self._started = 0.0
         self.setWindowTitle("Record Steps")
-        self.resize(640, 480)
+        self.resize(760, 520)
         lay = QVBoxLayout(self)
         lay.addWidget(label(INTRO, wrap=True))
         self.toggle = QPushButton("Start Recording")
         self.toggle.setObjectName("primary")
         self.toggle.clicked.connect(self._toggle)
         self.status = label("", "muted", wrap=True)
-        lay.addLayout(row(self.toggle, self.status))
+        top = row(self.toggle, self.status, stretch_end=False)
+        top.setStretch(1, 1)  # the status takes the room, not the button
+        lay.addLayout(top)
         self.list = QTreeWidget()
-        self.list.setHeaderLabels(["Key", "Held", "Then wait", "Action"])
+        self.list.setHeaderLabels(["Key", "Hold for", "Then wait", "Action"])
         self.list.setRootIsDecorated(False)
         h = self.list.header()
-        for col in (0, 1, 2):
-            h.setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
+        h.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        for col in (1, 2):
+            h.setSectionResizeMode(col, QHeaderView.ResizeMode.Fixed)
+            h.resizeSection(col, 130)
         h.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
         lay.addWidget(self.list, 1)
         self.note = label("", wrap=True)
         self.note.setVisible(False)
         lay.addWidget(self.note)
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+        self.set_all = QPushButton("Set All Timings…")
+        self.set_all.setToolTip("Change the hold and wait times of every step at once.")
+        self.set_all.setEnabled(False)
+        self.set_all.clicked.connect(self._set_all)
         self.add_btn = self.buttons.addButton("Add Steps", QDialogButtonBox.ButtonRole.AcceptRole)
         self.add_btn.setObjectName("primary")
         self.add_btn.setEnabled(False)
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
-        lay.addWidget(self.buttons)
+        lay.addLayout(row(self.set_all, self.buttons, stretch_end=False))
         self._bridge = _Bridge()
         self._bridge.event.connect(self._on_event)
         self._clock = QTimer(self)
@@ -104,6 +113,8 @@ class RecordDialog(QDialog):
         self.list.clear()
         self.note.setVisible(False)
         self.add_btn.setEnabled(False)
+        self.set_all.setEnabled(False)
+        self.recorded = []
         try:
             self.hooks = system.input_hooks(self._bridge.event.emit)
             self.hooks.start()
@@ -138,11 +149,38 @@ class RecordDialog(QDialog):
     def _on_event(self, e: HookEvent) -> None:
         if self.hooks is not None:
             self.events.append(e)
+            self._tick()
 
     def _tick(self) -> None:
-        n = len(recorder.presses(self.events))
-        secs = time.perf_counter() - self._started
-        self.status.setText(f"Recording… {secs:.0f} s, {n} key press{'es' if n != 1 else ''}")
+        """While recording: the presses so far, keys still down shown as held."""
+        now = time.perf_counter()
+        found = recorder.presses(self.events, now)
+        n = len(found)
+        self.status.setText(
+            f"Recording… {now - self._started:.0f} s, {n} key press{'es' if n != 1 else ''}"
+        )
+        recorded = recorder.build(found, self.service.index.actions, self._rank)
+        self.list.setUpdatesEnabled(False)
+        self.list.clear()
+        muted = _color(PALETTE["muted"])
+        for i, r in enumerate(recorded):
+            down = r.press.up_t >= now
+            last = i == len(recorded) - 1
+            it = QTreeWidgetItem(
+                [
+                    r.press.name,
+                    "holding…" if down else (_seconds(r.hold_ms) if r.hold_ms else "tap"),
+                    "" if last else _seconds(r.delay_after_ms),
+                    r.choices[0][0].label if r.usable else "Not bound in Star Citizen",
+                ]
+            )
+            if not r.usable:
+                for col in range(4):
+                    it.setForeground(col, muted)
+            self.list.addTopLevelItem(it)
+        self.list.setUpdatesEnabled(True)
+        if recorded:
+            self.list.scrollToItem(self.list.topLevelItem(len(recorded) - 1))
 
     # -- review --
     def _rank(self, action, bind) -> tuple:
@@ -152,27 +190,35 @@ class RecordDialog(QDialog):
 
     def show_presses(self, found: list[recorder.Press]) -> None:
         self.recorded = recorder.build(found, self.service.index.actions, self._rank)
+        self._fill_review({})
+
+    def _fill_review(self, picks: dict[int, int]) -> None:
+        """The recorded presses with their timings and actions, all editable."""
         self.list.clear()
         muted = PALETTE["muted"]
-        for r in self.recorded:
-            it = QTreeWidgetItem(
-                [
-                    r.press.name,
-                    _seconds(r.hold_ms) if r.hold_ms else "tap",
-                    _seconds(r.delay_after_ms),
-                    "",
-                ]
-            )
+        last = len(self.recorded) - 1
+        for i, r in enumerate(self.recorded):
+            it = QTreeWidgetItem([r.press.name, "", "", ""])
             self.list.addTopLevelItem(it)
             if r.usable:
+                hold = hold_box(r.hold_ms)
+                hold.valueChanged.connect(lambda v, r=r: setattr(r, "hold_ms", v or None))
+                self.list.setItemWidget(it, 1, hold)
+                if i < last:  # nothing comes after the last one
+                    pause = pause_box(r.delay_after_ms)
+                    pause.valueChanged.connect(lambda v, r=r: setattr(r, "delay_after_ms", v))
+                    self.list.setItemWidget(it, 2, pause)
                 combo = QComboBox()
                 for action, _bind in r.choices:
                     combo.addItem(action.label, action.id)
                     combo.setItemData(
                         combo.count() - 1, action.category, Qt.ItemDataRole.ToolTipRole
                     )
+                combo.setCurrentIndex(min(picks.get(i, 0), combo.count() - 1))
                 self.list.setItemWidget(it, 3, combo)
             else:
+                it.setText(1, _seconds(r.press.held_ms) if r.hold_ms else "tap")
+                it.setText(2, "" if i == last else _seconds(r.delay_after_ms))
                 it.setText(3, "Not bound in Star Citizen, skipped")
                 for col in range(4):
                     it.setForeground(col, _color(muted))
@@ -190,6 +236,16 @@ class RecordDialog(QDialog):
         self.note.setStyleSheet(f"color: {PALETTE['warning']};")
         self.note.setVisible(bool(notes))
         self.add_btn.setEnabled(usable > 0 and self.room > 0)
+        self.set_all.setEnabled(usable > 0)
+
+    def _set_all(self) -> None:
+        usable = [r for r in self.recorded if r.usable]
+        if not usable:
+            return
+        dlg = SetAllDialog(self, hold=usable[0].hold_ms or 0, pause=usable[0].delay_after_ms)
+        if dlg.exec() == QDialog.DialogCode.Accepted:
+            dlg.timings().apply(usable)
+            self._fill_review(self.picks())
 
     def picks(self) -> dict[int, int]:
         out = {}

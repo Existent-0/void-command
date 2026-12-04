@@ -93,9 +93,10 @@ A sequence presses several actions in order from one command. For example, "atta
 
 - Click **+ New Sequence**, give it a name and a command, then use **+ Add Action** to add steps, or **Record** to press the keys yourself.
 - **+ Add Wait** adds a pause between steps.
-- Drag steps to reorder them, or use **Move Up** and **Move Down** (Alt+Up and Alt+Down).
+- Click a step to see its settings, with **Move Up**, **Move Down**, **Duplicate** and **Remove** right above them. Right-clicking a step gives you the same. You can also drag steps to reorder them.
+- **Set All Timings** changes every step at once: how long each key is held, the wait after each one, and how long Wait steps last. Only what you tick changes.
 - Select a step to change how long its key is held and how long Void Command waits before the next step. Any step can hold its key for up to 30 seconds, even one that's normally a quick tap, so you can hold forward to fly for a while. New steps start with the times from **Settings › Preferences**.
-- **Record** turns the keys you press into steps. Press **Start Recording**, press your keys the way you would in the game (you can switch to Star Citizen while it records), then come back and press **Stop Recording**. Each key becomes a step for the action it's bound to, held as long as you held it, with the pause you left before the next key. Where one key does several things in the game, pick the one you meant. Keys that aren't bound to anything are skipped. You can fine-tune any of the timings afterwards.
+- **Record** turns the keys you press into steps. Press **Start Recording**, press your keys the way you would in the game (you can switch to Star Citizen while it records), then come back and press **Stop Recording**. Each key becomes a step for the action it's bound to, held as long as you held it, with the pause you left before the next key. Where one key does several things in the game, pick the one you meant. Keys show up in the list as you press them. Keys that aren't bound to anything are skipped. Once you stop, you can change how long each key is held and the wait after it right there, one at a time or all at once with **Set All Timings**.
 - Right-click a sequence in the list to enable, disable, duplicate, export or delete it. Select several with Ctrl or Shift to do the same to all of them at once.
 
 To try a sequence out, say its command in the game, or on the Diagnostics page with Test Mode on.
@@ -295,6 +296,7 @@ Changes are saved as you go, so there's no need to press Save unless you want to
 | Ctrl+1 / Ctrl+2 / Ctrl+3 | Commands / Sequences / Diagnostics |
 | Ctrl+4 or Ctrl+, | Settings |
 | Alt+Up / Alt+Down | Move the selected sequence step |
+| Ctrl+D / Delete | Duplicate or remove the selected sequence step |
 | Alt+Left / Alt+Right | Move the selected filter chip |
 | Up / Down on the dots under a list | Make the list taller or shorter |
 | Ctrl+Q | Quit |

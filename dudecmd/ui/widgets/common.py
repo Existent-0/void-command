@@ -32,6 +32,10 @@ def label(text: str = "", name: str | None = None, wrap: bool = False) -> QLabel
     if name:
         w.setObjectName(name)
     w.setWordWrap(wrap)
+    # Padding in the theme (section headers have some on top) makes Qt treat a label as
+    # framed and push its text in by half a letter, so it no longer lines up with the
+    # boxes and text below it.
+    w.setIndent(0)
     return w
 
 

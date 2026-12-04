@@ -418,6 +418,25 @@ def test_sequences_tab_edits_and_enforces_hold_minimum(service, qapp):
     assert dlg.add_btn.isEnabled() and dlg.list.topLevelItemCount() == 1
     (st,) = dlg.steps()
     assert st.action_id == GEAR and st.hold_ms == 2000
+    # Timings can be changed right there, one row or all at once.
+    two = [
+        Press(gear.input, tuple(gear.modifiers), 0.0, 2.0),
+        Press(gear.input, tuple(gear.modifiers), 2.5, 2.55),
+    ]
+    dlg.show_presses(two)
+    hold = dlg.list.itemWidget(dlg.list.topLevelItem(0), 1)
+    pause = dlg.list.itemWidget(dlg.list.topLevelItem(0), 2)
+    assert hold.value() == 2000 and pause.value() == 500
+    assert dlg.list.itemWidget(dlg.list.topLevelItem(1), 2) is None  # last: no wait after
+    hold.setValue(0)
+    pause.setValue(1200)
+    assert [(s.hold_ms, s.delay_after_ms) for s in dlg.steps()] == [(None, 1200), (None, 0)]
+    from dudecmd.ui.timings import Timings
+
+    Timings(hold_ms=800, delay_after_ms=300).apply([r for r in dlg.recorded if r.usable])
+    dlg._fill_review(dlg.picks())
+    assert [(s.hold_ms, s.delay_after_ms) for s in dlg.steps()] == [(800, 300), (800, 300)]
+    assert dlg.set_all.isEnabled()
     dlg.reject()
     # A phrase already used elsewhere is refused.
     service.commands.commands.append(Command("c_01", GEAR, ["landing gear"]))
@@ -465,3 +484,52 @@ def test_joystick_hub_is_never_restarted(monkeypatch):
     assert not starts[0].is_alive()
     hub.add_listener(a)  # nothing restarts once the app is exiting
     assert len(starts) == 1
+
+
+def test_set_all_timings_only_changes_what_is_ticked():
+    from dudecmd.ui.timings import Timings
+
+    steps = [
+        SequenceStep(ACTION_STEP, "a", hold_ms=2000, delay_after_ms=100),
+        SequenceStep(WAIT_STEP, wait_ms=500),
+        SequenceStep(ACTION_STEP, "b", delay_after_ms=50),
+    ]
+    assert Timings(delay_after_ms=250).apply(steps) == 2
+    assert [steps[0].delay_after_ms, steps[2].delay_after_ms] == [250, 250]
+    assert steps[0].hold_ms == 2000 and steps[1].wait_ms == 500
+    assert Timings(hold_ms=0, wait_ms=900).apply(steps) == 2
+    assert steps[0].hold_ms is None and steps[1].wait_ms == 900
+    assert Timings().apply(steps) == 0
+
+
+def test_record_list_fills_in_while_recording(qapp, service):
+    from dudecmd.system.events import HookEvent
+    from dudecmd.ui.record_dialog import RecordDialog
+
+    dlg = RecordDialog(service, room=10)
+    dlg.hooks = object()  # recording, without real hooks
+    dlg._started = 0.0
+    dlg._on_event(HookEvent("key", True, 1.0, scan=0x11))  # W goes down
+    assert dlg.list.topLevelItemCount() == 1
+    assert dlg.list.topLevelItem(0).text(1) == "holding…"
+    dlg._on_event(HookEvent("key", False, 1.1, scan=0x11))
+    dlg._on_event(HookEvent("key", True, 1.5, scan=0x10))
+    assert dlg.list.topLevelItemCount() == 2
+    assert dlg.list.topLevelItem(0).text(1) == "tap"
+    assert dlg.list.topLevelItem(0).text(2) == "400 ms"
+    dlg.hooks = None
+    dlg.reject()
+
+
+def test_step_buttons_sit_with_the_selected_step(qapp, service):
+    from dudecmd.ui.sequences_tab import SequenceEditor
+
+    ed = SequenceEditor(service)
+    seq = Sequence("s1", "S", ["go"], [])
+    seq.steps = [SequenceStep(WAIT_STEP, wait_ms=100), SequenceStep(WAIT_STEP, wait_ms=200)]
+    service.commands.sequences.append(seq)
+    ed.show_sequence(seq)
+    ed.steps.setCurrentRow(0)
+    assert not ed.up_btn.isEnabled() and ed.down_btn.isEnabled()
+    assert ed.step_box.isAncestorOf(ed.del_step) and ed.step_box.isAncestorOf(ed.up_btn)
+    assert ed.set_all.isEnabled()

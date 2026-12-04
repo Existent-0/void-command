@@ -724,3 +724,101 @@ def test_referral_and_donate_in_the_corner(service, qapp, monkeypatch):
         monkeypatch.setattr(dudecmd, "DONATE_URL", wrong)
         assert not dudecmd.donations_ready()
     w.close()
+
+
+def test_settings_nav_lists_and_jumps_to_sections(service, qapp):
+    from dudecmd.ui.settings import SettingsDialog
+
+    d = SettingsDialog(service)
+    d.resize(920, 560)
+    d.show()
+    qapp.processEvents()
+    row = d.pages["Accessibility"]
+    assert d.nav.sections(row)[0] == "Talking" and "Seeing" in d.nav.sections(row)
+    d.nav.setCurrentRow(row)
+    qapp.processEvents()
+    # Only the open page shows its sections.
+    assert d.nav.item(row).isExpanded() and not d.nav.item(0).isExpanded()
+    assert d.nav.currentRow() == row and d.stack.currentIndex() == row
+    # Picking a section scrolls the page to it, and keeps the page selected.
+    area = d.stack.widget(row)
+    bar = area.verticalScrollBar()
+    assert bar.value() == 0
+    d.nav.jump(row, 2)
+    qapp.processEvents()
+    qapp.processEvents()
+    assert bar.value() > 0 and d.nav.currentRow() == row
+    # Scrolling by hand lights up the section in view; back at the top, the page itself.
+    bar.setValue(0)
+    qapp.processEvents()
+    assert d.nav.currentItem() is d.nav.item(row)
+    d.reject()
+
+
+def test_page_scroll_never_changes_a_box_under_the_mouse(service, qapp):
+    from PySide6.QtCore import QPoint, QPointF, Qt
+    from PySide6.QtGui import QWheelEvent
+    from PySide6.QtWidgets import QApplication
+
+    from dudecmd.ui.settings import SettingsDialog
+    from dudecmd.ui.widgets import wheel
+
+    wheel.install(qapp)
+    d = SettingsDialog(service)
+    d.resize(920, 500)
+    d.show()
+    row = d.pages["Accessibility"]
+    d.nav.setCurrentRow(row)
+    qapp.processEvents()
+    area = d.stack.widget(row)
+    bar = area.verticalScrollBar()
+    box = d.access_page.text_size
+    area.ensureWidgetVisible(box)
+    qapp.processEvents()
+    before, start = box.currentIndex(), bar.value()
+
+    def spin(target, dy=-120):
+        e = QWheelEvent(
+            QPointF(5, 5),
+            QPointF(target.mapToGlobal(QPoint(5, 5))),
+            QPoint(0, 0),
+            QPoint(0, dy),
+            Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier,
+            Qt.ScrollPhase.NoScrollPhase,
+            False,
+        )
+        QApplication.sendEvent(target, e)
+        qapp.processEvents()
+
+    spin(box)
+    assert box.currentIndex() == before and bar.value() > start  # the page scrolled
+    # Once you've clicked into it, the box takes the wheel.
+    box.setFocus()
+    qapp.processEvents()
+    if QApplication.focusWidget() is box:  # offscreen windows may not take focus
+        at = bar.value()
+        spin(box)
+        assert bar.value() == at
+    d.reject()
+
+
+def test_status_message_sits_in_the_middle(service, qapp):
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.main_window import MainWindow
+    from dudecmd.ui.theme import load_theme
+
+    w = MainWindow(service, Bridge(service), load_theme("void"))
+    w.resize(1360, 820)
+    w.show()
+    w._message("Thanks!")
+    qapp.processEvents()
+    m = w.message_label
+    assert m.sizePolicy().horizontalPolicy().name == "Ignored"
+    img = m.grab().toImage()
+    bg = img.pixelColor(0, 0)  # whatever the theme, the text is what differs from this
+    xs = [x for x in range(img.width()) for y in range(img.height()) if img.pixelColor(x, y) != bg]
+    assert xs, "the message was drawn"
+    centre = m.mapTo(w.statusBar(), m.rect().topLeft()).x() + (min(xs) + max(xs)) / 2
+    assert abs(centre - w.statusBar().width() / 2) < 12
+    w.close()

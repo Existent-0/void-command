@@ -173,6 +173,9 @@ def apply_appearance(app, theme, config: dict) -> None:
         return
     t = theme_for(theme, config)
     install_tooltips(app, config)  # sets the style, which would reset the palette after
+    from dudecmd.ui.widgets import wheel
+
+    wheel.install(app)
     set_palette(t.palette)
     app.setPalette(qt_palette(t.palette))
     factor = TEXT_SIZES.get(access(config).get("text_size", "normal"), 1.0)

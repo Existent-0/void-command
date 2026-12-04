@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QMenu,
     QMessageBox,
     QPushButton,
+    QSizePolicy,
     QStackedWidget,
     QToolButton,
     QVBoxLayout,
@@ -113,6 +114,34 @@ class MutedOverlay(QWidget):
         red.setAlpha(64)
         p.setPen(red)
         p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, self.text)
+
+
+class CenteredMessage(QLabel):
+    """Bottom-bar message: centred on the whole bar when there's room, otherwise as close
+    to the middle as fits between its neighbours, with "…" if it's longer than that."""
+
+    def __init__(self) -> None:
+        super().__init__("")
+        # The bar decides the width; the text never pushes the neighbours around.
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+
+    def paintEvent(self, _event) -> None:  # noqa: N802 - Qt override
+        text = self.text()
+        if not text:
+            return
+        fm = self.fontMetrics()
+        text = fm.elidedText(text, Qt.TextElideMode.ElideRight, self.width())
+        width = fm.horizontalAdvance(text)
+        bar = self.parentWidget()
+        middle = (bar.width() - width) // 2 - self.x() if bar is not None else 0
+        x = max(0, min(middle, self.width() - width))
+        p = QPainter(self)
+        p.setPen(self.palette().color(self.foregroundRole()))
+        p.drawText(x, 0, width, self.height(), Qt.AlignmentFlag.AlignVCenter, text)
+
+    def moveEvent(self, event) -> None:  # noqa: N802 - the middle moved
+        super().moveEvent(event)
+        self.update()
 
 
 class MainWindow(QMainWindow):
@@ -348,9 +377,9 @@ class MainWindow(QMainWindow):
         sb.addWidget(self.state_label)
         for w in (self.channel_label, self.focus_label, self.last_label):
             sb.addWidget(w)
-        # Messages get their own place at the end of the bar, so they never draw over
-        # the status labels (QStatusBar's own messages do).
-        self.message_label = QLabel("")
+        # Messages get their own place in the bar, so they never draw over the status
+        # labels (QStatusBar's own messages do), and sit in the middle of the window.
+        self.message_label = CenteredMessage()
         self.message_label.setObjectName("statusMessage")
         sb.addWidget(self.message_label, 1)
         self._message_timer = QTimer(self)

@@ -147,7 +147,8 @@ QTreeView { show-decoration-selected: 1; }
 QListWidget#keyList::item { padding: 4px 6px; }
 QListWidget#phraseList::item { padding: 3px 8px; margin: 0; }
 QListWidget#searchList::item { padding: 7px 10px; }
-QListWidget#settingsNav { padding: 6px; outline: 0; }
+QListWidget#settingsNav, QTreeWidget#settingsNav { padding: 6px; outline: 0; }
+QTreeWidget#settingsNav::item { padding: 7px 8px; border-radius: 6px; }
 QListWidget#settingsNav::item:focus { outline: 0; }
 /* No dotted or white focus box around the current item in any list. */
 QAbstractItemView { outline: 0; }

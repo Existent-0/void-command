@@ -47,6 +47,7 @@ from dudecmd.ui.widgets.common import (
     run_in_thread,
 )
 from dudecmd.ui.widgets.rows import set_icon
+from dudecmd.ui.widgets.settings_nav import SettingsNav
 from dudecmd.ui.widgets.triggers import (
     SIDE_BUTTON_WIDTH,
     HotkeyField,
@@ -175,8 +176,7 @@ class SettingsDialog(QDialog):
         self.resize(920, 680)
         outer = QVBoxLayout(self)
         body = QHBoxLayout()
-        self.nav = QListWidget()
-        self.nav.setObjectName("settingsNav")
+        self.nav = SettingsNav()
         self.nav.setFixedWidth(180)
         self.stack = QStackedWidget()
         body.addWidget(self.nav)
@@ -210,11 +210,17 @@ class SettingsDialog(QDialog):
         # Wide enough for the longest page name at any text size, never a sideways bar.
         self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.nav.ensurePolished()
+        self.nav.add_sections(self.stack)
         fm = self.nav.fontMetrics()
         longest = max(
-            fm.horizontalAdvance(self.nav.item(i).text()) for i in range(self.nav.count())
+            [fm.horizontalAdvance(self.nav.item(i).text()) for i in range(self.nav.count())]
+            + [
+                fm.horizontalAdvance(t) + self.nav.indentation()
+                for i in range(self.nav.count())
+                for t in self.nav.sections(i)
+            ]
         )
-        self.nav.setFixedWidth(max(180, longest + 56))
+        self.nav.setFixedWidth(max(180, longest + 40))
         self.nav.currentRowChanged.connect(self.stack.setCurrentIndex)
         self.nav.setCurrentRow(self.pages.get(start_page or "", 0))
 

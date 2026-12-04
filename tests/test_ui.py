@@ -498,9 +498,35 @@ def test_a_dock_slides_open_smoothly_from_its_strip(service, qapp):
     tab.close()
 
 
-def test_sequence_panels_snap_to_a_strip(service, qapp):
-    """Dragged too narrow, a panel docks to a strip instead of vanishing; the strip brings
-    it back. One panel always stays open."""
+def _drag_gap(qapp, sp, gap, dx, steps=6):
+    """Drag splitter handle `gap` sideways by dx pixels with real mouse events."""
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtWidgets import QApplication
+
+    h = sp.handle(gap)
+    origin = QPointF(h.mapToGlobal(h.rect().center()))
+
+    def send(kind, x, buttons):
+        # Like a real mouse: a fixed point on screen, wherever the handle has moved to.
+        glob = QPointF(origin.x() + x, origin.y())
+        local = QPointF(h.mapFromGlobal(glob.toPoint()))
+        e = QMouseEvent(
+            kind, local, glob, Qt.MouseButton.LeftButton, buttons, Qt.KeyboardModifier.NoModifier
+        )
+        QApplication.sendEvent(h, e)
+        qapp.processEvents()
+
+    held = Qt.MouseButton.LeftButton
+    send(QEvent.Type.MouseButtonPress, 0, held)
+    for k in range(1, steps + 1):
+        send(QEvent.Type.MouseMove, dx * k / steps, held)
+    send(QEvent.Type.MouseButtonRelease, dx, Qt.MouseButton.NoButton)
+
+
+def test_sequence_panels_follow_the_mouse_and_glide_to_a_strip(service, qapp):
+    """Dragged narrow, a panel follows the mouse; let go and it docks to a strip. Dragging
+    away from a strip pulls the panel back out. One panel always stays open."""
     from dudecmd.ui.bridge import Bridge
     from dudecmd.ui.sequences_tab import SequencesTab
     from dudecmd.ui.widgets.dock import VerticalTab
@@ -511,21 +537,51 @@ def test_sequence_panels_snap_to_a_strip(service, qapp):
     tab.show()
     qapp.processEvents()
     sp = tab.split
-    sp.moveSplitter(sp.width() - 40, 1)
-    qapp.processEvents()
+    editor = sp.sizes()[1]
+    # Not far: it springs back to the width its contents need, still open.
+    need = tab.dock.narrowest()
+    _drag_gap(qapp, sp, 1, editor - need + 40)
+    assert tab.dock.shown and sp.sizes()[1] >= need
+    # All the way: it follows the mouse past its narrowest, then docks.
+    _drag_gap(qapp, sp, 1, sp.sizes()[1])
     assert not tab.dock.shown and sp.sizes()[1] == VerticalTab.WIDTH
     assert service.config["ui"]["sequence_editor_hidden"] is True
-    # The list is the last open panel now: it can't be hidden or dragged shut.
-    assert not tab.list_dock.hide_btn.isVisible() and not sp.isCollapsible(0)
-    tab.dock.tab.click()
-    qapp.processEvents()
-    assert tab.dock.shown and sp.sizes()[1] > 400
-    sp.moveSplitter(20, 1)
+    # The list is the last open panel now: it can't be hidden.
+    assert not tab.list_dock.hide_btn.isVisible()
+    _drag_gap(qapp, sp, 1, 200)  # dragging toward the list can't shut it
+    assert tab.list_dock.shown
+    # Drag away from the strip: the editor comes back out.
+    _drag_gap(qapp, sp, 1, -600)
+    assert tab.dock.shown and sp.sizes()[1] >= tab.dock.narrowest()
+    assert service.config["ui"]["sequence_editor_hidden"] is False
+    # The strip still works by clicking, too.
+    tab.list_dock.set_shown(False)
     qapp.processEvents()
     assert not tab.list_dock.shown and sp.sizes()[0] == VerticalTab.WIDTH
     tab.list_dock.tab.click()
     qapp.processEvents()
     assert tab.list_dock.shown and sp.sizes()[0] > 200
+    tab.close()
+
+
+def test_a_closing_panel_glides_instead_of_jumping(service, qapp):
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.sequences_tab import SequencesTab
+    from dudecmd.ui.widgets.dock import VerticalTab
+
+    tab = SequencesTab(service, Bridge(service))
+    tab.resize(1300, 700)
+    tab.show()
+    qapp.processEvents()
+    sp = tab.split
+    before = sp.sizes()[1]
+    tab.dock.set_shown(False)
+    _wait(qapp, sp.slide_ms // 2)
+    mid = sp.sizes()[1]
+    assert VerticalTab.WIDTH < mid < before  # part way, with the panel still showing
+    assert tab.dock.panel.isVisible() and not tab.dock.tab.isVisible()
+    _wait(qapp, sp.slide_ms + 150)
+    assert sp.sizes()[1] == VerticalTab.WIDTH and tab.dock.tab.isVisible()
     tab.close()
 
 
@@ -1143,3 +1199,26 @@ def test_whats_new_after_an_update(service, qapp, monkeypatch):
     assert "FIXES" in d.view.toPlainText() and d.full_btn.text() == "Just the Highlights"
     assert any(a.text() == "What's New" for a in w.file_btn.menu().actions())
     w.close()
+
+
+def test_commands_side_panels_drag_shut_and_back_open(service, qapp):
+    from dudecmd.ui.commands_tab import CommandsTab
+    from dudecmd.ui.widgets.dock import VerticalTab
+
+    tab = CommandsTab(service, None)
+    tab.split.slide_ms = 0
+    tab.resize(1400, 760)
+    tab.show()
+    qapp.processEvents()
+    sp = tab.split
+    # Categories, on the left: drag its gap left past it, then pull it back out.
+    _drag_gap(qapp, sp, 1, -sp.sizes()[0])
+    assert not tab.cat_dock.shown and sp.sizes()[0] == VerticalTab.WIDTH
+    _drag_gap(qapp, sp, 1, 260)
+    assert tab.cat_dock.shown and sp.sizes()[0] >= tab.cat_dock.narrowest()
+    # The editor, on the right, the other way round.
+    _drag_gap(qapp, sp, 2, sp.sizes()[2])
+    assert not tab.dock.shown and sp.sizes()[2] == VerticalTab.WIDTH
+    _drag_gap(qapp, sp, 2, -500)
+    assert tab.dock.shown and sp.sizes()[2] >= tab.dock.narrowest()
+    tab.close()

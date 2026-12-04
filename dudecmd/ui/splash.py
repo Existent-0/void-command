@@ -210,7 +210,7 @@ class Splash(QWidget):
         p.drawText(
             QRectF(0, rect.bottom() + 4, W, 22),
             Qt.AlignmentFlag.AlignCenter,
-            "VOICE COMMANDS FOR STAR CITIZEN",
+            "SPEAK INTO THE VOID",
         )
         p.end()
         return pm

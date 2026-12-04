@@ -291,22 +291,24 @@ class VoicePage(_Page):
             "Void Command can answer you out loud when it hears a command, so you never have "
             "to look away from the game.",
         )
+        from dudecmd.feedback.custom import is_custom
         from dudecmd.feedback.packs import CONFIRMED, REPEAT, discover_packs
         from dudecmd.feedback.player import list_output_devices
+        from dudecmd.ui.widgets.voice_gallery import VoiceGallery
 
-        self.pack = QComboBox()
-        for p in discover_packs():
-            self.pack.addItem(p.name, p.name)
-        self.pack.setCurrentIndex(max(0, self.pack.findData(wiz.cfg["feedback"]["pack"])))
+        self._packs = {p.name: p for p in discover_packs()}
+        self.pack = VoiceGallery(compact=True)
+        self.pack.set_voices(list(self._packs.values()), is_custom)
+        self.pack.set_current(wiz.cfg["feedback"]["pack"], quiet=True)
+        self.pack.play.connect(self._hear)
         self.out = QComboBox()
         self.out.addItem(DEFAULT, None)
         for _i, n in list_output_devices():
             self.out.addItem(n, n)
         cur = wiz.cfg["audio"]["output_device"]
         self.out.setCurrentIndex(max(0, self.out.findData(cur)) if cur else 0)
-        for w in (self.pack, self.out):
-            w.currentIndexChanged.connect(self._changed)
-        self.lay.addWidget(label("Voice pack", "muted"))
+        self.pack.changed.connect(self._changed)
+        self.out.currentIndexChanged.connect(self._changed)
         self.lay.addWidget(self.pack)
         self.lay.addWidget(label("Audio output", "muted"))
         self.lay.addWidget(self.out)
@@ -320,8 +322,14 @@ class VoicePage(_Page):
         )
         self.lay.addStretch(1)
 
-    def _changed(self) -> None:
-        self.wiz.cfg["feedback"]["pack"] = self.pack.currentData()
+    def _hear(self, name: str) -> None:
+        pack = self._packs.get(name)
+        path = pack.pick("confirmed") if pack else None
+        if path is not None:
+            self.service.feedback.play_file(path)
+
+    def _changed(self, *_args) -> None:
+        self.wiz.cfg["feedback"]["pack"] = self.pack.current()
         self.wiz.cfg["audio"]["output_device"] = self.out.currentData()
         self.wiz.apply()
 

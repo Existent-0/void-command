@@ -368,12 +368,17 @@ class CommandEditor(FitScroll):
         self.sticky.toggled.connect(self._sticky_changed)
         self.lay.addWidget(self.sticky)
 
-        self.reply = ReplyPicker(main_voice=lambda: main_voice_name(service))
+        self.reply = ReplyPicker(
+            main_voice=lambda: main_voice_name(service),
+            player=lambda: getattr(service, "feedback", None),
+        )
         self.reply.changed.connect(self._reply_changed)
         self.reply_row = QWidget()
         rl = QHBoxLayout(self.reply_row)
         rl.setContentsMargins(0, 0, 0, 0)
-        rl.addWidget(field_label("Reply"))
+        reply_label = field_label("Reply")  # beside the voice, above the line list
+        reply_label.setFixedHeight(self.reply.combo.sizeHint().height())
+        rl.addWidget(reply_label, 0, Qt.AlignmentFlag.AlignTop)
         rl.addWidget(self.reply, 1)
         self.lay.addWidget(self.reply_row)
 

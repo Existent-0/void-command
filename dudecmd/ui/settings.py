@@ -572,7 +572,9 @@ class SettingsDialog(QDialog):
 
     # -- Vocal Feedback --
     def _feedback(self) -> QWidget:
+        from dudecmd.feedback.custom import is_custom
         from dudecmd.feedback.packs import discover_packs
+        from dudecmd.ui.widgets.voice_gallery import VoiceGallery
 
         w, lay = page(
             "Vocal Feedback",
@@ -580,14 +582,17 @@ class SettingsDialog(QDialog):
             " from the game.",
         )
         fb = self.cfg["feedback"]
-        box, bl = card("Voice")
-        form = form_layout()
-        self.pack = QComboBox()
+        box, bl = card(
+            "Voice",
+            "Pick the voice that answers you. The play button on each one lets you hear it first.",
+        )
+        self.pack = VoiceGallery()
         self._packs = {pk.name: pk for pk in discover_packs()}
-        for name in self._packs:
-            self.pack.addItem(name, name)
-        self._select(self.pack, fb["pack"])
-        form.addRow("Voice", self.pack)
+        self.pack.set_voices(list(self._packs.values()), is_custom)
+        self.pack.set_current(fb["pack"], quiet=True)
+        self.pack.play.connect(lambda name: self._sample("confirmed", name))
+        bl.addWidget(self.pack)
+        form = form_layout()
         self.volume = QSlider(Qt.Orientation.Horizontal)
         self.volume.setRange(0, 100)
         self.volume.setValue(int(fb["volume"] * 100))
@@ -636,14 +641,14 @@ class SettingsDialog(QDialog):
         self.make_voice.clicked.connect(lambda: self._edit_voice(None))
         self.edit_voice = QPushButton("Edit…")
         self.edit_voice.clicked.connect(
-            lambda: self._edit_voice(self._packs.get(self.pack.currentData()))
+            lambda: self._edit_voice(self._packs.get(self.pack.current() or ""))
         )
         self.delete_voice = QPushButton("Delete")
         self.delete_voice.setObjectName("danger")
         self.delete_voice.clicked.connect(self._delete_voice)
         bl.addLayout(row(self.make_voice, self.edit_voice, self.delete_voice, spacing=8))
         self.own_hint = label(
-            "Pick one of your voices in the Voice list to edit or delete it.", "muted", wrap=True
+            "Pick one of your voices above to edit or delete it.", "muted", wrap=True
         )
         bl.addWidget(self.own_hint)
         lay.addWidget(box)
@@ -661,21 +666,18 @@ class SettingsDialog(QDialog):
             bl.addWidget(box_)
         lay.addWidget(box)
         lay.addStretch(1)
-        self.pack.currentIndexChanged.connect(self._pack_changed)
+        self.pack.changed.connect(self._pack_changed)
         self._pack_changed()
         return w
 
     def _reload_packs(self, select: str | None = None) -> None:
+        from dudecmd.feedback.custom import is_custom
         from dudecmd.feedback.packs import discover_packs
 
-        keep = select or self.pack.currentData()
+        keep = select or self.pack.current()
         self._packs = {pk.name: pk for pk in discover_packs()}
-        self.pack.blockSignals(True)
-        self.pack.clear()
-        for name in self._packs:
-            self.pack.addItem(name, name)
-        self.pack.blockSignals(False)
-        self._select(self.pack, keep)
+        self.pack.set_voices(list(self._packs.values()), is_custom)
+        self.pack.set_current(keep, quiet=True)
         self._pack_changed()
 
     def _edit_voice(self, pack) -> None:
@@ -688,7 +690,7 @@ class SettingsDialog(QDialog):
     def _delete_voice(self) -> None:
         from dudecmd.feedback.custom import VoiceError, delete_voice
 
-        pk = self._packs.get(self.pack.currentData())
+        pk = self._packs.get(self.pack.current() or "")
         if pk is None:
             return
         sure = QMessageBox.question(
@@ -709,7 +711,7 @@ class SettingsDialog(QDialog):
     def _pack_changed(self, *_args) -> None:
         from dudecmd.feedback.custom import is_custom
 
-        pk = self._packs.get(self.pack.currentData())
+        pk = self._packs.get(self.pack.current() or "")
         mine = pk is not None and is_custom(pk)
         self.edit_voice.setEnabled(mine)
         self.delete_voice.setEnabled(mine)
@@ -718,20 +720,20 @@ class SettingsDialog(QDialog):
             self.pack_info.setText("")
             return
         n = sum(len(v) for v in pk.clips.values())
-        desc = f"{pk.description} " if pk.description else ""
+        what = "lines" if pk.captions else "sounds"
         self.pack_info.setText(
-            f"{desc}This voice has {n} lines, and a different one plays each time. Press a "
-            "Listen button to hear one."
+            f"{pk.name} has {n} {what}, and a different one plays each time. The Listen "
+            "buttons play one for each moment."
         )
         self.sample_info.setText("")
         self.sample_info.setVisible(False)
 
-    def _sample(self, clip: str) -> None:
-        """Play a random line from one group. Uses the OS random source, and never the
-        line that just played (unless the group has only one)."""
+    def _sample(self, clip: str, voice: str | None = None) -> None:
+        """Play a random line from one group, of the picked voice or `voice`. Uses the OS
+        random source, and never the line that just played (unless the group has only one)."""
         from dudecmd.feedback.player import FeedbackPlayer, FeedbackSettings
 
-        pk = self._packs.get(self.pack.currentData())
+        pk = self._packs.get(voice or self.pack.current() or "")
         if pk is None:
             return
         files = pk.clips.get(clip) or []
@@ -746,7 +748,8 @@ class SettingsDialog(QDialog):
         self._player.settings.volume = self.volume.value() / 100
         self._player.play_file(path)
         text = dict(SAMPLE_CLIPS)[clip]
-        self.sample_info.setText(f"{text}, line {files.index(path) + 1} of {len(files)}")
+        who = f"{pk.name}: " if voice else ""
+        self.sample_info.setText(f"{who}{text}, line {files.index(path) + 1} of {len(files)}")
         self.sample_info.setVisible(True)
 
     # -- Audio --
@@ -1563,7 +1566,7 @@ class SettingsDialog(QDialog):
         r["sensitivity"] = self.sens.currentData()
         r["fillers"] = [f.strip().lower() for f in self.fillers.text().split(",") if f.strip()]
         f = c["feedback"]
-        f["pack"] = self.pack.currentData() or f["pack"]
+        f["pack"] = self.pack.current() or f["pack"]
         f["volume"] = self.volume.value() / 100
         f["confirmed_on"] = self.confirmed_on.isChecked()
         f["repeat_on"] = self.repeat_on.isChecked()

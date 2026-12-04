@@ -381,3 +381,64 @@ def test_command_editor_has_no_toggle_switch(service, qapp):  # noqa: F811
 
     tab = CommandsTab(service, None)
     assert not hasattr(tab.editor, "toggle_box")
+
+
+def test_a_command_can_answer_with_one_line_in_particular(tmp_path, monkeypatch, qapp):  # noqa: F811
+    from dudecmd.feedback.custom import save_voice
+    from dudecmd.feedback.packs import VoicePack
+    from dudecmd.feedback.player import FeedbackPlayer, FeedbackSettings, pack_reply
+    from dudecmd.ui.widgets import reply as reply_mod
+    from dudecmd.ui.widgets.reply import ReplyPicker
+
+    folder = save_voice(
+        "Ship AI",
+        {
+            "confirmed": [_tone(tmp_path / "a.wav"), _tone(tmp_path / "b.wav")],
+            "repeat": [_tone(tmp_path / "c.wav")],
+        },
+        root=tmp_path / "voices",
+    )
+    pack = VoicePack.load(folder)
+    second = pack.clips["confirmed"][1].name
+    monkeypatch.setattr(reply_mod, "_packs", lambda: {"Ship AI": pack})
+
+    heard = []
+
+    class Player:
+        def play_file(self, path):
+            heard.append(path.name)
+
+    picker = ReplyPicker(voices=lambda: ["Ship AI"], player=lambda: Player())
+    got = []
+    picker.changed.connect(got.append)
+    picker.set_value(pack_reply("Ship AI"))
+    assert picker.lines.isVisibleTo(picker) and picker.lines.count() == 3  # any + 2 lines
+    picker.lines.setCurrentIndex(2)
+    picker._line_picked(2)
+    assert got[-1] == pack_reply("Ship AI", second) == f"pack:Ship AI|{second}"
+    picker._play()
+    assert heard == [second]
+    picker.lines.setCurrentIndex(0)  # back to any line
+    picker._line_picked(0)
+    assert got[-1] == "pack:Ship AI"
+    picker.set_value("silent")
+    assert not picker.lines.isVisibleTo(picker) and not picker.hear.isEnabled()
+
+    # The main voice, one line in particular: the line is kept with its voice.
+    main = ReplyPicker(voices=lambda: ["Ship AI"], main_voice=lambda: "Ship AI")
+    main.set_value(None)
+    assert main.lines.isVisibleTo(main)
+    main.changed.connect(got.append)
+    main.lines.setCurrentIndex(2)
+    main._line_picked(2)
+    assert got[-1] == f"pack:Ship AI|{second}" and main.combo.currentText() == "Ship AI voice"
+
+    played = []
+    player = FeedbackPlayer(FeedbackSettings(None))
+    player._packs = {pack.name: pack}
+    monkeypatch.setattr(player, "_play_clip", lambda clip, name: played.append(name))
+    for _ in range(5):
+        player.acknowledge(pack_reply("Ship AI", second))
+    assert played == [second] * 5
+    player.acknowledge(pack_reply("Ship AI", "confirmed_9.wav"))  # gone: any line plays
+    assert played[-1] in {p.name for p in pack.clips["confirmed"]}

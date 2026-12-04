@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -22,11 +23,23 @@ from dudecmd.feedback.packs import (
 )
 
 SILENT = "silent"  # a command's reply: say nothing
-PACK = "pack:"  # a command's reply: "pack:<voice name>", that voice's recognized line
+# A command's reply in another voice: "pack:<voice name>" for any of its recognized lines,
+# or "pack:<voice name>|<file>" for one line in particular, e.g. "pack:Jeeves|confirmed_7.ogg".
+PACK = "pack:"
+_LINE = re.compile(r"^[a-z]+(?:_\d+)?\.(?:wav|ogg)$")
 
 
-def pack_reply(name: str) -> str:
-    return f"{PACK}{name}"
+def pack_reply(name: str, line: str | None = None) -> str:
+    return f"{PACK}{name}|{line}" if line else f"{PACK}{name}"
+
+
+def split_pack_reply(reply: str) -> tuple[str, str | None]:
+    """("Jeeves", "confirmed_7.ogg") or ("Jeeves", None) for any line."""
+    rest = reply[len(PACK) :]
+    name, sep, line = rest.rpartition("|")
+    if sep and _LINE.match(line.lower()):
+        return name, line
+    return rest, None
 
 
 log = logging.getLogger(__name__)
@@ -162,8 +175,9 @@ class FeedbackPlayer:
         if reply == SILENT or not self.settings.confirmed_on:
             return
         if reply and reply.startswith(PACK):
-            pack = self.pack_named(reply[len(PACK) :])
-            path = pack.pick(CONFIRMED) if pack is not None else None
+            name, line = split_pack_reply(reply)
+            pack = self.pack_named(name)
+            path = pack.line(CONFIRMED, line) if pack is not None else None
             if path is not None:
                 try:
                     self._caption(pack, path, CONFIRMED)

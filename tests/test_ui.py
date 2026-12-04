@@ -665,7 +665,7 @@ def test_settings_pages_and_random_samples(service, qapp, monkeypatch):
     assert d.nav.currentRow() == 0
     played = []
     monkeypatch.setattr(FeedbackPlayer, "play_file", lambda self, path: played.append(path))
-    d.pack.setCurrentIndex(d.pack.findData("Cockpit"))
+    d.pack.set_current("Cockpit")
     for _ in range(40):
         d._sample("confirmed")
     assert len(set(played)) > 1  # different lines get picked

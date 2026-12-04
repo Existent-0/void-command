@@ -131,6 +131,24 @@ QLabel#modeTitle {
     background: transparent;
 }
 QLabel#modeText { color: {muted}; background: transparent; }
+/* Voice tiles (Settings › Vocal Feedback): the same look as the cards above. */
+QPushButton#voiceTile {
+    background: {background}; border: 1px solid {border}; border-radius: 10px;
+    padding: 0; text-align: left; min-height: 0;
+}
+QPushButton#voiceTile:hover { border-color: {accent}; }
+QPushButton#voiceTile:pressed { background: {background}; }
+QPushButton#voiceTile:checked { background: {accent_wash}; border: 2px solid {accent_light}; }
+QPushButton#voiceTile:checked QLabel#modeText { color: {text}; }
+QToolButton#tilePlay {
+    background: {raised}; border: 1px solid {border}; border-radius: 13px; padding: 0;
+}
+QToolButton#tilePlay:hover { background: {accent_deep}; border-color: {accent_light}; }
+QToolButton#tilePlay:pressed { background: {accent}; }
+QLabel#galleryHeading {
+    color: {muted}; font-size: 8.5pt; font-weight: 600; letter-spacing: 1px;
+    text-transform: uppercase; background: transparent; padding-top: 2px;
+}
 QPushButton#chip {
     border-radius: 12px; padding: 3px 12px; background: {surface};
 }

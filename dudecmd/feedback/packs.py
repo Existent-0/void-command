@@ -106,6 +106,13 @@ class VoicePack:
                 return text
         return GENERIC_CAPTIONS.get(slot, "")
 
+    def line(self, clip: str, name: str | None) -> Path | None:
+        """That one line of the clip if it's still there; otherwise a random one."""
+        for f in self.clips.get(clip) or []:
+            if name and f.name.lower() == name.lower():
+                return f
+        return self.pick(clip)
+
     def pick(self, clip: str, rng: random.Random | None = None) -> Path | None:
         """A random variant of the clip, following the fallbacks; None means silence."""
         name: str | None = clip

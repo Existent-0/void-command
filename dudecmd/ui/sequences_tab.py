@@ -238,9 +238,16 @@ class SequenceEditor(FitScroll):
         self.phrase_msg = label("", wrap=True)
         self.phrase_msg.setVisible(False)
         bl.addWidget(self.phrase_msg)
-        self.reply = ReplyPicker(main_voice=lambda: main_voice_name(service))
+        self.reply = ReplyPicker(
+            main_voice=lambda: main_voice_name(service),
+            player=lambda: getattr(service, "feedback", None),
+        )
         self.reply.changed.connect(self._reply_changed)
-        bl.addLayout(row(field_label("Reply"), self.reply, stretch_end=False))
+        reply_label = field_label("Reply")  # beside the voice, above the line list
+        reply_label.setFixedHeight(self.reply.combo.sizeHint().height())
+        reply_row = row(reply_label, self.reply, stretch_end=False)
+        reply_row.setAlignment(reply_label, Qt.AlignmentFlag.AlignTop)
+        bl.addLayout(reply_row)
 
         # steps
         bl.addWidget(hline())

@@ -65,7 +65,7 @@ Select an action and the editor on the right shows everything about it.
 - **Hold for** appears on actions you hold down in the game. The time can be longer than the game needs, but never shorter (see *Hold Times* below).
 - **Keep holding until I say "release"** appears on actions you hold down. The key stays down after the command until you say "release" or "let go", press Abort, or start another held command.
 - **Right-click a command** to make it match **strictly** (only when heard almost exactly, good for risky commands) or **loosely** (a rougher match is enough, good for words that often get misheard). A small tag shows which ones are set. This works on Sequence Commands too.
-- **Reply** sets what you hear when this command runs: your current main voice (its name is shown in brackets), a different voice just for this command (including voices you made yourself), no reply at all, or a single sound file.
+- **Reply** sets what you hear when this command runs: your current main voice (its name is shown in brackets), a different voice just for this command (including voices you made yourself), no reply at all, or a single sound file. For a voice, the list underneath picks the line: any line, a different one each time, or one line in particular, so "landing gear" can always get the same answer. The play button next to it plays your choice.
 
 The arrow at the top of the editor tucks it away to the right edge when you need more room, and the Categories panel tucks away to the left the same way. The action list grows to fill the space. Click a strip to bring its panel back.
 
@@ -220,7 +220,7 @@ Add your Star Citizen LIVE folder, plus PTU if you play it, and choose which one
 
 ### Vocal Feedback
 
-Pick a voice, how loud it is, and when it speaks. Each moment has its own switch: when a command is recognized, when a sequence or hold is aborted, when a command isn't understood, and when a command has no keybind. The **Listen** buttons right under the voice play one of its lines for each moment. **"Say again" volume** lets the "didn't catch that" and "no keybind" lines play louder or quieter than the rest, so a miss stands out.
+Pick a voice, how loud it is, and when it speaks. Every voice is shown with a short description, grouped into characters, tones and the voices you made, and the play button on each one lets you hear it before you pick it. Each moment has its own switch: when a command is recognized, when a sequence or hold is aborted, when a command isn't understood, and when a command has no keybind. The **Listen** buttons right under the voice play one of its lines for each moment. **"Say again" volume** lets the "didn't catch that" and "no keybind" lines play louder or quieter than the rest, so a miss stands out.
 
 #### Custom Voices
 
@@ -233,7 +233,7 @@ You can make a voice from your own recordings, or any sound clips you like. Clic
 | No Keybind | It understood you, but the action has no key or button bound in Star Citizen | No, Didn't Catch That plays instead |
 | Sequence Aborted | You pressed your Abort key to stop a sequence | No, silent if empty |
 
-WAV, MP3, OGG and FLAC files all work. (Recorded on a phone as M4A? Save it as MP3 first.) Short clips of a second or two are best, and anything over eight seconds is cut short. Add several sounds to one moment and a different one plays each time. Your voice then shows up in the Voice list, and in the Command Editor's **Reply** list, so one command can answer in a different voice from the rest. Pick one of your voices in the list to **Edit** or **Delete** it.
+WAV, MP3, OGG and FLAC files all work. (Recorded on a phone as M4A? Save it as MP3 first.) Short clips of a second or two are best, and anything over eight seconds is cut short. Add several sounds to one moment and a different one plays each time. Your voice then shows up with the others under **Voice**, and in the Command Editor's **Reply** list, so one command can answer in a different voice from the rest. Pick one of your voices to **Edit** or **Delete** it.
 
 ### Overlay
 

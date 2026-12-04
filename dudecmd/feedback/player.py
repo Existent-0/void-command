@@ -18,7 +18,7 @@ from dudecmd.feedback.packs import (
     UNAVAILABLE,
     Clip,
     VoicePack,
-    read_wav,
+    read_clip,
 )
 
 SILENT = "silent"  # a command's reply: say nothing
@@ -109,7 +109,7 @@ class FeedbackPlayer:
     def _load(self, path: Path) -> Clip:
         clip = self._cache.get(path)
         if clip is None:
-            clip = read_wav(path)
+            clip = read_clip(path)
             self._cache[path] = clip
         return clip
 

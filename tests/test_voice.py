@@ -531,7 +531,7 @@ def test_bundled_voice_packs_match_the_script():
     for (pack, clip), n in want.items():
         assert pack in names, pack
         assert len(names[pack].clips.get(clip, [])) == n, (pack, clip)
-        files = {f.name.lower() for f in names[pack].folder.glob("*.wav")}
+        files = {f.name.lower() for f in names[pack].folder.glob("*.ogg")}
         assert files == set(names[pack].captions), pack  # a caption for every clip
 
 
@@ -693,3 +693,18 @@ def test_retired_voices_move_to_the_new_cast(tmp_path):
         assert load_config(path)["feedback"]["pack"] == new
     player = FeedbackPlayer(FeedbackSettings(pack=None))
     assert player.pack_named("Commander").name == "Jeeves"  # a command's own reply voice
+
+
+def test_a_pack_of_ogg_clips_loads_and_plays(tmp_path):
+    soundfile = pytest.importorskip("soundfile")
+    from dudecmd.feedback.packs import VoicePack, read_clip
+
+    t = np.arange(24_000) / 48_000
+    for name in ("confirmed.ogg", "confirmed_2.ogg", "repeat.ogg"):
+        soundfile.write(tmp_path / name, 0.3 * np.sin(2 * np.pi * 440 * t), 48_000, format="OGG")
+    (tmp_path / "pack.json").write_text('{"name": "Test", "captions": {"repeat.ogg": "Again?"}}')
+    pack = VoicePack.load(tmp_path)
+    assert pack.valid and len(pack.clips["confirmed"]) == 2
+    assert pack.caption(pack.pick("repeat"), "repeat") == "Again?"
+    clip = read_clip(pack.pick("confirmed"))
+    assert clip.rate == 48_000 and clip.samples.ndim == 1 and clip.samples.size == 24_000

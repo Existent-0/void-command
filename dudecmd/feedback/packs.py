@@ -1,7 +1,8 @@
-"""Voice packs: a folder with pack.json and WAV clips (48 kHz, 16-bit).
+"""Voice packs: a folder with pack.json and its clips, WAV (16-bit) or Ogg Vorbis.
 
 Clips: confirmed and repeat (required), unavailable (falls back to repeat), aborted
-(falls back to silence). Numbered variants (confirmed_2.wav, ...) are picked at random.
+(falls back to silence). Numbered variants (confirmed_2.ogg, ...) are picked at random.
+The bundled voices are Ogg, a sixth the size of WAV with no difference you can hear.
 """
 
 from __future__ import annotations
@@ -30,13 +31,24 @@ GENERIC_CAPTIONS = {
     ABORTED: "Stopped.",
 }
 
-_VARIANT = re.compile(r"^([a-z]+)(?:_(\d+))?\.wav$")
+CLIP_TYPES = (".wav", ".ogg")
+_VARIANT = re.compile(r"^([a-z]+)(?:_(\d+))?\.(?:wav|ogg)$")
 
 
 @dataclass
 class Clip:
     samples: np.ndarray  # float32, mono or (n, channels)
     rate: int
+
+
+def read_clip(path: Path) -> Clip:
+    """A pack clip, WAV or Ogg."""
+    if path.suffix.lower() == ".wav":
+        return read_wav(path)
+    from dudecmd.feedback.audiofile import read
+
+    data, rate = read(path)
+    return Clip(data[:, 0] if data.shape[1] == 1 else data, rate)
 
 
 def read_wav(path: Path) -> Clip:
@@ -76,7 +88,7 @@ class VoicePack:
         raw = meta.get("captions")
         if isinstance(raw, dict):
             pack.captions = {str(k).lower(): str(v) for k, v in raw.items()}
-        for f in sorted(folder.glob("*.wav")):
+        for f in sorted(folder.iterdir()):
             m = _VARIANT.match(f.name.lower())
             if m:
                 pack.clips.setdefault(m.group(1), []).append(f)

@@ -214,6 +214,17 @@ def _per_line(folder: Path, clip: str) -> dict[int, Path]:
     return out
 
 
+OGG_LEVEL = 0.3  # Vorbis at about 150 kbps for mono voice: sounds the same as the WAV
+
+
+def write_ogg(path: Path, audio, rate: int = 48_000) -> None:
+    """A pack clip as Ogg Vorbis. Encoding needs soundfile (a dev tool, not in the app)."""
+    import soundfile
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    soundfile.write(path, audio, rate, format="OGG", subtype="VORBIS", compression_level=OGG_LEVEL)
+
+
 def cmd_import(args) -> None:
     from dudecmd.feedback import postprocess as pp
 
@@ -287,12 +298,12 @@ def cmd_import(args) -> None:
             problems.append(f"{pack}: needs at least confirmed and repeat; skipped")
             continue
         if dest.exists():
-            for old in dest.glob("*.wav"):
+            for old in (*dest.glob("*.wav"), *dest.glob("*.ogg")):
                 old.unlink()
         for clip, audios in clips_out.items():
             for i, audio in enumerate(audios, 1):
-                name = f"{clip}.wav" if i == 1 else f"{clip}_{i}.wav"
-                pp.write_wav(dest / name, audio)
+                name = f"{clip}.ogg" if i == 1 else f"{clip}_{i}.ogg"
+                write_ogg(dest / name, audio)
                 secs = audio.size / pp.RATE
                 # "Unavailable" explains something, so it may run a little longer.
                 limit = meta["max_s"] + (0.8 if clip == "unavailable" else 0)
@@ -305,7 +316,7 @@ def cmd_import(args) -> None:
             texts = [t for _, t in clips.get(clip, [])]
             if len(texts) == len(audios):  # only when every line lined up
                 for i, text in enumerate(texts, 1):
-                    captions[f"{clip}.wav" if i == 1 else f"{clip}_{i}.wav"] = caption(text)
+                    captions[f"{clip}.ogg" if i == 1 else f"{clip}_{i}.ogg"] = caption(text)
         (dest / "pack.json").write_text(
             json.dumps(
                 {

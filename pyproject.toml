@@ -22,7 +22,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.5", "pyinstaller>=6.6", "av>=12"]  # av: tests compare the decoder with it
+# av: tests compare the decoder with it. soundfile: writes the voice packs' Ogg files.
+dev = ["pytest>=8", "ruff>=0.5", "pyinstaller>=6.6", "av>=12", "soundfile>=0.12"]
 
 [project.scripts]
 dudecmd-import = "dudecmd.importer.cli:main"

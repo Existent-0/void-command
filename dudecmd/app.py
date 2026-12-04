@@ -54,9 +54,17 @@ def self_test(out: str | None) -> int:
         from dudecmd.feedback.custom import decode  # Custom Voices' decoder (miniaudio)
 
         lines.append(f"custom voice decode: {decode(sample_path()).shape}")
-        packs = [p.name for p in discover_packs()]
+        found = discover_packs()
+        packs = [p.name for p in found]
         lines.append(f"voice packs: {packs}")
         ok &= len(packs) >= 3
+        from dudecmd.feedback.packs import read_clip
+
+        oggs = [f for p in found for f in p.clips.get("confirmed", []) if f.suffix == ".ogg"]
+        if oggs:  # the bundled voices are Ogg Vorbis
+            clip = read_clip(oggs[0])
+            lines.append(f"ogg voice decode: {clip.samples.shape} at {clip.rate} Hz")
+            ok &= clip.samples.size > 0
         theme = load_theme("void")
         ok &= bool(theme.stylesheet())
         fonts = theme.register_fonts()

@@ -147,7 +147,7 @@ The whole cast is about 13,600 characters of text, tags included. ElevenLabs may
 ```
 
 - Each character with recordings becomes a pack in `assets/voices/<pack>/`, with captions taken from the lines minus their tags.
-- Every clip is trimmed, levelled to about −16 LUFS, peak-limited and saved as 48 kHz WAV.
+- Every clip is trimmed, levelled to about −16 LUFS, peak-limited and saved as 48 kHz Ogg Vorbis, about a fifth the size of WAV with no audible difference.
 - It reports any take where it found a different number of lines than expected, and any clip that runs longer than that character's limit in `cast.json`.
 - Add `--radio` for radio-filtered copies, e.g. "Tactical (Radio)".
 - Burnout, from the first cast, ships alongside this cast. Commander, Deckhand and Ops were retired: anyone who used them is moved to Jeeves, Joe and Officer.

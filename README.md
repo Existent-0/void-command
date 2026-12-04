@@ -25,7 +25,7 @@ Get the latest version from the [Releases page](../../releases/latest).
 | Windows 10 or 11 (64-bit) | `VoidCommand-Setup-<version>.exe` |
 | Linux (64-bit) | `VoidCommand-<version>-x86_64.AppImage` (see [Linux Setup](#linux-setup)) |
 
-On Windows, run the installer and a short setup takes it from there. It installs for your account only, so it doesn't need administrator rights. Because the app isn't code-signed, Windows may show **"Windows protected your PC"** the first time. Click **More info**, then **Run anyway**. Every release lists SHA-256 hashes in `SHA256SUMS.txt` if you'd like to check your download.
+On Windows, run the installer and a short setup takes it from there. It installs for your account only, so it doesn't need administrator rights. Because the app isn't code-signed, Windows may show **"Windows protected your PC"** the first time. Click **More info**, then **Run anyway**. Each release page lists SHA-256 checksums if you'd like to check your download.
 
 You'll need a microphone. A headset works best.
 

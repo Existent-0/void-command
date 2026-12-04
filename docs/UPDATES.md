@@ -18,8 +18,10 @@ PyInstaller rewrites `base_library.zip` and the `*.dist-info/RECORD` files on ev
 A release publishes these assets:
 
 - `VoidCommand-Setup-<version>.exe`, the full installer for new users.
-- `update.json`, the manifest (below).
-- `SHA256SUMS.txt`.
+- The Linux AppImage.
+- SHA-256 checksums of both, in the release notes.
+
+`update.json`, the manifest (below), lives on the shared `update-files` release and is replaced with each new version.
 
 One zip per component, named by content hash (`pkg-<first 16 hex of sha256>.zip`), goes on a single shared pre-release tagged `update-files`, so the version's own page stays simple. A component that didn't change since an earlier release is **not uploaded again**: its zip is already there under the same name, and a typical update downloads only `app` (a few MB).
 
@@ -46,8 +48,8 @@ The app holds the matching Ed25519 public key. Each component entry also has `zi
 
 ## Flow
 
-1. **Check on launch.** This runs once per start, in the background after the window is up and never during the splash. It sends one HTTPS GET to `https://api.github.com/repos/<owner>/<repo>/releases/latest` with `User-Agent: VoidCommand/<version>` and nothing else: no IDs, no settings, no telemetry. If there's no network or the request fails, it stays silent.
-2. **Compare.** It downloads `update.json` from that release and verifies the signature. For each component, it compares the manifest's `sha256` with the hash in the local `install.json`, which the installer and each update write. Only installed model tiers count. A model the user never installed is never downloaded.
+1. **Check on launch.** This runs once per start, in the background after the window is up and never during the splash. It sends one HTTPS GET to `https://api.github.com/repos/<owner>/<repo>/releases/tags/update-files` with `User-Agent: VoidCommand/<version>` and nothing else: no IDs, no settings, no telemetry. If there's no network or the request fails, it stays silent.
+2. **Compare.** It downloads `update.json` from that release and verifies the signature. (Releases from before 1.0 kept `update.json` on the version's own page, so the app falls back to `releases/latest` if `update-files` has none.) For each component, it compares the manifest's `sha256` with the hash in the local `install.json`, which the installer and each update write. Only installed model tiers count. A model the user never installed is never downloaded.
 3. **Offer.** A slim banner appears at the top of the window: "Version 1.3.0 is available, 4.8 MB. What's new · Update · Skip this version". It never shows while Star Citizen has focus, and nothing downloads without a click.
 4. **Download.** Changed zips go to `%LOCALAPPDATA%\VoidCommand\updates\<version>\` and resume if interrupted. A progress bar shows. The app keeps working throughout.
 5. **Apply on restart.** The app can't overwrite its own running files, so:
@@ -86,8 +88,10 @@ On a version tag:
 
 1. Build the one-folder app.
 2. Hash every file and group the files into components.
-3. Download the previous release's `update.json`. For each component whose hash matches, reuse its entry; zip only the components that changed and upload them to the `update-files` release.
-4. Sign the new `update.json` with the private key, which is stored as an Actions secret. Upload it with the installer and `SHA256SUMS.txt`.
+3. Download the current `update.json` from `update-files`. For each component whose hash matches, reuse its entry; zip only the components that changed and upload them to the `update-files` release.
+4. Sign the new `update.json` with the private key, which is stored as an Actions secret.
+5. Publish the version's release with only the installer and the AppImage, with checksums in its notes.
+6. Replace `update.json` on `update-files` with the new one. This comes last, so the app never offers a version whose files aren't all up yet.
 
 ## Not in scope
 

@@ -90,3 +90,17 @@ def test_release_needs_a_changelog_entry_and_the_page_shows_it():
     notes = tool.release_notes("1.0.0", "owner/repo")
     assert notes.index("## Download") < notes.index("## What's New in 1.0.0")
     assert "**Undo and Redo.**" in notes and "owner/repo/blob/main/CHANGELOG.md" in notes
+
+
+def test_release_page_lists_only_the_downloads_with_checksums(tmp_path):
+    tool = _release_tool()
+    for name in ("VoidCommand-Setup-1.0.0.exe", "VoidCommand-1.0.0-x86_64.AppImage", "update.json"):
+        (tmp_path / name).write_bytes(b"x")
+    files = tool.downloads(tmp_path)
+    assert [f.name for f in files] == [
+        "VoidCommand-1.0.0-x86_64.AppImage",
+        "VoidCommand-Setup-1.0.0.exe",
+    ]
+    notes = tool.release_notes("1.0.0", "owner/repo", files)
+    assert notes.index("## What's New in 1.0.0") < notes.index("## Checksums")
+    assert "  VoidCommand-Setup-1.0.0.exe" in notes and "update.json" not in notes

@@ -251,6 +251,31 @@ def test_check_offers_only_what_changed(release):
     assert _check(release, current="2.0.0") is None
 
 
+def test_check_finds_update_json_on_the_update_files_release(release):
+    """Version pages only carry the downloads; update.json sits on update-files."""
+    base = f"https://api.github.com/repos/{REPO}/releases"
+    url = f"https://github.com/{REPO}/releases/download/update-files/update.json"
+    served = {
+        f"{base}/tags/update-files": json.dumps(
+            {"assets": [{"name": "update.json", "browser_download_url": url}]}
+        ).encode(),
+        f"{base}/latest": json.dumps({"assets": [{"name": "VoidCommand-Setup.exe"}]}).encode(),
+        url: (release["out2"] / "update.json").read_bytes(),
+    }
+    offer = client.check(
+        "1.0.0", release["installed"], get=served.__getitem__, repo=REPO, public_key=PUBLIC
+    )
+    assert offer is not None and offer.version == "2.0.0"
+
+
+def test_check_says_why_when_github_cant_be_reached(release):
+    def offline(url):
+        raise OSError("no network")
+
+    with pytest.raises(OSError, match="no network"):
+        client.check("1.0.0", release["installed"], get=offline, repo=REPO, public_key=PUBLIC)
+
+
 def test_check_rejects_a_bad_signature(release):
     def get(url):
         data = release["get"](url)

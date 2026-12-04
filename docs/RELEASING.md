@@ -36,18 +36,18 @@ Releases are built by GitHub Actions (`.github/workflows/release.yml`) when a ve
 
    Then the publish step:
    - uploads the new component zips to the shared **Update files** release
-   - publishes the version's release with a Download section at the top, then GitHub's changelog
+   - publishes the version's release with the installer and AppImage, and notes made of a Download section, the version's `CHANGELOG.md` entry and SHA-256 checksums
+   - replaces `update.json` on **Update files**, which is what tells installed copies the new version is out
 
-Each version's release page:
+Each version's release page has only:
 
 | File | For |
 |---|---|
 | `VoidCommand-Setup-<version>.exe` | Windows: new installs, and the only file people need |
 | `VoidCommand-<version>-x86_64.AppImage` | Linux: the whole app in one file |
-| `update.json` | The signed manifest the app reads |
-| `SHA256SUMS.txt` | Hashes of the files above |
+| Source code (zip and tar.gz) | Added by GitHub to every release |
 
-The **Update files** release (tag `update-files`, marked as a pre-release so it's never "latest") holds every `pkg-<hash>.zip`. Zips are named by their contents, so a component that didn't change is uploaded once and shared by every version that has it. **Don't delete that release or its files**, because installed copies download from it. Old version releases can go once nobody's on them.
+The **Update files** release (tag `update-files`, marked as a pre-release so it's never "latest") holds `update.json` and every `pkg-<hash>.zip`. Zips are named by their contents, so a component that didn't change is uploaded once and shared by every version that has it. **Don't delete that release or its files**, because installed copies check and download from it. Old version releases can be deleted any time.
 
 ## Components
 

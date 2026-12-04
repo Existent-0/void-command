@@ -3,9 +3,8 @@
     python tools/release.py stage    --dist dist --models tiny.en base.en
     python tools/release.py notices  --out out/stage/THIRD_PARTY_NOTICES.txt
     python tools/release.py manifest --previous out/prev/update.json
-    python tools/release.py notes    --out out/notes.md
+    python tools/release.py notes    --out out/notes.md --downloads out/release
     python tools/release.py appimage --tool appimagetool   (Linux)
-    python tools/release.py sums     out/release
 
 Run by .github/workflows/release.yml; works the same on a PC. The signing key comes from
 the UPDATE_SIGNING_KEY environment variable (64 hex characters) and never touches disk
@@ -355,32 +354,44 @@ def cmd_manifest(args) -> None:
 # Shown at the top of each release page; the version's CHANGELOG.md entry follows.
 RELEASE_NOTES = [
     "## Download",
-    "**[VoidCommand-Setup-{version}.exe]({download}/v{version}/VoidCommand-Setup-{version}.exe)**"
-    " is the only file you need. It has the app, both speech models and every voice pack."
-    " Run it and the setup walks you through the rest.",
-    "**On Linux** (Fedora, RHEL 9+, Ubuntu 22.04+ and most others), get"
-    " **[VoidCommand-{version}-x86_64.AppImage]"
-    "({download}/v{version}/VoidCommand-{version}-x86_64.AppImage)**"
-    " instead, make it runnable with `chmod +x VoidCommand-*.AppImage` and start it. Do the"
-    " one-time [Linux Setup](https://github.com/{repo}#linux-setup) first so it can read and"
-    " press keys. Star Citizen itself runs through Wine or Proton as usual.",
-    "Already using Void Command? The app offers this update by itself (Settings › General ›"
-    " Updates) and only downloads the parts that changed.",
-    "Windows may say **“Windows protected your PC”** because the app isn't code-signed yet."
-    " Click **More info → Run anyway**. To check your download, compare its SHA-256 with"
-    " `SHA256SUMS.txt` below.",
-    "`update.json` is what the app reads to find updates. The “Source code” files are the raw"
-    " code, not the app.",
+    "- **Windows 10 or 11:**"
+    " [VoidCommand-Setup-{version}.exe]({download}/v{version}/VoidCommand-Setup-{version}.exe)."
+    " Run it and a short setup takes it from there.",
+    "- **Linux:** [VoidCommand-{version}-x86_64.AppImage]"
+    "({download}/v{version}/VoidCommand-{version}-x86_64.AppImage)."
+    " Do the one-time [Linux Setup](https://github.com/{repo}#linux-setup) first."
+    " Linux support is best effort.",
+    "Already using Void Command? On Windows the app offers this update itself and only"
+    " downloads what changed. On Linux, replace your AppImage with the new one, as the"
+    " [Linux Setup](https://github.com/{repo}#linux-setup) section explains.",
+    "Windows may show **“Windows protected your PC”** because the app isn't code-signed."
+    " Click **More info**, then **Run anyway**.",
 ]
 
 UPDATE_FILES_NOTES = (
-    "These are the pieces Void Command's in-app updater downloads. You don't need anything"
-    " here: to install Void Command, get the Setup file from the"
+    "These files are used by Void Command's in-app updater. You don't need anything here:"
+    " to install Void Command, get it from the"
     " [latest release](https://github.com/{repo}/releases/latest)."
 )
 
+DOWNLOAD_TYPES = (".exe", ".AppImage")  # the only files on a version's release page
 
-def release_notes(version: str, repo: str) -> str:
+
+def downloads(folder: Path) -> list[Path]:
+    return sorted(f for f in Path(folder).iterdir() if f.is_file() and f.suffix in DOWNLOAD_TYPES)
+
+
+def checksums(files: list[Path]) -> str:
+    """A SHA-256 section for the release page, so a download can be checked."""
+    lines = [f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.name}" for f in files]
+    return (
+        "## Checksums\n\nSHA-256 of each download, to check it arrived intact:\n\n```\n"
+        + "\n".join(lines)
+        + "\n```"
+    )
+
+
+def release_notes(version: str, repo: str, files: list[Path] | None = None) -> str:
     download = f"https://github.com/{repo}/releases/download"
     text = "\n\n".join(RELEASE_NOTES).format(version=version, download=download, repo=repo)
     # Then what's new in this version, straight from CHANGELOG.md.
@@ -392,6 +403,8 @@ def release_notes(version: str, repo: str) -> str:
         text += (
             f"\n\nEvery version: [CHANGELOG.md](https://github.com/{repo}/blob/main/CHANGELOG.md)"
         )
+    if files:
+        text += "\n\n" + checksums(files)
     return text + "\n"
 
 
@@ -399,7 +412,9 @@ def cmd_notes(args) -> None:
     text = (
         UPDATE_FILES_NOTES.format(repo=args.repo) + "\n"
         if args.update_files
-        else release_notes(__version__, args.repo)
+        else release_notes(
+            __version__, args.repo, downloads(args.downloads) if args.downloads else None
+        )
     )
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(text, encoding="utf-8")
@@ -458,16 +473,6 @@ def cmd_appimage(args) -> None:
     print(f"Wrote {out} ({out.stat().st_size / 1e6:.0f} MB)")
 
 
-def cmd_sums(args) -> None:
-    folder = Path(args.folder)
-    lines = []
-    for f in sorted(folder.iterdir()):
-        if f.is_file() and f.name != "SHA256SUMS.txt":
-            lines.append(f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.name}")
-    (folder / "SHA256SUMS.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print("\n".join(lines))
-
-
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -488,13 +493,12 @@ def main() -> None:
     t.add_argument("--out", default=str(ROOT / "out" / "notes.md"))
     t.add_argument("--repo", default=REPO)
     t.add_argument("--update-files", action="store_true", help="notes for the update-files release")
+    t.add_argument("--downloads", help="folder with the .exe and .AppImage, for checksums")
     a = sub.add_parser("appimage", help="wrap out/stage into a Linux AppImage")
     a.add_argument("--stage", default=str(STAGE))
     a.add_argument("--appdir", default=str(ROOT / "out" / "AppDir"))
     a.add_argument("--out", default=str(RELEASE))
     a.add_argument("--tool", default="appimagetool", help="path to appimagetool")
-    u = sub.add_parser("sums", help="write SHA256SUMS.txt for the release files")
-    u.add_argument("folder", nargs="?", default=str(RELEASE))
     args = ap.parse_args()
     commands = {
         "stage": cmd_stage,
@@ -502,7 +506,6 @@ def main() -> None:
         "manifest": cmd_manifest,
         "notes": cmd_notes,
         "appimage": cmd_appimage,
-        "sums": cmd_sums,
     }
     commands[args.cmd](args)
 

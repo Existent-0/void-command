@@ -1,8 +1,8 @@
 """The app's side of updating: ask GitHub, fetch changed components, hand off to VoidUpdater.
 
-The check is the app's only network call: one GET to the GitHub API for the latest release,
-then that release's update.json, then (only after the user clicks Update) the changed
-component zips. Nothing about the user is sent.
+The check is the app's only network call: one GET to the GitHub API for the shared
+"update-files" release, then the newest update.json kept there, then (only after the user
+clicks Update) the changed component zips. Nothing about the user is sent.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from dudecmd import __version__
-from dudecmd.update import APP_EXE, PUBLIC_KEY, REPO, UPDATER_EXE
+from dudecmd.update import APP_EXE, PUBLIC_KEY, REPO, UPDATER_EXE, UPDATES_TAG
 from dudecmd.update.manifest import (
     MANIFEST_NAME,
     file_sha256,
@@ -114,9 +114,23 @@ def check(
     public_key: bytes = PUBLIC_KEY,
 ) -> Offer | None:
     """The newer release, if there is one. Raises UpdateError on a bad manifest."""
-    release = json.loads(get(f"https://api.github.com/repos/{repo}/releases/latest"))
-    asset = next((a for a in release.get("assets", []) if a.get("name") == MANIFEST_NAME), None)
+    # The manifest lives on the shared update-files release, so version pages only carry
+    # the downloads. Releases from before that kept it on the version's own page.
+    asset, release, failed = None, {}, None
+    for path in (f"releases/tags/{UPDATES_TAG}", "releases/latest"):
+        try:
+            release = json.loads(get(f"https://api.github.com/repos/{repo}/{path}"))
+        except Exception as exc:  # no such release (404), or no network
+            log.info("No release at %s: %s", path, exc)
+            failed = failed or exc
+            continue
+        assets = release.get("assets", [])
+        asset = next((a for a in assets if a.get("name") == MANIFEST_NAME), None)
+        if asset is not None:
+            break
     if asset is None:
+        if failed is not None and not release:  # neither answered: say why
+            raise failed
         return None
     manifest = json.loads(get(asset["browser_download_url"]))
     if not verify_manifest(manifest, public_key):

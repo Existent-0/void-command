@@ -75,8 +75,12 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force out\prev | Out-Null
-          gh release download --repo "${{ github.repository }}" --pattern update.json --dir out\prev 2>$null
-          if (-not $?) { "No previous release; every component is new." }
+          gh release download update-files --repo "${{ github.repository }}" --pattern update.json --dir out\prev 2>$null
+          if (-not $?) {
+            # Releases before 1.0 kept update.json on the version's own page.
+            gh release download --repo "${{ github.repository }}" --pattern update.json --dir out\prev 2>$null
+            if (-not $?) { "No previous release; every component is new." }
+          }
           exit 0
 
       - name: Component zips and signed update.json
@@ -184,14 +188,17 @@ jobs:
           name: windows-packages
           path: out/packages
 
-      # Component zips go on one shared pre-release, so each version's page only shows the
-      # downloads. They're named by content, so ones already there are skipped. This runs
-      # before publishing, so update.json never points at a file that isn't up yet.
+      # Component zips and update.json go on one shared pre-release, so each version's page
+      # only shows the downloads. Zips are named by content, so ones already there are
+      # skipped. update.json goes up last, once the release is published, so the app never
+      # offers a version whose files aren't all there yet.
       - name: Upload update pieces
         run: |
           repo="${{ github.repository }}"
-          if ! gh release view update-files --repo "$repo" > /dev/null 2>&1; then
-            python tools/release.py notes --update-files --out out/update-files-notes.md
+          python tools/release.py notes --update-files --out out/update-files-notes.md
+          if gh release view update-files --repo "$repo" > /dev/null 2>&1; then
+            gh release edit update-files --repo "$repo" --notes-file out/update-files-notes.md
+          else
             gh release create update-files --repo "$repo" --prerelease --latest=false \
               --target "${{ github.sha }}" --title "Update files" \
               --notes-file out/update-files-notes.md
@@ -203,12 +210,13 @@ jobs:
             gh release upload update-files "$f" --repo "$repo"
           done
 
-      - run: python tools/release.py sums out/release
-
       - name: Publish the release
         run: |
           v=$(python -c "import dudecmd; print(dudecmd.__version__)")
-          python tools/release.py notes --out out/notes.md
-          gh release create "${{ github.ref_name }}" out/release/* \
+          python tools/release.py notes --out out/notes.md --downloads out/release
+          gh release create "${{ github.ref_name }}" out/release/*.exe out/release/*.AppImage \
             --repo "${{ github.repository }}" --title "Void Command $v" \
             --notes-file out/notes.md
+
+      - name: Point the app at the new version
+        run: gh release upload update-files out/release/update.json --clobber --repo "${{ github.repository }}"

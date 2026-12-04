@@ -576,3 +576,45 @@ def test_hold_time_ms_or_seconds(qapp):
     assert not box.seconds() and box.spin.text() == "2000"
     box.setValue(3000)
     assert not box.seconds() and box.value() == 3000
+
+
+def test_sequences_undo_and_redo(service, qapp):
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.sequences_tab import SequencesTab
+
+    tab = SequencesTab(service, Bridge(service))
+    assert not tab.undo_btn.isEnabled() and not tab.redo_btn.isEnabled()
+    tab.new_sequence()
+    ed = tab.editor
+    ed._insert([act(SELF_DESTRUCT), act(GEAR)])
+    seq_id = service.commands.sequences[0].id
+    assert len(service.commands.sequences[0].steps) == 2
+    ed.steps.setCurrentRow(1)
+    ed._remove_step()
+    assert len(service.commands.sequences[0].steps) == 1
+
+    tab.undo()  # the removed step comes back, in the editor too
+    assert [s.action_id for s in service.commands.sequences[0].steps] == [SELF_DESTRUCT, GEAR]
+    assert ed.seq is service.commands.sequences[0] and ed.steps.count() == 2
+    assert tab.redo_btn.isEnabled()
+    tab.redo()
+    assert len(service.commands.sequences[0].steps) == 1
+    tab.undo()
+
+    # Deleting a whole sequence can be undone, and the editor shows it again.
+    tab.delete([service.commands.sequences[0]], ask=False)
+    assert not service.commands.sequences and ed.seq is None
+    tab.undo()
+    assert service.commands.sequences[0].id == seq_id and ed.seq.id == seq_id
+    assert len(ed.seq.steps) == 2
+
+    # A new change after undoing drops what could have been redone.
+    tab.undo()
+    assert tab.redo_btn.isEnabled()
+    ed._add_wait()
+    assert not tab.redo_btn.isEnabled()
+
+    # Undo all the way back to before the sequence existed.
+    while tab.undo_btn.isEnabled():
+        tab.undo()
+    assert not service.commands.sequences

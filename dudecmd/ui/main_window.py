@@ -40,7 +40,7 @@ from dudecmd.ui.widgets.common import PALETTE, Dot
 from dudecmd.ui.widgets.rows import set_icon
 
 PAGES = ("Commands", "Sequences", "Diagnostics")
-LOGO_SIZE = 54  # the black hole, top left: big enough to see what it is
+LOGO_SIZE = 40  # the black hole, top left: big enough to see what it is
 
 
 class Backdrop(QWidget):
@@ -273,8 +273,8 @@ class MainWindow(QMainWindow):
         bar = QFrame()
         bar.setObjectName("topbar")
         h = QHBoxLayout(bar)
-        h.setContentsMargins(16, 6, 12, 6)
-        h.setSpacing(6)
+        h.setContentsMargins(14, 4, 12, 4)
+        h.setSpacing(4)
 
         logo = QLabel()
         logo.setObjectName("brandLogo")
@@ -286,7 +286,7 @@ class MainWindow(QMainWindow):
         logo.setToolTip(f"Void Command {__version__}")
         logo.setAccessibleName("Void Command")
         h.addWidget(logo, 0, Qt.AlignmentFlag.AlignVCenter)
-        h.addSpacing(22)
+        h.addSpacing(16)
 
         menu = QMenu(self)
         menu.addAction(self._shortcut("New Command Set…", self.new_set, "Ctrl+N"))

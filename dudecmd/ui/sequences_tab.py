@@ -16,6 +16,8 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QFontMetrics, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QAbstractSpinBox,
+    QApplication,
     QCheckBox,
     QComboBox,
     QDialog,
@@ -71,9 +73,12 @@ INTRO = (
     "once each time you say it."
 )
 MINIMUM_NOTE = (
-    "Hold times are minimums. Star Citizen only registers a hold once the key has been "
-    "down long enough, so a step can be longer than that but never shorter."
+    "Star Citizen requires “hold” functions to be pressed for at least 350 ms to qualify, "
+    "while “tap” functions are immediate. For this reason, hold commands have an enforced "
+    "minimum hold time."
 )
+UNDO_LIMIT = 100  # changes kept to undo, per session
+MERGE_MS = 800  # quick edits to one number box (typing, holding an arrow) undo as one
 
 
 def minimum_text(game_ms: int, minimum_ms: int) -> str:
@@ -289,7 +294,8 @@ class SequenceEditor(FitScroll):
         self.dup.setToolTip("Add a copy right after it (Ctrl+D)")
         self.dup.clicked.connect(self._duplicate)
         self.del_step = QPushButton("Remove")
-        set_icon(self.del_step, "trash")
+        self.del_step.setObjectName("danger")
+        set_icon(self.del_step, "trash-red")
         self.del_step.setToolTip("Remove this step (Delete)")
         self.del_step.clicked.connect(self._remove_step)
         sl.addLayout(row(self.up_btn, self.down_btn, self.dup, self.del_step))
@@ -366,6 +372,7 @@ class SequenceEditor(FitScroll):
         bl.addWidget(self.msg)
         self.delete_btn = QPushButton("Delete Sequence")
         self.delete_btn.setObjectName("danger")
+        set_icon(self.delete_btn, "trash-red")
         self.delete_btn.clicked.connect(self._delete)
         bl.addLayout(row(self.delete_btn))
 
@@ -813,7 +820,7 @@ class SequenceEditor(FitScroll):
         answer = QMessageBox.question(
             self,
             "Delete Sequence",
-            f"Delete “{self.seq.name}” and its {len(self.seq.steps)} steps? This can't be undone.",
+            f"Delete “{self.seq.name}” and its {len(self.seq.steps)} steps?",
         )
         if answer != QMessageBox.StandardButton.Yes:
             return
@@ -857,12 +864,30 @@ class SequencesTab(QWidget):
         )
         # A lambda: clicked() passes a "checked" flag that mustn't land in `seqs`.
         self.export_btn.clicked.connect(lambda: self.export_sequences())
+        self.undo_btn = QPushButton("Undo")
+        set_icon(self.undo_btn, "undo")
+        self.undo_btn.setToolTip("Undo your last change to your sequences (Ctrl+Z)")
+        self.undo_btn.clicked.connect(self.undo)
+        self.redo_btn = QPushButton("Redo")
+        set_icon(self.redo_btn, "redo")
+        self.redo_btn.setToolTip("Redo what you just undid (Ctrl+Y)")
+        self.redo_btn.clicked.connect(self.redo)
         self.new_btn = QPushButton("New Sequence")
         set_icon(self.new_btn, "plus")
         self.new_btn.setObjectName("primary")
         self.new_btn.clicked.connect(self.new_sequence)
-        for b in (self.import_btn, self.export_btn, self.new_btn):
+        for b in (self.undo_btn, self.redo_btn, self.import_btn, self.export_btn, self.new_btn):
             head.addWidget(b, 0, Qt.AlignmentFlag.AlignTop)
+        # A text box that has the keyboard keeps Ctrl+Z for its own typing.
+        for keys, fn in (("Ctrl+Z", self.undo), ("Ctrl+Y", self.redo), ("Ctrl+Shift+Z", self.redo)):
+            sc = QShortcut(QKeySequence(keys), self)
+            sc.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            sc.activated.connect(fn)
+        self._undo: list[list[Sequence]] = []
+        self._redo: list[list[Sequence]] = []
+        self._owner = service.commands
+        self._last = copy.deepcopy(service.commands.sequences)
+        self._last_at = 0.0
         lay.addLayout(head)
 
         from dudecmd.ui.widgets.dock import DockSplitter, SideDock, VerticalTab
@@ -919,7 +944,72 @@ class SequencesTab(QWidget):
         self.refresh()
         self._selected()
 
+    # -- undo --
+    def _record(self) -> None:
+        """Called after anything may have changed: keep what it was before, to go back to."""
+        import time
+
+        seqs = self.service.commands.sequences
+        if self.service.commands is not self._owner:  # another command set was opened
+            self._owner = self.service.commands
+            self._undo.clear()
+            self._redo.clear()
+        elif seqs != self._last:
+            now = time.monotonic()
+            typing = isinstance(QApplication.focusWidget(), QAbstractSpinBox)
+            if not (typing and self._undo and now - self._last_at < MERGE_MS / 1000):
+                self._undo.append(self._last)
+                del self._undo[:-UNDO_LIMIT]
+            self._redo.clear()
+            self._last_at = now
+        else:
+            self._show_undo()
+            return
+        self._last = copy.deepcopy(seqs)
+        self._show_undo()
+
+    def _show_undo(self) -> None:
+        self.undo_btn.setEnabled(bool(self._undo))
+        self.redo_btn.setEnabled(bool(self._redo))
+
+    def undo(self) -> None:
+        if self._undo:
+            self._redo.append(self._last)
+            self._restore(self._undo.pop())
+
+    def redo(self) -> None:
+        if self._redo:
+            self._undo.append(self._last)
+            self._restore(self._redo.pop())
+
+    def _restore(self, state: list[Sequence]) -> None:
+        before = {s.id: s for s in self.service.commands.sequences}
+        cur = self.editor.seq.id if self.editor.seq else None
+        row = self.editor.steps.currentRow()
+        commands = self.service.commands
+        commands.sequences = copy.deepcopy(state)
+        # A command may have taken one of these phrases since; it keeps it.
+        taken = {p.lower() for c in commands.commands for p in c.phrases}
+        for s in commands.sequences:
+            s.phrases = [p for p in s.phrases if p.lower() not in taken]
+        self._last = copy.deepcopy(commands.sequences)
+        self._last_at = 0.0
+        edited = [s.id for s in commands.sequences if before.get(s.id) != s]
+        gone = cur is not None and commands.sequence(cur) is None
+        pick = cur if cur in edited or not edited else edited[0]
+        if gone and not edited:
+            pick = None
+        self.service.commands_changed()
+        seq = commands.sequence(pick) if pick else None
+        self.editor.show_sequence(seq)
+        if seq is not None and pick == cur and seq.steps:
+            self.editor._fill_steps(min(max(row, 0), len(seq.steps) - 1))
+        self.refresh()
+        if seq is not None:
+            self._select(seq.id)
+
     def refresh(self) -> None:
+        self._record()
         cur = self.editor.seq.id if self.editor.seq else None
         self.list.blockSignals(True)
         self.list.clear()
@@ -1152,9 +1242,7 @@ class SequencesTab(QWidget):
     def delete(self, seqs: list[Sequence], ask: bool = True) -> None:
         if ask:
             what = f"“{seqs[0].name}”" if len(seqs) == 1 else f"these {len(seqs)} sequences"
-            answer = QMessageBox.question(
-                self, "Delete Sequence", f"Delete {what}? This can't be undone."
-            )
+            answer = QMessageBox.question(self, "Delete Sequence", f"Delete {what}?")
             if answer != QMessageBox.StandardButton.Yes:
                 return
         for s in seqs:

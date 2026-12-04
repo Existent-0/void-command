@@ -581,6 +581,7 @@ class SettingsDialog(QDialog):
             lambda: self._edit_voice(self._packs.get(self.pack.currentData()))
         )
         self.delete_voice = QPushButton("Delete")
+        self.delete_voice.setObjectName("danger")
         self.delete_voice.clicked.connect(self._delete_voice)
         bl.addLayout(row(self.make_voice, self.edit_voice, self.delete_voice, spacing=8))
         self.own_hint = label(

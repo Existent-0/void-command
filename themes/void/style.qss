@@ -113,7 +113,11 @@ QPushButton:disabled { color: {muted}; }
 QPushButton#primary { background: {accent}; border-color: {accent}; font-weight: 600; }
 QPushButton#primary:hover { background: #8A63BC; }
 QPushButton#primary:pressed { background: {accent_deep}; }
-QPushButton#danger:hover { border-color: {error}; color: {error}; }
+/* Buttons that delete or remove something: red, so they never pass for an ordinary one. */
+QPushButton#danger { color: {error}; border-color: #6B2A34; background: #2A1820; }
+QPushButton#danger:hover { color: #FFFFFF; border-color: {error}; background: #5A1E28; }
+QPushButton#danger:pressed { background: #74222F; }
+QPushButton#danger:disabled { color: {muted}; border-color: {border}; background: {raised}; }
 QPushButton#modeCard {
     background: {background}; border: 1px solid {border}; border-radius: 10px;
     padding: 0; text-align: left; min-height: 0;
@@ -207,9 +211,9 @@ QLabel#brand {
 }
 QFrame#navDivider { background: {border}; }
 QToolButton#navFile, QPushButton#navTab, QPushButton#navAction, QPushButton#navMute {
-    font-family: "{title_font}"; font-size: 11pt;
+    font-family: "{title_font}"; font-size: 10pt;
     background: transparent; border: 1px solid transparent; border-radius: 6px;
-    padding: 6px 14px; color: {muted};
+    padding: 4px 10px; color: {muted};
 }
 QToolButton#navFile::menu-indicator { image: none; width: 0; }
 QToolButton#navFile:hover, QPushButton#navTab:hover, QPushButton#navAction:hover,
@@ -246,7 +250,7 @@ QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 
 QSplitter::handle { background: {background}; }
 QMenu { background: {raised}; border: 1px solid {border}; border-radius: 6px; padding: 4px 0; }
-QMenu::item { padding: 7px 18px 7px 18px; min-width: 210px; }
+QMenu::item { padding: 5px 16px; min-width: 180px; }
 QMenu::separator { height: 1px; background: {border}; margin: 4px 10px; }
 QMenu::item:selected { background: {accent_tint}; }
 QMenu#columnsMenu::item:disabled { color: {faint}; font-size: 8pt; padding: 5px 18px 3px 12px; }

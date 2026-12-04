@@ -382,6 +382,7 @@ class CommandEditor(FitScroll):
         self.lay.addWidget(self.enabled_box)
         self.remove_cmd = QPushButton("Remove Command")
         self.remove_cmd.setObjectName("danger")
+        set_icon(self.remove_cmd, "trash-red")
         self.remove_cmd.clicked.connect(self._remove_command)
         self.lay.addLayout(row(self.remove_cmd))
         self.lay.addStretch(1)

@@ -1,0 +1,17 @@
+[Clipped] Say again.
+
+[long pause]
+
+[Terse] Say again, over.
+
+[long pause]
+
+[Tactical] Negative copy.
+
+[long pause]
+
+[Flat] Broken. Repeat.
+
+[long pause]
+
+[Clipped] Didn't copy.

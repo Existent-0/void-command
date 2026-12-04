@@ -1,0 +1,17 @@
+[Composed] Stopping.
+
+[long pause]
+
+[Brisk] Right, cancelled.
+
+[long pause]
+
+[Dry] Never mind, then.
+
+[long pause]
+
+[Polite] Called off.
+
+[long pause]
+
+[Crisp] Halted.

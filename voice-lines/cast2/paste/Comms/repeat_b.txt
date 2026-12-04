@@ -1,0 +1,17 @@
+[Terse] Repeat last.
+
+[long pause]
+
+[Tactical] Unreadable. Say again.
+
+[long pause]
+
+[Clipped] Garbled.
+
+[long pause]
+
+[Flat] No copy.
+
+[long pause]
+
+[Terse] Come again.

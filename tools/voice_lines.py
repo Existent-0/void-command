@@ -6,6 +6,10 @@
 
 Every line lives in voice-lines/lines.csv (pack, clip, n, text); edit it there. See
 voice-lines/README.md for the whole workflow.
+
+A cast in its own folder (voice-lines/<cast>/ with lines.csv and cast.json) is chosen with
+--cast, e.g. `python tools/voice_lines.py --cast cast2 scripts`. Its lines can carry
+Eleven v4 audio tags like "[Calm] Done."; the tags are left out of the captions.
 """
 
 from __future__ import annotations
@@ -31,9 +35,12 @@ PASTE_DIR = LINES_DIR / "paste"
 REC_DIR = LINES_DIR / "recordings"
 VOICES_JSON = LINES_DIR / "voices.json"
 PACKS_DIR = ROOT / "assets" / "voices"
+BATCH = 0  # lines per paste file; 0 = one file per clip (set by a cast's cast.json)
+TAG = re.compile(r"\[[^\]]*\]\s*")
 CLIPS = ("confirmed", "repeat", "unavailable", "aborted")
 AUDIO_EXT = (".mp3", ".wav", ".ogg", ".flac")
 BREAK = '<break time="1.5s" />'
+SEPARATOR = BREAK  # between lines in a paste file (a cast can choose its own)
 
 PACKS = {
     "Commander": {
@@ -64,6 +71,35 @@ PACKS = {
 }
 
 
+def use_cast(name: str) -> None:
+    """Point every path at voice-lines/<name>/ and take its characters from cast.json."""
+    global LINES_DIR, CSV_PATH, PASTE_DIR, REC_DIR, VOICES_JSON, PACKS, BATCH, SEPARATOR
+    LINES_DIR = ROOT / "voice-lines" / name
+    CSV_PATH = LINES_DIR / "lines.csv"
+    PASTE_DIR = LINES_DIR / "paste"
+    REC_DIR = LINES_DIR / "recordings"
+    VOICES_JSON = LINES_DIR / "voices.json"
+    cast = json.loads((LINES_DIR / "cast.json").read_text(encoding="utf-8"))
+    PACKS = cast["packs"]
+    BATCH = int(cast.get("batch", 0))
+    SEPARATOR = cast.get("separator", BREAK)
+
+
+def caption(text: str) -> str:
+    """The words only, without audio tags like [Calm]."""
+    return re.sub(r"\s+", " ", TAG.sub("", text)).strip()
+
+
+def batches(items: list) -> list[tuple[str, list]]:
+    """(suffix, lines) per paste file: ("", all) or ("_a", first BATCH), ("_b", ...)."""
+    if not BATCH:
+        return [("", items)]
+    return [
+        (f"_{chr(ord('a') + i)}", items[k : k + BATCH])
+        for i, k in enumerate(range(0, len(items), BATCH))
+    ]
+
+
 def read_lines() -> dict[str, dict[str, list[tuple[int, str]]]]:
     out: dict = defaultdict(lambda: defaultdict(list))
     with open(CSV_PATH, encoding="utf-8", newline="") as f:
@@ -86,10 +122,11 @@ def cmd_scripts(_args) -> None:
     lines = read_lines()
     for pack, clips in lines.items():
         for clip, items in clips.items():
-            path = PASTE_DIR / pack / f"{clip}.txt"
-            path.parent.mkdir(parents=True, exist_ok=True)
-            text = f"\n{BREAK}\n".join(t for _, t in items) + "\n"
-            path.write_text(text, encoding="utf-8")
+            for suffix, part in batches(items):
+                path = PASTE_DIR / pack / f"{clip}{suffix}.txt"
+                path.parent.mkdir(parents=True, exist_ok=True)
+                text = f"\n{SEPARATOR}\n".join(t for _, t in part) + "\n"
+                path.write_text(text, encoding="utf-8")
     if not VOICES_JSON.exists():
         VOICES_JSON.write_text(
             json.dumps(
@@ -140,7 +177,10 @@ def cmd_generate(args) -> None:
                     {
                         "text": text,
                         "model_id": cfg.get("model_id", "eleven_multilingual_v2"),
-                        "voice_settings": cfg.get("voice_settings", {}),
+                        "voice_settings": {
+                            **cfg.get("voice_settings", {}),
+                            **cfg["packs"].get(pack, {}).get("voice_settings", {}),
+                        },
                     }
                 ).encode()
                 req = urllib.request.Request(
@@ -182,6 +222,16 @@ def _find_take(folder: Path, clip: str) -> Path | None:
     return hits[0] if len(hits) == 1 else None
 
 
+def _batch_takes(folder: Path, clip: str) -> list[Path]:
+    """Batch recordings in order: confirmed_a.mp3, confirmed_b.mp3, ..."""
+    found = [
+        p
+        for p in folder.iterdir()
+        if p.suffix.lower() in AUDIO_EXT and re.fullmatch(rf"{clip}_[a-z]", p.stem.lower())
+    ]
+    return sorted(found, key=lambda p: p.stem.lower())
+
+
 def _per_line(folder: Path, clip: str) -> dict[int, Path]:
     out = {}
     for p in folder.iterdir():
@@ -209,7 +259,29 @@ def cmd_import(args) -> None:
         for clip in CLIPS:
             expected = clips.get(clip, [])
             singles = _per_line(src, clip)
-            if singles:
+            batch_files = {p.stem.lower()[len(clip) :]: p for p in _batch_takes(src, clip)}
+            if BATCH and (singles or batch_files):
+                # Per batch of lines: the line-by-line files if all of them are there
+                # (a batch redone one line at a time), otherwise the batch recording.
+                takes = []
+                for suffix, part in batches(expected):
+                    nums = [n for n, _ in part]
+                    if all(n in singles for n in nums):
+                        takes += [pp.decode(singles[n]) for n in nums]
+                        continue
+                    take = batch_files.get(suffix)
+                    if take is None:
+                        problems.append(f"{pack}/{clip}{suffix}: no recording found")
+                        continue
+                    audio = pp.decode(take)
+                    got = pp.split_on_silence(audio, expected=len(part))
+                    if len(got) != len(part):
+                        problems.append(
+                            f"{pack}/{take.name}: found {len(got)} lines, expected "
+                            f"{len(part)}. Check the pauses, or generate it again."
+                        )
+                    takes += got
+            elif singles:
                 takes = [pp.decode(singles[k]) for k in sorted(singles)]
             else:
                 take = _find_take(src, clip)
@@ -247,6 +319,12 @@ def cmd_import(args) -> None:
                     problems.append(f"{pack}/{name}: {secs:.1f} s (aim for {limit:.1f} s)")
                 made += 1
         name = pack + (" (Radio)" if args.radio else "")
+        captions = {}
+        for clip, audios in clips_out.items():
+            texts = [t for _, t in clips.get(clip, [])]
+            if len(texts) == len(audios):  # only when every line lined up
+                for i, text in enumerate(texts, 1):
+                    captions[f"{clip}.wav" if i == 1 else f"{clip}_{i}.wav"] = caption(text)
         (dest / "pack.json").write_text(
             json.dumps(
                 {
@@ -254,8 +332,10 @@ def cmd_import(args) -> None:
                     "author": "Void Command",
                     "description": meta["description"],
                     "license": "Voices generated with ElevenLabs under the creator's plan.",
+                    **({"captions": dict(sorted(captions.items()))} if captions else {}),
                 },
                 indent=2,
+                ensure_ascii=False,
             )
             + "\n",
             encoding="utf-8",
@@ -268,6 +348,7 @@ def cmd_import(args) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--cast", help="use voice-lines/<cast>/ (lines.csv and cast.json)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("scripts", help="write paste-ready text files")
     g = sub.add_parser("generate", help="make every line with the ElevenLabs API")
@@ -278,6 +359,8 @@ def main() -> None:
     i.add_argument("--recordings", help=f"read from here instead of {REC_DIR}")
     i.add_argument("--out", help=f"write packs here instead of {PACKS_DIR}")
     args = ap.parse_args()
+    if args.cast:
+        use_cast(args.cast)
     cmds = {
         "scripts": cmd_scripts,
         "generate": cmd_generate,

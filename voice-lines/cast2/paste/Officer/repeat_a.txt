@@ -1,0 +1,17 @@
+[Crisp] Say again.
+
+[long pause]
+
+[Professional] Repeat, please.
+
+[long pause]
+
+[Composed] Not understood.
+
+[long pause]
+
+[Calm] Didn't catch that.
+
+[long pause]
+
+[Firm] Unclear. Say again.

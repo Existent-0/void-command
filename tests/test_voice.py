@@ -659,3 +659,30 @@ def test_custom_voice_decode_rejects_other_files(tmp_path):
     _write_wav(tmp_path / "empty.wav", np.zeros(0), 48000)
     with pytest.raises(custom.VoiceError):
         custom.decode(tmp_path / "empty.wav")
+
+
+def test_cast2_lines_batches_and_captions():
+    import csv
+    import sys
+    from collections import Counter
+    from pathlib import Path
+
+    sys.path.insert(0, "tools")
+    import voice_lines as vl
+
+    rows = list(csv.DictReader(open(Path("voice-lines/cast2/lines.csv"), encoding="utf-8")))
+    packs = {r["pack"] for r in rows}
+    assert len(packs) == 9
+    counts = Counter((r["pack"], r["clip"]) for r in rows)
+    for pack in packs:
+        for clip in ("confirmed", "repeat", "unavailable", "aborted"):
+            assert counts[(pack, clip)] >= 5, (pack, clip)
+    assert all(r["text"].startswith("[") for r in rows)  # every line has a delivery tag
+    assert vl.caption("[Calm, dry] Done,  sir.") == "Done, sir."
+    try:
+        vl.use_cast("cast2")
+        assert set(vl.PACKS) == packs and vl.BATCH == 5
+        parts = vl.batches(list(range(12)))
+        assert [s for s, _ in parts] == ["_a", "_b", "_c"] and parts[-1][1] == [10, 11]
+    finally:
+        sys.modules.pop("voice_lines", None)

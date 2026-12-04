@@ -1,0 +1,17 @@
+[Clipped] Abort, abort.
+
+[long pause]
+
+[Terse] Scrubbed.
+
+[long pause]
+
+[Tactical] Cancel. Halting.
+
+[long pause]
+
+[Flat] Belay. Stopped.
+
+[long pause]
+
+[Clipped] Knock it off.

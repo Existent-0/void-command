@@ -12,6 +12,7 @@ cache/
 models/
 out/
 voice-lines/recordings/
+voice-lines/*/recordings/
 packaging/version_info.txt
 # Voice design working files (stay local)
 voice-lines/voice-design/

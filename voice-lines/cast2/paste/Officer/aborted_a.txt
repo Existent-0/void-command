@@ -1,0 +1,17 @@
+[Crisp] Aborted.
+
+[long pause]
+
+[Firm] Halting.
+
+[long pause]
+
+[Professional] Cancelled.
+
+[long pause]
+
+[Composed] Standing down.
+
+[long pause]
+
+[Brisk] Stopped.

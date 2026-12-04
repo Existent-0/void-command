@@ -1,0 +1,17 @@
+[Polite] I'm afraid that has no key assigned.
+
+[long pause]
+
+[Measured] There's no binding for that, sir.
+
+[long pause]
+
+[Courteous] That action isn't bound.
+
+[long pause]
+
+[Dry] Nothing to press for that one, I'm afraid.
+
+[long pause]
+
+[Calm] Unable, sir. No key is set.

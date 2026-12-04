@@ -216,6 +216,8 @@ QToolButton#navFile, QPushButton#navTab, QPushButton#navAction, QPushButton#navM
     padding: 6px 14px; color: {muted};
 }
 QToolButton#navFile::menu-indicator { image: none; width: 0; }
+/* Narrower sides: "File" sits as far from the logo as the logo sits from the edge. */
+QToolButton#navFile { padding-left: 9px; padding-right: 9px; }
 QToolButton#navFile:hover, QPushButton#navTab:hover, QPushButton#navAction:hover,
 QPushButton#navMute:hover { color: {text}; background: {raised}; border-color: {border}; }
 /* The current page: an underline, not a filled box. */

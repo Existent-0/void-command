@@ -41,6 +41,7 @@ from dudecmd.ui.widgets.rows import set_icon
 
 PAGES = ("Commands", "Sequences", "Diagnostics")
 LOGO_SIZE = 64  # the black hole, top left: big enough to notice, not so big it shouts
+LOGO_GAP = 1  # logo to the File button; with the button's own padding, equal to the left edge
 
 
 class Backdrop(QWidget):
@@ -289,8 +290,12 @@ class MainWindow(QMainWindow):
         logo.setFixedSize(LOGO_SIZE, LOGO_SIZE)
         logo.setToolTip(f"Void Command {__version__}")
         logo.setAccessibleName("Void Command")
-        h.addWidget(logo, 0, Qt.AlignmentFlag.AlignVCenter)
-        h.addSpacing(8)
+        # The logo and File share a tighter row, so the gap from the logo to "File" matches
+        # the gap from the window's edge to the logo.
+        brand = QHBoxLayout()
+        brand.setSpacing(LOGO_GAP)
+        brand.addWidget(logo, 0, Qt.AlignmentFlag.AlignVCenter)
+        h.addLayout(brand)
 
         menu = QMenu(self)
         # A text box that has the keyboard keeps Ctrl+Z for its own typing.
@@ -321,7 +326,7 @@ class MainWindow(QMainWindow):
         self.file_btn.setText("File")
         self.file_btn.setMenu(menu)
         self.file_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        h.addWidget(self.file_btn)
+        brand.addWidget(self.file_btn)
         h.addWidget(self._divider())
 
         self.nav = QButtonGroup(self)

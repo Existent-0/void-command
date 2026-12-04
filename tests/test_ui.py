@@ -393,6 +393,75 @@ def test_adding_a_phrase_keeps_the_action_list_in_place(service, qapp):
     tab.close()
 
 
+def test_joystick_only_actions_need_a_key(service, qapp):
+    """A bind voice can't press (joystick, gamepad, axis) isn't Ready."""
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.commands_tab import ID_ROLE, CommandsTab
+
+    tab = CommandsTab(service, Bridge(service))
+    tab.mode_pick.setCurrentIndex(tab.mode_pick.findData(TOTAL))
+    status = {}
+    it = tab.actions.topLevelItem(0)
+    while it is not None:
+        if it.data(0, ID_ROLE):
+            status[it.data(0, ID_ROLE)] = it.text(2)
+        it = tab.actions.itemBelow(it)
+    stick = [a.id for a in service.index.actions if a.status == "joystick_only"]
+    ready = [a.id for a in service.index.actions if a.status == "ready"]
+    assert stick and ready
+    assert all(status[a].endswith("Needs Key") for a in stick)
+    assert all(status[a].endswith("Ready") for a in ready)
+    tab.editor.show_action(stick[0])
+    assert "Needs Key" in tab.editor.status.text() and "keyboard bind" in tab.editor.status.text()
+
+
+def test_action_columns_hide_and_every_divider_drags(service, qapp):
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.commands_tab import CommandsTab
+
+    tab = CommandsTab(service, Bridge(service))
+    tab.resize(1300, 500)
+    tab.show()
+    qapp.processEvents()
+    h = tab.actions.header()
+    # Hide Status from the menu: it's gone, and remembered by name.
+    names = [a.text() for a in tab.columns_btn.actions_.values()]
+    assert names == ["Binds", "Status", "Commands"]
+    tab.columns_btn.actions_[2].setChecked(False)
+    assert h.isSectionHidden(2) and service.config["ui"]["hidden_columns"] == ["Status"]
+    again = CommandsTab(service, Bridge(service))
+    assert again.actions.header().isSectionHidden(2)
+    tab.columns_btn.actions_[2].setChecked(True)
+    assert not h.isSectionHidden(2) and service.config["ui"]["hidden_columns"] == []
+
+    # The divider after Action (which stretches) still drags: Binds grows from the left.
+    edge = h.sectionViewportPosition(0) + h.sectionSize(0)
+    assert h.divider_at(edge) == 0 and h.divider_at(edge + 30) == -1
+    before = h.sectionSize(1)
+
+    def mouse(kind, x):
+        btn = Qt.MouseButton.LeftButton
+        buttons = Qt.MouseButton.NoButton if kind == QMouseEvent.Type.MouseButtonRelease else btn
+        return QMouseEvent(kind, QPointF(x, 10), QPointF(x, 10), btn, buttons,
+                           Qt.KeyboardModifier.NoModifier)  # fmt: skip
+
+    h.mousePressEvent(mouse(QMouseEvent.Type.MouseButtonPress, edge))
+    h.mouseMoveEvent(mouse(QMouseEvent.Type.MouseMove, edge - 40))
+    h.mouseReleaseEvent(mouse(QMouseEvent.Type.MouseButtonRelease, edge - 40))
+    assert h.sectionSize(1) == before + 40
+    # And the next one resizes Binds the usual way.
+    edge = h.sectionViewportPosition(1) + h.sectionSize(1)
+    h.mousePressEvent(mouse(QMouseEvent.Type.MouseButtonPress, edge))
+    h.mouseMoveEvent(mouse(QMouseEvent.Type.MouseMove, edge - 20))
+    h.mouseReleaseEvent(mouse(QMouseEvent.Type.MouseButtonRelease, edge - 20))
+    assert h.sectionSize(1) == before + 20
+    tab.close()
+    again.close()
+
+
 def test_filter_chips_are_exclusive_and_movable(qapp):
     from dudecmd.ui.widgets.chips import ChipBar
 
@@ -730,6 +799,7 @@ def test_settings_nav_lists_and_jumps_to_sections(service, qapp):
     from dudecmd.ui.settings import SettingsDialog
 
     d = SettingsDialog(service)
+    d.nav.slide_ms = 0  # the slide itself has its own test
     d.resize(920, 560)
     d.show()
     qapp.processEvents()
@@ -752,6 +822,58 @@ def test_settings_nav_lists_and_jumps_to_sections(service, qapp):
     bar.setValue(0)
     qapp.processEvents()
     assert d.nav.currentItem() is d.nav.item(row)
+    d.reject()
+
+
+def _wait(qapp, ms: int) -> None:
+    import time
+
+    end = time.monotonic() + ms / 1000
+    while time.monotonic() < end:
+        qapp.processEvents()
+
+
+def test_settings_sections_slide_and_can_stay_closed(service, qapp):
+    from dudecmd.ui.settings import SettingsDialog
+
+    service.config["access"]["reduce_motion"] = "off"
+    d = SettingsDialog(service)
+    d.resize(920, 560)
+    d.show()
+    qapp.processEvents()
+    nav, listening = d.nav, d.pages["Listening"]
+    assert nav.slide_ms > 0 and nav.is_open(0)
+    # The old page's sections slide closed while the new page's slide open.
+    nav.setCurrentRow(listening)
+    _wait(qapp, nav.slide_ms // 2)
+    assert 0 < nav.openness(listening) < 1 and 0 < nav.openness(0) < 1
+    half = nav.visualItemRect(nav.item(listening).child(0)).height()
+    _wait(qapp, nav.slide_ms + 150)
+    full = nav.visualItemRect(nav.item(listening).child(0)).height()
+    assert 0 < half < full
+    assert nav.is_open(listening) and not nav.item(0).isExpanded()
+    # Turned off in General: pages open without their sections; the arrow opens them.
+    d.open_sections.setChecked(False)
+    audio = d.pages["Audio"]
+    nav.setCurrentRow(audio)
+    _wait(qapp, nav.slide_ms + 150)
+    assert d.stack.currentIndex() == audio and not nav.is_open(audio)
+    assert not nav.is_open(listening)
+    nav.toggle(audio)
+    _wait(qapp, nav.slide_ms + 150)
+    assert nav.is_open(audio)
+    assert d.result_config()["ui"]["open_sections"] is False
+    d.reject()
+
+
+def test_reduce_motion_opens_sections_at_once(service, qapp):
+    from dudecmd.ui.settings import SettingsDialog
+
+    service.config["access"]["reduce_motion"] = "on"
+    d = SettingsDialog(service)
+    d.show()
+    d.nav.setCurrentRow(d.pages["Listening"])
+    assert d.nav.slide_ms == 0 and d.nav.item(d.pages["Listening"]).isExpanded()
     d.reject()
 
 

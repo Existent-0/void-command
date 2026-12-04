@@ -49,6 +49,7 @@ from dudecmd.pipeline import bind_key
 from dudecmd.service import VoiceService
 from dudecmd.store.commands import SPECIFIC, STANDARD, TOTAL, Command
 from dudecmd.ui.widgets.chips import ChipBar
+from dudecmd.ui.widgets.columns import ColumnHeader, ColumnsButton
 from dudecmd.ui.widgets.common import (
     EDITOR_NUMBER_W,
     PALETTE,
@@ -64,7 +65,7 @@ from dudecmd.ui.widgets.rows import KeycapLabel, set_icon, style_tree, theme_ico
 
 STATUS_TEXT = {
     STATUS_READY: "Ready",
-    STATUS_JOYSTICK_ONLY: "Ready",  # bound, on a joystick
+    STATUS_JOYSTICK_ONLY: "Needs Key",  # bound, but only on a stick, pad or axis
     STATUS_UNBOUND: "Unbound",
 }
 MISSING = "missing"
@@ -76,9 +77,9 @@ TOGGLE_NOTICE = (
     "eye on your cockpit indicators."
 )
 JOYSTICK_NOTE = (
-    "This is only bound on a joystick, and Star Citizen reads stick buttons straight from "
-    "the device, so voice can't press them. Add a keyboard bind too. Combos you'd never "
-    "press by hand work well, like Left Alt + Left Shift + a letter."
+    "This is only bound on a joystick, gamepad or axis, and Star Citizen reads those "
+    "straight from the device, so voice can't press them. Add a keyboard bind too. Combos "
+    "you'd never press by hand work well, like Left Alt + Left Shift + a letter."
 )
 MODE_NAMES = {
     SPECIFIC: "Specific Mapping",
@@ -132,7 +133,7 @@ def is_toggle(a: Action | None, cmd: Command | None = None) -> bool:
 def status_color(status: str) -> str:
     return {
         STATUS_READY: PALETTE["success"],
-        STATUS_JOYSTICK_ONLY: PALETTE["success"],
+        STATUS_JOYSTICK_ONLY: PALETTE["warning"],
         STATUS_UNBOUND: PALETTE["muted"],
         MISSING: PALETTE["error"],
     }.get(status, PALETTE["muted"])
@@ -1005,8 +1006,8 @@ class CommandsTab(QWidget):
         self.filters = ChipBar(list(self.FILTERS), ui.get("filter_order"), ui.get("filter", "all"))
         self.filters.changed.connect(self._filter_changed)
         self.filters.reordered.connect(self._filters_moved)
-        cl.addWidget(self.filters)
         self.actions = QTreeWidget()
+        self.actions.setHeader(ColumnHeader(self.actions))
         self.actions.setHeaderLabels(["Action", "Binds", "Status", "Commands"])
         self.actions.setRootIsDecorated(True)
         self.actions.setUniformRowHeights(True)
@@ -1028,6 +1029,10 @@ class CommandsTab(QWidget):
                 lo, hi = limits[i]
                 self.actions.setColumnWidth(i, max(lo, min(hi, int(w))))
         h.sectionResized.connect(self._column_resized)
+        # Binds, Status and Commands can be hidden; the action name always shows.
+        self.columns_btn = ColumnsButton(self.actions, [1, 2, 3], ui.get("hidden_columns"))
+        self.columns_btn.changed.connect(self._columns_changed)
+        cl.addLayout(row(self.filters, self.columns_btn, stretch_end=False, spacing=8))
         self.actions.itemSelectionChanged.connect(self._selected)
         self.empty = label("", "muted", wrap=True)
         self.empty.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
@@ -1148,6 +1153,9 @@ class CommandsTab(QWidget):
         self.service.config["ui"]["action_columns"] = [
             self.actions.columnWidth(i) for i in range(4)
         ]
+
+    def _columns_changed(self, hidden: list[str]) -> None:
+        self.service.config["ui"]["hidden_columns"] = hidden
 
     def _filter_changed(self, key: str) -> None:
         self.service.config["ui"]["filter"] = key
@@ -1325,8 +1333,8 @@ class CommandsTab(QWidget):
             status = STATUS_TEXT.get(a.status, a.status) if a else "Missing action"
             if symbols:
                 st0 = a.status if a else MISSING
-                ready = st0 in (STATUS_READY, STATUS_JOYSTICK_ONLY)
-                status = f"{'✓' if ready else '✕' if st0 == MISSING else '–'} {status}"
+                mark = {STATUS_READY: "✓", STATUS_JOYSTICK_ONLY: "!", MISSING: "✕"}
+                status = f"{mark.get(st0, '–')} {status}"
             n = len(c.phrases) if c else 0
             it = QTreeWidgetItem(parent, [name, binds, status, str(n) if n else ""])
             it.setData(0, ID_ROLE, aid)

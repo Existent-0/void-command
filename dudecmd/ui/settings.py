@@ -211,9 +211,19 @@ class SettingsDialog(QDialog):
         self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.nav.ensurePolished()
         self.nav.add_sections(self.stack)
+        from dudecmd.ui.access import reduce_motion
+        from dudecmd.ui.widgets.settings_nav import ARROW_W
+
+        self.nav.set_auto_open(self.cfg["ui"].get("open_sections", True))
+        if reduce_motion(self.cfg):
+            self.nav.slide_ms = 0
         fm = self.nav.fontMetrics()
         longest = max(
-            [fm.horizontalAdvance(self.nav.item(i).text()) for i in range(self.nav.count())]
+            [
+                fm.horizontalAdvance(self.nav.item(i).text())
+                + (ARROW_W if self.nav.sections(i) else 0)
+                for i in range(self.nav.count())
+            ]
             + [
                 fm.horizontalAdvance(t) + self.nav.indentation()
                 for i in range(self.nav.count())
@@ -955,7 +965,14 @@ class SettingsDialog(QDialog):
         self.notice.setChecked(ui.get("show_toggle_notice", True))
         self.backdrops = QCheckBox("Show background images")
         self.backdrops.setChecked(ui.get("backdrops", True))
-        for cb in (self.tray, self.startup, self.notice, self.backdrops):
+        self.open_sections = QCheckBox("Open a page's sections in this sidebar when you click it")
+        self.open_sections.setToolTip(
+            "Off: the sections stay tucked away. Click the small arrow next to a page to "
+            "open them yourself."
+        )
+        self.open_sections.setChecked(ui.get("open_sections", True))
+        self.open_sections.toggled.connect(lambda on: self.nav.set_auto_open(on))
+        for cb in (self.tray, self.startup, self.notice, self.backdrops, self.open_sections):
             bl.addWidget(cb)
         lay.addWidget(box)
 
@@ -1258,6 +1275,7 @@ class SettingsDialog(QDialog):
         ui["minimize_to_tray"] = self.tray.isChecked()
         ui["show_toggle_notice"] = self.notice.isChecked()
         ui["backdrops"] = self.backdrops.isChecked()
+        ui["open_sections"] = self.open_sections.isChecked()
         if ui.get("start_with_windows") != self.startup.isChecked():
             try:
                 system.set_start_at_login(self.startup.isChecked())

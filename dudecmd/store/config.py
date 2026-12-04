@@ -95,6 +95,8 @@ DEFAULTS: dict = {
         "theme": "void",
         "seen_new": [],  # "New" actions the user has looked at
         "whats_new": True,  # offer What's New after an update
+        "open_sections": True,  # Settings sidebar: a page's sections open with the page
+        "hidden_columns": [],  # action list columns the player hid (by header name)
         "last_seen_version": None,  # the newest version whose notes were offered
     },
 }

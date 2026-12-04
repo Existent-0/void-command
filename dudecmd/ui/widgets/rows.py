@@ -292,7 +292,7 @@ class StatusDelegate(QStyledItemDelegate):
         text = index.data() or ""
         if not text:
             return super().paint(painter, option, index)
-        word = text.lstrip("✓✕– ").strip()  # with status symbols on: "✓ Ready"
+        word = text.lstrip("✓✕–! ").strip()  # with status symbols on: "✓ Ready"
         _plain_background(self, painter, option, index)
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)

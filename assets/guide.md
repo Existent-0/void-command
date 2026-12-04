@@ -35,10 +35,11 @@ This is where you turn game actions into voice commands.
 - **Search** finds actions by name, and also finds commands you've already saved.
 - **Filters** under the search bar narrow the list: everything you have a keybind for, actions with or without commands, toggles, or unbound actions. Drag the filters to reorder them.
 - **Status** tells you whether an action can be pressed by voice:
-  - **Ready** means it has a keybind in the game.
+  - **Ready** means it has a keyboard or mouse bind in the game, so voice can press it.
+  - **Needs Key** means it's only bound to a joystick, gamepad or axis. Voice can't press those, so give it a keyboard bind as well (see below).
   - **Unbound** means it doesn't have a keybind yet. You can still give it commands, and they'll start working as soon as you bind a key in Star Citizen and press **Refresh Binds**.
 
-Voice commands press **keyboard and mouse** binds. An action that's only bound to a joystick button shows as Ready, but it needs a keyboard or mouse bind as well before it can run by voice.
+Voice commands press **keyboard and mouse** binds. An action that's only bound to a joystick button shows as Needs Key until it has a keyboard or mouse bind as well.
 
 ### Getting More Keybinds: Use Combos
 

@@ -234,6 +234,16 @@ QMenu { background: {raised}; border: 1px solid {border}; border-radius: 6px; pa
 QMenu::item { padding: 7px 18px 7px 18px; min-width: 210px; }
 QMenu::separator { height: 1px; background: {border}; margin: 4px 10px; }
 QMenu::item:selected { background: {accent_tint}; }
+QMenu#columnsMenu::item:disabled { color: {faint}; font-size: 8pt; padding: 5px 18px 3px 12px; }
+QMenu#columnsMenu::item { min-width: 130px; padding: 6px 18px 6px 10px; }
+QMenu#columnsMenu::indicator { width: 14px; height: 14px; margin-left: 8px; }
+QToolButton#columnsButton {
+    background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 4px;
+}
+QToolButton#columnsButton:hover, QToolButton#columnsButton:open {
+    background: {raised}; border-color: {border};
+}
+QToolButton#columnsButton::menu-indicator { image: none; width: 0; }
 QProgressBar {
     background: {raised}; border: 1px solid {border}; border-radius: 6px; text-align: center;
 }

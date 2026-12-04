@@ -62,8 +62,8 @@ STOPS = (
     Stop(
         "The Action List",
         "Pick any action to edit it. Status tells you whether it's bound in the game: "
-        "Ready actions work by voice straight away, and Unbound ones start working as soon "
-        "as you give them a key in Star Citizen.",
+        "Ready actions work by voice straight away. Unbound and Needs Key ones start "
+        "working as soon as you give them a keyboard bind in Star Citizen.",
         "commands_tab.actions",
         "commands",
     ),

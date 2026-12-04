@@ -395,9 +395,9 @@ def test_version_1_needs_the_donation_link(monkeypatch):
     tool = _release_tool()
     monkeypatch.setattr(dudecmd, "DONATE_URL", "")
     assert tool.release_blockers("0.10.0") == []
-    assert "DONATE_URL" in tool.release_blockers("1.0.0")[0]
+    assert any("DONATE_URL" in p for p in tool.release_blockers("1.0.0"))
     monkeypatch.setattr(dudecmd, "DONATE_URL", "https://ko-fi.com/voidcommand")
-    assert tool.release_blockers("1.0.0") == []
+    assert not any("DONATE_URL" in p for p in tool.release_blockers("1.0.0"))
 
 
 def test_this_version_is_ready_to_ship():

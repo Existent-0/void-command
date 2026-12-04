@@ -1120,6 +1120,9 @@ class SettingsDialog(QDialog):
         self.check_updates = QCheckBox("Check for updates when Void Command starts")
         self.check_updates.setChecked(self.cfg.get("updates", {}).get("check_on_start", True))
         bl.addWidget(self.check_updates)
+        self.show_whats_new = QCheckBox("Show what's new after an update")
+        self.show_whats_new.setChecked(self.cfg.get("ui", {}).get("whats_new", True))
+        bl.addWidget(self.show_whats_new)
         check = QPushButton("Check Now")
         check.clicked.connect(self._check_now)
         buttons = [check]
@@ -1250,6 +1253,7 @@ class SettingsDialog(QDialog):
         o["opacity"] = self.ov_opacity.value() / 100
         o["linger_s"] = self.ov_linger.value()
         c.setdefault("updates", {})["check_on_start"] = self.check_updates.isChecked()
+        c.setdefault("ui", {})["whats_new"] = self.show_whats_new.isChecked()
         ui = c["ui"]
         ui["minimize_to_tray"] = self.tray.isChecked()
         ui["show_toggle_notice"] = self.notice.isChecked()

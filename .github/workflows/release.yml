@@ -211,4 +211,4 @@ jobs:
           python tools/release.py notes --out out/notes.md
           gh release create "${{ github.ref_name }}" out/release/* \
             --repo "${{ github.repository }}" --title "Void Command $v" \
-            --notes-file out/notes.md --generate-notes
+            --notes-file out/notes.md

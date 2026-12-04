@@ -94,6 +94,8 @@ DEFAULTS: dict = {
         "backdrops": True,
         "theme": "void",
         "seen_new": [],  # "New" actions the user has looked at
+        "whats_new": True,  # offer What's New after an update
+        "last_seen_version": None,  # the newest version whose notes were offered
     },
 }
 

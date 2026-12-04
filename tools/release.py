@@ -59,8 +59,17 @@ DEFAULT_MODELS = ("tiny.en", "base.en")  # Light and Standard; Accurate is too b
 def release_blockers(version: str = __version__) -> list[str]:
     """Things that must be done before this version can ship."""
     import dudecmd
+    from dudecmd import changelog
 
     out = []
+    entry = changelog.find(changelog.parse((ROOT / "CHANGELOG.md").read_text("utf-8")), version)
+    if entry is None:
+        out.append(f"Add a {version} entry to CHANGELOG.md (see docs/WHATS_NEW.md).")
+    elif len(entry.highlights) > changelog.MAX_HIGHLIGHTS:
+        out.append(
+            f"CHANGELOG.md: {version} has {len(entry.highlights)} Highlights; keep it to "
+            f"{changelog.MAX_HIGHLIGHTS}."
+        )
     if int(version.split(".")[0]) >= 1 and not dudecmd.donations_ready():
         out.append(
             "Set DONATE_URL in dudecmd/__init__.py to your Ko-fi page "
@@ -85,6 +94,9 @@ def cmd_stage(args) -> None:
         shutil.copy2(updater, stage / "VoidUpdater.exe")
     ignore = shutil.ignore_patterns("README*.txt", "*.md", "__pycache__")
     shutil.copytree(ROOT / "assets", stage / "assets", ignore=ignore)
+    # The two Markdown files the app reads: the user guide (F1) and What's New.
+    shutil.copy2(ROOT / "assets" / "guide.md", stage / "assets" / "guide.md")
+    shutil.copy2(ROOT / "CHANGELOG.md", stage / "assets" / "CHANGELOG.md")
     shutil.copytree(ROOT / "themes", stage / "themes", ignore=shutil.ignore_patterns("*.md"))
     models = Path(args.models_dir)
     for name in args.models:
@@ -340,7 +352,7 @@ def cmd_manifest(args) -> None:
     print(f"Wrote {Path(args.out) / MANIFEST_NAME} for {manifest['version']}")
 
 
-# Shown at the top of each release page; GitHub's generated changelog follows.
+# Shown at the top of each release page; the version's CHANGELOG.md entry follows.
 RELEASE_NOTES = [
     "## Download",
     "**[VoidCommand-Setup-{version}.exe]({download}/v{version}/VoidCommand-Setup-{version}.exe)**"
@@ -371,7 +383,16 @@ UPDATE_FILES_NOTES = (
 def release_notes(version: str, repo: str) -> str:
     download = f"https://github.com/{repo}/releases/download"
     text = "\n\n".join(RELEASE_NOTES).format(version=version, download=download, repo=repo)
-    return text + "\n\n"
+    # Then what's new in this version, straight from CHANGELOG.md.
+    from dudecmd import changelog
+
+    entry = changelog.find(changelog.parse((ROOT / "CHANGELOG.md").read_text("utf-8")), version)
+    if entry is not None:
+        text += f"\n\n## What's New in {version}\n\n{entry.text}"
+        text += (
+            f"\n\nEvery version: [CHANGELOG.md](https://github.com/{repo}/blob/main/CHANGELOG.md)"
+        )
+    return text + "\n"
 
 
 def cmd_notes(args) -> None:

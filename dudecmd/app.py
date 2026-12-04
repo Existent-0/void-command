@@ -240,6 +240,9 @@ def main() -> int:
                 window.test_tab.refresh_hint()
             if window.isVisible() and not service.config["ui"].get("toured"):
                 window.tour()  # once, the first time the window opens
+            from dudecmd.ui import whats_new
+
+            whats_new.check(window, service.config, first_run=first_run)
             start_updates(window, config)
 
         fade.finished.connect(reveal)

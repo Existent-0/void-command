@@ -183,6 +183,10 @@ class MainWindow(QMainWindow):
 
         self.update_banner = UpdateBanner(self)
         lay.addWidget(self.update_banner)
+        from dudecmd.ui.whats_new import WhatsNewBanner
+
+        self.whats_new_banner = WhatsNewBanner(self)
+        lay.addWidget(self.whats_new_banner)
         page = QFrame()
         page.setObjectName("page")
         pl = QVBoxLayout(page)
@@ -294,6 +298,7 @@ class MainWindow(QMainWindow):
         menu.addSeparator()
         menu.addAction(self._shortcut("Quick Search…", self.quick_search, "Ctrl+K"))
         menu.addAction(self._shortcut("User Guide", self.user_guide, "F1"))
+        menu.addAction(self._shortcut("What's New", self.whats_new))
         menu.addAction(self._shortcut("Take the Tour", self.tour))
         menu.addAction(self._shortcut("Check for Updates…", self.check_updates))
         menu.addAction(self._shortcut("About Void Command", self.about))
@@ -657,6 +662,15 @@ class MainWindow(QMainWindow):
         from dudecmd.ui.guide import GuideDialog
 
         GuideDialog(self).exec()
+
+    def whats_new(self) -> None:
+        from dudecmd.ui.whats_new import WhatsNewDialog
+
+        if self.whats_new_banner.isVisible():  # seen now, either way
+            self.whats_new_banner.done()
+            WhatsNewDialog(self.whats_new_banner.releases, self).exec()
+        else:
+            WhatsNewDialog(parent=self).exec()
 
     def tour(self) -> None:
         from dudecmd.ui.tour import Tour

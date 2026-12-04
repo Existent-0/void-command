@@ -822,3 +822,52 @@ def test_status_message_sits_in_the_middle(service, qapp):
     centre = m.mapTo(w.statusBar(), m.rect().topLeft()).x() + (min(xs) + max(xs)) / 2
     assert abs(centre - w.statusBar().width() / 2) < 12
     w.close()
+
+
+def test_whats_new_after_an_update(service, qapp, monkeypatch):
+    from dudecmd import changelog
+    from dudecmd.ui import whats_new
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.main_window import MainWindow
+    from dudecmd.ui.theme import load_theme
+
+    notes = changelog.parse(
+        "## 0.11.0 · Dec 3\n\nOld.\n\n### Highlights\n\n- **Old thing.** Was new once.\n\n"
+        "## 0.10.0\n\n### Fixes\n\n- Older.\n"
+    )
+    monkeypatch.setattr(whats_new, "__version__", "0.11.0")
+    monkeypatch.setattr(changelog, "load", lambda: notes)
+    saved = []
+    monkeypatch.setattr("dudecmd.store.config.save_config", lambda c, p=None: saved.append(1))
+    w = MainWindow(service, Bridge(service), load_theme("void"))
+    ui = service.config["ui"]
+    banner = w.whats_new_banner
+
+    # A brand new install: nothing to show, but this version counts as seen.
+    assert whats_new.check(w, service.config, first_run=True) == []
+    assert ui["last_seen_version"] == "0.11.0" and banner.isHidden() and saved
+
+    # An update from 0.9.1: both newer versions, newest first, in a banner.
+    ui["last_seen_version"] = "0.9.1"
+    shown = whats_new.check(w, service.config, first_run=False)
+    assert [r.version for r in shown] == ["0.11.0", "0.10.0"]
+    assert not banner.isHidden() and "0.11.0" in banner.text.text()
+    assert ui["last_seen_version"] == "0.9.1"  # not until it's dismissed or opened
+    banner.dismiss.click()
+    assert banner.isHidden() and ui["last_seen_version"] == "0.11.0"
+    assert whats_new.check(w, service.config, first_run=False) == []  # only once
+
+    # Turned off in Settings: no banner, still marked as seen.
+    ui["last_seen_version"], ui["whats_new"] = "0.10.0", False
+    assert whats_new.check(w, service.config, first_run=False) == []
+    assert banner.isHidden() and ui["last_seen_version"] == "0.11.0"
+
+    # The window: highlights by default, every section with Full Changelog.
+    d = whats_new.WhatsNewDialog(notes, w)
+    text = d.view.toPlainText()
+    assert "Version 0.11.0" in text and "Old thing" in text and "Older." in text
+    assert "FIXES" in text  # 0.10.0 has no Highlights, so its fixes show
+    d.full_btn.setChecked(True)
+    assert "FIXES" in d.view.toPlainText() and d.full_btn.text() == "Just the Highlights"
+    assert any(a.text() == "What's New" for a in w.file_btn.menu().actions())
+    w.close()

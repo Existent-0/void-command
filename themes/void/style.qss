@@ -53,8 +53,13 @@ QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox {
     border-radius: 5px;
     padding: 5px 8px;
     selection-background-color: {accent};
+    selection-color: {text};
 }
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus { border: 1px solid {accent}; }
+/* Switched off (like an unticked Set All Timings row): flatter and dimmer. */
+QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled {
+    background: {surface}; color: {muted};
+}
 QComboBox { padding-right: 28px; }
 QComboBox::drop-down {
     subcontrol-origin: padding; subcontrol-position: center right;

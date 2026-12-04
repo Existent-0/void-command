@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import copy
 
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QFontMetrics, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -243,7 +243,6 @@ class SequenceEditor(FitScroll):
         self.steps = StepList()
         self.steps.reordered.connect(self._reordered)
         self.steps.currentRowChanged.connect(self._show_step)
-        self.steps.itemClicked.connect(self._reveal_step)
         bl.addWidget(self.steps)
         bl.addWidget(BoxGrip(self.steps, "sequence_steps", service.config, 260))
         self.add_action = QPushButton("+  Add Action…")
@@ -454,10 +453,6 @@ class SequenceEditor(FitScroll):
     def _current_step(self) -> SequenceStep | None:
         it = self.steps.currentItem()
         return it.data(ROLE) if it else None
-
-    def _reveal_step(self, *_args) -> None:
-        """Scroll so the clicked step's settings are on screen (they sit below the list)."""
-        QTimer.singleShot(0, lambda: self.ensureWidgetVisible(self.step_box, 0, 24))
 
     def _show_step(self, _row: int = -1) -> None:
         st = self._current_step()

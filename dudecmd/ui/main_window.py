@@ -340,6 +340,7 @@ class MainWindow(QMainWindow):
         self.focus_label = QLabel("")
         self.last_label = QLabel("")
         self.latency_label = QLabel("")
+        sb.setContentsMargins(10, 0, 4, 0)  # off the window's corner
         sb.addWidget(self.dot)
         sb.addWidget(self.state_label)
         for w in (self.channel_label, self.focus_label, self.last_label):

@@ -167,12 +167,59 @@ def apply_appearance(app, theme, config: dict) -> None:
         return
     t = theme_for(theme, config)
     set_palette(t.palette)
+    app.setPalette(qt_palette(t.palette))
     factor = TEXT_SIZES.get(access(config).get("text_size", "normal"), 1.0)
     f = QFont(app.font())
     f.setPointSizeF(t.font_size * factor)
     app.setFont(f)
     app.setStyleSheet(stylesheet(theme, config))
     install_tooltips(app, config)
+
+
+def qt_palette(colors: dict[str, str]):
+    """The theme's colours as Qt's own palette, for everything the stylesheet doesn't
+    reach: selected text (also once the box loses focus), disabled controls, and the
+    parts Windows draws itself. Without it those fall back to Windows' light colours."""
+    from PySide6.QtGui import QColor, QPalette
+
+    R, G = QPalette.ColorRole, QPalette.ColorGroup
+    c = {k: QColor(v) for k, v in colors.items()}
+    pal = QPalette()
+    roles = {
+        R.Window: c["background"],
+        R.WindowText: c["text"],
+        R.Base: c["raised"],
+        R.AlternateBase: c["surface"],
+        R.Text: c["text"],
+        R.Button: c["raised"],
+        R.ButtonText: c["text"],
+        R.BrightText: c["text"],
+        R.ToolTipBase: c["raised"],
+        R.ToolTipText: c["text"],
+        R.PlaceholderText: c["muted"],
+        R.Highlight: c["accent"],
+        R.HighlightedText: c["text"],
+        R.Link: c["accent_light"],
+        R.LinkVisited: c["accent_light"],
+        R.Light: c["border"],
+        R.Midlight: c["border"],
+        R.Mid: c["border"],
+        R.Dark: c["background"],
+        R.Shadow: c["background"],
+    }
+    if hasattr(R, "Accent"):  # Qt 6.6+: the Windows 11 style draws selections with it
+        roles[R.Accent] = c["accent"]
+    for group in (G.Active, G.Inactive, G.Disabled):
+        for role, color in roles.items():
+            pal.setColor(group, role, color)
+    for role in (R.WindowText, R.Text, R.ButtonText):
+        pal.setColor(G.Disabled, role, c["muted"])
+    pal.setColor(G.Inactive, R.Highlight, c["accent_deep"])
+    if hasattr(R, "Accent"):
+        pal.setColor(G.Inactive, R.Accent, c["accent_deep"])
+    pal.setColor(G.Disabled, R.Highlight, c["border"])
+    pal.setColor(G.Disabled, R.Base, c["surface"])
+    return pal
 
 
 # -- tooltips --------------------------------------------------------------------------------------

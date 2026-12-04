@@ -365,6 +365,14 @@ class Splash(QWidget):
         p.drawText(
             QRectF(W - m - 310, m + 6, 300, 16), Qt.AlignmentFlag.AlignRight, f"v{self.version}"
         )
+        from dudecmd import REFERRAL_CODE
+
+        p.setPen(_c(th.color("accent_light"), 200))
+        p.drawText(
+            QRectF(W - m - 310, m + 22, 300, 16),
+            Qt.AlignmentFlag.AlignRight,
+            f"REFERRAL // {REFERRAL_CODE}",
+        )
 
     def _progress(self, p: QPainter, t: float) -> None:
         th = self.theme

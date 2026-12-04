@@ -8,7 +8,7 @@ from pathlib import Path
 
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QPushButton, QVBoxLayout
 
-from dudecmd import __version__
+from dudecmd import REFERRAL_CODE, __version__
 from dudecmd.ui.widgets.common import label, row
 from dudecmd.update import REPO
 
@@ -30,7 +30,7 @@ class AboutDialog(QDialog):
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self.setWindowTitle("About Void Command")
-        self.resize(520, 360)
+        self.resize(520, 420)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(22, 18, 22, 14)
         lay.setSpacing(10)
@@ -49,6 +49,16 @@ class AboutDialog(QDialog):
                 wrap=True,
             )
         )
+        lay.addWidget(
+            label(
+                "New to Star Citizen? Use my referral code "
+                f"<b>{REFERRAL_CODE}</b> when you sign up.",
+                wrap=True,
+            )
+        )
+        self.copy_code = QPushButton("Copy Referral Code")
+        self.copy_code.clicked.connect(self._copy_code)
+        lay.addLayout(row(self.copy_code))
         notices = QPushButton("Third-Party Notices")
         notices.clicked.connect(self._notices)
         site = QPushButton("Project Page")
@@ -58,6 +68,12 @@ class AboutDialog(QDialog):
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         buttons.rejected.connect(self.reject)
         lay.addWidget(buttons)
+
+    def _copy_code(self) -> None:
+        from PySide6.QtGui import QGuiApplication
+
+        QGuiApplication.clipboard().setText(REFERRAL_CODE)
+        self.copy_code.setText("Copied")
 
     def _notices(self) -> None:
         path = install_dir() / "THIRD_PARTY_NOTICES.txt"

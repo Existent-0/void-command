@@ -2,6 +2,8 @@
 
 Push-to-talk voice commands for Star Citizen. Hold a key, say "landing gear", let go, and Void Command presses the bind for you, using **your own** keybinds from the game. It runs offline on your PC.
 
+**New to Star Citizen?** Use my referral code **`STAR-KPRV-4SN6`** when you sign up.
+
 > Void Command is an unofficial fan-made tool, not affiliated with or endorsed by Cloud Imperium Games or Roberts Space Industries. Star Citizen® is a trademark of Cloud Imperium Rights LLC.
 
 ## Install

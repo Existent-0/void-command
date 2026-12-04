@@ -583,7 +583,14 @@ def test_main_window_update_banner_and_about(service, qapp, monkeypatch):
     banner.check(silent=False, report=said.append)
     assert said == ["Version 9.9.9 is available."]
     assert "Cloud Imperium" in DISCLAIMER
-    AboutDialog(w).reject()
+    about = AboutDialog(w)
+    about.copy_code.click()
+    from PySide6.QtGui import QGuiApplication
+
+    from dudecmd import REFERRAL_CODE
+
+    assert QGuiApplication.clipboard().text() == REFERRAL_CODE == "STAR-KPRV-4SN6"
+    about.reject()
     w.close()
 
 

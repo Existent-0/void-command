@@ -437,6 +437,10 @@ def test_sequences_tab_edits_and_enforces_hold_minimum(service, qapp):
     dlg._fill_review(dlg.picks())
     assert [(s.hold_ms, s.delay_after_ms) for s in dlg.steps()] == [(800, 300), (800, 300)]
     assert dlg.set_all.isEnabled()
+    # A stray press can be removed (right-click or Delete).
+    dlg.list.topLevelItem(0).setSelected(True)
+    dlg.remove_selected()
+    assert dlg.list.topLevelItemCount() == 1 and len(dlg.steps()) == 1
     dlg.reject()
     # A phrase already used elsewhere is refused.
     service.commands.commands.append(Command("c_01", GEAR, ["landing gear"]))

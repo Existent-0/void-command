@@ -140,3 +140,24 @@ def test_combos_with_several_modifiers_and_sloppy_timing():
     combo = action("combo", "g", ["lctrl", "lshift", "lalt"])  # order doesn't matter
     rec = recorder.build(found[:1], [combo, action("plain", "g")])
     assert [a.id for a, _ in rec[0].choices] == ["combo"]
+
+
+def test_removing_a_press_keeps_the_timing_of_the_rest():
+    found = recorder.presses(
+        [
+            key("w", True, 0.0),
+            key("w", False, 1.0),
+            key("q", True, 1.5),  # a stray key
+            key("q", False, 1.6),
+            key("w", True, 2.0),
+            key("w", False, 2.1),
+        ]
+    )
+    rec = recorder.build(found, [action("forward", "w"), action("q", "q")])
+    assert [r.delay_after_ms for r in rec] == [500, 400, 0]
+    left = recorder.remove(rec, {1})
+    assert [r.press.token for r in left] == ["w", "w"]
+    assert left[0].delay_after_ms == 500 + 100 + 400  # the second W still comes at 2.0 s
+    last = recorder.remove(left, {1})
+    assert len(last) == 1 and last[0].delay_after_ms == 0  # nothing after it now
+    assert recorder.remove(last, {0}) == []

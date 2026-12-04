@@ -202,3 +202,20 @@ def to_steps(recorded: list[Recorded], picks: dict[int, int] | None = None) -> l
             )
         )
     return steps
+
+
+def remove(recorded: list[Recorded], rows) -> list[Recorded]:
+    """Drop presses (a stray key, say). Their time goes into the wait before them, so
+    everything after still happens when it did."""
+    gone = set(rows)
+    out: list[Recorded] = []
+    for i, r in enumerate(recorded):
+        if i not in gone:
+            out.append(r)
+        elif out:
+            extra = round(r.press.held_ms) + r.delay_after_ms
+            out[-1].delay_after_ms = min(MAX_GAP_MS, out[-1].delay_after_ms + extra)
+    if out:
+        out[-1].delay_after_ms = 0  # nothing comes after the last one
+        out[-1].overlapped = False
+    return out

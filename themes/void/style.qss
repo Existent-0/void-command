@@ -130,8 +130,11 @@ QListWidget::indicator {
 }
 QListWidget::indicator:checked { background: {accent}; border-color: {accent}; image: url({images}/check.svg); }
 
-/* Lists and trees */
+/* Lists and trees. A little room inside the rounded border, so a highlighted row
+   never covers its corners; single-column lists round the highlight too. */
+QTreeWidget, QListWidget, QTableWidget { padding: 3px; }
 QTreeWidget::item, QListWidget::item { padding: 3px 2px; }
+QListWidget::item { border-radius: 4px; }
 QListWidget#keyList::item { padding: 4px 6px; }
 QListWidget#phraseList::item { padding: 3px 8px; margin: 0; }
 QListWidget#searchList::item { padding: 7px 10px; }
@@ -147,6 +150,9 @@ QTreeWidget::item:selected, QListWidget::item:selected, QTableWidget::item:selec
     background: {accent}; color: {text};
 }
 QTreeWidget::item:hover, QListWidget::item:hover { background: {raised}; }
+/* The selected item stays purple under the mouse. */
+QTreeWidget::item:selected:hover, QListWidget::item:selected:hover,
+QTableWidget::item:selected:hover { background: {accent}; }
 QHeaderView::section {
     background: {surface}; color: {muted}; border: none;
     border-bottom: 1px solid {border}; padding: 5px;

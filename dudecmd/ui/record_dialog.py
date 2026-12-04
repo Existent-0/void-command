@@ -31,7 +31,7 @@ INTRO = (
     "Press Start, then press your keys the way you would in the game. You can switch to "
     "Star Citizen while it records. Each key shows up below as you press it. Come back and "
     "press Stop when you're done, then fine-tune how long each key is held and the wait "
-    "after it."
+    "after it. Right-click a press to remove it."
 )
 OVERLAP_NOTE = (
     "Steps run one after another, so keys you held at the same time will be pressed one "
@@ -72,6 +72,14 @@ class RecordDialog(QDialog):
         self.list = QTreeWidget()
         self.list.setHeaderLabels(["Key", "Hold for", "Then wait", "Action"])
         self.list.setRootIsDecorated(False)
+        self.list.setSelectionMode(QTreeWidget.SelectionMode.ExtendedSelection)
+        self.list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.list.customContextMenuRequested.connect(self._menu)
+        from PySide6.QtGui import QKeySequence, QShortcut
+
+        rm = QShortcut(QKeySequence("Delete"), self.list)
+        rm.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        rm.activated.connect(self.remove_selected)
         h = self.list.header()
         h.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         for col in (1, 2):
@@ -246,6 +254,32 @@ class RecordDialog(QDialog):
         if dlg.exec() == QDialog.DialogCode.Accepted:
             dlg.timings().apply(usable)
             self._fill_review(self.picks())
+
+    def _menu(self, pos) -> None:
+        from PySide6.QtWidgets import QMenu
+
+        it = self.list.itemAt(pos)
+        if it is None or self.hooks is not None:  # nothing to remove while recording
+            return
+        if not it.isSelected():
+            self.list.setCurrentItem(it)
+        n = len(self.list.selectedItems())
+        menu = QMenu(self)
+        menu.addAction("Remove" if n == 1 else f"Remove {n} Presses", self.remove_selected)
+        menu.exec(self.list.viewport().mapToGlobal(pos))
+
+    def remove_selected(self) -> None:
+        """Take out the selected presses. Their time is kept as a wait, so the rest of the
+        timing doesn't shift."""
+        if self.hooks is not None:
+            return
+        rows = {self.list.indexOfTopLevelItem(it) for it in self.list.selectedItems()}
+        if not rows:
+            return
+        picks = self.picks()
+        kept = [picks.get(i, 0) for i in range(len(self.recorded)) if i not in rows]
+        self.recorded = recorder.remove(self.recorded, rows)
+        self._fill_review(dict(enumerate(kept)))
 
     def picks(self) -> dict[int, int]:
         out = {}

@@ -151,3 +151,23 @@ def test_service_ignores_the_skip_key_when_open_mic_is_off(service, monkeypatch)
     service._detector = None
     service.skip_wake_phrase()
     assert calls == []
+
+
+def test_a_quick_push_to_talk_tap_skips_the_wake_phrase(service, monkeypatch):  # noqa: F811
+    import dudecmd.service as svc
+
+    woke = []
+    monkeypatch.setattr(service.pipeline, "wake_now", lambda: woke.append(1))
+    service.pipeline.wake_phrase = "computer"
+    service._detector = object()  # Open Mic is on
+    monkeypatch.setattr(service, "_open_mic_may_listen", lambda: True)
+    clock = [100.0]
+    monkeypatch.setattr(svc.time, "perf_counter", lambda: clock[0])
+    service._ptt_down_at = 100.0
+    clock[0] = 100.1  # let go after 100 ms: a tap
+    assert service._wake_tap() and woke == [1]
+    clock[0] = 101.5  # held for 1.5 s: talking as usual
+    assert not service._wake_tap() and woke == [1]
+    service.pipeline.wake_phrase = ""  # no wake phrase: a tap is just a tap
+    clock[0] = 100.1
+    assert not service._wake_tap()

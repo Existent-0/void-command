@@ -506,7 +506,7 @@ class SettingsDialog(QDialog):
         lay.addWidget(box)
 
         box, bl = card(
-            "Your Own Voices",
+            "Custom Voices",
             "Make a voice from your own recordings, or any sound clips you like. You give it "
             "a name and pick a sound for each moment: when a command is recognized, when it "
             "didn't catch what you said, and so on. Your voices show up in the Voice list "
@@ -690,12 +690,14 @@ class SettingsDialog(QDialog):
         )
         box, bl = card(
             "Push-to-Talk",
-            "Hold one of these while you speak, then let go to send the command.",
+            "Hold one of these while you speak, then let go to send the command. Or "
+            "press once to start and again to stop, if you'd rather not hold it.",
         )
         self.triggers = TriggerList(
             self.service, self.cfg["push_to_talk"]["triggers"], KEY_LIST_HEIGHT
         )
         bl.addWidget(self.triggers)
+        bl.addLayout(self.access_page.talk_form())
         bl.addWidget(
             label(
                 "Joystick buttons work while Star Citizen has focus, and your devices are "
@@ -708,9 +710,9 @@ class SettingsDialog(QDialog):
             callout(
                 "Using Discord? Set Push to Mute",
                 "Give Discord's <b>Push to Mute</b> this same key, so your voice commands "
-                "don't go out to everyone in your channel. In Discord, open <b>User "
-                "Settings › Keybinds</b>, click <b>Add a Keybind</b>, choose <b>Push to "
-                "Mute</b> and press your push-to-talk key.",
+                "don't go out to everyone in your channel. In Discord, go to <b>User "
+                "Settings › System › Custom Keybinds › Push to Mute</b> and press your "
+                "push-to-talk key.",
             )
         )
         lay.addWidget(box)
@@ -760,20 +762,6 @@ class SettingsDialog(QDialog):
         )
         form.addRow("Time to try again", self.wake_grace)
         wl.addLayout(form)
-        self.wake_skip = HotkeyField(
-            self.service,
-            p.get("wake_skip_hotkey"),
-            "Press the key or button that skips the wake phrase.",
-        )
-        form.addRow("Skip the wake phrase", self.wake_skip)
-        wl.addWidget(
-            label(
-                "Optional. Press this key instead of saying the wake phrase, then say the "
-                "command. Handy when you'd rather not say “computer” every time.",
-                "muted",
-                wrap=True,
-            )
-        )
         self.wake_warn = label("", wrap=True)
         self.wake_warn.setStyleSheet(f"color: {PALETTE['warning']};")
         self.wake_warn.setVisible(False)
@@ -784,7 +772,9 @@ class SettingsDialog(QDialog):
                 "so you can say “computer, landing gear” in one go, or say “computer”, wait "
                 "for the tone, then the command. If it doesn't catch the command, just say it "
                 "again within the time above. Commands then use your normal Sensitivity "
-                "instead of Open Mic's extra-close matching.",
+                "instead of Open Mic's extra-close matching.<br><br><b>Don't want to say "
+                "it?</b> Tap your push-to-talk key, wait for the tone, then say the "
+                "command. Or hold push-to-talk while you say it, as usual.",
                 "muted",
                 wrap=True,
             )
@@ -800,28 +790,13 @@ class SettingsDialog(QDialog):
         self.open_mic_history.setChecked(bool(p.get("open_mic_history")))
         self.open_mic_history.setEnabled(self.open_mic.isChecked())
         self.open_mic.toggled.connect(self.open_mic_history.setEnabled)
-        for field in (self.wake_on, self.wake, self.wake_grace, self.wake_skip):
+        for field in (self.wake_on, self.wake, self.wake_grace):
             field.setEnabled(self.open_mic.isChecked())
             self.open_mic.toggled.connect(field.setEnabled)
         bl.addWidget(self.open_mic_history)
         lay.addWidget(box)
-        self.listen_warn = label("", wrap=True)
-        self.listen_warn.setStyleSheet(f"color: {PALETTE['error']};")
-        self.listen_warn.setVisible(False)
-        lay.addWidget(self.listen_warn)
         lay.addStretch(1)
         return w
-
-    def _wake_skip_clash(self) -> str:
-        """The skip-the-wake-phrase key can't be push-to-talk or another hotkey."""
-        s = self.wake_skip.value()
-        if not s or not self.wake_on.isChecked():
-            return ""
-        if s in set(self.triggers.texts()):
-            return f"{trigger_label(s)} is already your push-to-talk key."
-        if s in (*self.abort_keys.texts(), self.mute_key.value(), self.overlay_key.value()):
-            return f"{trigger_label(s)} is already a hotkey on the Keybinds page."
-        return ""
 
     def _hotkey_clash(self) -> str:
         """A hotkey can't also be push-to-talk or the other hotkey."""
@@ -1225,7 +1200,6 @@ class SettingsDialog(QDialog):
         c["push_to_talk"]["wake_enabled"] = self.wake_on.isChecked()
         c["push_to_talk"]["wake_phrase"] = " ".join(self.wake.text().split())
         c["push_to_talk"]["wake_grace_s"] = float(self.wake_grace.value())
-        c["push_to_talk"]["wake_skip_hotkey"] = self.wake_skip.value()
         r = c["recognition"]
         r.pop("use_gpu", None)
         r["tier"] = self.tier.currentData()
@@ -1277,12 +1251,6 @@ class SettingsDialog(QDialog):
         return c
 
     def accept(self) -> None:
-        clash = self._wake_skip_clash()
-        if clash:
-            self.nav.setCurrentRow(self.pages["Listening"])
-            self.listen_warn.setText(clash)
-            self.listen_warn.setVisible(True)
-            return
         clash = self._hotkey_clash()
         if clash:
             self.nav.setCurrentRow(self.pages["Keybinds"])

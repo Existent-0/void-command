@@ -20,7 +20,6 @@ DEFAULTS: dict = {
         "wake_enabled": False,  # opt-in: Open Mic needs the wake phrase first
         "wake_phrase": "",  # Open Mic only acts on what follows this ("computer, landing gear")
         "wake_grace_s": 6.0,  # after the wake phrase or a miss, say a command without it
-        "wake_skip_hotkey": None,  # press instead of saying the wake phrase
     },
     "recognition": {
         "tier": "light",

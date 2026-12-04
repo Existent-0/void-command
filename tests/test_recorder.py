@@ -103,3 +103,40 @@ def test_overlapping_keys_are_flagged():
     )
     rec = recorder.build(found, [action("forward", "w"), action("q", "q")])
     assert rec[0].overlapped and rec[0].delay_after_ms == 0
+
+
+def test_combos_with_several_modifiers_and_sloppy_timing():
+    SCAN.update({"lctrl": 0x1D, "rctrl": 0x1D, "ralt": 0x38, "rshift": 0x36, "g": 0x22})
+    rctrl = HookEvent("key", True, 0, scan=0x1D, extended=True)
+    events = [
+        # Ctrl + Alt + Shift + G, all held first
+        key("lctrl", True, 0.0),
+        key("lalt", True, 0.02),
+        key("lshift", True, 0.04),
+        key("g", True, 0.10),
+        key("g", False, 0.20),
+        key("lshift", False, 0.21),
+        key("lalt", False, 0.22),
+        key("lctrl", False, 0.23),
+        # Q pressed a hair before Right Ctrl: still Right Ctrl + Q
+        key("q", True, 1.00),
+        HookEvent("key", True, 1.05, scan=rctrl.scan, extended=True),
+        key("q", False, 1.20),
+        HookEvent("key", False, 1.25, scan=rctrl.scan, extended=True),
+        # W, then Left Alt much later on its own: two separate presses
+        key("w", True, 2.00),
+        key("w", False, 2.10),
+        key("lalt", True, 2.60),
+        key("lalt", False, 2.70),
+    ]
+    found = recorder.presses(events)
+    assert [(p.token, p.modifiers) for p in found] == [
+        ("g", ("lalt", "lctrl", "lshift")),
+        ("q", ("rctrl",)),
+        ("w", ()),
+        ("lalt", ()),
+    ]
+    assert found[0].name == "Left Ctrl + Left Alt + Left Shift + G"
+    combo = action("combo", "g", ["lctrl", "lshift", "lalt"])  # order doesn't matter
+    rec = recorder.build(found[:1], [combo, action("plain", "g")])
+    assert [a.id for a, _ in rec[0].choices] == ["combo"]

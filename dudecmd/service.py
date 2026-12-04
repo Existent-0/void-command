@@ -67,6 +67,7 @@ def _joystick_conflicts(t, index: ActionIndex) -> list[str]:
 
 
 PATIENT_TAIL_S = 0.35  # Patient listening: keep recording a moment after release
+WAKE_TAP_S = 0.35  # a push-to-talk press shorter than this is a tap
 PATIENT_END_S = 1.2  # Patient listening: Open Mic waits this long for you to finish
 
 
@@ -317,7 +318,8 @@ class VoiceService:
             self.mic.buffer.listener = self._mic_block
 
     def skip_wake_phrase(self) -> None:
-        """Open Mic with a wake phrase: listen for one command without saying it."""
+        """Open Mic with a wake phrase: listen for one command without saying it. A quick
+        tap of push-to-talk does this."""
         if self._detector is None or self.muted or self.pipeline is None:
             return
         if not self._open_mic_may_listen():
@@ -410,16 +412,11 @@ class VoiceService:
         arrange = parse_triggers(
             [b["overlay_hotkey"]] if b.get("overlay_hotkey") else [], self.message
         )
-        p = self.config["push_to_talk"]
-        skip_wake = parse_triggers(
-            [p["wake_skip_hotkey"]] if p.get("wake_skip_hotkey") else [], self.message
-        )
         states = [
             PushToTalkState(ptt, self._ptt_down, self._ptt_up),
             HotkeyState(abort, self.abort),
             HotkeyState(mute, lambda: self.set_muted(not self.muted)),
             HotkeyState(arrange, lambda: self._emit(self.on_overlay_hotkey, None)),
-            HotkeyState(skip_wake, self.skip_wake_phrase),
         ]
         if self.router is None:
             self.router = TriggerRouter(states)
@@ -471,17 +468,33 @@ class VoiceService:
             self._finish_recording()  # second press: done talking
             return
         self._silence.reset()
+        self._ptt_down_at = time.perf_counter()
         self.mic.buffer.start()
         self.pipeline.recording_started()
 
     def _ptt_up(self) -> None:
         if self.mic is None or self._try_active or self.toggle_talk:
             return
+        if self._wake_tap():
+            return
         if self.access.get("patient"):
             # Catch the end of a word said just as the key comes up.
             threading.Timer(PATIENT_TAIL_S, self._finish_recording, (time.perf_counter(),)).start()
             return
         self._finish_recording()
+
+    def _wake_tap(self) -> bool:
+        """Open Mic with a wake phrase: a quick tap of push-to-talk (too short to say
+        anything) skips the wake phrase. Holding it and talking works as always."""
+        if time.perf_counter() - getattr(self, "_ptt_down_at", 0.0) > WAKE_TAP_S:
+            return False
+        if self._detector is None or self.pipeline is None or not self.pipeline.wake_phrase:
+            return False
+        with self._lock:
+            if self.mic is not None and self.mic.buffer.recording:
+                self.mic.buffer.stop()  # nothing was said: drop it
+        self.skip_wake_phrase()
+        return True
 
     def _finish_recording(self, t: float | None = None) -> None:
         with self._lock:

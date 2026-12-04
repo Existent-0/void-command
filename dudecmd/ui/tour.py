@@ -119,8 +119,9 @@ STOPS = (
     ),
     Stop(
         "Listening",
-        "Set your push-to-talk key here (Caps Lock to start with), or turn on Open Mic to "
-        "talk without one. Keyboard keys, mouse buttons and joystick buttons all work. "
+        "Set your push-to-talk key here (Caps Lock to start with), choose to hold it or "
+        "press once, or turn on Open Mic to talk without one. Keyboard keys, mouse "
+        "buttons and joystick buttons all work. "
         "Hotkeys for Mute, Abort Sequence and the overlay are on the Keybinds page.",
         None,
         settings="Listening",
@@ -150,9 +151,9 @@ STOPS = (
     ),
     Stop(
         "Accessibility",
-        "Help for when holding a key, reading small text or hearing the voice is hard. Press "
-        "once to talk instead of holding, have risky commands ask before they run, work the "
-        "app by voice, or turn on bigger text, high contrast and captions.",
+        "Help for when talking, reading small text or hearing the voice is hard. Turn on "
+        "patient listening, work the app by voice, or use bigger text, high contrast and "
+        "captions.",
         None,
         settings="Accessibility",
     ),

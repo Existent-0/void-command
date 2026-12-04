@@ -13,7 +13,7 @@ from dudecmd.ui.widgets.common import label
 SETTINGS_PAGES = {
     "General": "tray, start with Windows, start when I log in, updates, files",
     "Listening": "push-to-talk, open mic, wake phrase, hotword, skip the wake phrase, "
-    "discord, push to mute",
+    "discord, push to mute, toggle to talk, press to talk, press once, stop after silence",
     "Keybinds": "hotkeys, abort, mute, overlay key, arrange overlay",
     "Preferences": "default hold time, default wait time, wait after hold, wait after press, "
     "timing, key presses, tap length, only when the game is in front, focus, confirm, "
@@ -23,10 +23,10 @@ SETTINGS_PAGES = {
     "Speech Recognition": "speech model, light, standard, accurate, sensitivity, loose, "
     "strict, ignore words, speed test",
     "Vocal Feedback": "voice, volume, samples, when to speak, recognized, aborted, not "
-    "understood, no keybind, your own voices, make a voice",
+    "understood, no keybind, custom voices, your own voices, make a voice",
     "Overlay": "on-screen overlay, transcription, text size, colour, position, arrange, "
     "large and clear",
-    "Accessibility": "accessibility, toggle to talk, press to talk, stop after silence, "
+    "Accessibility": "accessibility, "
     "patient listening, stutter, repeated words, voice control, repeat that, release, "
     "let go, scale, zoom, text size, high contrast, bigger buttons, "
     "focus outline, symbols, colour blind, reduce motion, animation, visual only, deaf, "

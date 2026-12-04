@@ -154,10 +154,12 @@ Choose whether Void Command keeps running in the tray when you close the window,
 
 How you talk to Void Command. You can use both.
 
-- **Push-to-Talk:** the keys or buttons you hold while speaking. If you use Discord, set the same key as **Push to Mute** there so your voice commands don't go out to everyone in your channel.
+- **Push-to-Talk:** the keys or buttons you hold while speaking. If you use Discord, set the same key as **Push to Mute** there (**User Settings › System › Custom Keybinds › Push to Mute**) so your voice commands don't go out to everyone in your channel.
+- **How to talk:** hold the key while you talk, or press once to start and again to stop.
+- **Stop listening:** ends listening on its own once you've been quiet for the time you pick.
 - **Open Mic:** listens all the time without a key. It only accepts very close matches and stays quiet unless a command runs, but anything your mic picks up could still trigger one, so a headset works best.
 - **Wake phrase (optional):** off unless you tick **Require a wake phrase before each command**. Then Open Mic listens for a word you pick, like “computer”, and ignores everything that doesn't start with it. Say “computer, landing gear” in one go, or “computer”, wait for the tone, then the command. If it doesn't catch the command, say it again within the time you set (6 seconds to start with) without the wake phrase. You get three tries before it goes back to waiting for the wake phrase. With a wake phrase, commands use your normal Sensitivity.
-- **Skip the wake phrase (optional):** a key or button you can press instead of saying the wake phrase. Press it, hear the tone, then say the command.
+- **Don't want to say the wake phrase?** Tap your push-to-talk key, wait for the tone, then say the command. Holding push-to-talk while you talk works too, as always.
 
 ### Keybinds
 
@@ -206,7 +208,7 @@ Pick the speech model and how strict matching should be. **Light** and **Loose**
 
 Pick a voice, set its volume, and choose when it speaks. Each moment has its own switch: when a command is recognized, when a sequence or hold is aborted, when a command isn't understood, and when a command has no keybind. The **Listen** buttons right under the voice play one of its lines for each moment. **"Say again" volume** lets the "didn't catch that" and "no keybind" lines play louder or quieter than the rest, so a miss stands out.
 
-#### Your Own Voices
+#### Custom Voices
 
 You can make a voice from your own recordings, or any sound clips you like. Click **Make a Voice…**, give it a name, and add sounds for each moment it speaks:
 
@@ -240,8 +242,7 @@ Ways to make Void Command easier to talk to, see, hear and use. None of it chang
 
 **Talking**
 
-- **Push-to-talk: Press once to start, press again to stop.** No need to hold the key while you talk.
-- **Stop listening after silence.** Listening ends on its own once you've been quiet for the time you pick.
+- **Press once to talk** and **Stop listening after silence** are on the **Listening** page.
 - **Patient listening** waits longer for you to finish, keeps listening a moment after you let go, and accepts a looser match. That makes a wrong command a little more likely, so it pairs well with Risky Commands in **Settings › Preferences**.
 - **Ignore repeated words and false starts.** "Gear, gear down" or "la- landing gear" still count.
 

@@ -18,6 +18,9 @@ from dudecmd.system.events import HookEvent
 
 MODIFIERS = frozenset(MODIFIER_TOKENS)
 HELD_MS = 300  # pressed at least this long: keep it held when played back
+# Fingers rarely land together: a modifier that goes down this soon after a key still
+# counts as part of it ("Q" then "Left Alt" 40 ms later is Left Alt + Q).
+COMBO_MS = 120
 MAX_GAP_MS = 10_000  # a longer pause is shortened to this
 
 
@@ -38,7 +41,9 @@ class Press:
     def name(self) -> str:
         from dudecmd.triggers.joystick import trigger_label
 
-        return trigger_label("+".join((*self.modifiers, self.token)))
+        order = ("lctrl", "rctrl", "lalt", "ralt", "lshift", "rshift")
+        mods = sorted(self.modifiers, key=lambda m: order.index(m) if m in order else 9)
+        return trigger_label("+".join((*mods, self.token)))
 
 
 def event_token(e: HookEvent) -> str | None:
@@ -55,9 +60,10 @@ def event_token(e: HookEvent) -> str | None:
 def presses(events: Iterable[HookEvent], end_t: float | None = None) -> list[Press]:
     """Group raw downs and ups into presses, in the order they started.
 
-    A modifier held while another key goes down becomes part of that key ("Left Alt + Q").
-    A modifier pressed and let go on its own is a press of its own. Keys still down at the
-    end are let go at ``end_t``.
+    Modifiers (Ctrl, Alt, Shift, left or right, any mix) held while another key goes down
+    become part of it: "Left Ctrl + Left Alt + Q". One that goes down within ``COMBO_MS``
+    after the key counts too. A modifier pressed and let go on its own is a press of its
+    own. Keys still down at the end are let go at ``end_t``.
     """
     held_mods: dict[str, float] = {}
     used_mods: set[str] = set()
@@ -77,8 +83,18 @@ def presses(events: Iterable[HookEvent], end_t: float | None = None) -> list[Pre
             out.append(Press(token, mods, e.t, e.t))
             continue
         if token in MODIFIERS:
-            if e.down:
-                held_mods.setdefault(token, e.t)
+            if e.down and token not in held_mods:
+                # Just after a key went down: part of that key, as if pressed first.
+                late = [
+                    k
+                    for k, (start, _m) in open_keys.items()
+                    if 0 <= (e.t - start) * 1000 <= COMBO_MS
+                ]
+                for k in late:
+                    start, mods = open_keys[k]
+                    open_keys[k] = (start, tuple(sorted({*mods, token})))
+                    used_mods.add(token)
+                held_mods[token] = e.t
             else:
                 start = held_mods.pop(token, None)
                 if start is not None and token not in used_mods:

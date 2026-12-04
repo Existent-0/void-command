@@ -73,20 +73,13 @@ class AccessPage:
 
         # -- Talking --
         box, bl = card("Talking")
-        form = form_layout()
-        self.talk_mode = _combo(TALK_MODES, a["talk_mode"])
-        self.talk_mode.setToolTip(
-            "Press once to start talking and again when you're done, instead of holding "
-            "the key the whole time."
+        bl.addWidget(
+            label(
+                "Press once to talk and Stop listening after silence are on the Listening page.",
+                "muted",
+                wrap=True,
+            )
         )
-        form.addRow("Push-to-talk", self.talk_mode)
-        self.auto_stop = _combo(AUTO_STOP, float(a["auto_stop_s"] or 0.0))
-        self.auto_stop.setToolTip(
-            "Stops listening on its own once you've gone quiet, so you don't have to let "
-            "go or press again."
-        )
-        form.addRow("Stop listening", self.auto_stop)
-        bl.addLayout(form)
         self.patient = QCheckBox("Patient listening")
         self.patient.setChecked(bool(a["patient"]))
         self.patient.setToolTip(
@@ -230,6 +223,27 @@ class AccessPage:
         return w
 
     # -- helpers --
+    def talk_form(self):
+        """Settings › Listening › Push-to-Talk: hold or press once, and stop after
+        silence. Saved with the accessibility settings ("access"), where they started."""
+        from dudecmd.ui.settings import form_layout
+
+        a = {**_defaults(), **(self.dlg.cfg.get("access") or {})}
+        form = form_layout()
+        self.talk_mode = _combo(TALK_MODES, a["talk_mode"])
+        self.talk_mode.setToolTip(
+            "Press once to start talking and again when you're done, instead of holding "
+            "the key the whole time."
+        )
+        form.addRow("How to talk", self.talk_mode)
+        self.auto_stop = _combo(AUTO_STOP, float(a["auto_stop_s"] or 0.0))
+        self.auto_stop.setToolTip(
+            "Stops listening on its own once you've gone quiet, so you don't have to let "
+            "go or press again."
+        )
+        form.addRow("Stop listening", self.auto_stop)
+        return form
+
     def risky_card(self) -> QWidget:
         """Settings › Preferences › Risky Commands. Saved with the accessibility settings
         ("access"), because it started out there."""

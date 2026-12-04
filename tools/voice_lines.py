@@ -4,12 +4,10 @@
     python tools/voice_lines.py generate   # optional: make every line via the ElevenLabs API
     python tools/voice_lines.py import     # recordings -> assets/voices/<pack>/
 
-Every line lives in voice-lines/lines.csv (pack, clip, n, text); edit it there. See
-voice-lines/README.md for the whole workflow.
-
-A cast in its own folder (voice-lines/<cast>/ with lines.csv and cast.json) is chosen with
---cast, e.g. `python tools/voice_lines.py --cast cast2 scripts`. Its lines can carry
-Eleven v4 audio tags like "[Calm] Done."; the tags are left out of the captions.
+A cast lives in its own folder, voice-lines/<cast>/, with lines.csv (pack, clip, n, text)
+and cast.json (each character's description). The current cast is cast2, the default; pick
+another with --cast. Lines can carry Eleven v4 audio tags like "[Calm] Done."; the tags are
+left out of the captions. See voice-lines/cast2/README.md for the whole workflow.
 """
 
 from __future__ import annotations
@@ -29,7 +27,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-LINES_DIR = ROOT / "voice-lines"
+DEFAULT_CAST = "cast2"
+LINES_DIR = ROOT / "voice-lines" / DEFAULT_CAST
 CSV_PATH = LINES_DIR / "lines.csv"
 PASTE_DIR = LINES_DIR / "paste"
 REC_DIR = LINES_DIR / "recordings"
@@ -42,33 +41,7 @@ AUDIO_EXT = (".mp3", ".wav", ".ogg", ".flac")
 BREAK = '<break time="1.5s" />'
 SEPARATOR = BREAK  # between lines in a paste file (a cast can choose its own)
 
-PACKS = {
-    "Commander": {
-        "description": "A deep male voice that sounds serious and calm.",
-        "look_for": "Deep, mature male. Calm, authoritative, unhurried. British/neutral.",
-        "max_s": 1.6,
-    },
-    "Officer": {
-        "description": "A female voice that sounds serious and crisp.",
-        "look_for": "Female, composed and precise. Bridge-officer professional. British/neutral.",
-        "max_s": 1.6,
-    },
-    "Deckhand": {
-        "description": "A male voice that sounds casual and friendly.",
-        "look_for": "Male, relaxed and friendly. Working-crew casual. American.",
-        "max_s": 1.6,
-    },
-    "Ops": {
-        "description": "A female voice that sounds casual and upbeat.",
-        "look_for": "Female, warm and upbeat. Quick, easygoing. American.",
-        "max_s": 1.6,
-    },
-    "Burnout": {
-        "description": "A laid-back, sleepy voice that never gets worked up.",
-        "look_for": "Male, slow and drawly, sleepy and good-natured. Laid-back surfer energy.",
-        "max_s": 2.5,
-    },
-}
+PACKS: dict[str, dict] = {}  # from the cast's cast.json
 
 
 def use_cast(name: str) -> None:
@@ -356,7 +329,9 @@ def cmd_import(args) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--cast", help="use voice-lines/<cast>/ (lines.csv and cast.json)")
+    ap.add_argument(
+        "--cast", default=DEFAULT_CAST, help="use voice-lines/<cast>/ (lines.csv and cast.json)"
+    )
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("scripts", help="write paste-ready text files")
     g = sub.add_parser("generate", help="make every line with the ElevenLabs API")
@@ -367,8 +342,7 @@ def main() -> None:
     i.add_argument("--recordings", help=f"read from here instead of {REC_DIR}")
     i.add_argument("--out", help=f"write packs here instead of {PACKS_DIR}")
     args = ap.parse_args()
-    if args.cast:
-        use_cast(args.cast)
+    use_cast(args.cast)
     cmds = {
         "scripts": cmd_scripts,
         "generate": cmd_generate,

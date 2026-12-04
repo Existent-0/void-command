@@ -115,6 +115,10 @@ def config_path() -> Path:
     return data_root() / "config.json"
 
 
+# Voices that were replaced, and the closest voice in the new cast.
+RETIRED_VOICES = {"Commander": "Jeeves", "Deckhand": "Joe", "Ops": "Officer"}
+
+
 def load_config(path: Path | None = None) -> dict:
     saved = read_json(path or config_path()) or {}
     config = _merge(DEFAULTS, saved)
@@ -123,6 +127,7 @@ def load_config(path: Path | None = None) -> dict:
     for new, old_key in (("aborted_on", "confirmed_on"), ("unavailable_on", "repeat_on")):
         if new not in fb_saved:
             fb[new] = fb[old_key]
+    fb["pack"] = RETIRED_VOICES.get(fb.get("pack"), fb.get("pack"))
     b = config["behavior"]
     old = b.pop("abort_hotkey", None)  # one abort key before; a list now
     if old and old not in b["abort_hotkeys"]:

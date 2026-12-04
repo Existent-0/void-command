@@ -119,57 +119,57 @@ Haze,aborted,2,"[Mellow] Never mind, then."
 Haze,aborted,3,[Unbothered] Cancelled. No stress.
 Haze,aborted,4,[Soft] Letting that one go.
 Haze,aborted,5,[Giggles] Aaand we're not doing that.
-Commander,confirmed,1,"[Polished] Very good, sir."
-Commander,confirmed,2,[Calm] Done.
-Commander,confirmed,3,"[Dry, courteous] Right away."
-Commander,confirmed,4,[Composed] Consider it done.
-Commander,confirmed,5,[Crisp] Executed.
-Commander,confirmed,6,"[Refined] At once, sir."
-Commander,confirmed,7,[Measured] Confirmed.
-Commander,confirmed,8,[Understated] Of course.
-Commander,confirmed,9,"[Warm, dry] As you wish."
-Commander,confirmed,10,[Calm] Handled.
-Commander,confirmed,11,[Composed] Certainly.
-Commander,confirmed,12,"[Crisp] Done, sir."
-Commander,confirmed,13,[Dry wit] A sound choice. Done.
-Commander,confirmed,14,[Courteous] It's taken care of.
-Commander,confirmed,15,[Measured] Underway.
-Commander,confirmed,16,[Polished] Quite so.
-Commander,confirmed,17,[Calm] All in order.
-Commander,confirmed,18,"[Understated] Done, as requested."
-Commander,confirmed,19,[Refined] Right you are.
-Commander,confirmed,20,[Composed] Acknowledged.
-Commander,confirmed,21,[Dry] Naturally.
-Commander,confirmed,22,[Crisp] Complete.
-Commander,confirmed,23,[Courteous] With pleasure.
-Commander,confirmed,24,[Calm] Proceeding.
-Commander,confirmed,25,[Dry amusement] Already seen to.
-Commander,repeat,1,[Polite] I beg your pardon?
-Commander,repeat,2,"[Courteous] Once more, sir?"
-Commander,repeat,3,[Measured] I didn't quite catch that.
-Commander,repeat,4,"[Calm] Say again, please."
-Commander,repeat,5,[Dry] I'm afraid that eluded me.
-Commander,repeat,6,[Polished] Could you repeat that?
-Commander,repeat,7,"[Courteous] Sorry, sir?"
-Commander,repeat,8,[Composed] Not understood.
-Commander,repeat,9,"[Dry wit] I don't believe that was English, sir."
-Commander,repeat,10,"[Measured] Again, if you would."
-Commander,repeat,11,[Polite] Pardon?
-Commander,repeat,12,"[Calm] I missed that, sir."
-Commander,repeat,13,[Refined] Would you mind repeating that?
-Commander,repeat,14,"[Dry] Unclear, I'm afraid."
-Commander,repeat,15,"[Courteous] One more time, please."
-Commander,repeat,16,[Composed] I didn't recognise that order.
-Commander,unavailable,1,[Polite] I'm afraid that has no key assigned.
-Commander,unavailable,2,"[Measured] There's no binding for that, sir."
-Commander,unavailable,3,[Courteous] That action isn't bound.
-Commander,unavailable,4,"[Dry] Nothing to press for that one, I'm afraid."
-Commander,unavailable,5,"[Calm] Unable, sir. No key is set."
-Commander,aborted,1,[Calm] Stopping.
-Commander,aborted,2,[Composed] Belay that. Halted.
-Commander,aborted,3,"[Polished] Cancelled, sir."
-Commander,aborted,4,[Measured] Standing down.
-Commander,aborted,5,"[Dry] Never mind, then."
+Jeeves,confirmed,1,"[Polished] Very good, sir."
+Jeeves,confirmed,2,[Calm] Done.
+Jeeves,confirmed,3,"[Dry, courteous] Right away."
+Jeeves,confirmed,4,[Composed] Consider it done.
+Jeeves,confirmed,5,[Crisp] Executed.
+Jeeves,confirmed,6,"[Refined] At once, sir."
+Jeeves,confirmed,7,[Measured] Confirmed.
+Jeeves,confirmed,8,[Understated] Of course.
+Jeeves,confirmed,9,"[Warm, dry] As you wish."
+Jeeves,confirmed,10,[Calm] Handled.
+Jeeves,confirmed,11,[Composed] Certainly.
+Jeeves,confirmed,12,"[Crisp] Done, sir."
+Jeeves,confirmed,13,[Dry wit] A sound choice. Done.
+Jeeves,confirmed,14,[Courteous] It's taken care of.
+Jeeves,confirmed,15,[Measured] Underway.
+Jeeves,confirmed,16,[Polished] Quite so.
+Jeeves,confirmed,17,[Calm] All in order.
+Jeeves,confirmed,18,"[Understated] Done, as requested."
+Jeeves,confirmed,19,[Refined] Right you are.
+Jeeves,confirmed,20,[Composed] Acknowledged.
+Jeeves,confirmed,21,[Dry] Naturally.
+Jeeves,confirmed,22,[Crisp] Complete.
+Jeeves,confirmed,23,[Courteous] With pleasure.
+Jeeves,confirmed,24,[Calm] Proceeding.
+Jeeves,confirmed,25,[Dry amusement] Already seen to.
+Jeeves,repeat,1,[Polite] I beg your pardon?
+Jeeves,repeat,2,"[Courteous] Once more, sir?"
+Jeeves,repeat,3,[Measured] I didn't quite catch that.
+Jeeves,repeat,4,"[Calm] Say again, please."
+Jeeves,repeat,5,[Dry] I'm afraid that eluded me.
+Jeeves,repeat,6,[Polished] Could you repeat that?
+Jeeves,repeat,7,"[Courteous] Sorry, sir?"
+Jeeves,repeat,8,[Composed] Not understood.
+Jeeves,repeat,9,"[Dry wit] I don't believe that was English, sir."
+Jeeves,repeat,10,"[Measured] Again, if you would."
+Jeeves,repeat,11,[Polite] Pardon?
+Jeeves,repeat,12,"[Calm] I missed that, sir."
+Jeeves,repeat,13,[Refined] Would you mind repeating that?
+Jeeves,repeat,14,"[Dry] Unclear, I'm afraid."
+Jeeves,repeat,15,"[Courteous] One more time, please."
+Jeeves,repeat,16,[Composed] I didn't recognise that order.
+Jeeves,unavailable,1,[Polite] I'm afraid that has no key assigned.
+Jeeves,unavailable,2,"[Measured] There's no binding for that, sir."
+Jeeves,unavailable,3,[Courteous] That action isn't bound.
+Jeeves,unavailable,4,"[Dry] Nothing to press for that one, I'm afraid."
+Jeeves,unavailable,5,"[Calm] Unable, sir. No key is set."
+Jeeves,aborted,1,[Calm] Stopping.
+Jeeves,aborted,2,[Composed] Belay that. Halted.
+Jeeves,aborted,3,"[Polished] Cancelled, sir."
+Jeeves,aborted,4,[Measured] Standing down.
+Jeeves,aborted,5,"[Dry] Never mind, then."
 Officer,confirmed,1,[Crisp] Confirmed.
 Officer,confirmed,2,[Professional] Acknowledged.
 Officer,confirmed,3,[Brisk] Done.
@@ -390,113 +390,53 @@ Duchess,aborted,2,"[Brisk] Right, cancelled."
 Duchess,aborted,3,"[Dry] Never mind, then."
 Duchess,aborted,4,[Polite] Called off.
 Duchess,aborted,5,[Crisp] Halted.
-Comms,confirmed,1,[Clipped] Copy.
-Comms,confirmed,2,"[Tactical, terse] Roger."
-Comms,confirmed,3,[Clipped] Wilco.
-Comms,confirmed,4,[Flat] Affirm.
-Comms,confirmed,5,[Terse] Done.
-Comms,confirmed,6,"[Clipped] Copy, executing."
-Comms,confirmed,7,[Tactical] Solid copy.
-Comms,confirmed,8,[Terse] Good copy.
-Comms,confirmed,9,[Flat] Action complete.
-Comms,confirmed,10,[Clipped] On it.
-Comms,confirmed,11,"[Tactical] Roger, done."
-Comms,confirmed,12,[Terse] Executed.
-Comms,confirmed,13,[Clipped] Copy all.
-Comms,confirmed,14,[Flat] Done. Standing by.
-Comms,confirmed,15,[Tactical] Affirmative.
-Comms,confirmed,16,[Terse] Moving.
-Comms,confirmed,17,[Clipped] Lima Charlie.
-Comms,confirmed,18,"[Tactical] Copy, complete."
-Comms,confirmed,19,"[Flat] Done, out."
-Comms,confirmed,20,[Clipped] Roger that.
-Comms,confirmed,21,[Terse] Acknowledged.
-Comms,confirmed,22,[Tactical] Order executed.
-Comms,confirmed,23,[Clipped] Confirmed.
-Comms,confirmed,24,[Flat] Good to go.
-Comms,repeat,1,[Clipped] Say again.
-Comms,repeat,2,"[Terse] Say again, over."
-Comms,repeat,3,[Tactical] Negative copy.
-Comms,repeat,4,[Flat] Broken. Repeat.
-Comms,repeat,5,[Clipped] Didn't copy.
-Comms,repeat,6,[Terse] Repeat last.
-Comms,repeat,7,[Tactical] Unreadable. Say again.
-Comms,repeat,8,[Clipped] Garbled.
-Comms,repeat,9,[Flat] No copy.
-Comms,repeat,10,[Terse] Come again.
-Comms,repeat,11,[Tactical] Comms garbled. Repeat.
-Comms,repeat,12,[Clipped] Negative. Repeat.
-Comms,repeat,13,"[Flat] Unclear, over."
-Comms,repeat,14,[Terse] Request repeat.
-Comms,repeat,15,[Tactical] Weak copy. Say again.
-Comms,repeat,16,[Clipped] Not copied.
-Comms,unavailable,1,[Clipped] No bind on that.
-Comms,unavailable,2,[Terse] Negative. Unbound.
-Comms,unavailable,3,[Tactical] Unable. No key assigned.
-Comms,unavailable,4,[Flat] Can't execute. Not bound.
-Comms,unavailable,5,[Clipped] Negative. No binding.
-Comms,aborted,1,"[Clipped] Abort, abort."
-Comms,aborted,2,[Terse] Scrubbed.
-Comms,aborted,3,[Tactical] Cancel. Halting.
-Comms,aborted,4,[Flat] Belay. Stopped.
-Comms,aborted,5,[Clipped] Knock it off.
-Prospector,confirmed,1,[Deliberate] It's done.
-Prospector,confirmed,2,"[Gravelly, measured] Consider it handled."
-Prospector,confirmed,3,[Self-assured] That's taken care of.
-Prospector,confirmed,4,"[Slow, satisfied] There. Done."
-Prospector,confirmed,5,[Plainspoken] Seen to.
-Prospector,confirmed,6,[Measured] Very good.
-Prospector,confirmed,7,"[Folksy, confident] That's the way to do it."
-Prospector,confirmed,8,[Quietly intense] Done. Just as I said.
-Prospector,confirmed,9,[Businesslike] We have an agreement. Done.
-Prospector,confirmed,10,[Measured] Fine. It's finished.
-Prospector,confirmed,11,"[Low, assured] Yes. That'll do."
-Prospector,confirmed,12,[Deliberate] I've done it.
-Prospector,confirmed,13,[Satisfied] Good. Very good.
-Prospector,confirmed,14,"[Gravelly] It's handled, friend."
-Prospector,confirmed,15,"[Plainspoken] I said I would, and I did."
-Prospector,confirmed,16,[Self-assured] Nobody does it better. Done.
-Prospector,confirmed,17,[Quietly menacing] It's done. Don't ask twice.
-Prospector,confirmed,18,[Businesslike] Consider the matter closed.
-Prospector,confirmed,19,[Measured] Right. Finished.
-Prospector,confirmed,20,[Folksy] That's honest work.
-Prospector,confirmed,21,"[Deliberate] Yes, sir. Done."
-Prospector,confirmed,22,[Low chuckle] Heh. Easy as that.
-Prospector,confirmed,23,[Assured] I've seen to it personally.
-Prospector,confirmed,24,"[Gravelly] Done, and done properly."
-Prospector,confirmed,25,[Plainspoken] It's in hand.
-Prospector,confirmed,26,[Measured] There it is.
-Prospector,confirmed,27,[Satisfied] That's a fine piece of work.
-Prospector,confirmed,28,[Businesslike] Delivered.
-Prospector,confirmed,29,[Quietly proud] Done. I don't fail.
-Prospector,confirmed,30,[Deliberate] Now. That's done.
-Prospector,repeat,1,[Deliberate] Say that again.
-Prospector,repeat,2,[Measured] I didn't hear you.
-Prospector,repeat,3,[Quietly intense] Speak up.
-Prospector,repeat,4,[Gravelly] What did you say?
-Prospector,repeat,5,"[Suspicious] Now, what was that?"
-Prospector,repeat,6,[Plainspoken] I don't follow you.
-Prospector,repeat,7,"[Slow, impatient] Once more. Clearly."
-Prospector,repeat,8,[Businesslike] That's not something I understand.
-Prospector,repeat,9,[Low] Repeat yourself.
-Prospector,repeat,10,"[Measured] I missed that, friend."
-Prospector,repeat,11,[Suspicious] You'll have to say that again.
-Prospector,repeat,12,[Cold] I don't know what that means.
-Prospector,repeat,13,"[Folksy] Come again, now?"
-Prospector,repeat,14,"[Deliberate] Slowly, if you please."
-Prospector,repeat,15,[Quietly menacing] Don't mumble at me.
-Prospector,repeat,16,[Gravelly] Again.
-Prospector,repeat,17,[Plainspoken] That made no sense to me.
-Prospector,repeat,18,[Measured] Try that once more.
-Prospector,repeat,19,[Impatient] What? Say it plainly.
-Prospector,repeat,20,[Low] I didn't catch your meaning.
-Prospector,unavailable,1,[Plainspoken] There's no key for that.
-Prospector,unavailable,2,[Measured] Nothing's bound to that one.
-Prospector,unavailable,3,[Cold] I can't. You never gave it a key.
-Prospector,unavailable,4,"[Gravelly] That's unbound, friend."
-Prospector,unavailable,5,[Businesslike] No binding. Nothing to be done.
-Prospector,aborted,1,[Deliberate] We're stopping.
-Prospector,aborted,2,[Cold] That's finished. Called off.
-Prospector,aborted,3,[Measured] No. Stop it there.
-Prospector,aborted,4,[Businesslike] The deal's off.
-Prospector,aborted,5,[Gravelly] Enough. Halted.
+Tactical,confirmed,1,[Clipped] Copy.
+Tactical,confirmed,2,"[Tactical, terse] Roger."
+Tactical,confirmed,3,[Clipped] Wilco.
+Tactical,confirmed,4,[Flat] Affirm.
+Tactical,confirmed,5,[Terse] Done.
+Tactical,confirmed,6,"[Clipped] Copy, executing."
+Tactical,confirmed,7,[Tactical] Solid copy.
+Tactical,confirmed,8,[Terse] Good copy.
+Tactical,confirmed,9,[Flat] Action complete.
+Tactical,confirmed,10,[Clipped] On it.
+Tactical,confirmed,11,"[Tactical] Roger, done."
+Tactical,confirmed,12,[Terse] Executed.
+Tactical,confirmed,13,[Clipped] Copy all.
+Tactical,confirmed,14,[Flat] Done. Standing by.
+Tactical,confirmed,15,[Tactical] Affirmative.
+Tactical,confirmed,16,[Terse] Moving.
+Tactical,confirmed,17,[Clipped] Lima Charlie.
+Tactical,confirmed,18,"[Tactical] Copy, complete."
+Tactical,confirmed,19,"[Flat] Done, out."
+Tactical,confirmed,20,[Clipped] Roger that.
+Tactical,confirmed,21,[Terse] Acknowledged.
+Tactical,confirmed,22,[Tactical] Order executed.
+Tactical,confirmed,23,[Clipped] Confirmed.
+Tactical,confirmed,24,[Flat] Good to go.
+Tactical,repeat,1,[Clipped] Say again.
+Tactical,repeat,2,"[Terse] Say again, over."
+Tactical,repeat,3,[Tactical] Negative copy.
+Tactical,repeat,4,[Flat] Broken. Repeat.
+Tactical,repeat,5,[Clipped] Didn't copy.
+Tactical,repeat,6,[Terse] Repeat last.
+Tactical,repeat,7,[Tactical] Unreadable. Say again.
+Tactical,repeat,8,[Clipped] Garbled.
+Tactical,repeat,9,[Flat] No copy.
+Tactical,repeat,10,[Terse] Come again.
+Tactical,repeat,11,[Tactical] Comms garbled. Repeat.
+Tactical,repeat,12,[Clipped] Negative. Repeat.
+Tactical,repeat,13,"[Flat] Unclear, over."
+Tactical,repeat,14,[Terse] Request repeat.
+Tactical,repeat,15,[Tactical] Weak copy. Say again.
+Tactical,repeat,16,[Clipped] Not copied.
+Tactical,unavailable,1,[Clipped] No bind on that.
+Tactical,unavailable,2,[Terse] Negative. Unbound.
+Tactical,unavailable,3,[Tactical] Unable. No key assigned.
+Tactical,unavailable,4,[Flat] Can't execute. Not bound.
+Tactical,unavailable,5,[Clipped] Negative. No binding.
+Tactical,aborted,1,"[Clipped] Abort, abort."
+Tactical,aborted,2,[Terse] Scrubbed.
+Tactical,aborted,3,[Tactical] Cancel. Halting.
+Tactical,aborted,4,[Flat] Belay. Stopped.
+Tactical,aborted,5,[Clipped] Knock it off.

@@ -1,38 +1,37 @@
 # Cast 2: voice lines for Eleven v4
 
-Nine characters, 501 lines. Every line carries an Eleven v4 audio tag that sets its delivery, like `[Deliberate] It's done.` The tags are stage directions only: the app's captions leave them out.
+Eight characters, 441 lines. Every line carries an Eleven v4 audio tag that sets its delivery, like `[Deliberate] It's done.` The tags are stage directions only: the app's captions leave them out.
 
 | Pack | Character | Affirmative | Misunderstood | Aborted | No keybind |
 |---|---|---|---|---|---|
 | Driftwood | Laid-back stoner, male | 30 | 20 | 5 | 5 |
 | Haze | Laid-back stoner, female | 30 | 20 | 5 | 5 |
-| Commander | Refined English gentleman | 25 | 16 | 5 | 5 |
+| Jeeves | Refined English gentleman | 25 | 16 | 5 | 5 |
 | Officer | Female officer | 24 | 16 | 5 | 5 |
 | Vanguard | Deep, heavy warrior presence | 26 | 18 | 5 | 5 |
 | Joe | Average no-nonsense guy | 30 | 20 | 5 | 5 |
 | Duchess | English lady | 28 | 18 | 5 | 5 |
-| Comms | Tactical comms officer | 24 | 16 | 5 | 5 |
-| Prospector | Frontier oil baron | 30 | 20 | 5 | 5 |
+| Tactical | Tactical comms officer | 24 | 16 | 5 | 5 |
 
-The formal characters (Commander, Officer, Comms) have fewer lines, because real officers only say "confirmed" so many ways. The app picks a random line each time and never repeats the last one.
+The formal characters (Jeeves, Officer, Tactical) have fewer lines, because real officers only say "confirmed" so many ways. The app picks a random line each time and never repeats the last one.
 
 In the app these map to the clip names `confirmed` (affirmative), `repeat` (misunderstood), `aborted` and `unavailable` (no keybind).
 
 ## What's in this folder
 
-- `lines.csv` is every line, the one place to edit. After editing, run `.venv\Scripts\python tools\voice_lines.py --cast cast2 scripts` to rebuild `paste/`.
+- `lines.csv` is every line, the one place to edit. After editing, run `.venv\Scripts\python tools\voice_lines.py scripts` to rebuild `paste/`.
 - `paste/<Pack>/<clip>.txt` holds every line of one kind for one character, ready to paste: `confirmed.txt`, `repeat.txt`, `aborted.txt` and `unavailable.txt`. That's 36 files in all, and the longest is about 1,600 characters.
 - `cast.json` holds each character's description in the app and its longest sensible clip length.
 - `voices.json` holds voice IDs and settings, used only by the API route.
 - `recordings/<Pack>/` is where your downloads go (not committed to git).
 
-## Step 1: make the nine voices
+## Step 1: make the eight voices
 
 Use **Voices → Add voice → Voice Design**, or pick a close match from the Voice Library. The prompts below describe a type, not a person: ElevenLabs won't design or clone a real actor's voice, and the lines are all original, with no film quotes.
 
 ElevenLabs notes that Voice Design voices can be a little less expressive on v4 than Library voices. If a designed voice sounds flat with the tags, try a Library voice with the same description.
 
-Save each voice with the pack name, e.g. `Void - Prospector`. For the preview text, use the character's own lines, given below (Voice Design wants 100+ characters).
+Save each voice with the pack name, e.g. `Void - Jeeves`. For the preview text, use the character's own lines, given below (Voice Design wants 100+ characters).
 
 ### Driftwood
 
@@ -50,7 +49,7 @@ Save each voice with the pack name, e.g. `Void - Prospector`. For the preview te
 
 **Stability:** about 35%
 
-### Commander
+### Jeeves
 
 **Prompt:** A refined English gentleman in his fifties with a received pronunciation accent. Smooth, polished and impeccably courteous, with a quiet, dry wit, like a supremely capable personal assistant who is never flustered. Calm mid-low pitch, precise diction, unhurried. Studio-quality, close-mic recording with no background noise.
 
@@ -90,7 +89,7 @@ Save each voice with the pack name, e.g. `Void - Prospector`. For the preview te
 
 **Stability:** about 45%
 
-### Comms
+### Tactical
 
 **Prompt:** A female military radio operator in her thirties with a neutral American accent. Clipped, terse tactical delivery, flat and calm under pressure, quick and efficient, every word short and exact. Studio-quality, close-mic recording with no background noise.
 
@@ -98,20 +97,12 @@ Save each voice with the pack name, e.g. `Void - Prospector`. For the preview te
 
 **Stability:** about 65%
 
-### Prospector
-
-**Prompt:** An American man in his fifties with an early-1900s frontier businessman's way of speaking. Low, gravelly baritone; slow, deliberate and measured; old-fashioned, formal yet folksy diction. Quietly intense and self-assured, polite on the surface with a hard edge underneath. Studio-quality, close-mic recording with no background noise.
-
-**Preview text:** It's done. There. Done. That's the way to do it. Fine. It's finished. Good. Very good. Nobody does it better. Done. Right. Finished. Heh. Easy as that. It's in hand.
-
-**Stability:** about 50%
-
 ## Step 2: settings in Text to Speech
 
 | Setting | Value |
 |---|---|
 | Model | Eleven v4 |
-| Stability | per character, above. Lower is more expressive and varied (good for Driftwood and Haze); higher keeps the delivery steady (good for Comms and Officer). |
+| Stability | per character, above. Lower is more expressive and varied (good for Driftwood and Haze); higher keeps the delivery steady (good for Tactical and Officer). |
 | Similarity | 75% |
 | Enhance | off. The tags are already written; Enhance may add more. |
 
@@ -142,24 +133,24 @@ Best for short lines: each one is generated on its own, so nothing needs splitti
 
    ```powershell
    $env:ELEVENLABS_API_KEY = "your key"
-   .venv\Scripts\python.exe tools\voice_lines.py --cast cast2 generate
+   .venv\Scripts\python.exe tools\voice_lines.py generate
    ```
 
-   Add `--pack Prospector` to do one character, and `--force` to redo lines that already exist. Files land in `recordings/<Pack>/confirmed_1.mp3` and so on.
+   Add `--pack Joe` to do one character, and `--force` to redo lines that already exist. Files land in `recordings/<Pack>/confirmed_1.mp3` and so on.
 
 The whole cast is about 13,600 characters of text, tags included. ElevenLabs may bill differently for tags; the usage page will show it.
 
 ## Step 4: import
 
 ```powershell
-.venv\Scripts\python.exe tools\voice_lines.py --cast cast2 import
+.venv\Scripts\python.exe tools\voice_lines.py import
 ```
 
 - Each character with recordings becomes a pack in `assets/voices/<pack>/`, with captions taken from the lines minus their tags.
 - Every clip is trimmed, levelled to about −16 LUFS, peak-limited and saved as 48 kHz WAV.
 - It reports any take where it found a different number of lines than expected, and any clip that runs longer than that character's limit in `cast.json`.
-- Add `--radio` for radio-filtered copies, e.g. "Comms (Radio)".
-- The new **Commander** and **Officer** replace the old packs of the same name. Burnout, Deckhand and Ops stay until we decide what to do with them.
+- Add `--radio` for radio-filtered copies, e.g. "Tactical (Radio)".
+- Burnout, from the first cast, ships alongside this cast. Commander, Deckhand and Ops were retired: anyone who used them is moved to Jeeves, Joe and Officer.
 
 ## Licence
 

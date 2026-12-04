@@ -93,7 +93,11 @@ class FeedbackPlayer:
         self.on_played: Callable[[str], None] = lambda text: None  # captions
 
     def pack_named(self, name: str) -> VoicePack | None:
-        """A voice by name; rescans the folders once if it's new (just created)."""
+        """A voice by name; rescans the folders once if it's new (just created). A voice
+        that was replaced gives the voice that took its place."""
+        from dudecmd.store.config import RETIRED_VOICES
+
+        name = RETIRED_VOICES.get(name, name)
         pack = self._packs.get(name)
         if pack is None:
             from dudecmd.feedback.packs import discover_packs

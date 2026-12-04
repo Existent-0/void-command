@@ -524,12 +524,15 @@ def test_bundled_voice_packs_match_the_script():
     from collections import Counter
     from pathlib import Path
 
-    with open(Path(__file__).parents[1] / "voice-lines" / "lines.csv", encoding="utf-8") as f:
+    csv_path = Path(__file__).parents[1] / "voice-lines" / "cast2" / "lines.csv"
+    with open(csv_path, encoding="utf-8") as f:
         want = Counter((r["pack"], r["clip"]) for r in csv.DictReader(f))
     names = {p.name: p for p in discover_packs()}
     for (pack, clip), n in want.items():
         assert pack in names, pack
         assert len(names[pack].clips.get(clip, [])) == n, (pack, clip)
+        files = {f.name.lower() for f in names[pack].folder.glob("*.wav")}
+        assert files == set(names[pack].captions), pack  # a caption for every clip
 
 
 # -- voice-line import (post-processing) -----------------------------------------------
@@ -589,20 +592,6 @@ def test_trim_and_wav_roundtrip(tmp_path):
     clip = read_wav(tmp_path / "x.wav")
     assert clip.rate == 48_000 and clip.samples.size == out.size
     assert pp.decode(tmp_path / "x.wav").size == out.size
-
-
-def test_voice_lines_csv_is_complete():
-    import csv
-    from collections import Counter
-    from pathlib import Path
-
-    rows = list(csv.DictReader(open(Path("voice-lines/lines.csv"), encoding="utf-8")))
-    counts = Counter((r["pack"], r["clip"]) for r in rows)
-    for pack in ("Commander", "Officer", "Deckhand", "Ops", "Burnout"):
-        for clip, n in (("confirmed", 20), ("repeat", 20), ("unavailable", 15), ("aborted", 15)):
-            assert counts[(pack, clip)] == n, (pack, clip)
-    for r in rows:
-        assert r["text"] and "<" not in r["text"] and len(r["text"]) <= 40, r
 
 
 def _write_wav(path, samples, rate):
@@ -672,7 +661,7 @@ def test_cast2_lines_batches_and_captions():
 
     rows = list(csv.DictReader(open(Path("voice-lines/cast2/lines.csv"), encoding="utf-8")))
     packs = {r["pack"] for r in rows}
-    assert len(packs) == 9
+    assert len(packs) == 8
     counts = Counter((r["pack"], r["clip"]) for r in rows)
     for pack in packs:
         for clip in ("confirmed", "repeat", "unavailable", "aborted"):
@@ -688,3 +677,19 @@ def test_cast2_lines_batches_and_captions():
         assert [s for s, _ in parts] == ["_a", "_b", "_c"] and parts[-1][1] == [10, 11]
     finally:
         sys.modules.pop("voice_lines", None)
+
+
+def test_retired_voices_move_to_the_new_cast(tmp_path):
+    import json
+
+    from dudecmd.feedback.player import FeedbackPlayer, FeedbackSettings
+    from dudecmd.store.config import load_config
+
+    names = {p.name for p in discover_packs()}
+    for old, new in (("Commander", "Jeeves"), ("Deckhand", "Joe"), ("Ops", "Officer")):
+        assert old not in names and new in names
+        path = tmp_path / f"{old}.json"
+        path.write_text(json.dumps({"feedback": {"pack": old}}))
+        assert load_config(path)["feedback"]["pack"] == new
+    player = FeedbackPlayer(FeedbackSettings(pack=None))
+    assert player.pack_named("Commander").name == "Jeeves"  # a command's own reply voice

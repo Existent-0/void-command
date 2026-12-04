@@ -12,7 +12,7 @@
       "look_for": "Female, late 20s, soft airy voice, slow and sleepy, warm. American.",
       "max_s": 3.0
     },
-    "Commander": {
+    "Jeeves": {
       "description": "A refined English gentleman, polished and quietly witty.",
       "look_for": "Male, 50s, received pronunciation, smooth, courteous, dry wit.",
       "max_s": 1.8
@@ -37,15 +37,10 @@
       "look_for": "Female, 40s, upper-class southern English, bright and polished.",
       "max_s": 2.2
     },
-    "Comms": {
+    "Tactical": {
       "description": "Clipped tactical radio talk. Copy, roger, out.",
       "look_for": "Female (or male), 30s, terse military radio delivery, calm and flat.",
       "max_s": 1.4
-    },
-    "Prospector": {
-      "description": "A slow, deliberate frontier oil baron. Polite, with an edge.",
-      "look_for": "Male, 50s, low gravelly baritone, old-fashioned measured diction.",
-      "max_s": 2.6
     }
   }
 }

@@ -294,7 +294,7 @@ Hold-to-talk only: recording runs while any assigned trigger is held and stops o
 
 ## Audio feedback
 
-Feedback is a short pre-recorded clip in the voice pack the user picks. Voice clips are made once with ElevenLabs from the scripts in `voice-lines/lines.csv` (15–20 lines per clip, picked at random, never the same twice in a row), imported and post-processed by `tools/voice_lines.py`, and shipped as WAV files. Three synthetic tone packs (Beeps, Cockpit, Radio) ship as well. No speech synthesis runs while the app is in use.
+Feedback is a short pre-recorded clip in the voice pack the user picks. Voice clips are made once with ElevenLabs from the scripts in `voice-lines/cast2/lines.csv` (5–30 lines per clip, picked at random, never the same twice in a row), imported and post-processed by `tools/voice_lines.py`, and shipped as WAV files. Three synthetic tone packs (Beeps, Cockpit, Radio) ship as well. No speech synthesis runs while the app is in use.
 
 ### Clip set per pack
 
@@ -309,15 +309,20 @@ A pack may include numbered variants (`confirmed_2.wav`, `confirmed_3.wav`); the
 
 ### Starter packs
 
-| Pack | Character | "Confirmed" line | "Repeat" line | Voice to look for (ElevenLabs) |
-|---|---|---|---|---|
-| Commander | Deep male, serious | "Confirmed." | "Repeat." | Deep, mature male; calm, authoritative |
-| Officer | Female, serious | "Acknowledged." | "Say again." | Composed, precise female |
-| Deckhand | Male, casual | "Got it." | "Come again?" | Relaxed, friendly male |
-| Ops | Female, casual | "On it." | "Didn't catch that." | Warm, upbeat female |
-| Burnout | Laid-back stoner | "Yeahhh… done, man." | "Whoa… say that again?" | Slow, drawly, good-natured male |
+| Pack | Character | Voice |
+|---|---|---|
+| Driftwood | Laid-back stoner | Slow, raspy, mellow male |
+| Haze | Dreamy stoner | Soft, airy, sleepy female |
+| Jeeves | English gentleman | Polished, courteous male, dry wit |
+| Officer | Crisp officer | Clear, authoritative female |
+| Vanguard | Warrior | Very deep, gravelly, commanding male |
+| Joe | Everyday guy | Plain, no-nonsense male |
+| Duchess | English lady | Warm, well-spoken female, dry humour |
+| Tactical | Tactical comms | Clipped radio talk |
+| Burnout | Laid-back stoner (first cast) | Slow, drawly, good-natured male |
 
-- Post-processing: trim silence, normalize loudness to about −16 LUFS, keep each clip under 1.2 s (Burnout under 2 s). Optional light radio filter as a per-pack setting.
+- Lines are written for Eleven v4, with a delivery tag on each line (for example `[Dry] Done.`); captions leave the tags out.
+- Post-processing: trim silence, normalize loudness to about −16 LUFS, peak-limit, and flag clips longer than the character's limit in `cast.json`. Optional light radio filter as a per-pack setting.
 - Packs are original synthetic voices; none imitates a real actor or character.
 
 ### Pack format

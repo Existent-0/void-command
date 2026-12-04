@@ -33,7 +33,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from dudecmd import __version__
 from dudecmd.service import VoiceService, is_game_focused
 from dudecmd.store.commands import CommandSet, load_commands
 from dudecmd.ui.commands_tab import CommandsTab
@@ -157,7 +156,7 @@ class MainWindow(QMainWindow):
         self, service: VoiceService | None = None, bridge=None, theme=None, *, lazy: bool = False
     ) -> None:
         super().__init__()
-        self.setWindowTitle(f"Void Command {__version__}")
+        self.setWindowTitle("Void Command")
         self.resize(1360, 820)
         self.service = service
         self.bridge = bridge

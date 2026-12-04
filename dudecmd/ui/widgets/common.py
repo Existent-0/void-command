@@ -89,14 +89,40 @@ class FitScroll(QScrollArea):
             self.updateGeometry()
         return False
 
+    def _need(self, width: int) -> int:
+        bar = self.style().pixelMetric(QStyle.PixelMetric.PM_ScrollBarExtent, None, self)
+        return width + 2 * self.frameWidth() + bar
+
+    def reserve_full_width(self) -> None:
+        """Measure the contents with every part on show (an editor before anything is
+        picked hides most of itself) and never get narrower than that, so picking
+        something can't push the panel wider."""
+        body = self.widget()
+        if body is None:
+            return
+        hidden = [
+            c
+            for c in body.findChildren(QWidget, options=Qt.FindChildOption.FindDirectChildrenOnly)
+            if c.isHidden()
+        ]
+        for c in hidden:
+            c.setVisible(True)
+        if body.layout() is not None:
+            body.layout().invalidate()
+        full = body.minimumSizeHint().width()
+        for c in hidden:
+            c.setVisible(False)
+        if body.layout() is not None:
+            body.layout().invalidate()
+        self._floor = max(self._floor, self._need(full))
+        self.updateGeometry()
+
     def minimumSizeHint(self) -> QSize:  # noqa: N802 - Qt override
         base = super().minimumSizeHint()
         body = self.widget()
         if body is None:
             return base
-        bar = self.style().pixelMetric(QStyle.PixelMetric.PM_ScrollBarExtent, None, self)
-        need = body.minimumSizeHint().width() + 2 * self.frameWidth() + bar
-        return QSize(max(self._floor, need), base.height())
+        return QSize(max(self._floor, self._need(body.minimumSizeHint().width())), base.height())
 
 
 class NoteLabel(QLabel):

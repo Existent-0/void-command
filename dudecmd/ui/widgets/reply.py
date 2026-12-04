@@ -89,6 +89,12 @@ class ReplyPicker(QWidget):
             "Feedback, a different voice just for this one, nothing, or a sound file."
         )
         self.combo.activated.connect(self._picked)
+        # Long names ("Current Main Voice (Vanguard)") don't widen the editor: the box
+        # shares the room it's given, and the list opens as wide as it needs.
+        self.combo.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.combo.setMinimumContentsLength(14)
         top.addWidget(self.combo, 1)
         self.hear = QToolButton()
         self.hear.setObjectName("replyPlay")

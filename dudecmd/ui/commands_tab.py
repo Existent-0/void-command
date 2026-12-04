@@ -934,6 +934,7 @@ class CommandsTab(QWidget):
         cl.addWidget(self.empty, 1)
 
         self.editor = CommandEditor(service, bridge)
+        self.editor.reserve_full_width()  # picking something won't widen it
         self.editor.changed.connect(self._edited)
         self.editor.removed.connect(lambda _aid: self.refresh(keep_scroll=True))
 

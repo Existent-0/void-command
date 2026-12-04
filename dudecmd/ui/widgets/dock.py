@@ -1,10 +1,10 @@
 """Side panels that dock to a slim strip on their edge of the page, and the splitter that
 holds them.
 
-Hide a panel with its arrow, or drag the gap beside it: the panel follows the mouse all the
-way down to a slim strip that says what it is, and when you let go it glides shut (or back
-open, if you didn't drag it far). Click the strip, or drag the gap beside it, to bring it
-back. Used by the Commands and Sequences pages.
+Hide a panel with its arrow, or drag the gap beside it: the panel narrows with the mouse
+down to the width its contents need, and stops there. Keep pushing past that and it glides
+shut to a slim strip that says what it is. Click the strip, or drag the gap away from it,
+and the panel glides back out. Used by the Commands and Sequences pages.
 """
 
 from __future__ import annotations
@@ -27,8 +27,8 @@ from dudecmd.ui.widgets.common import PALETTE, label
 
 SLIDE_MS = 180  # docking and undocking glide this long
 MIN_MIDDLE = 300  # what the panel in the middle keeps when a side panel comes back
-PULL_PX = 6  # how far a drag goes before a docked panel starts coming out
-SHUT_AT = 0.6  # let go narrower than this share of its narrowest, and a panel docks
+PULL_PX = 12  # drag this far away from a strip and its panel glides back out
+PUSH_PX = 48  # push the mouse this far past a panel's narrowest and it glides shut
 
 
 class VerticalTab(QAbstractButton):
@@ -159,43 +159,44 @@ class SideDock(QWidget):
 
 
 class _Handle(QSplitterHandle):
-    """The gap between two panels. Dragging it moves the panels like any splitter, but a
-    side panel follows the mouse right down to its strip, and a docked one comes back out
-    when you drag away from it."""
+    """The gap between two panels. It drags like any splitter, but pushing a side panel
+    past its narrowest docks it, and dragging away from a strip brings its panel back.
+    Either way the panel glides, and the rest of that drag is ignored."""
 
     def mousePressEvent(self, event) -> None:  # noqa: N802
-        if event.button() == Qt.MouseButton.LeftButton:
-            self._x = event.globalPosition().x()
-            self.splitter().begin_drag(self)
+        self._x = (
+            event.globalPosition().x() if event.button() == Qt.MouseButton.LeftButton else None
+        )
+        self._done = False
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event) -> None:  # noqa: N802
+        if getattr(self, "_done", False):
+            return  # a panel is gliding; this drag has done its job
         if getattr(self, "_x", None) is not None:
-            self.splitter().pull(self, event.globalPosition().x() - self._x)
+            x = event.globalPosition().x()
+            if self.splitter().dragged(self, x - self._x, x):
+                self._done = True
+                return
         super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
+        self._x, self._done = None, False
         super().mouseReleaseEvent(event)
-        if getattr(self, "_x", None) is not None:
-            self._x = None
-            self.splitter().end_drag(self)
 
 
 class DockSplitter(QSplitter):
     """A row of panels where the SideDocks can be hidden to a strip, by their arrow or by
-    dragging them past their narrowest. At least one panel always stays open."""
+    dragging. At least one panel always stays open."""
 
     def __init__(self, parent=None) -> None:
         super().__init__(Qt.Orientation.Horizontal, parent)
         self.setHandleWidth(12)
-        self.setChildrenCollapsible(False)  # panels never snap to nothing; see _Handle
+        self.setChildrenCollapsible(False)  # panels stop at their narrowest; see _Handle
         self.slide_ms = SLIDE_MS
         self._docks: dict[SideDock, int] = {}  # each dock and the width it comes back at
         self._anim: QVariantAnimation | None = None
-        self._drag: list[SideDock] = []  # docks that may follow the mouse this drag
-        self._pulled: list[SideDock] = []  # docks brought out of their strip this drag
         self._landing: list[SideDock] = []  # docks gliding shut, shown as panels till then
-        self._quiet = False  # a drag already placed the panels: don't glide on toggled
         self.splitterMoved.connect(self._moved)
 
     def createHandle(self) -> QSplitterHandle:  # noqa: N802
@@ -228,75 +229,25 @@ class DockSplitter(QSplitter):
             if isinstance(w, SideDock):
                 w.hide_btn.setVisible(not (w.shown and len(open_) == 1))
 
-    def _can_close(self, dock: SideDock) -> bool:
-        return dock.shown and len(self._open()) > 1
-
-    def _beside(self, handle) -> tuple[QWidget | None, QWidget | None]:
+    def dragged(self, handle, dx: float, x: float) -> bool:
+        """The gap is being dragged (dx from where it was pressed, x on screen). Returns
+        True once a panel has started gliding open or shut."""
+        if self._anim is not None:
+            return True
         i = self.indexOf(handle)
-        return self.widget(i - 1), self.widget(i)
-
-    # -- dragging the gap --
-    def begin_drag(self, handle) -> None:
-        self._stop()
-        self._pulled = []
-        self._drag = [w for w in self._beside(handle) if isinstance(w, SideDock)]
-        for dock in self._drag:
-            if self._can_close(dock):
-                dock.setMinimumWidth(VerticalTab.WIDTH)  # free to follow the mouse down
-
-    def pull(self, handle, dx: float) -> None:
-        """Dragging away from a docked panel brings it out, under the mouse."""
-        left, right = self._beside(handle)
-        for dock, opens in ((left, dx > PULL_PX), (right, dx < -PULL_PX)):
-            if isinstance(dock, SideDock) and not dock.shown and opens:
-                dock._show(True)
-                dock.setMinimumWidth(VerticalTab.WIDTH)
-                self._pulled.append(dock)
-                self._collapsible()
-
-    def end_drag(self, handle) -> None:
-        """Let go: a panel left narrower than its contents glides shut, or back open to
-        the width it needs if it wasn't dragged far."""
-        drag, pulled = self._drag, self._pulled
-        self._drag, self._pulled = [], []
-        sizes = self.sizes()
-        target = list(sizes)
-        closing, snap = [], False
-        for dock in drag:
-            i = self.indexOf(dock)
-            if not dock.shown:
+        left, right = self.widget(i - 1), self.widget(i)
+        gap = handle.mapToGlobal(handle.rect().center()).x()
+        for dock, away, past in ((left, dx, gap - x), (right, -dx, x - gap)):
+            if not isinstance(dock, SideDock):
                 continue
-            need = dock.narrowest()
-            if sizes[i] >= need:
-                self._docks[dock] = sizes[i]
-                continue
-            if sizes[i] < need * SHUT_AT and len(self._open()) - len(closing) > 1:
-                closing.append(dock)
-                continue
-            # Not far enough to shut: back out to the width it needs (or had, if it was
-            # just pulled out), taking the room from the biggest other open panel.
-            want = max(need, self._docks.get(dock, need)) if dock in pulled else need
-            others = [j for j in self._open() if j != i]
-            if others:
-                big = max(others, key=lambda j: target[j])
-                give = min(want - sizes[i], max(0, target[big] - MIN_MIDDLE))
-                target[i] += give
-                target[big] -= give
-                snap = True
-        self._quiet = True
-        try:
-            for dock in pulled:
-                if dock not in closing:
-                    dock.toggled.emit(True)  # remembered as open
-        finally:
-            self._quiet = False
-        self._collapsible()
-        if snap:
-            self._glide(sizes, target)
-        else:
-            self._settle_mins()
-        for dock in closing:
-            dock.set_shown(False)  # glides the rest of the way to its strip
+            if not dock.shown and away > PULL_PX:
+                dock.set_shown(True)
+                return True
+            at_narrowest = dock.width() <= dock.minimumSizeHint().width() + 1
+            if dock.shown and at_narrowest and past > PUSH_PX and len(self._open()) > 1:
+                dock.set_shown(False)
+                return True
+        return False
 
     def _settle_mins(self) -> None:
         for dock in self._docks:
@@ -304,19 +255,15 @@ class DockSplitter(QSplitter):
                 dock.setMinimumWidth(0)  # back to what its contents need
 
     def _moved(self, *_args) -> None:
-        if self._drag:
-            return  # end_drag decides once the mouse lets go
         sizes = self.sizes()
         for dock in self._docks:
             i = self.indexOf(dock)
-            if dock.shown and sizes[i] >= dock.narrowest():
+            if dock.shown and self._anim is None:
                 self._docks[dock] = sizes[i]
 
     def _toggled(self, dock: SideDock, shown: bool) -> None:
         """A dock opened or closed: the biggest open panel gives or takes the room."""
         self._collapsible()
-        if self._quiet:
-            return
         sizes = self.sizes()
         if sum(sizes) == 0:  # not laid out yet; the splitter sorts it out on show
             return

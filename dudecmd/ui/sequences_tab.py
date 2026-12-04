@@ -907,6 +907,7 @@ class SequencesTab(QWidget):
         self.list_dock.toggled.connect(lambda on: ui.__setitem__("sequence_list_hidden", not on))
         split.add_dock(self.list_dock, 480)
         self.editor = SequenceEditor(service)
+        self.editor.reserve_full_width()  # picking something won't widen it
         self.editor.changed.connect(self.refresh)
         self.editor.show_action.connect(self.show_action)
         self.dock = SideDock(self.editor, "Sequence Editor", "right")

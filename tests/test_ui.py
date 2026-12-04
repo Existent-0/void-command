@@ -524,12 +524,12 @@ def _drag_gap(qapp, sp, gap, dx, steps=6):
     send(QEvent.Type.MouseButtonRelease, dx, Qt.MouseButton.NoButton)
 
 
-def test_sequence_panels_follow_the_mouse_and_glide_to_a_strip(service, qapp):
-    """Dragged narrow, a panel follows the mouse; let go and it docks to a strip. Dragging
-    away from a strip pulls the panel back out. One panel always stays open."""
+def test_sequence_panels_stop_at_their_narrowest_then_dock(service, qapp):
+    """Dragging stops a panel at its narrowest; pushing well past that docks it. Dragging
+    away from a strip brings the panel back. One panel always stays open."""
     from dudecmd.ui.bridge import Bridge
     from dudecmd.ui.sequences_tab import SequencesTab
-    from dudecmd.ui.widgets.dock import VerticalTab
+    from dudecmd.ui.widgets.dock import PUSH_PX, VerticalTab
 
     tab = SequencesTab(service, Bridge(service))
     tab.split.slide_ms = 0
@@ -537,22 +537,21 @@ def test_sequence_panels_follow_the_mouse_and_glide_to_a_strip(service, qapp):
     tab.show()
     qapp.processEvents()
     sp = tab.split
-    editor = sp.sizes()[1]
-    # Not far: it springs back to the width its contents need, still open.
-    need = tab.dock.narrowest()
-    _drag_gap(qapp, sp, 1, editor - need + 40)
-    assert tab.dock.shown and sp.sizes()[1] >= need
-    # All the way: it follows the mouse past its narrowest, then docks.
-    _drag_gap(qapp, sp, 1, sp.sizes()[1])
+    need = tab.dock.minimumSizeHint().width()
+    # Just to its narrowest (and a little past): it stops there and stays open.
+    _drag_gap(qapp, sp, 1, sp.sizes()[1] - need + PUSH_PX // 2)
+    assert tab.dock.shown and sp.sizes()[1] == need
+    # Pushing well past it docks it.
+    _drag_gap(qapp, sp, 1, PUSH_PX * 2)
     assert not tab.dock.shown and sp.sizes()[1] == VerticalTab.WIDTH
     assert service.config["ui"]["sequence_editor_hidden"] is True
-    # The list is the last open panel now: it can't be hidden.
+    # The list is the last open panel now: it can't be hidden, by arrow or by drag.
     assert not tab.list_dock.hide_btn.isVisible()
-    _drag_gap(qapp, sp, 1, 200)  # dragging toward the list can't shut it
+    _drag_gap(qapp, sp, 1, -sp.width())
     assert tab.list_dock.shown
     # Drag away from the strip: the editor comes back out.
-    _drag_gap(qapp, sp, 1, -600)
-    assert tab.dock.shown and sp.sizes()[1] >= tab.dock.narrowest()
+    _drag_gap(qapp, sp, 1, -120)
+    assert tab.dock.shown and sp.sizes()[1] >= need
     assert service.config["ui"]["sequence_editor_hidden"] is False
     # The strip still works by clicking, too.
     tab.list_dock.set_shown(False)
@@ -1211,14 +1210,22 @@ def test_commands_side_panels_drag_shut_and_back_open(service, qapp):
     tab.show()
     qapp.processEvents()
     sp = tab.split
-    # Categories, on the left: drag its gap left past it, then pull it back out.
-    _drag_gap(qapp, sp, 1, -sp.sizes()[0])
+    # Categories, on the left: push its gap well past it, then drag it back out.
+    _drag_gap(qapp, sp, 1, -sp.sizes()[0] - 100)
     assert not tab.cat_dock.shown and sp.sizes()[0] == VerticalTab.WIDTH
-    _drag_gap(qapp, sp, 1, 260)
+    _drag_gap(qapp, sp, 1, 120)
     assert tab.cat_dock.shown and sp.sizes()[0] >= tab.cat_dock.narrowest()
-    # The editor, on the right, the other way round.
-    _drag_gap(qapp, sp, 2, sp.sizes()[2])
+    # The editor, on the right: drag it to its narrowest. Picking an action there
+    # doesn't push it wider.
+    _drag_gap(qapp, sp, 2, sp.sizes()[2] - tab.dock.minimumSizeHint().width())
+    narrow = sp.sizes()[2]
+    assert tab.dock.shown and narrow == tab.dock.minimumSizeHint().width()
+    tab.editor.show_action(service.index.actions[0].id)
+    qapp.processEvents()
+    assert sp.sizes()[2] == narrow
+    # Then push past it: it docks; drag away from the strip and it's back.
+    _drag_gap(qapp, sp, 2, 200)
     assert not tab.dock.shown and sp.sizes()[2] == VerticalTab.WIDTH
-    _drag_gap(qapp, sp, 2, -500)
+    _drag_gap(qapp, sp, 2, -120)
     assert tab.dock.shown and sp.sizes()[2] >= tab.dock.narrowest()
     tab.close()

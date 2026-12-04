@@ -109,6 +109,16 @@ def scrolled(w: QWidget) -> QScrollArea:
     return area
 
 
+def fit_devices(box: QComboBox) -> None:
+    """A device list sized for a normal name, not the longest one, so a long device name
+    can't make Settings wider. The open list is still wide enough to read every name."""
+    box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+    box.setMinimumContentsLength(28)
+    box.view().setMinimumWidth(box.view().sizeHintForColumn(0) + 24)
+    box.setToolTip(box.currentText())
+    box.currentTextChanged.connect(box.setToolTip)
+
+
 KEY_LIST_HEIGHT = 70
 # The longest section name in the sidebar, so it's wide enough before every page is built
 # (and doesn't widen as they arrive).
@@ -257,7 +267,17 @@ class SettingsDialog(QDialog):
         self._rng = random.SystemRandom()  # sample buttons: OS randomness
         self._player = None
         self.setWindowTitle("Settings")
-        self.resize(920, 680)
+        # Wide enough for every page from the start, since the pages that aren't open yet
+        # are built later and would otherwise widen the window as they arrive. Bigger text
+        # needs more room.
+        from dudecmd.ui.access import TEXT_SIZES, access
+
+        factor = TEXT_SIZES.get(access(self.cfg).get("text_size", "normal"), 1.0)
+        width = round(920 + (factor - 1.0) * 400)
+        screen = (parent.screen() if parent is not None else None) or self.screen()
+        if screen is not None:
+            width = min(width, screen.availableGeometry().width() - 40)
+        self.resize(width, 680)
         outer = QVBoxLayout(self)
         body = QHBoxLayout()
         self.nav = SettingsNav()
@@ -339,13 +359,18 @@ class SettingsDialog(QDialog):
             self._fade.setStartValue(0.0)
             self._fade.setEndValue(1.0)
             self._fade.setEasingCurve(QEasingCurve.Type.OutCubic)
+            # The other pages are built once the fade is done, so it never stutters.
+            self._fade.finished.connect(self._fill.start)
             self._fade.start()
             # Never left invisible, whatever happens to the fade.
             QTimer.singleShot(400, self, self._opaque)
+            return
         self._fill.start()
 
     def _opaque(self) -> None:
         self.setWindowOpacity(1.0)
+        if not self._fill.isActive() and len(self._built) < len(self._builders):
+            self._fill.start()
 
     # -- pages, built as they're needed --
     def build_page(self, row: int) -> None:
@@ -737,6 +762,7 @@ class SettingsDialog(QDialog):
         for d in list_input_devices():
             self.mic.addItem(d.name, d.name)
         self._select(self.mic, self.cfg["audio"]["input_device"])
+        fit_devices(self.mic)
         form.addRow("Microphone", self.mic)
         self.meter = LevelMeter(lambda: self.service.mic.buffer.level if self.service.mic else 0)
         form.addRow("Input level", self.meter)
@@ -755,6 +781,7 @@ class SettingsDialog(QDialog):
         for _i, n in list_output_devices():
             self.speaker.addItem(n, n)
         self._select(self.speaker, self.cfg["audio"]["output_device"])
+        fit_devices(self.speaker)
         form.addRow("Play through", self.speaker)
         bl.addLayout(form)
         bl.addWidget(label("Void Command's voice and sounds play here.", "muted", wrap=True))

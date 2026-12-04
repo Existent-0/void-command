@@ -107,9 +107,8 @@ class AccessPage:
         # -- Voice control --
         box, bl = card(
             "Voice Control",
-            "Enable these settings to enable voice controls within the Void Command "
-            "application, such as toggling between tabs or forcing the application to show "
-            "itself.",
+            "Get around Void Command itself by voice: switch pages, open Settings, or bring "
+            "the window to the front without reaching for the mouse.",
         )
         self.voice_control = QCheckBox("Control Void Command by voice")
         self.voice_control.setChecked(bool(a["voice_control"]))

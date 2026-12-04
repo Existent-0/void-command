@@ -70,7 +70,7 @@ STATS = (
 
 
 def fmt_ms(v: float | None) -> str:
-    return "-" if v is None else f"{v:.0f} ms"
+    return "–" if v is None else f"{v:.0f} ms"
 
 
 def timeline(e: LogEntry) -> list[tuple[str, str]]:
@@ -128,7 +128,7 @@ class Stat(QFrame):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(16, 12, 16, 12)
         lay.setSpacing(2)
-        self.value = label("-", "bigNumber")
+        self.value = label("–", "bigNumber")
         lay.addWidget(label(title, "statTitle"))
         lay.addWidget(self.value)
         if caption:
@@ -473,7 +473,7 @@ class TestTab(QWidget):
             )
             self.s_rate.set(f"{rate:.0f}%", color)
         else:
-            self.s_rate.set("-")
+            self.s_rate.set("–")
         if lat:
             med = statistics.median(lat)
             p90 = lat[min(len(lat) - 1, int(round(0.9 * (len(lat) - 1))))]
@@ -482,7 +482,7 @@ class TestTab(QWidget):
             self.s_max.set(fmt_ms(lat[-1]), self._lat_color(lat[-1]))
         else:
             for s in (self.s_median, self.s_p90, self.s_max):
-                s.set("-")
+                s.set("–")
 
     # -- phrase coach --
     def _coach(self) -> None:

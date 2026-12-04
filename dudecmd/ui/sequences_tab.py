@@ -53,6 +53,7 @@ from dudecmd.ui.widgets.common import (
     EDITOR_NUMBER_W,
     PALETTE,
     FitScroll,
+    empty_hint,
     field_label,
     hline,
     label,
@@ -206,6 +207,7 @@ class SequenceEditor(FitScroll):
         bl.addWidget(label("Sequence Commands", "section"))
         self.phrases = QListWidget()
         self.phrases.setObjectName("phraseList")
+        empty_hint(self.phrases, "No commands yet. Type one below to say this sequence.")
         from dudecmd.ui.widgets import phrase_modes
 
         phrase_modes.install(

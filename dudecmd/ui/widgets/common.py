@@ -38,6 +38,27 @@ def label(text: str = "", name: str | None = None, wrap: bool = False) -> QLabel
     return w
 
 
+def empty_hint(view, text: str) -> QLabel:
+    """A quiet line inside a list while it's empty, so an empty box doesn't look broken.
+    Follows the list's contents on its own."""
+    hint = QLabel(text, view.viewport())
+    hint.setObjectName("emptyHint")
+    hint.move(12, 9)
+
+    def sync(*_args) -> None:
+        try:
+            hint.adjustSize()
+            hint.setVisible(view.model().rowCount() == 0)
+        except RuntimeError:  # the list is being torn down
+            pass
+
+    model = view.model()
+    for sig in (model.rowsInserted, model.rowsRemoved, model.modelReset, model.layoutChanged):
+        sig.connect(sync)
+    sync()
+    return hint
+
+
 FIELD_LABEL_W = 104  # the label column in the Command and Sequence editors
 EDITOR_NUMBER_W = 220  # number boxes in the editors
 

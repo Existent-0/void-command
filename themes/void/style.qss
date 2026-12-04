@@ -328,6 +328,7 @@ QLabel#pathChip {
     padding: 2px 7px;
 }
 QLabel#pathSep { color: {muted}; background: transparent; }
+QLabel#emptyHint { color: {muted}; background: transparent; }
 
 /* Bottom-right corner: referral code and Donate, quiet until hovered */
 QPushButton#statusLink {

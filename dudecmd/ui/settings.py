@@ -344,11 +344,15 @@ class SettingsDialog(QDialog):
         self.meter = LevelMeter(lambda: self.service.mic.buffer.level if self.service.mic else 0)
         form.addRow("Input level", self.meter)
         bl.addLayout(form)
-        cur = self.service.mic.opened_name if self.service.mic else "none"
+        cur = self.service.mic.opened_name if self.service.mic else ""
+        now = (
+            f"The meter shows the microphone in use right now: {cur}."
+            if cur
+            else "No microphone is open yet, so the meter stays still for now."
+        )
         bl.addWidget(
             label(
-                f"The meter shows the microphone in use right now ({cur}). A new choice "
-                "takes effect when you press OK.",
+                f"{now} A new choice takes effect when you press OK.",
                 "muted",
                 wrap=True,
             )
@@ -963,7 +967,7 @@ class SettingsDialog(QDialog):
         self.notice.setChecked(ui.get("show_toggle_notice", True))
         self.backdrops = QCheckBox("Show background images")
         self.backdrops.setChecked(ui.get("backdrops", True))
-        self.open_sections = QCheckBox("Open a page's sections in this sidebar when you click it")
+        self.open_sections = QCheckBox("Show each page's sections in the Settings sidebar")
         self.open_sections.setToolTip(
             "Off: the sections stay tucked away. Click the small arrow next to a page to "
             "open them yourself."

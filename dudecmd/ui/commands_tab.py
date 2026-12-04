@@ -49,6 +49,7 @@ from dudecmd.ui.widgets.common import (
     EDITOR_NUMBER_W,
     PALETTE,
     FitScroll,
+    empty_hint,
     field_label,
     hline,
     label,
@@ -282,6 +283,7 @@ class CommandEditor(FitScroll):
         self.lay.addWidget(label("Commands", "section"))
         self.phrases = QListWidget()
         self.phrases.setObjectName("phraseList")
+        empty_hint(self.phrases, "No commands yet. Type one below, or pick a suggestion.")
         self.phrases.itemChanged.connect(self._edited)
         self.lay.addWidget(self.phrases)
         from dudecmd.ui.widgets import phrase_modes

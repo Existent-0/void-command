@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 from dudecmd.triggers.joystick import trigger_label
-from dudecmd.ui.widgets.common import PALETTE, QtCall, label, row
+from dudecmd.ui.widgets.common import PALETTE, QtCall, empty_hint, label, row
 
 RAW = Qt.ItemDataRole.UserRole
 
@@ -135,6 +135,9 @@ class TriggerList(QWidget):
         self.list = QListWidget()
         self.list.setObjectName("keyList")
         self.list.setFixedHeight(height)
+        self.empty = empty_hint(
+            self.list, f"Not set. Click {add_text.rstrip('…')} to pick a key or button."
+        )
         for t in texts:
             self._add_item(t)
         self.list.currentRowChanged.connect(lambda _r: self._warn())

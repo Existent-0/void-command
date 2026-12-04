@@ -368,7 +368,7 @@ class MainWindow(QMainWindow):
         self.donate_btn.setObjectName("statusLink")
         self.donate_btn.setIcon(coins_icon(18))
         self.donate_btn.setIconSize(QSize(18, 18))
-        self.donate_btn.setToolTip("Donate: if Void Command helps you, you can say thanks")
+        self.donate_btn.setToolTip("Say Thanks")
         self.donate_btn.setAccessibleName("Donate")
         self.donate_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.donate_btn.clicked.connect(self.donate)

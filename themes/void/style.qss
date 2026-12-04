@@ -203,6 +203,7 @@ QToolBar QToolButton { background: transparent; border: 1px solid transparent; }
 QToolBar QToolButton:hover { border-color: {border}; background: {raised}; }
 QToolBar QToolButton:checked { background: {accent_deep}; border-color: {accent}; }
 QStatusBar { background: {surface}; border-top: 1px solid {border}; }
+QStatusBar::item { border: none; }  /* no divider lines between the parts */
 QStatusBar QLabel { color: {muted}; padding: 0 8px; }
 QStatusBar QLabel#statusMessage { color: {text}; padding-left: 16px; }
 

@@ -42,7 +42,6 @@ from dudecmd.service import VoiceService
 from dudecmd.store.commands import (
     ACTION_STEP,
     MAX_ACTIONS,
-    MAX_HOLD_MS,
     MAX_RUNTIME_MS,
     MAX_STEPS,
     WAIT_STEP,
@@ -50,6 +49,7 @@ from dudecmd.store.commands import (
     SequenceStep,
 )
 from dudecmd.ui.commands_tab import ActionPicker
+from dudecmd.ui.timings import HOLD_LIMIT_TEXT, HoldTime
 from dudecmd.ui.widgets.common import (
     EDITOR_NUMBER_W,
     PALETTE,
@@ -61,6 +61,7 @@ from dudecmd.ui.widgets.common import (
 )
 from dudecmd.ui.widgets.reply import ReplyPicker, main_voice_name
 from dudecmd.ui.widgets.resize import BoxGrip, rows_height
+from dudecmd.ui.widgets.rows import set_icon, style_tree
 
 ROLE = Qt.ItemDataRole.UserRole
 SHARE_FILTER = "Void Command sequences (*.json)"
@@ -245,15 +246,19 @@ class SequenceEditor(FitScroll):
         self.steps.currentRowChanged.connect(self._show_step)
         bl.addWidget(self.steps)
         bl.addWidget(BoxGrip(self.steps, "sequence_steps", service.config, 260))
-        self.add_action = QPushButton("+  Add Action…")
+        self.add_action = QPushButton("Add Action…")
         self.add_action.setObjectName("primary")
+        set_icon(self.add_action, "plus")
         self.add_action.clicked.connect(self._add_actions)
-        self.add_wait = QPushButton("+  Add Wait")
+        self.add_wait = QPushButton("Add Wait")
+        set_icon(self.add_wait, "clock")
         self.add_wait.clicked.connect(self._add_wait)
-        self.record = QPushButton("●  Record…")
+        self.record = QPushButton("Record…")
+        set_icon(self.record, "record")
         self.record.setToolTip("Press keys the way you would in the game and turn them into steps.")
         self.record.clicked.connect(self._record)
         self.set_all = QPushButton("Set All Timings…")
+        set_icon(self.set_all, "timings")
         self.set_all.setToolTip("Change the hold and wait times of every step at once.")
         self.set_all.clicked.connect(self._set_all)
         bl.addLayout(row(self.add_action, self.record, self.add_wait, self.set_all))
@@ -268,15 +273,19 @@ class SequenceEditor(FitScroll):
         self.step_title = label("", "section", wrap=True)
         sl.addWidget(self.step_title)
         self.up_btn = QPushButton("Move Up")
+        set_icon(self.up_btn, "arrow-up")
         self.up_btn.setToolTip("Move this step up (Alt+Up)")
         self.up_btn.clicked.connect(lambda: self.move_step(-1))
         self.down_btn = QPushButton("Move Down")
+        set_icon(self.down_btn, "arrow-down")
         self.down_btn.setToolTip("Move this step down (Alt+Down)")
         self.down_btn.clicked.connect(lambda: self.move_step(1))
         self.dup = QPushButton("Duplicate")
+        set_icon(self.dup, "copy")
         self.dup.setToolTip("Add a copy right after it (Ctrl+D)")
         self.dup.clicked.connect(self._duplicate)
         self.del_step = QPushButton("Remove")
+        set_icon(self.del_step, "trash")
         self.del_step.setToolTip("Remove this step (Delete)")
         self.del_step.clicked.connect(self._remove_step)
         sl.addLayout(row(self.up_btn, self.down_btn, self.dup, self.del_step))
@@ -305,12 +314,8 @@ class SequenceEditor(FitScroll):
         self.goto_btn.setToolTip("Open this action on the Commands page to see its keybinds.")
         self.goto_btn.clicked.connect(self._goto_action)
         sl.addLayout(row(self.goto_btn))
-        self.hold = QSpinBox()
+        self.hold = HoldTime()
         self.hold.setFixedWidth(EDITOR_NUMBER_W)
-        self.hold.setRange(0, MAX_HOLD_MS)
-        self.hold.setSingleStep(50)
-        self.hold.setToolTip(f"Up to {MAX_HOLD_MS // 1000} seconds.")
-        self.hold.setSuffix(" ms")
         self.hold.valueChanged.connect(self._hold_changed)
         self.hold_row = QWidget()
         h = QHBoxLayout(self.hold_row)
@@ -533,8 +538,8 @@ class SequenceEditor(FitScroll):
             self.hold.setValue(st.hold_ms or self._hold_default)
             self.hold_row.setVisible(not getattr(self, "simple", False))
             self.press_info.setText(
-                "This action keeps working while the key is held. Choose how long, up to "
-                f"{MAX_HOLD_MS // 1000} seconds."
+                "This action keeps working while the key is held. Choose how long. "
+                + HOLD_LIMIT_TEXT
             )
         elif plan.family == TAP and not plan.is_wheel:
             # A quick tap by default; or hold the key down, like holding W to fly forward.
@@ -545,7 +550,7 @@ class SequenceEditor(FitScroll):
             self.hold_row.setVisible(not getattr(self, "simple", False))
             self.press_info.setText(
                 "Normally a quick tap. To keep the key held down, like holding forward to "
-                f"move, set how long to hold it, up to {MAX_HOLD_MS // 1000} seconds."
+                "move, set how long to hold it. " + HOLD_LIMIT_TEXT
             )
         else:
             self.press_info.setText("How it's pressed: " + plan.press_text())
@@ -836,17 +841,20 @@ class SequencesTab(QWidget):
         head.addLayout(titles, 1)
         head.setSpacing(10)
         self.import_btn = QPushButton("Import")
+        set_icon(self.import_btn, "import")
         self.import_btn.setToolTip(
             "Add sequences from a sequence file someone shared with you. You pick which ones."
         )
         self.import_btn.clicked.connect(lambda: self.import_sequences())
         self.export_btn = QPushButton("Export")
+        set_icon(self.export_btn, "export")
         self.export_btn.setToolTip(
             "Save one or more of your sequences to a file you can share. You pick which ones."
         )
         # A lambda: clicked() passes a "checked" flag that mustn't land in `seqs`.
         self.export_btn.clicked.connect(lambda: self.export_sequences())
-        self.new_btn = QPushButton("+  New Sequence")
+        self.new_btn = QPushButton("New Sequence")
+        set_icon(self.new_btn, "plus")
         self.new_btn.setObjectName("primary")
         self.new_btn.clicked.connect(self.new_sequence)
         for b in (self.import_btn, self.export_btn, self.new_btn):
@@ -859,6 +867,7 @@ class SequencesTab(QWidget):
         ll.setContentsMargins(0, 0, 0, 0)
         self.list = QTreeWidget()
         self.list.setHeaderLabels(["Name", "Sequence Commands", "Steps", "On"])
+        style_tree(self.list)
         self.list.setRootIsDecorated(False)
         self.list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.list.header().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)

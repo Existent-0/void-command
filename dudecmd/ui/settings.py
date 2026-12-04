@@ -46,6 +46,7 @@ from dudecmd.ui.widgets.common import (
     row,
     run_in_thread,
 )
+from dudecmd.ui.widgets.rows import set_icon
 from dudecmd.ui.widgets.triggers import (
     SIDE_BUTTON_WIDTH,
     HotkeyField,
@@ -476,7 +477,8 @@ class SettingsDialog(QDialog):
         # Hear the voice right here, next to where you pick it.
         buttons = []
         for clip, text in SAMPLE_CLIPS:
-            b = QPushButton(f"▶  {text}")
+            b = QPushButton(text)
+            set_icon(b, "play")
             b.setToolTip("Plays one of this voice's lines for that moment, picked at random.")
             b.clicked.connect(lambda _=False, c=clip: self._sample(c))
             buttons.append(b)

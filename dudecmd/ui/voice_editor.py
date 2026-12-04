@@ -34,6 +34,7 @@ from dudecmd.feedback.custom import (
 )
 from dudecmd.feedback.packs import VoicePack
 from dudecmd.ui.widgets.common import PALETTE, label
+from dudecmd.ui.widgets.rows import set_icon
 
 PATH_ROLE = Qt.ItemDataRole.UserRole
 FILTER = f"Audio files ({' '.join(AUDIO_TYPES)})"
@@ -67,7 +68,8 @@ class SlotBox(QFrame):
         add.clicked.connect(self.pick)
         rm = QPushButton("Remove")
         rm.clicked.connect(self.remove)
-        play = QPushButton("▶  Play")
+        play = QPushButton("Play")
+        set_icon(play, "play")
         play.clicked.connect(self.play)
         for b in (add, rm, play):
             b.setFixedWidth(120)

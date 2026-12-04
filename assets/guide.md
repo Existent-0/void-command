@@ -72,7 +72,7 @@ The arrow at the top of the editor tucks it away to the right edge when you need
 
 Each command set uses one of three modes. You can switch between them at any time from the box at the top right of the Commands page, and your commands are always kept.
 
-- **Specific Mapping** starts with an empty list. Use **+ Add Command** to add only the actions you want. Best if you only need a handful of voice commands.
+- **Specific Mapping** starts with an empty list. Use **Add Command** to add only the actions you want. Best if you only need a handful of voice commands.
 - **Standard Mapping** lists every action you already have a keybind for. This is the one most people want.
 - **Total Mapping** lists every action in the game, bound or not.
 
@@ -91,8 +91,8 @@ Some game controls are toggles: the same key turns something on and then off aga
 
 A sequence presses several actions in order from one command. For example, "attack mode" could set weapons, engines and shields to maximum in one go.
 
-- Click **+ New Sequence**, give it a name and a command, then use **+ Add Action** to add steps, or **Record** to press the keys yourself.
-- **+ Add Wait** adds a pause between steps.
+- Click **New Sequence**, give it a name and a command, then use **Add Action** to add steps, or **Record** to press the keys yourself.
+- **Add Wait** adds a pause between steps.
 - Click a step to see its settings, with **Move Up**, **Move Down**, **Duplicate** and **Remove** right above them. Right-clicking a step gives you the same. You can also drag steps to reorder them.
 - **Set All Timings** changes every step at once: how long each key is held, the wait after each one, and how long Wait steps last. Only what you tick changes.
 - Select a step to change how long its key is held and how long Void Command waits before the next step. Any step can hold its key for up to 30 seconds, even one that's normally a quick tap, so you can hold forward to fly for a while. New steps start with the times from **Settings › Preferences**.
@@ -180,7 +180,7 @@ How keys are pressed, which commands ask first, and your own starting times.
 Starting times, used wherever a time hasn't been set by hand:
 
 - **Default hold time:** how long held keys stay down. It starts at the game's own time, which is 350 ms for most holds. Holds never go shorter than the game needs, whatever you pick here. Left at the default, keep-holding actions such as throttle hold for one second.
-- **Default wait time:** the length of a new **+ Add Wait** step in a sequence.
+- **Default wait time:** the length of a new **Add Wait** step in a sequence.
 - **Wait after a key press** and **Wait after a hold:** the pause after each action in a sequence before the next step starts.
 
 Smaller wait times may result in faster execution, but may result in failures under sub-optimal performance.

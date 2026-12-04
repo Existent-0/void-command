@@ -537,3 +537,42 @@ def test_step_buttons_sit_with_the_selected_step(qapp, service):
     assert not ed.up_btn.isEnabled() and ed.down_btn.isEnabled()
     assert ed.step_box.isAncestorOf(ed.del_step) and ed.step_box.isAncestorOf(ed.up_btn)
     assert ed.set_all.isEnabled()
+
+
+def test_hold_time_ms_or_seconds(qapp):
+    from dudecmd.ui.timings import hold_box
+
+    box = hold_box(0)
+    assert box.value() == 0 and box.spin.text() == "Quick tap" and not box.seconds()
+    seen = []
+    box.valueChanged.connect(seen.append)
+    box.setValue(1250)
+    assert box.value() == 1250 and box.spin.text() == "1250" and not box.seconds()
+    box.setValue(1500)  # whole tenths of a second show as seconds
+    assert box.seconds() and box.spin.text() == "1.5"
+    # Switching units keeps the same time.
+    box.set_unit("ms")
+    assert box.value() == 1500 and box.spin.text() == "1500"
+    box.set_unit("s")
+    assert box.value() == 1500 and box.spin.value() == 1.5
+    box.spin.setValue(2.25)
+    assert box.value() == 2250 and seen[-1] == 2250
+    # Typing a unit works whatever unit is showing.
+    assert box.spin.valueFromText("3s") == 3.0
+    assert box.spin.valueFromText("2500 ms") == 2.5
+    box.set_unit("ms")
+    assert box.spin.valueFromText("2s") == 2000
+    assert box.spin.valueFromText("750") == 750
+    # Never past the limit, in either unit.
+    box.setValue(99_999)
+    assert box.value() == 30_000
+    box.set_unit("s")
+    assert box.spin.maximum() == 30.0
+    # A whole number of tenths of a second starts out in seconds.
+    assert hold_box(2000).seconds() and not hold_box(1250).seconds()
+    # Clicking the unit flips it, and from then on it stays as the user left it.
+    box = hold_box(2000)
+    box.unit.click()
+    assert not box.seconds() and box.spin.text() == "2000"
+    box.setValue(3000)
+    assert not box.seconds() and box.value() == 3000

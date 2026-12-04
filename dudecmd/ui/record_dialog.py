@@ -26,16 +26,15 @@ from dudecmd.service import VoiceService
 from dudecmd.system.events import HookEvent, SystemProblem
 from dudecmd.ui.timings import SetAllDialog, hold_box, pause_box
 from dudecmd.ui.widgets.common import PALETTE, label, row
+from dudecmd.ui.widgets.rows import set_icon, style_tree
 
 INTRO = (
-    "Press Start, then press your keys the way you would in the game. You can switch to "
-    "Star Citizen while it records. Each key shows up below as you press it. Come back and "
-    "press Stop when you're done, then fine-tune how long each key is held and the wait "
-    "after it. Right-click a press to remove it."
+    "Hit Start and press your keys like you would in the game. You can switch over to Star "
+    "Citizen while it records. Come back and hit Stop when you're done."
 )
+AFTER = "Change any time below, or right-click a key you didn't mean to press."
 OVERLAP_NOTE = (
-    "Steps run one after another, so keys you held at the same time will be pressed one "
-    "after the other."
+    "Keys you held down together will be pressed one after the other, since steps run in order."
 )
 
 
@@ -72,6 +71,7 @@ class RecordDialog(QDialog):
         self.list = QTreeWidget()
         self.list.setHeaderLabels(["Key", "Hold for", "Then wait", "Action"])
         self.list.setRootIsDecorated(False)
+        style_tree(self.list, keys=0)
         self.list.setSelectionMode(QTreeWidget.SelectionMode.ExtendedSelection)
         self.list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.list.customContextMenuRequested.connect(self._menu)
@@ -82,9 +82,9 @@ class RecordDialog(QDialog):
         rm.activated.connect(self.remove_selected)
         h = self.list.header()
         h.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-        for col in (1, 2):
+        for col, width in ((1, 160), (2, 120)):
             h.setSectionResizeMode(col, QHeaderView.ResizeMode.Fixed)
-            h.resizeSection(col, 130)
+            h.resizeSection(col, width)
         h.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
         lay.addWidget(self.list, 1)
         self.note = label("", wrap=True)
@@ -92,6 +92,7 @@ class RecordDialog(QDialog):
         lay.addWidget(self.note)
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
         self.set_all = QPushButton("Set All Timings…")
+        set_icon(self.set_all, "timings")
         self.set_all.setToolTip("Change the hold and wait times of every step at once.")
         self.set_all.setEnabled(False)
         self.set_all.clicked.connect(self._set_all)
@@ -227,15 +228,15 @@ class RecordDialog(QDialog):
             else:
                 it.setText(1, _seconds(r.press.held_ms) if r.hold_ms else "tap")
                 it.setText(2, "" if i == last else _seconds(r.delay_after_ms))
-                it.setText(3, "Not bound in Star Citizen, skipped")
+                it.setText(3, "Not bound in Star Citizen, so it's left out")
                 for col in range(4):
                     it.setForeground(col, _color(muted))
         usable = sum(r.usable for r in self.recorded)
         notes = []
         if not self.recorded:
-            self.status.setText("Nothing was recorded. Press Start and try again.")
+            self.status.setText("Nothing was recorded. Hit Start and try again.")
         else:
-            self.status.setText(f"{usable} of {len(self.recorded)} presses can become steps.")
+            self.status.setText(f"{usable} of {len(self.recorded)} keys can become steps. {AFTER}")
         if any(r.overlapped for r in self.recorded):
             notes.append(OVERLAP_NOTE)
         if usable > self.room:

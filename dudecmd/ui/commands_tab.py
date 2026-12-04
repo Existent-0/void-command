@@ -8,7 +8,7 @@ Two ways to work, chosen per command set:
 
 from __future__ import annotations
 
-from PySide6.QtCore import QRect, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics, QPainter
 from PySide6.QtWidgets import (
     QAbstractButton,
@@ -60,6 +60,7 @@ from dudecmd.ui.widgets.common import (
 )
 from dudecmd.ui.widgets.reply import ReplyPicker, main_voice_name
 from dudecmd.ui.widgets.resize import BoxGrip
+from dudecmd.ui.widgets.rows import KeycapLabel, set_icon, style_tree, theme_icon
 
 STATUS_TEXT = {
     STATUS_READY: "Ready",
@@ -182,6 +183,7 @@ class ActionPicker(QDialog):
         self.tree.header().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         self.tree.setColumnWidth(0, 330)
         self.tree.setColumnWidth(1, 220)
+        style_tree(self.tree, binds=1, status=2)
         self.tree.itemDoubleClicked.connect(lambda it, _c: self._double(it))
         lay.addWidget(self.tree, 1)
         buttons = QDialogButtonBox()
@@ -269,8 +271,7 @@ class CommandEditor(FitScroll):
         self.title = label("", "title", wrap=True)
         self.path = label("", "muted", wrap=True)
         self.status = label("", wrap=True)
-        self.binds = label("", "badge", wrap=True)
-        self.binds.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.binds = KeycapLabel()  # the action's binds, as keycaps
         self.empty = label(
             "Pick an action on the left to give it voice commands.", "muted", wrap=True
         )
@@ -434,8 +435,8 @@ class CommandEditor(FitScroll):
                 f"<span style='color:{status_color(a.status)}'>● {st}</span>"
                 f"<span style='color:{PALETTE['muted']}'>{tip}</span>"
             )
-            binds = [badge(b, self.service.index.devices) for b in a.binds]
-            self.binds.setText("\n".join(binds) if binds else "No binds")
+            self.binds.set_binds([badge(b, self.service.index.devices) for b in a.binds])
+            self.binds.setVisible(True)
         toggle = is_toggle(a, cmd)
         show_notice = toggle and self.service.config["ui"].get("show_toggle_notice", True)
         self.notice.setVisible(bool(show_notice))
@@ -911,8 +912,9 @@ class CommandsTab(QWidget):
             "Total: every action in the game.\nYour commands are kept either way."
         )
         self.mode_pick.currentIndexChanged.connect(self._mode_changed)
-        self.add_btn = QPushButton("+  Add Command")
+        self.add_btn = QPushButton("Add Command")
         self.add_btn.setObjectName("primary")
+        set_icon(self.add_btn, "plus")
         self.add_btn.clicked.connect(self.add_commands)
         top = QHBoxLayout()
         top.setSpacing(12)
@@ -946,6 +948,7 @@ class CommandsTab(QWidget):
         self.categories.itemSelectionChanged.connect(self.refresh)
         self.categories.setRootIsDecorated(False)
         self.categories.setMinimumWidth(200)
+        style_tree(self.categories)
 
         # Two ways to list the categories: grouped by what they're for, or as in the game.
         self.view = ui.get("category_view", CATEGORIZED)
@@ -976,6 +979,11 @@ class CommandsTab(QWidget):
         cbl.setContentsMargins(0, 0, 0, 0)
         cbl.setSpacing(0)
         cbl.addLayout(views)
+        # Room that keeps the two header rows (Category | Voiced and Action | Binds | ...)
+        # on one line, whatever sits above each list. See _align_headers.
+        self._cat_gap = QWidget()
+        self._cat_gap.setFixedHeight(0)
+        cbl.addWidget(self._cat_gap)
         cbl.addWidget(self.categories, 1)
         self.cat_dock = SideDock(cat_body, "Categories", "left")
         self.cat_dock.toggled.connect(self._cat_dock_toggled)
@@ -986,7 +994,8 @@ class CommandsTab(QWidget):
         cl.setContentsMargins(0, 0, 0, 0)
         cl.setSpacing(6)
         self.search = QLineEdit()
-        self.search.setPlaceholderText("\U0001f50d  Search actions and commands…")
+        self.search.setPlaceholderText("Search actions and commands…")
+        self.search.addAction(theme_icon("search"), QLineEdit.ActionPosition.LeadingPosition)
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self.refresh)
         self.count_label = label("", "muted")
@@ -1002,6 +1011,7 @@ class CommandsTab(QWidget):
         self.actions.setRootIsDecorated(True)
         self.actions.setUniformRowHeights(True)
         self.actions.setIndentation(14)
+        style_tree(self.actions, binds=1, status=2)
         h = self.actions.header()
         # The action name takes whatever room is left, so every column always fits and
         # there's never a sideways scroll bar. The other columns can be dragged wider.
@@ -1024,6 +1034,9 @@ class CommandsTab(QWidget):
         self.empty.setMargin(30)
         # The list and the empty message take the same space, so the search bar and the
         # filters stay pinned to the top whichever one shows.
+        self._act_gap = QWidget()
+        self._act_gap.setFixedHeight(0)
+        cl.addWidget(self._act_gap)
         cl.addWidget(self.actions, 1)
         cl.addWidget(self.empty, 1)
 
@@ -1053,8 +1066,42 @@ class CommandsTab(QWidget):
                 420 if self.dock.shown else strip,
             ]
         )
+        self._watch_layout()
         if fill:
             self.reload()
+
+    # -- the two header rows stay level --
+    def _watch_layout(self) -> None:
+        for w in (self.categories, self.actions, self.filters, self.cat_dock):
+            w.installEventFilter(self)
+
+    def eventFilter(self, obj, event):  # noqa: N802 - Qt override
+        if event.type() in (QEvent.Type.Resize, QEvent.Type.Move, QEvent.Type.Show):
+            QTimer.singleShot(0, self._align_headers)
+        return super().eventFilter(obj, event)
+
+    def _align_headers(self) -> None:
+        """Pad whichever list starts higher, so its header lines up with the other's.
+
+        Measured at the top of each spacer, which only depends on what's above it (never
+        on its own height), so the padding settles at once instead of feeding back."""
+        if not (self.categories.isVisible() and self.actions.isVisible()):
+            return
+
+        def header_top(gap: QWidget, tree: QTreeWidget) -> int:
+            """Where the header would be with no padding: the spacer's top, the layout's
+            spacing after it, and where the header sits inside its list."""
+            spacing = max(0, gap.parentWidget().layout().spacing())
+            inside = tree.header().mapTo(tree, QPoint(0, 0)).y()
+            return gap.mapTo(self, QPoint(0, 0)).y() + spacing + inside
+
+        top_c = header_top(self._cat_gap, self.categories)
+        top_a = header_top(self._act_gap, self.actions)
+        cat = min(120, max(0, top_a - top_c))  # capped, in case of a mid-layout reading
+        act = min(120, max(0, top_c - top_a))
+        if (cat, act) != (self._cat_gap.height(), self._act_gap.height()):
+            self._cat_gap.setFixedHeight(cat)
+            self._act_gap.setFixedHeight(act)
 
     def _dock_toggled(self, shown: bool) -> None:
         self.service.config["ui"]["editor_hidden"] = not shown
@@ -1310,7 +1357,7 @@ class CommandsTab(QWidget):
             )
         elif self.service.commands.mode == SPECIFIC and total == 0:
             msg = (
-                "No commands yet.\nClick “+ Add Command” to pick the game actions you want "
+                "No commands yet.\nClick “Add Command” to pick the game actions you want "
                 "to control by voice."
             )
         elif shown == 0:

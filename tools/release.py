@@ -62,7 +62,10 @@ def release_blockers(version: str = __version__) -> list[str]:
 
     out = []
     if int(version.split(".")[0]) >= 1 and not dudecmd.donations_ready():
-        out.append("Set DONATE_URL in dudecmd/__init__.py (your PayPal link) before 1.0.")
+        out.append(
+            "Set DONATE_URL in dudecmd/__init__.py to your Ko-fi page "
+            "(https://ko-fi.com/yourname) before 1.0."
+        )
     return out
 
 

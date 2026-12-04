@@ -716,7 +716,11 @@ def test_referral_and_donate_in_the_corner(service, qapp, monkeypatch):
     monkeypatch.setattr(dudecmd, "DONATE_URL", "")
     w.donate_btn.click()
     assert opened == [] and "aren't set up" in w.message_label.text()
-    monkeypatch.setattr(dudecmd, "DONATE_URL", "https://www.paypal.com/donate/?x")
+    monkeypatch.setattr(dudecmd, "DONATE_URL", "https://ko-fi.com/voidcommand")
     w.donate()
-    assert opened == ["https://www.paypal.com/donate/?x"]
+    assert opened == ["https://ko-fi.com/voidcommand"]
+    # Only a Ko-fi page counts.
+    for wrong in ("https://www.paypal.com/donate/?x", "https://ko-fi.com/", "ko-fi.com/me"):
+        monkeypatch.setattr(dudecmd, "DONATE_URL", wrong)
+        assert not dudecmd.donations_ready()
     w.close()

@@ -69,6 +69,7 @@ class Theme:
     def stylesheet(self) -> str:
         values = {
             **self.palette,
+            **derived_colors(self.palette),
             "font": self.font,
             "title_font": self.title_font,
             "images": (self.folder / "images").as_posix() if self.folder else "",
@@ -76,6 +77,25 @@ class Theme:
             "font_size": str(self.font_size),
         }
         return re.sub(r"\{(\w+)\}", lambda m: values.get(m.group(1), m.group(0)), self.qss)
+
+
+def _mix(a: str, b: str, t: float) -> str:
+    """The colour t of the way from a to b (hex)."""
+    ca = [int(a[i : i + 2], 16) for i in (1, 3, 5)]
+    cb = [int(b[i : i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(x + (y - x) * t):02X}" for x, y in zip(ca, cb, strict=True))
+
+
+def derived_colors(p: dict[str, str]) -> dict[str, str]:
+    """Shades the stylesheet uses that follow from the palette, so a palette change
+    (or high contrast) carries through."""
+    a = p.get("accent", "#7851A9")
+    r, g, b = (int(a[i : i + 2], 16) for i in (1, 3, 5))
+    return {
+        "accent_tint": f"rgba({r}, {g}, {b}, 0.30)",  # a selected row
+        "hairline": _mix(p.get("surface", "#17141F"), p.get("border", "#2F2840"), 0.45),
+        "faint": _mix(p.get("muted", "#9D96AE"), p.get("surface", "#17141F"), 0.35),
+    }
 
 
 FALLBACK_PALETTE = {

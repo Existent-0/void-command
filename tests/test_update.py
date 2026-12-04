@@ -396,7 +396,7 @@ def test_version_1_needs_the_donation_link(monkeypatch):
     monkeypatch.setattr(dudecmd, "DONATE_URL", "")
     assert tool.release_blockers("0.10.0") == []
     assert "DONATE_URL" in tool.release_blockers("1.0.0")[0]
-    monkeypatch.setattr(dudecmd, "DONATE_URL", "https://www.paypal.com/donate/?x")
+    monkeypatch.setattr(dudecmd, "DONATE_URL", "https://ko-fi.com/voidcommand")
     assert tool.release_blockers("1.0.0") == []
 
 

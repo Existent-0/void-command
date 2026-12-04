@@ -35,6 +35,7 @@ from dudecmd.ui.settings import SettingsDialog
 from dudecmd.ui.test_tab import TestTab, fmt_ms
 from dudecmd.ui.tray import STATE_COLORS, Tray
 from dudecmd.ui.widgets.common import PALETTE, Dot
+from dudecmd.ui.widgets.rows import set_icon
 
 PAGES = ("Commands", "Sequences", "Diagnostics")
 LOGO_SIZE = 54  # the black hole, top left: big enough to see what it is
@@ -294,16 +295,19 @@ class MainWindow(QMainWindow):
 
         self.reload_btn = QPushButton("Refresh Binds")
         self.reload_btn.setObjectName("navAction")
+        set_icon(self.reload_btn, "refresh")
         self.reload_btn.setToolTip("Read your keybinds from Star Citizen again (F5)")
         self.reload_btn.clicked.connect(self.service.reload_binds)
         self._shortcut("Refresh Binds", self.service.reload_binds, "F5")
         self.mute_btn = QPushButton("Mute")
         self.mute_btn.setObjectName("navMute")
+        set_icon(self.mute_btn, "mic")
         self.mute_btn.setCheckable(True)
         self.mute_btn.setToolTip("Ignore push-to-talk until you unmute")
         self.mute_btn.toggled.connect(self.set_muted)
         self.settings_btn = QPushButton("Settings")
         self.settings_btn.setObjectName("navAction")
+        set_icon(self.settings_btn, "settings")
         self.settings_btn.clicked.connect(lambda: self.open_settings())
         self._shortcut("Settings", lambda: self.open_settings(), "Ctrl+,")
         for b in (self.reload_btn, self.mute_btn, self.settings_btn):

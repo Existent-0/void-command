@@ -152,7 +152,13 @@ def stylesheet(theme, config: dict) -> str:
     if a.get("focus_outline") or high_contrast(config):
         extra += EXTRA_FOCUS
     if extra:
-        values = {**t.palette, "focus": t.palette.get("warning", "#FFD050")}
+        from dudecmd.ui.theme import derived_colors
+
+        values = {
+            **t.palette,
+            **derived_colors(t.palette),
+            "focus": t.palette.get("warning", "#FFD050"),
+        }
         qss += re.sub(r"\{(\w+)\}", lambda m: values.get(m.group(1), m.group(0)), extra)
     return qss
 
@@ -166,6 +172,7 @@ def apply_appearance(app, theme, config: dict) -> None:
     if theme is None:
         return
     t = theme_for(theme, config)
+    install_tooltips(app, config)  # sets the style, which would reset the palette after
     set_palette(t.palette)
     app.setPalette(qt_palette(t.palette))
     factor = TEXT_SIZES.get(access(config).get("text_size", "normal"), 1.0)
@@ -173,7 +180,6 @@ def apply_appearance(app, theme, config: dict) -> None:
     f.setPointSizeF(t.font_size * factor)
     app.setFont(f)
     app.setStyleSheet(stylesheet(theme, config))
-    install_tooltips(app, config)
 
 
 def qt_palette(colors: dict[str, str]):
@@ -226,17 +232,18 @@ def qt_palette(colors: dict[str, str]):
 
 
 def install_tooltips(app, config: dict) -> None:
-    """Slower tooltips, and tooltips that stay until the mouse moves away."""
+    """The app's look on every system (Qt's Fusion style, so Windows 11 doesn't add its
+    own spacing to lists), small uppercase table headers, and the tooltip settings:
+    slower tooltips, and tooltips that stay until the mouse moves away."""
     from PySide6.QtCore import QEvent, QObject
-    from PySide6.QtWidgets import QProxyStyle, QStyle, QToolTip
+    from PySide6.QtGui import QFont
+    from PySide6.QtWidgets import QProxyStyle, QStyle, QStyleOptionHeader, QToolTip
 
     a = access(config)
     delay = TOOLTIP_DELAYS.get(a.get("tooltip_delay", "normal"), 700)
     stay = bool(a.get("tooltips_stay"))
     state = getattr(app, "_access_tooltips", None)
     if state is None:
-        if delay == TOOLTIP_DELAYS["normal"] and not stay:
-            return  # nothing to change: don't touch the style at all
 
         class Style(QProxyStyle):
             delay = 700
@@ -245,6 +252,23 @@ def install_tooltips(app, config: dict) -> None:
                 if hint == QStyle.StyleHint.SH_ToolTip_WakeUpDelay:
                     return self.delay
                 return super().styleHint(hint, option, widget, data)
+
+            def drawControl(self, element, option, painter, widget=None):  # noqa: N802
+                if element == QStyle.ControlElement.CE_HeaderLabel and isinstance(
+                    option, QStyleOptionHeader
+                ):
+                    option = QStyleOptionHeader(option)
+                    option.text = option.text.upper()
+                    f = QFont(painter.font())
+                    f.setPointSizeF(max(7.0, f.pointSizeF() - 1.5))
+                    f.setBold(True)
+                    f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 0.7)
+                    painter.save()
+                    painter.setFont(f)
+                    super().drawControl(element, option, painter, widget)
+                    painter.restore()
+                    return
+                super().drawControl(element, option, painter, widget)
 
         class Filter(QObject):
             stay = False
@@ -257,7 +281,7 @@ def install_tooltips(app, config: dict) -> None:
                         return True
                 return False
 
-        style = Style(app.style().name()) if app.style() else Style()
+        style = Style("Fusion")
         app.setStyle(style)
         filt = Filter(app)
         app.installEventFilter(filt)

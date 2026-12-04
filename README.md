@@ -1,28 +1,43 @@
 # Void Command
 
-Push-to-talk voice commands for Star Citizen. Hold a key, say "landing gear", let go, and Void Command presses the bind for you, using **your own** keybinds from the game. It runs offline on your PC.
+Voice commands for Star Citizen. Hold your push-to-talk key, say "landing gear", let go, and Void Command presses the right key for you. It works from your own keybinds, so there's nothing to set up twice and nothing to keep in sync.
+
+Runs on Windows and Linux. Speech recognition happens on your PC, offline.
 
 **New to Star Citizen?** Use my referral code **`STAR-KPRV-4SN6`** when you sign up.
 
-> Void Command is an unofficial fan-made tool, not affiliated with or endorsed by Cloud Imperium Games or Roberts Space Industries. Star Citizen® is a trademark of Cloud Imperium Rights LLC.
+> Void Command is an unofficial fan-made tool. It isn't affiliated with or endorsed by Cloud Imperium Games or Roberts Space Industries. Star Citizen® is a trademark of Cloud Imperium Rights LLC.
 
-## Install
+## Download
 
-1. Download `VoidCommand-Setup-<version>.exe` from the [latest release](../../releases/latest). It's the only file you need.
-2. Run it. No administrator rights are needed; it installs for your Windows account only.
-3. Windows may say **"Windows protected your PC"**, because the app isn't code-signed. Click **More info → Run anyway**. To check the download first, compare its SHA-256 with `SHA256SUMS.txt` on the release page:
+Grab the file for your system from the [latest release](../../releases/latest):
 
-   ```powershell
-   Get-FileHash .\VoidCommand-Setup-0.11.0.exe
-   ```
+| System | File | What to do |
+|---|---|---|
+| Windows 10 or 11 (64-bit) | `VoidCommand-Setup-<version>.exe` | Run it. That's the whole install. |
+| Linux (64-bit) | `VoidCommand-<version>-x86_64.AppImage` | Do the one-time [Linux Setup](#linux-setup), then run it. |
 
-Needs Windows 10 or 11 (64-bit) and a microphone. A headset works best.
+You'll also need a microphone. A headset works best.
 
-**On Linux**, download `VoidCommand-<version>-x86_64.AppImage` from the same page instead, then do the one-time [Linux Setup](#linux-setup) below. It runs on Fedora, RHEL 9 and newer, Ubuntu 22.04 and newer, and most other 64-bit distros.
+### Windows
 
-## Linux Setup
+1. Download `VoidCommand-Setup-<version>.exe` and run it. It installs for your account only, so it doesn't ask for administrator rights.
+2. Windows may show **"Windows protected your PC"**. That's because the app isn't code-signed yet. Click **More info**, then **Run anyway**.
+3. Void Command opens and walks you through a short setup.
 
-Star Citizen runs on Linux through Wine or Proton (for example with the LUG helper or Lutris), and Void Command runs next to it as a normal Linux app. Linux keeps keyboards and mice private by default, so give your account access once:
+Want to check the download first? Compare its hash with the one in `SHA256SUMS.txt` on the release page:
+
+```powershell
+Get-FileHash .\VoidCommand-Setup-0.11.0.exe
+```
+
+Updates install from inside the app after that, so you only download the installer once.
+
+### Linux Setup
+
+Star Citizen runs on Linux through Wine or Proton (the LUG Helper, Lutris and so on), and Void Command runs alongside it as a normal Linux app. It's built for Fedora, RHEL 9 or newer, Ubuntu 22.04 or newer and most other 64-bit distros.
+
+Linux keeps keyboards and mice private by default, so you need to give your account access once:
 
 1. Add yourself to the `input` group, so Void Command can see your push-to-talk key:
 
@@ -45,67 +60,103 @@ Star Citizen runs on Linux through Wine or Proton (for example with the LUG help
    ./VoidCommand-*.AppImage
    ```
 
-Good to know:
+A few things worth knowing on Linux:
 
-- **Game folder.** Pick the LIVE folder inside your Wine prefix, usually `~/Games/star-citizen/drive_c/Program Files/Roberts Space Industries/StarCitizen/LIVE`. Setup looks in the usual places for you.
-- **Wayland.** Most Wayland desktops don't let apps see which window is in front, so "Only press keys while Star Citizen is the active window" is turned off there. Everything else works the same. On an X11 session it works as on Windows.
-- **Tray icon.** GNOME hides tray icons unless you add the *AppIndicator and KStatusNotifierItem Support* extension. Without it, closing the window quits the app instead of hiding it.
-- **"AppImages require FUSE".** Install FUSE (`sudo dnf install fuse` on Fedora), or run it with `--appimage-extract-and-run`.
-- **Updates.** The app tells you when a new version is out and links to it. Download the new AppImage and replace the old one; your settings and commands stay where they are (`~/.config/VoidCommand`).
+- **Game folder.** Point it at the LIVE folder inside your Wine prefix, usually `~/Games/star-citizen/drive_c/Program Files/Roberts Space Industries/StarCitizen/LIVE`. Setup checks the usual spots for you.
+- **Wayland.** Most Wayland desktops won't tell an app which window is in front, so the "only press keys while Star Citizen is the active window" check is off there. Everything else works the same. On X11 it works just like Windows.
+- **Tray icon.** GNOME hides tray icons unless you add the *AppIndicator and KStatusNotifierItem Support* extension. Without it, closing the window quits the app instead of tucking it away.
+- **"AppImages require FUSE".** Install FUSE (`sudo dnf install fuse` on Fedora), or start it with `--appimage-extract-and-run`.
+- **Updates.** The app lets you know when a new version is out and links to it. Download the new AppImage and replace the old one. Your settings and commands live in `~/.config/VoidCommand` and stay put.
+
+## It reads your binds straight from the game
+
+You don't type in a single key. Point Void Command at your Star Citizen **LIVE** folder once and it reads everything it needs from the game's own files:
+
+- **Every action in the game**, all 750 or so, from `defaultProfile.xml` inside `Data.p4k`.
+- **The names you see in game**, in your game's language, from `global.ini`.
+- **Your own binds**, including anything you've changed or cleared, from your `actionmaps.xml` profile.
+
+Change a bind in the game and Void Command picks it up on its own (or press F5 to refresh right away). It only ever reads these files. It never changes your game install, your profile or your binds.
+
+Because commands are tied to the game action rather than a key, they keep working when you rebind something, and a command set you share with a friend works with their binds too.
+
+## What it does
+
+**Voice commands**
+- Give any action one or more spoken commands: "gear", "landing gear", "drop the gear".
+- Matching is forgiving, so close enough counts. You can make it stricter overall or per command.
+- Start with an empty list and add only what you need (**Specific Mapping**), or see every action in the game and fill in as you go (**Total Mapping**).
+- Push-to-talk on any key, mouse button or joystick/HOTAS button. Or turn on **Open Mic**, with optional wake words like "computer" or "ship".
+- It knows the difference between a tap and a hold. Actions the game wants held are held long enough for the game to register them.
+
+**Sequences**
+- Chain several actions under one command. Say "stealth mode" and it can cut power to weapons, drop shields and kill your lights in one go.
+- Build them step by step, or hit **Record** and just press the keys yourself.
+- Set how long each key is held and how long to wait between steps, in milliseconds or seconds.
+
+**Hearing back from your ship**
+- Spoken replies from five character voices, or simple tones if you'd rather keep it quiet.
+- Make your own voice from any sound clips you like.
+- An in-game overlay shows what it heard and whether it worked, without taking focus from the game.
+
+**Getting it right**
+- The **Diagnostics** page shows what it heard, which command it matched, how sure it was and how long each step took.
+- A phrase coach points out commands that are easy to mix up or hard to recognize, with ideas for better ones.
+- **Test Mode** lets you practise without sending anything to the game.
+
+**Accessibility**
+- Press-to-talk instead of holding, stop listening after a pause, extra time for slower speech, and stutter tolerance.
+- Interface scale, larger text, high contrast, reduced motion and bigger buttons.
+- Visual-only mode with captions, symbols alongside colours, screen reader labels and full keyboard control.
+- Risky actions like Self Destruct and Eject can ask you to say "confirm" first.
 
 ## First start
 
-A short setup walks you through it:
+Setup takes a couple of minutes:
 
-1. **Game folder.** Pick your Star Citizen **LIVE** folder, for example `C:\Program Files\Roberts Space Industries\StarCitizen\LIVE`. Void Command reads your binds from it and never changes anything.
-2. **Microphone.** Pick it and watch the level meter.
-3. **Push-to-talk.** Pick a key, mouse button, or joystick/HOTAS button.
-4. **Speech model.** Standard is right for most PCs. The speed test tells you if Light is better.
-5. **Voice.** Pick who answers you: a character voice, or plain tones.
-6. **Your commands.** Start from a ready set or from scratch, and choose whether to check for updates.
+1. **Game folder.** Pick your Star Citizen **LIVE** folder, for example `C:\Program Files\Roberts Space Industries\StarCitizen\LIVE`.
+2. **Microphone.** Pick it and check the level meter moves when you talk.
+3. **Push-to-talk.** Press the key or button you want to use.
+4. **Speech model.** Standard suits most PCs. A quick speed test tells you if Light is the better fit for yours.
+5. **Voice.** Pick a character voice or plain tones.
+6. **Commands.** Start from a ready-made set or from scratch.
 
-## Using it
-
-- **Commands page:** every action in the game, with its bind. Click one, add a phrase or two ("gear", "landing gear"), done. Suggestions help you pick.
-- **Sequences page:** chain several actions under one phrase ("stealth mode").
-- **Test page:** speak and see what was heard, how close the match was, and how long each step took. Tick **Don't send commands to the game** to practise.
-- **Refresh binds** (F5) after you change binds in the game. Void Command also notices changes on its own.
-- **Settings:** General, Preferences, Game, Keybinds, Audio, Speech Recognition, Vocal Feedback, Overlay and Accessibility.
-- **Accessibility:** press-to-talk instead of holding, stop listening after silence, patient listening, stutter tolerance, voice control of the app, "confirm" for risky commands, keep-holding commands you let go of by voice, per-phrase strict or loose matching, interface scale, text size, high contrast, reduce motion, bigger targets, colour-plus-symbol results, visual-only mode with captions, simple mode, keyboard shortcuts and screen reader names.
-
-Tips: short phrases work best. If a command is misheard, add the misheard words as another phrase.
+There's a short guided tour after that, and the full user guide is always one press of **F1** away.
 
 ## Sharing command sets
 
-Your sets are plain `.json` files in **Documents\Void Command**. Send one to a friend; they use **File → Load…**. Sets name the game action, not the key, so they work with everyone's own binds. If the friend hasn't bound some of those actions, Void Command lists them after loading.
+Command sets are plain `.json` files in **Documents\Void Command** (on Linux, `~/Documents/Void Command`). Send one to a friend and they open it with **File → Open Command Set**. Since sets refer to game actions rather than keys, they work with everyone's own binds. If your friend hasn't bound some of those actions, Void Command tells them which ones.
+
+Sequences can be exported and imported on their own from the Sequences page.
 
 ## Updates
 
-When it starts, Void Command asks GitHub whether a newer version is out (you can turn this off under Settings → General). If there is one, a banner offers it; nothing downloads until you click **Update**. Only the parts that changed are downloaded, usually a few MB, and they're swapped in when Void Command restarts. Your commands and settings are never touched. **Roll back** in Settings → General goes back to the previous version.
+On Windows, Void Command checks GitHub for a new version when it starts. You can turn that off in Settings → General. When there's an update, a banner offers it, and nothing downloads until you say so. It only fetches the parts that changed, usually a few MB, and swaps them in when the app restarts. Your commands and settings are left alone. If you don't like a new version, **Roll Back** in Settings → General takes you back to the previous one.
 
-This check is the only time Void Command goes online.
+Every update is signed, so the app won't install anything that didn't come from this project.
 
 ## Privacy
 
-Speech recognition runs on your PC. Nothing you say is recorded, saved or sent anywhere. Open Mic, if you turn it on, checks audio in memory and throws it away.
+Speech recognition runs on your PC. Nothing you say is recorded, saved or sent anywhere. With Open Mic on, audio is checked in memory and thrown away. The update check above is the only time Void Command goes online.
 
 ## Where things are
 
-| What | Where |
-|---|---|
-| The app | `%LOCALAPPDATA%\Programs\VoidCommand` |
-| Your command sets | `Documents\Void Command` |
-| Settings, logs, cache | `%APPDATA%\VoidCommand` |
-| Downloaded updates and the last backup | `%LOCALAPPDATA%\VoidCommand\updates` |
+| What | Windows | Linux |
+|---|---|---|
+| The app | `%LOCALAPPDATA%\Programs\VoidCommand` | wherever you keep the AppImage |
+| Your command sets | `Documents\Void Command` | `~/Documents/Void Command` |
+| Settings, logs and cache | `%APPDATA%\VoidCommand` | `~/.config/VoidCommand` |
 
-Uninstalling (Windows Settings → Apps) removes the app and downloaded updates and leaves your commands and settings.
+Uninstalling on Windows (Settings → Apps) removes the app and any downloaded updates, and keeps your commands and settings.
 
 ## Troubleshooting
 
-- **Nothing happens in the game:** check that the push-to-talk key is set, that the action has a keyboard or mouse bind, and look at the Diagnostics page. If Star Citizen runs as administrator, Void Command must too.
-- **Action only bound to a joystick:** Star Citizen reads stick buttons straight from the device, so Void Command can't press them. Add a keyboard bind to the same action. Modifier combos like Left Alt + Left Shift + Q or Right Alt + Right Shift + Q give you plenty of spare binds that you never have to press by hand.
-- **Often misheard:** try the Standard or Accurate model, set Sensitivity to Strict, and add alternative phrases.
-- **Logs:** Settings → General → Open log folder.
+- **Nothing happens in the game.** Check that your push-to-talk key is set and that the action has a keyboard or mouse bind, then try the Diagnostics page to see what was heard. If you run Star Citizen as administrator, run Void Command as administrator too.
+- **The action is only bound to a joystick.** Star Citizen reads stick buttons straight from the device, so no app can press them for you. Give the action a keyboard bind as well. Modifier combos like Left Alt + Left Shift + Q make good spare binds, since you'll never need to press them by hand.
+- **It mishears a command.** Try the Standard speech model, add a second way of saying it, or set Sensitivity to Strict. Two or three words usually work better than one.
+- **Logs.** Settings → General → Open Log Folder.
+
+Found a bug or have an idea? [Open an issue](../../issues).
 
 ## For developers
 
@@ -120,8 +171,8 @@ py -3.12 -m venv .venv
 
 On Linux it's the same with `python3.12 -m venv .venv` and `.venv/bin/...`, plus the PortAudio library (`sudo dnf install portaudio`).
 
-**Windows and Linux share all the code** except `dudecmd/system/`, which holds everything that differs: key presses, reading input, the game-window check, folders, start-at-login and so on. `dudecmd/system/__init__.py` lists what the rest of the app can ask for, and `windows.py` and `linux.py` each answer it. So a new feature or fix normally just works on both. Two tests keep it that way: one fails if system-specific code (like `sys.platform` or `winreg`) shows up outside `dudecmd/system/`, and one fails if one side is missing something the other has. GitHub runs every push on both Windows and Linux.
+Windows and Linux share all of the code except `dudecmd/system/`, which holds the parts that differ: pressing keys, reading input, checking the game window, folders, start-at-login and so on. `dudecmd/system/__init__.py` lists what the rest of the app can ask for, and `windows.py` and `linux.py` each provide it. That way a new feature or fix normally works on both without extra effort. Two tests keep it honest: one fails if platform-specific code (like `sys.platform` or `winreg`) turns up outside `dudecmd/system/`, and the other fails if one platform is missing something the other has. Every push is tested on both Windows and Linux.
 
-Tests: `.venv\Scripts\python -m pytest`. Lint: `ruff check .` and `ruff format .`. The design is in [docs/SPEC.md](docs/SPEC.md), updates in [docs/UPDATES.md](docs/UPDATES.md), and making a release in [docs/RELEASING.md](docs/RELEASING.md).
+Tests: `.venv\Scripts\python -m pytest`. Lint: `ruff check .` and `ruff format .`. The design lives in [docs/SPEC.md](docs/SPEC.md), the update system in [docs/UPDATES.md](docs/UPDATES.md), and the release steps in [docs/RELEASING.md](docs/RELEASING.md). Past releases are in [CHANGELOG.md](CHANGELOG.md).
 
-MIT License. Third-party parts keep their own licences; see `THIRD_PARTY_NOTICES.txt` in the install folder.
+Released under the MIT License. Third-party components keep their own licences; see `THIRD_PARTY_NOTICES.txt` in the install folder.

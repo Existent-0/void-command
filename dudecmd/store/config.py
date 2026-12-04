@@ -18,7 +18,7 @@ DEFAULTS: dict = {
         "open_mic": False,  # listen all the time; off unless the user turns it on
         "open_mic_history": False,  # list what Open Mic heard on the Diagnostics page (memory only)
         "wake_enabled": False,  # opt-in: Open Mic needs the wake phrase first
-        "wake_phrase": "",  # Open Mic only acts on what follows this ("computer, landing gear")
+        "wake_phrases": [],  # Open Mic only acts on what follows one ("computer, landing gear")
         "wake_grace_s": 6.0,  # after the wake phrase or a miss, say a command without it
     },
     "recognition": {
@@ -124,6 +124,10 @@ def load_config(path: Path | None = None) -> dict:
     old = b.pop("abort_hotkey", None)  # one abort key before; a list now
     if old and old not in b["abort_hotkeys"]:
         b["abort_hotkeys"].append(old)
+    p = config["push_to_talk"]
+    old = p.pop("wake_phrase", None)  # one wake phrase before; a list now
+    if old and "wake_phrases" not in (saved.get("push_to_talk") or {}):
+        p["wake_phrases"] = clean_wake_phrases([old])
     return config
 
 
@@ -131,8 +135,23 @@ def save_config(config: dict, path: Path | None = None) -> None:
     write_json(path or config_path(), config)
 
 
-def active_wake_phrase(push_to_talk: dict) -> str:
-    """The wake phrase Open Mic should require, or "" when the user hasn't opted in."""
+def clean_wake_phrases(items) -> list[str]:
+    """Tidy wake phrases: spaces squeezed, blanks and repeats (any case) dropped."""
+    out: list[str] = []
+    for item in items or []:
+        phrase = " ".join(str(item).split())
+        if phrase and phrase.lower() not in {o.lower() for o in out}:
+            out.append(phrase)
+    return out
+
+
+def parse_wake_phrases(text: str) -> list[str]:
+    """ "computer, hey ship" as typed in Settings."""
+    return clean_wake_phrases(text.split(","))
+
+
+def active_wake_phrases(push_to_talk: dict) -> list[str]:
+    """The wake phrases Open Mic should listen for, or [] when the user hasn't opted in."""
     if not push_to_talk.get("wake_enabled"):
-        return ""
-    return " ".join(str(push_to_talk.get("wake_phrase") or "").split())
+        return []
+    return clean_wake_phrases(push_to_talk.get("wake_phrases"))

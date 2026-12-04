@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
 
 from dudecmd import system
 from dudecmd.service import VoiceService
+from dudecmd.store.config import parse_wake_phrases
 from dudecmd.store.files import data_root, user_files_root
 from dudecmd.triggers.joystick import trigger_label
 from dudecmd.ui.sets import sets_dir
@@ -748,10 +749,13 @@ class SettingsDialog(QDialog):
         wl = QVBoxLayout(self.wake_box)
         wl.setContentsMargins(0, 0, 0, 0)
         form = form_layout()
-        self.wake = QLineEdit(str(p.get("wake_phrase") or ""))
-        self.wake.setPlaceholderText("Like “computer” or “hey ship”")
-        self.wake.setToolTip("Say this first, then the command: “computer, landing gear”.")
-        form.addRow("Wake phrase", self.wake)
+        self.wake = QLineEdit(", ".join(p.get("wake_phrases") or []))
+        self.wake.setPlaceholderText("Like “computer” or “computer, hey ship”")
+        self.wake.setToolTip(
+            "Say one of these first, then the command: “computer, landing gear”. Separate "
+            "several with commas."
+        )
+        form.addRow("Wake phrases", self.wake)
         self.wake_grace = QSpinBox()
         self.wake_grace.setRange(2, 30)
         self.wake_grace.setSuffix(" s")
@@ -768,7 +772,9 @@ class SettingsDialog(QDialog):
         wl.addWidget(self.wake_warn)
         wl.addWidget(
             label(
-                "With a wake phrase, Open Mic only listens to what comes right after it, "
+                "Add as many wake phrases as you like, separated by commas, and any of them "
+                "works. With a wake phrase, Open Mic only listens to what comes right after "
+                "it, "
                 "so you can say “computer, landing gear” in one go, or say “computer”, wait "
                 "for the tone, then the command. If it doesn't catch the command, just say it "
                 "again within the time above. Commands then use your normal Sensitivity "
@@ -1160,27 +1166,25 @@ class SettingsDialog(QDialog):
         """Warn when the wake phrase is too short or clashes with a command phrase."""
         from dudecmd.matching.normalize import normalize
 
-        wake = normalize(self.wake.text(), ())
+        commands = [
+            normalize(ph, ())
+            for phrases in self.service.commands.phrases().values()
+            for ph in phrases
+        ]
         text = ""
-        if wake:
-            clash = next(
-                (
-                    ph
-                    for phrases in self.service.commands.phrases().values()
-                    for ph in phrases
-                    if normalize(ph, ()) == wake or normalize(ph, ()).startswith(wake + " ")
-                ),
-                None,
-            )
+        for typed in parse_wake_phrases(self.wake.text()):
+            wake = normalize(typed, ())
+            clash = next((c for c in commands if c == wake or c.startswith(wake + " ")), None)
             if clash:
                 text = (
-                    f"⚠ “{clash}” is a command phrase that starts the same way. Pick a "
-                    "wake phrase nothing else starts with."
+                    f"⚠ “{clash}” is a command that starts like “{typed}”. Pick a wake "
+                    "phrase nothing else starts with."
                 )
-            elif len(wake) < 5:
+                break
+            if len(wake) < 5:
                 text = (
-                    "⚠ Very short wake phrases get triggered by accident. Two words, or one "
-                    "longer word, work best."
+                    f"⚠ Very short wake phrases like “{typed}” get triggered by accident. Two "
+                    "words, or one longer word, work best."
                 )
         self.wake_warn.setText(text)
         self.wake_warn.setVisible(bool(text))
@@ -1198,7 +1202,7 @@ class SettingsDialog(QDialog):
             self.open_mic.isChecked() and self.open_mic_history.isChecked()
         )
         c["push_to_talk"]["wake_enabled"] = self.wake_on.isChecked()
-        c["push_to_talk"]["wake_phrase"] = " ".join(self.wake.text().split())
+        c["push_to_talk"]["wake_phrases"] = parse_wake_phrases(self.wake.text())
         c["push_to_talk"]["wake_grace_s"] = float(self.wake_grace.value())
         r = c["recognition"]
         r.pop("use_gpu", None)

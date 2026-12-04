@@ -33,3 +33,14 @@ def split_wake(text: str, wake: str, fillers=DEFAULT_FILLERS) -> tuple[bool, str
     if best < WAKE_MIN_SCORE or fuzz.ratio(words[0], wake_words[0]) < FIRST_WORD_MIN:
         return False, ""
     return True, " ".join(words[best_k:])
+
+
+def split_wake_any(text: str, wakes, fillers=DEFAULT_FILLERS) -> tuple[bool, str]:
+    """split_wake for several wake phrases ("computer", "ship"): whichever was said. Where
+    more than one fits ("ship" and "hey ship"), the one that takes up more of it wins."""
+    best: tuple[bool, str] = (False, "")
+    for wake in wakes:
+        heard, rest = split_wake(text, wake, fillers)
+        if heard and (not best[0] or len(rest) < len(best[1])):
+            best = (True, rest)
+    return best

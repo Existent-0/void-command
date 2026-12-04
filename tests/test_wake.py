@@ -31,7 +31,8 @@ def setup(index, tmp_path, wake="computer", grace=6.0):  # noqa: F811
     p.on_prompt = lambda _text: None
     states = []
     p.on_state = states.append
-    p.wake_phrase, p.wake_grace_s = wake, grace
+    p.wake_phrases = [wake] if isinstance(wake, str) and wake else list(wake or [])
+    p.wake_grace_s = grace
     p.reload_phrases()
     return p, sender, fb, states
 
@@ -110,13 +111,40 @@ def test_without_a_wake_phrase_open_mic_is_unchanged(index, tmp_path):  # noqa: 
 
 
 def test_wake_phrase_is_opt_in():
-    from dudecmd.store.config import DEFAULTS, active_wake_phrase
+    from dudecmd.store.config import DEFAULTS, active_wake_phrases
 
     assert DEFAULTS["push_to_talk"]["wake_enabled"] is False
-    # A phrase typed in but not switched on does nothing; switched on, it's used.
-    assert active_wake_phrase({"wake_enabled": False, "wake_phrase": "computer"}) == ""
-    assert active_wake_phrase({"wake_enabled": True, "wake_phrase": " hey  ship "}) == "hey ship"
-    assert active_wake_phrase({"wake_enabled": True, "wake_phrase": ""}) == ""
+    # Phrases typed in but not switched on do nothing; switched on, they're used.
+    assert active_wake_phrases({"wake_enabled": False, "wake_phrases": ["computer"]}) == []
+    on = {"wake_enabled": True, "wake_phrases": [" hey  ship ", "", "Computer", "computer"]}
+    assert active_wake_phrases(on) == ["hey ship", "Computer"]
+    assert active_wake_phrases({"wake_enabled": True, "wake_phrases": []}) == []
+
+
+def test_several_wake_phrases(index, tmp_path):  # noqa: F811
+    from dudecmd.matching.wake import split_wake_any
+
+    wakes = ["computer", "ship", "hey ship"]
+    assert split_wake_any("Ship, landing gear", wakes) == (True, "landing gear")
+    assert split_wake_any("hey ship landing gear", wakes) == (True, "landing gear")
+    assert split_wake_any("Computer landing gear", wakes) == (True, "landing gear")
+    assert split_wake_any("landing gear", wakes)[0] is False
+    assert split_wake_any("landing gear", [])[0] is False
+    p, sender, _fb, _st = setup(index, tmp_path, wake=["computer", "jarvis"])
+    assert hear(p, "Jarvis, landing gear").kind == EXECUTE
+    assert hear(p, "computer self destruct").kind == EXECUTE
+    assert hear(p, "landing gear").kind != EXECUTE
+
+
+def test_one_saved_wake_phrase_carries_over(tmp_path):
+    import json
+
+    from dudecmd.store.config import load_config
+
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({"push_to_talk": {"wake_phrase": " hey  ship "}}))
+    p = load_config(path)["push_to_talk"]
+    assert p["wake_phrases"] == ["hey ship"] and "wake_phrase" not in p
 
 
 def test_settings_switch_shows_the_wake_fields(qapp, service):  # noqa: F811
@@ -127,12 +155,14 @@ def test_settings_switch_shows_the_wake_fields(qapp, service):  # noqa: F811
     assert not d.wake_on.isChecked() and d.wake_box.isHidden()
     d.wake_on.setChecked(True)
     assert not d.wake_box.isHidden()
-    d.wake.setText("computer")
+    d.wake.setText("computer,  hey ship ,,computer")
     c = d.result_config()["push_to_talk"]
-    assert c["wake_enabled"] is True and c["wake_phrase"] == "computer"
+    assert c["wake_enabled"] is True and c["wake_phrases"] == ["computer", "hey ship"]
+    d.wake.setText("computer, ship")
+    assert "ship" in d.wake_warn.text()  # short one
     d.wake_on.setChecked(False)
     c = d.result_config()["push_to_talk"]
-    assert c["wake_enabled"] is False and c["wake_phrase"] == "computer"  # kept for later
+    assert c["wake_enabled"] is False and c["wake_phrases"] == ["computer", "ship"]  # kept
 
 
 def test_skip_key_works_like_saying_the_wake_phrase(index, tmp_path):  # noqa: F811
@@ -158,7 +188,7 @@ def test_a_quick_push_to_talk_tap_skips_the_wake_phrase(service, monkeypatch):  
 
     woke = []
     monkeypatch.setattr(service.pipeline, "wake_now", lambda: woke.append(1))
-    service.pipeline.wake_phrase = "computer"
+    service.pipeline.wake_phrases = ["computer"]
     service._detector = object()  # Open Mic is on
     monkeypatch.setattr(service, "_open_mic_may_listen", lambda: True)
     clock = [100.0]
@@ -168,6 +198,6 @@ def test_a_quick_push_to_talk_tap_skips_the_wake_phrase(service, monkeypatch):  
     assert service._wake_tap() and woke == [1]
     clock[0] = 101.5  # held for 1.5 s: talking as usual
     assert not service._wake_tap() and woke == [1]
-    service.pipeline.wake_phrase = ""  # no wake phrase: a tap is just a tap
+    service.pipeline.wake_phrases = []  # no wake phrase: a tap is just a tap
     clock[0] = 100.1
     assert not service._wake_tap()

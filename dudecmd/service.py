@@ -16,7 +16,7 @@ from dudecmd import system
 from dudecmd.importer.model import ActionIndex, Bind
 from dudecmd.pipeline import ActivityLog, LogEntry, VoicePipeline
 from dudecmd.store.commands import CommandSet, active_set_path, load_commands, save_commands
-from dudecmd.store.config import active_wake_phrase, save_config
+from dudecmd.store.config import active_wake_phrases, save_config
 
 log = logging.getLogger(__name__)
 
@@ -302,10 +302,10 @@ class VoiceService:
         if self.pipeline is not None:
             pl = self.pipeline
             pl.open_mic_history = bool(p.get("open_mic_history"))
-            wake = active_wake_phrase(p)
+            wake = active_wake_phrases(p)
             pl.wake_grace_s = float(p.get("wake_grace_s") or 6.0)
-            if wake != pl.wake_phrase:
-                pl.wake_phrase = wake
+            if wake != pl.wake_phrases:
+                pl.wake_phrases = wake
                 pl.reload_phrases()  # helps the speech model spell the wake phrase
         end_s = PATIENT_END_S if self.access.get("patient") else None
         if on and (
@@ -342,9 +342,10 @@ class VoiceService:
             return "Paused: voice commands are muted."
         if not self._open_mic_may_listen():
             return "Paused: Star Citizen isn't the active window."
-        wake = active_wake_phrase(self.config["push_to_talk"])
+        wake = active_wake_phrases(self.config["push_to_talk"])
         if wake:
-            return f"Listening. Start with “{wake}”, then say a command."
+            names = " or ".join(f"“{w}”" for w in wake)
+            return f"Listening. Start with {names}, then say a command."
         return "Listening. Say a command."
 
     @property
@@ -488,7 +489,7 @@ class VoiceService:
         anything) skips the wake phrase. Holding it and talking works as always."""
         if time.perf_counter() - getattr(self, "_ptt_down_at", 0.0) > WAKE_TAP_S:
             return False
-        if self._detector is None or self.pipeline is None or not self.pipeline.wake_phrase:
+        if self._detector is None or self.pipeline is None or not self.pipeline.wake_phrases:
             return False
         with self._lock:
             if self.mic is not None and self.mic.buffer.recording:

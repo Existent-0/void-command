@@ -349,8 +349,8 @@ class VoicePipeline:
         self.held: list[KeyInfo] = []  # sticky holds still down
         self._held_lock = threading.Lock()
         self.pending: tuple | None = None  # (Job, expires) waiting for "confirm"
-        # Open Mic wake phrase: only what follows it counts ("computer, landing gear").
-        self.wake_phrase = ""
+        # Open Mic wake phrases: only what follows one counts ("computer, landing gear").
+        self.wake_phrases: list[str] = []
         self.wake_grace_s = 6.0  # after the wake phrase or a miss: no need to say it again
         self._awake_until = 0.0
         self._wake_misses = 0
@@ -377,8 +377,7 @@ class VoicePipeline:
                 phrases[app_id] = list(words)
         self.matcher.set_phrases(phrases, self.commands.phrase_modes())
         if self.engine is not None:
-            wake = [self.wake_phrase] if self.wake_phrase else []
-            self.engine.set_vocabulary(wake + self.commands.phrases_by_use())
+            self.engine.set_vocabulary(self.wake_phrases + self.commands.phrases_by_use())
 
     def _app_phrase_on(self, app_id: str) -> bool:
         if app_id == "app:release":
@@ -507,7 +506,7 @@ class VoicePipeline:
         text = transcript.text
         # With a wake phrase, Open Mic only acts on what's addressed to it, so it can use
         # the normal sensitivity instead of Open Mic's extra-close matching.
-        addressed = open_mic and bool(self.wake_phrase)
+        addressed = open_mic and bool(self.wake_phrases)
         if addressed:
             text = self._after_wake(transcript, t_release)
             if text is None:
@@ -573,10 +572,10 @@ class VoicePipeline:
     # -- Open Mic wake phrase --
     def _after_wake(self, transcript, t_release: float) -> str | None:
         """What to match, or None to ignore this utterance (it wasn't for us)."""
-        from dudecmd.matching.wake import split_wake
+        from dudecmd.matching.wake import split_wake_any
 
         now = time.monotonic()
-        heard, rest = split_wake(transcript.text, self.wake_phrase, self.matcher.fillers)
+        heard, rest = split_wake_any(transcript.text, self.wake_phrases, self.matcher.fillers)
         waiting = self.pending is not None and now < self.pending[1]
         if heard:
             self._wake_misses = 0
@@ -598,7 +597,7 @@ class VoicePipeline:
     def wake_now(self) -> bool:
         """The skip-the-wake-phrase key: listen for a command as if the wake phrase had
         just been said. False when there's no wake phrase to skip."""
-        if not self.wake_phrase:
+        if not self.wake_phrases:
             return False
         self._wake_misses = 0
         self._wake(time.monotonic())

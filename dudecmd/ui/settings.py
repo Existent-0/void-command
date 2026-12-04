@@ -601,11 +601,12 @@ class SettingsDialog(QDialog):
         buttons = []
         for clip, text in SAMPLE_CLIPS:
             b = QPushButton(text)
+            b.setProperty("small", True)
             set_icon(b, "play")
             b.setToolTip("Plays one of this voice's lines for that moment, picked at random.")
             b.clicked.connect(lambda _=False, c=clip: self._sample(c))
             buttons.append(b)
-        form.addRow("Listen", row(*buttons, spacing=8))
+        form.addRow("Listen", row(*buttons, spacing=6))
         # "Didn't catch that" at its own volume (Accessibility): louder or quieter.
         self.repeat_volume = QSlider(Qt.Orientation.Horizontal)
         self.repeat_volume.setRange(0, 100)
@@ -633,7 +634,7 @@ class SettingsDialog(QDialog):
 
         box, bl = card(
             "Custom Voices",
-            "Make a voice from your own recordings or sound clips. It shows up in the Voice list"
+            "Make a voice from your own recordings or sound clips. It shows up with the voices"
             " above and in the Command Editor.",
         )
         self.make_voice = QPushButton("Make a Voice…")
@@ -646,7 +647,9 @@ class SettingsDialog(QDialog):
         self.delete_voice = QPushButton("Delete")
         self.delete_voice.setObjectName("danger")
         self.delete_voice.clicked.connect(self._delete_voice)
-        bl.addLayout(row(self.make_voice, self.edit_voice, self.delete_voice, spacing=8))
+        for b in (self.make_voice, self.edit_voice, self.delete_voice):
+            b.setProperty("small", True)
+        bl.addLayout(row(self.make_voice, self.edit_voice, self.delete_voice, spacing=6))
         self.own_hint = label(
             "Pick one of your voices above to edit or delete it.", "muted", wrap=True
         )

@@ -91,7 +91,7 @@ class ReplyPicker(QWidget):
         self.combo.activated.connect(self._picked)
         top.addWidget(self.combo, 1)
         self.hear = QToolButton()
-        self.hear.setObjectName("tilePlay")
+        self.hear.setObjectName("replyPlay")
         set_icon(self.hear, "play")
         self.hear.setIconSize(QSize(12, 12))
         self.hear.setFixedSize(26, 26)

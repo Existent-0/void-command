@@ -131,20 +131,27 @@ QLabel#modeTitle {
     background: transparent;
 }
 QLabel#modeText { color: {muted}; background: transparent; }
-/* Voice tiles (Settings › Vocal Feedback): the same look as the cards above. */
+/* Voice buttons (Settings › Vocal Feedback): small, named, one picked. */
 QPushButton#voiceTile {
-    background: {background}; border: 1px solid {border}; border-radius: 10px;
+    background: {background}; border: 1px solid {border}; border-radius: 7px;
     padding: 0; text-align: left; min-height: 0;
 }
 QPushButton#voiceTile:hover { border-color: {accent}; }
 QPushButton#voiceTile:pressed { background: {background}; }
-QPushButton#voiceTile:checked { background: {accent_wash}; border: 2px solid {accent_light}; }
-QPushButton#voiceTile:checked QLabel#modeText { color: {text}; }
+QPushButton#voiceTile:checked { background: {accent_wash}; border: 1px solid {accent_light}; }
+QLabel#voiceName { font-family: "{title_font}"; font-size: 9.5pt; color: {text}; background: transparent; }
 QToolButton#tilePlay {
-    background: {raised}; border: 1px solid {border}; border-radius: 13px; padding: 0;
+    background: transparent; border: 1px solid transparent; border-radius: 11px; padding: 0;
 }
 QToolButton#tilePlay:hover { background: {accent_deep}; border-color: {accent_light}; }
 QToolButton#tilePlay:pressed { background: {accent}; }
+QToolButton#replyPlay {
+    background: {raised}; border: 1px solid {border}; border-radius: 13px; padding: 0;
+}
+QToolButton#replyPlay:hover { background: {accent_deep}; border-color: {accent_light}; }
+QToolButton#replyPlay:pressed { background: {accent}; }
+/* Smaller everyday buttons where a page has many (Vocal Feedback). */
+QPushButton[small="true"] { padding: 3px 10px; font-size: 9pt; }
 QLabel#galleryHeading {
     color: {muted}; font-size: 8.5pt; font-weight: 600; letter-spacing: 1px;
     text-transform: uppercase; background: transparent; padding-top: 2px;

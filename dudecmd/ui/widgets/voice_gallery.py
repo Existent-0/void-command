@@ -1,9 +1,8 @@
-"""Picking the voice that answers: every voice as a tile you can see at once, with what it
-sounds like and a play button to hear it, instead of a long dropdown of names.
+"""Picking the voice that answers: every voice as a small named button you can see at
+once, each with a play button to hear it, instead of a long dropdown of names.
 
-Tiles are grouped into characters, tones and the voices you made, and flow into as many
-columns as fit the page, so nothing scrolls inside it. Compact tiles (the setup wizard)
-show just the name, with the description as a tooltip.
+Buttons are grouped into characters, tones and the voices you made, sorted A to Z in each,
+and flow into as many columns as fit, so nothing scrolls inside it.
 """
 
 from __future__ import annotations
@@ -25,9 +24,9 @@ from PySide6.QtWidgets import (
 from dudecmd.ui.widgets.common import label
 from dudecmd.ui.widgets.rows import set_icon
 
-TILE_MIN_W = 180  # narrowest a tile gets before the grid drops a column
-COMPACT_MIN_W = 150
-GAP = 8
+TILE_MIN_W = 128  # narrowest a button gets before the grid drops a column
+MAX_COLS = 5
+GAP = 6
 GROUPS = (("voices", "Characters"), ("tones", "Tones"), ("yours", "Your Voices"))
 
 
@@ -39,78 +38,50 @@ def group_of(pack, is_custom: Callable) -> str:
 
 
 class VoiceTile(QPushButton):
-    """One voice: its name and description, picked by clicking anywhere on it."""
+    """One voice: its name, picked by clicking anywhere on it, and a play button."""
 
     play = Signal(str)
 
-    def __init__(self, name: str, description: str, compact: bool = False, parent=None) -> None:
+    def __init__(self, name: str, description: str = "", parent=None) -> None:
         super().__init__(parent)
         self.name = name
-        self.min_w = COMPACT_MIN_W if compact else TILE_MIN_W
         self.setObjectName("voiceTile")
         self.setCheckable(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(11, 8, 7, 9)
-        lay.setSpacing(8)
-        col = QVBoxLayout()
-        col.setSpacing(2)
-        self.title = label(name, "modeTitle")
-        self.text = label(description, "modeText", wrap=True)
-        self.text.setVisible(not compact)
-        if compact:  # one line: the same height everywhere
-            self.setToolTip(description)
-            self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        for w in (self.title, self.text):
-            w.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-            col.addWidget(w)
-        col.addStretch(1)
-        lay.addLayout(col, 1)
+        lay.setContentsMargins(10, 3, 4, 3)
+        lay.setSpacing(4)
+        self.title = label(name, "voiceName")
+        self.title.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        lay.addWidget(self.title, 1)
         self.listen = QToolButton()
         self.listen.setObjectName("tilePlay")
         set_icon(self.listen, "play")
-        self.listen.setIconSize(QSize(12, 12))
-        self.listen.setFixedSize(26, 26)
+        self.listen.setIconSize(QSize(10, 10))
+        self.listen.setFixedSize(22, 22)
         self.listen.setCursor(Qt.CursorShape.PointingHandCursor)
         self.listen.setToolTip(f"Hear {name}")
         self.listen.setAccessibleName(f"Hear {name}")
         self.listen.clicked.connect(lambda: self.play.emit(self.name))
-        lay.addWidget(
-            self.listen, 0, Qt.AlignmentFlag.AlignVCenter if compact else Qt.AlignmentFlag.AlignTop
-        )
+        lay.addWidget(self.listen, 0, Qt.AlignmentFlag.AlignVCenter)
         self.setAccessibleName(name)
-        self.setAccessibleDescription(description)
-        self.toggled.connect(self._restyle)
-
-    def _restyle(self, _on: bool) -> None:
-        self.text.style().unpolish(self.text)  # the description brightens when picked
-        self.text.style().polish(self.text)
-
-    def hasHeightForWidth(self) -> bool:  # noqa: N802
-        return self.layout().hasHeightForWidth()  # only while the description shows
-
-    def heightForWidth(self, w: int) -> int:  # noqa: N802
-        lay = self.layout()
-        h = lay.totalHeightForWidth(w) if lay.hasHeightForWidth() else -1
-        return h if h > 0 else lay.totalSizeHint().height()
+        if description:
+            self.setAccessibleDescription(description)
 
     def sizeHint(self) -> QSize:  # noqa: N802
-        return QSize(self.min_w, self.heightForWidth(self.min_w))
+        return QSize(TILE_MIN_W, self.layout().totalSizeHint().height())
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802
-        return QSize(self.min_w // 2, self.heightForWidth(self.min_w))
+        return QSize(TILE_MIN_W // 2, self.layout().totalSizeHint().height())
 
 
 class VoiceGallery(QWidget):
     changed = Signal(str)  # the picked voice's name
     play = Signal(str)  # the play button on a tile: hear that voice
 
-    def __init__(self, compact: bool = False, parent=None) -> None:
+    def __init__(self, parent=None) -> None:
         super().__init__(parent)
-        self.compact = compact
-        self._min_w = COMPACT_MIN_W if compact else TILE_MIN_W
-        self._max_cols = 4 if compact else 3
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         self._lay = QVBoxLayout(self)
         self._lay.setContentsMargins(0, 0, 0, 0)
@@ -146,8 +117,8 @@ class VoiceGallery(QWidget):
             grid.setContentsMargins(0, 0, 0, 6)
             grid.setSpacing(GAP)
             tiles = []
-            for pk in grouped[key]:
-                tile = VoiceTile(pk.name, pk.description or "A voice of your own.", self.compact)
+            for pk in sorted(grouped[key], key=lambda p: p.name.casefold()):
+                tile = VoiceTile(pk.name, pk.description)
                 tile.play.connect(self.play)
                 self._group.addButton(tile)
                 self.tiles[pk.name] = tile
@@ -183,8 +154,8 @@ class VoiceGallery(QWidget):
         self._flow()
 
     def _columns(self) -> int:
-        w = self.width() or self._min_w * self._max_cols
-        return max(1, min(self._max_cols, (w + GAP) // (self._min_w + GAP)))
+        w = self.width() or TILE_MIN_W * MAX_COLS
+        return max(1, min(MAX_COLS, (w + GAP) // (TILE_MIN_W + GAP)))
 
     def _flow(self) -> None:
         cols = self._columns()
@@ -196,5 +167,5 @@ class VoiceGallery(QWidget):
                 grid.removeWidget(tile)
             for i, tile in enumerate(tiles):
                 grid.addWidget(tile, i // cols, i % cols)
-            for c in range(self._max_cols):
+            for c in range(MAX_COLS):
                 grid.setColumnStretch(c, 1 if c < cols else 0)

@@ -708,3 +708,36 @@ def test_a_pack_of_ogg_clips_loads_and_plays(tmp_path):
     assert pack.caption(pack.pick("repeat"), "repeat") == "Again?"
     clip = read_clip(pack.pick("confirmed"))
     assert clip.rate == 48_000 and clip.samples.ndim == 1 and clip.samples.size == 24_000
+
+
+def test_voice_gallery_groups_and_sorts_voices():
+    import os
+    from types import SimpleNamespace
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+
+    _app = QApplication.instance() or QApplication([])
+
+    from dudecmd.ui.widgets.voice_gallery import VoiceGallery
+
+    def pack(name, words=True, mine=False):
+        return SimpleNamespace(
+            name=name, description="", captions={"a": "b"} if words else {}, mine=mine
+        )
+
+    g = VoiceGallery()
+    packs = [
+        pack("zed"),
+        pack("Radio", False),
+        pack("Alpha"),
+        pack("Beeps", False),
+        pack("me", mine=True),
+    ]
+    g.set_voices(packs, lambda p: p.mine)
+    groups = [[t.name for t in tiles] for _h, _g, tiles in g._sections]
+    assert groups == [["Alpha", "zed"], ["Beeps", "Radio"], ["me"]]
+    got = []
+    g.changed.connect(got.append)
+    g.set_current("Radio")
+    assert g.current() == "Radio" and got == ["Radio"]

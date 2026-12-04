@@ -220,7 +220,7 @@ Add your Star Citizen LIVE folder, plus PTU if you play it, and choose which one
 
 ### Vocal Feedback
 
-Pick a voice, how loud it is, and when it speaks. Every voice is shown with a short description, grouped into characters, tones and the voices you made, and the play button on each one lets you hear it before you pick it. Each moment has its own switch: when a command is recognized, when a sequence or hold is aborted, when a command isn't understood, and when a command has no keybind. The **Listen** buttons right under the voice play one of its lines for each moment. **"Say again" volume** lets the "didn't catch that" and "no keybind" lines play louder or quieter than the rest, so a miss stands out.
+Pick a voice, how loud it is, and when it speaks. The voices are grouped into characters, tones and the voices you made, A to Z in each, and the play button on each one lets you hear it before you pick it. Each moment has its own switch: when a command is recognized, when a sequence or hold is aborted, when a command isn't understood, and when a command has no keybind. The **Listen** buttons right under the voice play one of its lines for each moment. **"Say again" volume** lets the "didn't catch that" and "no keybind" lines play louder or quieter than the rest, so a miss stands out.
 
 #### Custom Voices
 

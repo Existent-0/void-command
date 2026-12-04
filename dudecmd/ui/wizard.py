@@ -297,7 +297,7 @@ class VoicePage(_Page):
         from dudecmd.ui.widgets.voice_gallery import VoiceGallery
 
         self._packs = {p.name: p for p in discover_packs()}
-        self.pack = VoiceGallery(compact=True)
+        self.pack = VoiceGallery()
         self.pack.set_voices(list(self._packs.values()), is_custom)
         self.pack.set_current(wiz.cfg["feedback"]["pack"], quiet=True)
         self.pack.play.connect(self._hear)

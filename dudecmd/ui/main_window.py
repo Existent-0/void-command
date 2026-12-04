@@ -12,7 +12,6 @@ from PySide6.QtGui import (
     QCloseEvent,
     QColor,
     QFont,
-    QIcon,
     QKeySequence,
     QPainter,
     QPixmap,
@@ -30,7 +29,6 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSizePolicy,
     QStackedWidget,
-    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -39,13 +37,13 @@ from dudecmd import __version__
 from dudecmd.service import VoiceService, is_game_focused
 from dudecmd.store.commands import CommandSet, load_commands
 from dudecmd.ui.commands_tab import CommandsTab
-from dudecmd.ui.icon import icon_pixmap
 from dudecmd.ui.sequences_tab import SequencesTab
 from dudecmd.ui.sets import FILE_FILTER, NewSetDialog, as_set_path, safe_filename, sets_dir
 from dudecmd.ui.settings import SettingsDialog
 from dudecmd.ui.test_tab import TestTab, fmt_ms
 from dudecmd.ui.tray import STATE_COLORS, Tray
 from dudecmd.ui.widgets.common import PALETTE, Dot
+from dudecmd.ui.widgets.logo_menu import LogoMenuButton
 from dudecmd.ui.widgets.rows import set_icon
 
 PAGES = ("Commands", "Sequences", "Diagnostics")
@@ -282,6 +280,11 @@ class MainWindow(QMainWindow):
         self.addAction(a)  # shortcuts work even with the menu closed
         return a
 
+    def _still(self) -> bool:
+        from dudecmd.ui.access import reduce_motion
+
+        return reduce_motion(self.service.config)
+
     def _topbar(self) -> QWidget:
         bar = QFrame()
         bar.setObjectName("topbar")
@@ -315,19 +318,10 @@ class MainWindow(QMainWindow):
         menu.addAction(self._shortcut("Exit", self.quit_app, "Ctrl+Q"))
         # The logo is the menu button: it lights up on hover, and the small arrow beside it
         # says there's a menu behind it.
-        self.file_btn = QToolButton()
+        self.file_btn = LogoMenuButton(LOGO_SIZE, self._still)
         self.file_btn.setObjectName("brandMenu")
-        dpr = self.devicePixelRatioF() or 1.0
-        pm = icon_pixmap(int(LOGO_SIZE * dpr))
-        pm.setDevicePixelRatio(dpr)
-        self.file_btn.setIcon(QIcon(pm))
-        self.file_btn.setIconSize(QSize(LOGO_SIZE, LOGO_SIZE))
         self.file_btn.setFixedHeight(LOGO_SIZE + 4)  # the bar stays as tall as before
-        self.file_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
         self.file_btn.setMenu(menu)
-        self.file_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        self.file_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.file_btn.setToolTip(f"Menu (Void Command {__version__})")
         self.file_btn.setAccessibleName("Menu")
         h.addWidget(self.file_btn, 0, Qt.AlignmentFlag.AlignVCenter)
         h.addWidget(self._divider())

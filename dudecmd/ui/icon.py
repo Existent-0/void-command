@@ -9,6 +9,8 @@ colors the disk by state.
 
 from __future__ import annotations
 
+import math
+
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPen, QPixmap, QRadialGradient
 
@@ -54,8 +56,20 @@ def _disk(p: QPainter, c: QPointF, s: float, color: str, front: bool, small: boo
     p.restore()
 
 
-def paint_icon(p: QPainter, size: float, *, tile: bool = True, bars: str = DISK) -> None:
-    """Draw on a size x size canvas (256-unit design, scaled). `bars`: the disk color."""
+def paint_icon(
+    p: QPainter,
+    size: float,
+    *,
+    tile: bool = True,
+    bars: str = DISK,
+    lit: float = 0.0,
+    ripple: float | None = None,
+) -> None:
+    """Draw on a size x size canvas (256-unit design, scaled). `bars`: the disk color.
+
+    For the menu button's hover: `lit` (0..1) brightens the glow and, when `ripple` (a phase,
+    0..1) is given, fades the still sound waves into ones that ripple outward.
+    """
     s = size / 256.0
     small = size <= 24  # fewer, bolder strokes so it still reads at taskbar size
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -73,7 +87,13 @@ def paint_icon(p: QPainter, size: float, *, tile: bool = True, bars: str = DISK)
 
     # Sound waves on both sides.
     if not small:
-        for r, alpha, width in WAVES:
+        waves = [(r, a * (1 - lit if ripple is not None else 1), w) for r, a, w in WAVES]
+        if ripple is not None:
+            for k in range(3):  # three rings, a third of a cycle apart
+                u = (ripple + k / 3) % 1.0
+                fade = math.sin(math.pi * u) ** 1.5
+                waves.append((80 + 36 * u, 0.85 * fade * lit, 6.0 - 2.0 * u))
+        for r, alpha, width in waves:
             pen = QPen(_color(WAVE, alpha))
             pen.setWidthF(width * s)
             pen.setCapStyle(Qt.PenCapStyle.RoundCap)
@@ -86,7 +106,7 @@ def paint_icon(p: QPainter, size: float, *, tile: bool = True, bars: str = DISK)
     # Glow around the hole.
     p.setPen(Qt.PenStyle.NoPen)
     glow = QRadialGradient(c, HOLE_R * 2.2 * s)
-    glow.setColorAt(0.35, _color(GLOW, 0.7))
+    glow.setColorAt(0.35, _color(GLOW, 0.7 + 0.3 * lit))
     glow.setColorAt(1.0, _color(GLOW, 0.0))
     p.setBrush(glow)
     p.drawEllipse(c, HOLE_R * 2.2 * s, HOLE_R * 2.2 * s)
@@ -107,11 +127,18 @@ def paint_icon(p: QPainter, size: float, *, tile: bool = True, bars: str = DISK)
     _disk(p, c, s, bars, front=True, small=small)
 
 
-def icon_pixmap(size: int, *, tile: bool = True, bars: str = DISK) -> QPixmap:
+def icon_pixmap(
+    size: int,
+    *,
+    tile: bool = True,
+    bars: str = DISK,
+    lit: float = 0.0,
+    ripple: float | None = None,
+) -> QPixmap:
     pm = QPixmap(size, size)
     pm.fill(Qt.GlobalColor.transparent)
     p = QPainter(pm)
-    paint_icon(p, size, tile=tile, bars=bars)
+    paint_icon(p, size, tile=tile, bars=bars, lit=lit, ripple=ripple)
     p.end()
     return pm
 

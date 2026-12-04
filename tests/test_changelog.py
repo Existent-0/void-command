@@ -87,8 +87,8 @@ def _release_tool():
 def test_release_needs_a_changelog_entry_and_the_page_shows_it():
     tool = _release_tool()
     assert any("CHANGELOG.md" in p for p in tool.release_blockers("0.99.0"))
-    notes = tool.release_notes("1.0.0", "owner/repo")
-    assert notes.index("## Download") < notes.index("## What's New in 1.0.0")
+    notes = tool.release_notes(__version__, "owner/repo")
+    assert notes.index("## Download") < notes.index(f"## What's New in {__version__}")
     assert "**Undo and Redo.**" in notes and "owner/repo/blob/main/CHANGELOG.md" in notes
 
 
@@ -101,6 +101,6 @@ def test_release_page_lists_only_the_downloads_with_checksums(tmp_path):
         "VoidCommand-1.0.0-x86_64.AppImage",
         "VoidCommand-Setup-1.0.0.exe",
     ]
-    notes = tool.release_notes("1.0.0", "owner/repo", files)
-    assert notes.index("## What's New in 1.0.0") < notes.index("## Checksums")
+    notes = tool.release_notes(__version__, "owner/repo", files)
+    assert notes.index(f"## What's New in {__version__}") < notes.index("## Checksums")
     assert "  VoidCommand-Setup-1.0.0.exe" in notes and "update.json" not in notes

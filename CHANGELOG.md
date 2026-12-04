@@ -2,9 +2,9 @@
 
 What's new in each version of Void Command, newest first.
 
-## 1.0.0 · December 2026
+## 0.12.0 · December 4, 2026
 
-Void Command 1.0: voice commands for Star Citizen that work from the keybinds you already have.
+A new cast of voices, replies you can pick line by line, and Undo.
 
 ### Highlights
 

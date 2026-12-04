@@ -308,11 +308,44 @@ class SettingsDialog(QDialog):
         self.nav.prepare = self.build_page
         self.nav.currentRowChanged.connect(self._open_page)
         self.nav.setCurrentRow(start)
-        self._fill = QTimer(self)
+        self._fill = QTimer(self)  # started once the window is on screen
         self._fill.setInterval(10)
         self._fill.timeout.connect(self._build_next)
-        self._fill.start()
+        # Windows shows a new window as a blank white box until its first frame is drawn,
+        # and styling the first page takes a moment. So the window stays see-through until
+        # that frame is ready, then fades in.
+        self._shown = False
+        self._fade = None
+        self.setWindowOpacity(0.0)
         self._ready = True
+
+    def showEvent(self, e) -> None:  # noqa: N802 - Qt override
+        super().showEvent(e)
+        if not self._shown:
+            self._shown = True
+            QTimer.singleShot(0, self._reveal)
+
+    def _reveal(self) -> None:
+        from PySide6.QtCore import QEasingCurve, QPropertyAnimation
+
+        from dudecmd.ui.access import reduce_motion
+
+        self.repaint()  # the first frame, drawn now while nobody can see it
+        if reduce_motion(self.cfg):
+            self.setWindowOpacity(1.0)
+        else:
+            self._fade = QPropertyAnimation(self, b"windowOpacity", self)
+            self._fade.setDuration(120)
+            self._fade.setStartValue(0.0)
+            self._fade.setEndValue(1.0)
+            self._fade.setEasingCurve(QEasingCurve.Type.OutCubic)
+            self._fade.start()
+            # Never left invisible, whatever happens to the fade.
+            QTimer.singleShot(400, self, self._opaque)
+        self._fill.start()
+
+    def _opaque(self) -> None:
+        self.setWindowOpacity(1.0)
 
     # -- pages, built as they're needed --
     def build_page(self, row: int) -> None:

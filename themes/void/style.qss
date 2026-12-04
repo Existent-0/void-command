@@ -211,9 +211,9 @@ QLabel#brand {
 }
 QFrame#navDivider { background: {border}; }
 QToolButton#navFile, QPushButton#navTab, QPushButton#navAction, QPushButton#navMute {
-    font-family: "{title_font}"; font-size: 10pt;
+    font-family: "{title_font}"; font-size: 11pt;
     background: transparent; border: 1px solid transparent; border-radius: 6px;
-    padding: 4px 10px; color: {muted};
+    padding: 6px 14px; color: {muted};
 }
 QToolButton#navFile::menu-indicator { image: none; width: 0; }
 QToolButton#navFile:hover, QPushButton#navTab:hover, QPushButton#navAction:hover,

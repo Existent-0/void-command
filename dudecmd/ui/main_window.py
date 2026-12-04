@@ -40,7 +40,7 @@ from dudecmd.ui.widgets.common import PALETTE, Dot
 from dudecmd.ui.widgets.rows import set_icon
 
 PAGES = ("Commands", "Sequences", "Diagnostics")
-LOGO_SIZE = 40  # the black hole, top left: big enough to see what it is
+LOGO_SIZE = 64  # the black hole, top left: big enough to notice, not so big it shouts
 
 
 class Backdrop(QWidget):
@@ -277,8 +277,8 @@ class MainWindow(QMainWindow):
         bar = QFrame()
         bar.setObjectName("topbar")
         h = QHBoxLayout(bar)
-        h.setContentsMargins(14, 4, 12, 4)
-        h.setSpacing(4)
+        h.setContentsMargins(16, 3, 12, 3)
+        h.setSpacing(6)
 
         logo = QLabel()
         logo.setObjectName("brandLogo")
@@ -290,24 +290,24 @@ class MainWindow(QMainWindow):
         logo.setToolTip(f"Void Command {__version__}")
         logo.setAccessibleName("Void Command")
         h.addWidget(logo, 0, Qt.AlignmentFlag.AlignVCenter)
-        h.addSpacing(16)
+        h.addSpacing(22)
 
         menu = QMenu(self)
         # A text box that has the keyboard keeps Ctrl+Z for its own typing.
         self.undo_action = self._shortcut("Undo", self.history.undo, "Ctrl+Z")
         self.redo_action = self._shortcut("Redo", self.history.redo, "Ctrl+Y")
         self.redo_action.setShortcuts([QKeySequence("Ctrl+Y"), QKeySequence("Ctrl+Shift+Z")])
-        menu.addAction(self.undo_action)
-        menu.addAction(self.redo_action)
         self.history.changed.connect(self._show_undo)
         self._show_undo()
-        menu.addSeparator()
         menu.addAction(self._shortcut("New Command Set…", self.new_set, "Ctrl+N"))
         menu.addAction(self._shortcut("Open Command Set…", self.open_set, "Ctrl+O"))
         menu.addSeparator()
         menu.addAction(self._shortcut("Save", self.save, "Ctrl+S"))
         menu.addAction(self._shortcut("Save As…", self.save_as, "Ctrl+Shift+S"))
         menu.addAction(self._shortcut("Export a Copy…", self.export_set))
+        menu.addSeparator()
+        menu.addAction(self.undo_action)
+        menu.addAction(self.redo_action)
         menu.addSeparator()
         menu.addAction(self._shortcut("Quick Search…", self.quick_search, "Ctrl+K"))
         menu.addAction(self._shortcut("User Guide", self.user_guide, "F1"))

@@ -524,12 +524,12 @@ def _drag_gap(qapp, sp, gap, dx, steps=6):
     send(QEvent.Type.MouseButtonRelease, dx, Qt.MouseButton.NoButton)
 
 
-def test_sequence_panels_stop_at_their_narrowest_then_dock(service, qapp):
-    """Dragging stops a panel at its narrowest; pushing well past that docks it. Dragging
-    away from a strip brings the panel back. One panel always stays open."""
+def test_sequence_panels_stop_at_their_narrowest_and_dock_by_arrow(service, qapp):
+    """Dragging stops a panel at its narrowest, however far you push; only its arrow docks
+    it. Dragging away from a strip brings the panel back. One panel always stays open."""
     from dudecmd.ui.bridge import Bridge
     from dudecmd.ui.sequences_tab import SequencesTab
-    from dudecmd.ui.widgets.dock import PUSH_PX, VerticalTab
+    from dudecmd.ui.widgets.dock import VerticalTab
 
     tab = SequencesTab(service, Bridge(service))
     tab.split.slide_ms = 0
@@ -538,11 +538,12 @@ def test_sequence_panels_stop_at_their_narrowest_then_dock(service, qapp):
     qapp.processEvents()
     sp = tab.split
     need = tab.dock.minimumSizeHint().width()
-    # Just to its narrowest (and a little past): it stops there and stays open.
-    _drag_gap(qapp, sp, 1, sp.sizes()[1] - need + PUSH_PX // 2)
+    # Pushed far past its narrowest: it stops there and stays open.
+    _drag_gap(qapp, sp, 1, sp.sizes()[1] + 300)
     assert tab.dock.shown and sp.sizes()[1] == need
-    # Pushing well past it docks it.
-    _drag_gap(qapp, sp, 1, PUSH_PX * 2)
+    # Its arrow docks it.
+    tab.dock.hide_btn.click()
+    qapp.processEvents()
     assert not tab.dock.shown and sp.sizes()[1] == VerticalTab.WIDTH
     assert service.config["ui"]["sequence_editor_hidden"] is True
     # The list is the last open panel now: it can't be hidden, by arrow or by drag.
@@ -1200,7 +1201,7 @@ def test_whats_new_after_an_update(service, qapp, monkeypatch):
     w.close()
 
 
-def test_commands_side_panels_drag_shut_and_back_open(service, qapp):
+def test_commands_side_panels_stop_at_narrowest_and_dock_by_arrow(service, qapp):
     from dudecmd.ui.commands_tab import CommandsTab
     from dudecmd.ui.widgets.dock import VerticalTab
 
@@ -1210,8 +1211,12 @@ def test_commands_side_panels_drag_shut_and_back_open(service, qapp):
     tab.show()
     qapp.processEvents()
     sp = tab.split
-    # Categories, on the left: push its gap well past it, then drag it back out.
+    # Categories, on the left: pushing its gap well past it only stops it at its
+    # narrowest. Its arrow docks it; dragging away from the strip brings it back.
     _drag_gap(qapp, sp, 1, -sp.sizes()[0] - 100)
+    assert tab.cat_dock.shown and sp.sizes()[0] == tab.cat_dock.minimumSizeHint().width()
+    tab.cat_dock.hide_btn.click()
+    qapp.processEvents()
     assert not tab.cat_dock.shown and sp.sizes()[0] == VerticalTab.WIDTH
     _drag_gap(qapp, sp, 1, 120)
     assert tab.cat_dock.shown and sp.sizes()[0] >= tab.cat_dock.narrowest()
@@ -1229,8 +1234,11 @@ def test_commands_side_panels_drag_shut_and_back_open(service, qapp):
     assert hint.isVisible()
     assert hint.geometry().right() < phrases.viewport().width()
     assert hint.geometry().bottom() < phrases.viewport().height()
-    # Then push past it: it docks; drag away from the strip and it's back.
+    # Pushing past it doesn't dock it; the arrow does. Drag away from the strip: it's back.
     _drag_gap(qapp, sp, 2, 200)
+    assert tab.dock.shown and sp.sizes()[2] == narrow
+    tab.dock.hide_btn.click()
+    qapp.processEvents()
     assert not tab.dock.shown and sp.sizes()[2] == VerticalTab.WIDTH
     _drag_gap(qapp, sp, 2, -120)
     assert tab.dock.shown and sp.sizes()[2] >= tab.dock.narrowest()

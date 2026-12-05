@@ -67,7 +67,7 @@ Select an action and the editor on the right shows everything about it.
 - **Right-click a command** to make it match **strictly** (only when heard almost exactly, good for risky commands) or **loosely** (a rougher match is enough, good for words that often get misheard). A small tag shows which ones are set. This works on Sequence Commands too.
 - **Reply** sets what you hear when this command runs: your current main voice (its name is shown in brackets), a different voice just for this command (including voices you made yourself), no reply at all, or a single sound file. For a voice, the list underneath picks the line: any line, a different one each time, or one line in particular, so "landing gear" can always get the same answer. The play button next to it plays your choice.
 
-The arrow at the top of the editor tucks it away to the right edge when you need more room, and the Categories panel tucks away to the left the same way. You can also drag the gap beside a panel. It stops at the narrowest the panel can go; keep pushing and the panel slides away. The action list grows to fill the space. Click a strip, or drag the gap beside it, to bring its panel back.
+The arrow at the top of the editor tucks it away to the right edge when you need more room, and the Categories panel tucks away to the left the same way. You can also drag the gap beside a panel to resize it, down to the narrowest it can go. The action list grows to fill the space. Click a strip, or drag the gap beside it, to bring its panel back.
 
 ### Mapping Modes
 

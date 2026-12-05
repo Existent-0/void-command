@@ -28,7 +28,6 @@ from dudecmd.ui.widgets.common import PALETTE, label
 SLIDE_MS = 180  # docking and undocking glide this long
 MIN_MIDDLE = 300  # what the panel in the middle keeps when a side panel comes back
 PULL_PX = 12  # drag this far away from a strip and its panel glides back out
-PUSH_PX = 48  # push the mouse this far past a panel's narrowest and it glides shut
 
 
 class VerticalTab(QAbstractButton):
@@ -159,9 +158,9 @@ class SideDock(QWidget):
 
 
 class _Handle(QSplitterHandle):
-    """The gap between two panels. It drags like any splitter, but pushing a side panel
-    past its narrowest docks it, and dragging away from a strip brings its panel back.
-    Either way the panel glides, and the rest of that drag is ignored."""
+    """The gap between two panels. It drags like any splitter, stopping at each panel's
+    narrowest; panels only dock by their arrow. Dragging away from a strip brings its
+    panel gliding back, and the rest of that drag is ignored."""
 
     def mousePressEvent(self, event) -> None:  # noqa: N802
         self._x = (
@@ -186,8 +185,8 @@ class _Handle(QSplitterHandle):
 
 
 class DockSplitter(QSplitter):
-    """A row of panels where the SideDocks can be hidden to a strip, by their arrow or by
-    dragging. At least one panel always stays open."""
+    """A row of panels where the SideDocks can be hidden to a strip by their arrow. At
+    least one panel always stays open."""
 
     def __init__(self, parent=None) -> None:
         super().__init__(Qt.Orientation.Horizontal, parent)
@@ -231,21 +230,14 @@ class DockSplitter(QSplitter):
 
     def dragged(self, handle, dx: float, x: float) -> bool:
         """The gap is being dragged (dx from where it was pressed, x on screen). Returns
-        True once a panel has started gliding open or shut."""
+        True once a docked panel has started gliding back out."""
         if self._anim is not None:
             return True
         i = self.indexOf(handle)
         left, right = self.widget(i - 1), self.widget(i)
-        gap = handle.mapToGlobal(handle.rect().center()).x()
-        for dock, away, past in ((left, dx, gap - x), (right, -dx, x - gap)):
-            if not isinstance(dock, SideDock):
-                continue
-            if not dock.shown and away > PULL_PX:
+        for dock, away in ((left, dx), (right, -dx)):
+            if isinstance(dock, SideDock) and not dock.shown and away > PULL_PX:
                 dock.set_shown(True)
-                return True
-            at_narrowest = dock.width() <= dock.minimumSizeHint().width() + 1
-            if dock.shown and at_narrowest and past > PUSH_PX and len(self._open()) > 1:
-                dock.set_shown(False)
                 return True
         return False
 

@@ -169,7 +169,7 @@ Sections the way you picked doesn't use fold down to their title, with a note sa
 - **Stop listening:** ends listening on its own once you've been quiet for the time you pick.
 - **Discord:** if you play with friends on Discord, give Discord's **Push to Mute** the same key so your voice commands don't go out to everyone in your channel. In Discord, open **User Settings** and go to **System › Custom Keybinds**, choose **Push to Mute** and press your push-to-talk key. This only matters when Discord is set to Voice Activity.
 
-**Voice Abort:** say “abort”, “stop sequence” or “cancel sequence” to stop a running sequence or hold, just like your Abort key. It works with all three ways of talking and is on to start with. Untick **Abort with your voice** to turn it off.
+**Voice Abort:** say “cancel”, “abort” or “abort sequence” to stop a running sequence or hold, just like your Abort key. It also calls off a command that's waiting for “confirm”. Under **Abort phrases** you can swap these for your own, separated by commas (“belay that, scrub”). It works with all three ways of talking and is on to start with. Untick **Abort with your voice** to turn it off. If one of your own commands or sequences uses the same phrase, yours runs instead.
 
 **With Open Mic or Voice Activated:** Void Command listens whenever it's running, and your Mute key pauses it. It stays quiet unless a command actually runs. Tick **Show everything it hears on the Diagnostics page** to see what it picked up. That list is only kept until you close Void Command.
 

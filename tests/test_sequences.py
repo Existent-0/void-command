@@ -234,7 +234,7 @@ def test_saying_abort_stops_a_sequence(index, tmp_path):  # noqa: F811
     p, sender, fb = make_pipeline(index, "Stealth mode.", cs, tmp_path)
     clip = __import__("numpy").zeros(16000, "float32")
     p.process(clip, 0.0)  # queued, as if it were running
-    for said in ("Abort!", "cancel sequence", "Stop sequence."):
+    for said in ("Abort!", "cancel", "Abort sequence."):
         p.engine.text = said
         p.process(clip, 0.0)
         assert p._exec_q.empty() and sender.events == []
@@ -260,6 +260,37 @@ def test_voice_abort_can_be_turned_off(index, tmp_path):  # noqa: F811
     p.engine.text = "abort"
     p.process(clip, 0.0)
     assert not p._exec_q.empty() and "aborted" not in fb.played  # still runs
+
+
+def test_abort_phrases_are_yours_to_pick(index, tmp_path):  # noqa: F811
+    cs = CommandSet()
+    stealth(cs)
+    p, sender, fb = make_pipeline(index, "Stealth mode.", cs, tmp_path)
+    clip = __import__("numpy").zeros(16000, "float32")
+    p.abort_phrases = ["Belay That", "scrub"]
+    p.reload_phrases()
+    p.process(clip, 0.0)
+    p.engine.text = "abort"  # a default, now replaced
+    p.process(clip, 0.0)
+    assert not p._exec_q.empty() and "aborted" not in fb.played
+    p.engine.text = "Belay that!"
+    p.process(clip, 0.0)
+    assert p._exec_q.empty() and fb.played[-1] == "aborted"
+
+
+def test_cancel_calls_off_a_command_waiting_for_confirm(index, tmp_path):  # noqa: F811
+    cs = CommandSet()
+    stealth(cs)
+    p, sender, fb = make_pipeline(index, "Stealth mode.", cs, tmp_path)
+    p.confirm_ids = {GEAR}
+    p.reload_phrases()
+    fb.prompt = lambda: None  # the "say confirm" tone
+    clip = __import__("numpy").zeros(16000, "float32")
+    p.process(clip, 0.0)
+    assert p.pending is not None
+    p.engine.text = "cancel"
+    p.process(clip, 0.0)
+    assert p.pending is None and p._exec_q.empty() and fb.played[-1] == "aborted"
 
 
 def test_your_own_abort_phrase_wins(index, tmp_path):  # noqa: F811

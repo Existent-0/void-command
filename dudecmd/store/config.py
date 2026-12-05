@@ -41,7 +41,8 @@ DEFAULTS: dict = {
         "only_when_game_focused": True,
         "tap_ms": 40,
         "abort_hotkeys": [],  # any of these stops a running sequence, releases held keys
-        "voice_abort": True,  # saying "abort" does the same
+        "voice_abort": True,  # saying one of abort_phrases does the same
+        "abort_phrases": ["cancel", "abort", "abort sequence"],
         "mute_hotkey": None,  # turns voice commands off and on
         "overlay_hotkey": None,  # shows the overlay's drag-and-resize mode
     },

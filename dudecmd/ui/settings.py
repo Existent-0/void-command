@@ -913,12 +913,19 @@ class SettingsDialog(QDialog):
         # Works however you talk, so it's never dimmed.
         box, bl = card(
             "Voice Abort",
-            "Say “abort”, “stop sequence” or “cancel sequence” to stop a running sequence or "
-            "hold, just like your Abort key.",
+            "Say one of these to stop a running sequence or hold, just like your Abort key. "
+            "Use commas for more.",
         )
         self.voice_abort = QCheckBox("Abort with your voice")
         self.voice_abort.setChecked(bool(self.cfg["behavior"].get("voice_abort", True)))
         bl.addWidget(self.voice_abort)
+        form = form_layout()
+        self.abort_phrases = QLineEdit(", ".join(self.cfg["behavior"].get("abort_phrases") or []))
+        self.abort_phrases.setPlaceholderText("For example: cancel, abort, abort sequence")
+        form.addRow("Abort phrases", self.abort_phrases)
+        self.voice_abort.toggled.connect(self.abort_phrases.setEnabled)
+        self.abort_phrases.setEnabled(self.voice_abort.isChecked())
+        bl.addLayout(form)
         lay.addWidget(box)
 
         # Open Mic and Voice Activated both listen all the time.
@@ -1606,6 +1613,7 @@ class SettingsDialog(QDialog):
         }
         c["behavior"]["abort_hotkeys"] = self.abort_keys.texts()
         c["behavior"]["voice_abort"] = self.voice_abort.isChecked()
+        c["behavior"]["abort_phrases"] = parse_wake_phrases(self.abort_phrases.text())
         c["behavior"].pop("abort_hotkey", None)
         c["behavior"]["mute_hotkey"] = self.mute_key.value()
         c["behavior"]["overlay_hotkey"] = self.overlay_key.value()

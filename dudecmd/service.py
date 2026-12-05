@@ -16,7 +16,7 @@ from dudecmd import system
 from dudecmd.importer.model import ActionIndex, Bind
 from dudecmd.pipeline import ActivityLog, LogEntry, VoicePipeline
 from dudecmd.store.commands import CommandSet, active_set_path, load_commands, save_commands
-from dudecmd.store.config import active_wake_phrases, save_config
+from dudecmd.store.config import active_wake_phrases, clean_wake_phrases, save_config
 
 log = logging.getLogger(__name__)
 
@@ -377,7 +377,9 @@ class VoiceService:
         self._silence.after_s = float(a.get("auto_stop_s") or 0.0)
         if self.pipeline is not None:
             self.pipeline.voice_control = bool(a.get("voice_control"))
-            self.pipeline.voice_abort = bool(self.config["behavior"].get("voice_abort", True))
+            b = self.config["behavior"]
+            self.pipeline.voice_abort = bool(b.get("voice_abort", True))
+            self.pipeline.abort_phrases = clean_wake_phrases(b.get("abort_phrases"))
             ids = a.get("confirm_actions") or []
             self.pipeline.confirm_ids = set(ids) if a.get("confirm_risky") else set()
             self.pipeline.reload_phrases()

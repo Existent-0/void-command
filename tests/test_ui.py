@@ -1279,6 +1279,10 @@ def test_voice_abort_switch_sits_under_push_to_talk(service, qapp):
     cards = [w for w in page.findChildren(QFrame) if w.objectName() == "card"]
     cards.sort(key=lambda w: w.y())
     assert d.voice_abort.parentWidget() is cards[cards.index(d.ptt_card) + 1]
+    assert d.abort_phrases.text() == "cancel, abort, abort sequence"
+    d.abort_phrases.setText("belay that,  scrub , Scrub")
     d.voice_abort.setChecked(False)
-    assert d.result_config()["behavior"]["voice_abort"] is False
+    assert not d.abort_phrases.isEnabled()
+    b = d.result_config()["behavior"]
+    assert b["voice_abort"] is False and b["abort_phrases"] == ["belay that", "scrub"]
     d.reject()

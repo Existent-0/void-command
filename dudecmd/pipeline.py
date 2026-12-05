@@ -39,9 +39,10 @@ PROCESSING = "Processing"
 
 # Built-in phrases that work on Void Command itself (Settings › Accessibility).
 APP = "app:"
+DEFAULT_ABORT_PHRASES = ["cancel", "abort", "abort sequence"]
 APP_PHRASES = {
     "app:release": ["release", "let go"],  # sticky holds
-    "app:abort": ["abort", "abort sequence", "cancel sequence", "stop sequence"],
+    "app:abort": DEFAULT_ABORT_PHRASES,  # yours replace these (Settings › Dictation)
     "app:confirm": ["confirm"],  # risky commands
     "app:repeat": ["repeat that", "do that again"],
     "app:mute": ["mute voice commands"],
@@ -346,6 +347,7 @@ class VoicePipeline:
         # Accessibility (set by the service from Settings).
         self.voice_control = False  # the app:* phrases beyond release/confirm/abort
         self.voice_abort = True  # "abort" stops a running Sequence, like the Abort key
+        self.abort_phrases = list(DEFAULT_ABORT_PHRASES)
         self.confirm_ids: set[str] = set()  # actions that wait for "confirm"
         self.on_app: Callable[[str], None] = lambda name: None  # pages, mute, show
         self.on_prompt: Callable[[str], None] = lambda text: None  # "Say confirm…"
@@ -375,11 +377,15 @@ class VoicePipeline:
 
     def reload_phrases(self) -> None:
         phrases = self.commands.phrases()
+        from dudecmd.matching.normalize import normalize
+
         # A phrase you gave one of your own commands or Sequences stays yours.
-        taken = {p.lower() for ps in phrases.values() for p in ps}
+        taken = {normalize(p, ()) for ps in phrases.values() for p in ps}
         for app_id, words in APP_PHRASES.items():
+            if app_id == "app:abort":
+                words = self.abort_phrases
             if self._app_phrase_on(app_id):
-                free = [w for w in words if w not in taken]
+                free = [w for w in words if normalize(w, ()) not in taken]
                 if free:
                     phrases[app_id] = free
         self.matcher.set_phrases(phrases, self.commands.phrase_modes())
@@ -691,6 +697,8 @@ class VoicePipeline:
             # Same as the Abort key, which plays its own "aborted" line.
             if self.abort():
                 self._log_app(match, label, "stopped what was running", **info)
+            elif pending is not None:  # it called off a command waiting for "confirm"
+                self.feedback.play(ABORTED)
             else:
                 self.feedback.play(REPEAT)
                 self._log_app(match, label, "nothing was running", ok=False, **info)

@@ -49,6 +49,7 @@ from dudecmd.ui.widgets.common import (
     EDITOR_NUMBER_W,
     PALETTE,
     FitScroll,
+    FlowLayout,
     empty_hint,
     field_label,
     hline,
@@ -312,8 +313,7 @@ class CommandEditor(FitScroll):
         sb.setContentsMargins(0, 0, 0, 0)
         sb.setSpacing(4)
         sb.addWidget(label("Suggestions", "muted"))
-        self.sugg_row = QHBoxLayout()
-        self.sugg_row.setSpacing(6)
+        self.sugg_row = FlowLayout()  # wraps, so long suggestions don't widen the editor
         sb.addLayout(self.sugg_row)
         self.lay.addWidget(self.sugg_box)
 
@@ -545,7 +545,6 @@ class CommandEditor(FitScroll):
             b.clicked.connect(lambda _=False, s=s: self.add_phrase(s))
             self.sugg_row.addWidget(b)
             n += 1
-        self.sugg_row.addStretch(1)
         self.sugg_box.setVisible(n > 0)
 
     # -- phrases --

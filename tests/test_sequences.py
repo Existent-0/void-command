@@ -249,6 +249,19 @@ def test_saying_abort_stops_a_sequence(index, tmp_path):  # noqa: F811
     assert fb.played[-1] == "repeat" and p.activity.entries[-1].outcome == "nothing was running"
 
 
+def test_voice_abort_can_be_turned_off(index, tmp_path):  # noqa: F811
+    cs = CommandSet()
+    stealth(cs)
+    p, sender, fb = make_pipeline(index, "Stealth mode.", cs, tmp_path)
+    clip = __import__("numpy").zeros(16000, "float32")
+    p.voice_abort = False
+    p.reload_phrases()
+    p.process(clip, 0.0)
+    p.engine.text = "abort"
+    p.process(clip, 0.0)
+    assert not p._exec_q.empty() and "aborted" not in fb.played  # still runs
+
+
 def test_your_own_abort_phrase_wins(index, tmp_path):  # noqa: F811
     cs = CommandSet()
     seq = stealth(cs)

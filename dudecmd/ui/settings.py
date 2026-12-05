@@ -818,7 +818,7 @@ class SettingsDialog(QDialog):
         box, bl = card(
             "Abort Sequence",
             "Stops a running sequence or hold straight away and lets go of any keys it's holding."
-            " You can also say “abort”, “stop sequence” or “cancel sequence”.",
+            " Voice Abort, on the Dictation page, lets you say “abort” instead.",
         )
         self.abort_keys = TriggerList(
             self.service, b.get("abort_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add…"
@@ -909,6 +909,17 @@ class SettingsDialog(QDialog):
         self.triggers.changed.connect(lambda: self.discord_tip.set_keys(self._talk_keys()))
         bl.addWidget(self.discord_tip)
         lay.addWidget(self.ptt_card)
+
+        # Works however you talk, so it's never dimmed.
+        box, bl = card(
+            "Voice Abort",
+            "Say “abort”, “stop sequence” or “cancel sequence” to stop a running sequence or "
+            "hold, just like your Abort key.",
+        )
+        self.voice_abort = QCheckBox("Abort with your voice")
+        self.voice_abort.setChecked(bool(self.cfg["behavior"].get("voice_abort", True)))
+        bl.addWidget(self.voice_abort)
+        lay.addWidget(box)
 
         # Open Mic and Voice Activated both listen all the time.
         self.open_card, bl = fold_card("Always Listening")
@@ -1594,6 +1605,7 @@ class SettingsDialog(QDialog):
             "prefer_device": c.get("preferences", {}).get("prefer_device", "keyboard"),
         }
         c["behavior"]["abort_hotkeys"] = self.abort_keys.texts()
+        c["behavior"]["voice_abort"] = self.voice_abort.isChecked()
         c["behavior"].pop("abort_hotkey", None)
         c["behavior"]["mute_hotkey"] = self.mute_key.value()
         c["behavior"]["overlay_hotkey"] = self.overlay_key.value()

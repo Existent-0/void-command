@@ -377,6 +377,7 @@ class VoiceService:
         self._silence.after_s = float(a.get("auto_stop_s") or 0.0)
         if self.pipeline is not None:
             self.pipeline.voice_control = bool(a.get("voice_control"))
+            self.pipeline.voice_abort = bool(self.config["behavior"].get("voice_abort", True))
             ids = a.get("confirm_actions") or []
             self.pipeline.confirm_ids = set(ids) if a.get("confirm_risky") else set()
             self.pipeline.reload_phrases()

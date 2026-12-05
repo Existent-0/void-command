@@ -1264,3 +1264,21 @@ def test_empty_list_hint_wraps_inside_its_box(qapp):
     qapp.processEvents()
     assert hint.geometry().right() < vp.width() and hint.width() > 500
     lst.close()
+
+
+def test_voice_abort_switch_sits_under_push_to_talk(service, qapp):
+    from PySide6.QtWidgets import QFrame
+
+    from dudecmd.ui.settings import SettingsDialog
+
+    d = SettingsDialog(service)
+    d.ensure_all()
+    assert d.voice_abort.isChecked()  # on to start with
+    # On the Dictation page, the card right after Push-to-Talk.
+    page = d.ptt_card.parentWidget()
+    cards = [w for w in page.findChildren(QFrame) if w.objectName() == "card"]
+    cards.sort(key=lambda w: w.y())
+    assert d.voice_abort.parentWidget() is cards[cards.index(d.ptt_card) + 1]
+    d.voice_abort.setChecked(False)
+    assert d.result_config()["behavior"]["voice_abort"] is False
+    d.reject()

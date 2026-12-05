@@ -104,7 +104,7 @@ To try a sequence out, say its command in the game, or on the Diagnostics page w
 
 The Sequence Commands and Steps boxes (and the Commands box in the Command Editor) have a small handle underneath. Drag it to make the box taller or shorter, and double-click it to go back to the usual size.
 
-A sequence runs once each time you say it. It can hold up to 30 actions and take up to 60 seconds. Press your **Abort** key, or say "abort", "stop sequence" or "cancel sequence", to stop one part way through.
+A sequence runs once each time you say it. It can hold up to 30 actions and take up to 60 seconds. Press your **Abort** key, or say "abort", to stop one part way through.
 
 ### Sharing Sequences
 
@@ -169,6 +169,8 @@ Sections the way you picked doesn't use fold down to their title, with a note sa
 - **Stop listening:** ends listening on its own once you've been quiet for the time you pick.
 - **Discord:** if you play with friends on Discord, give Discord's **Push to Mute** the same key so your voice commands don't go out to everyone in your channel. In Discord, open **User Settings** and go to **System › Custom Keybinds**, choose **Push to Mute** and press your push-to-talk key. This only matters when Discord is set to Voice Activity.
 
+**Voice Abort:** say “abort”, “stop sequence” or “cancel sequence” to stop a running sequence or hold, just like your Abort key. It works with all three ways of talking and is on to start with. Untick **Abort with your voice** to turn it off.
+
 **With Open Mic or Voice Activated:** Void Command listens whenever it's running, and your Mute key pauses it. It stays quiet unless a command actually runs. Tick **Show everything it hears on the Diagnostics page** to see what it picked up. That list is only kept until you close Void Command.
 
 **With Voice Activated:**
@@ -193,7 +195,7 @@ Pick the **Microphone** Void Command listens to (the meter shows the level while
 Hotkeys for Void Command itself:
 
 - **Push-to-Talk:** the same keys as on the Dictation page. Change them in either place and the other follows.
-- **Abort Sequence:** stops a running sequence or long hold straight away. Saying "abort" does the same.
+- **Abort Sequence:** stops a running sequence or long hold straight away. Saying "abort" does the same, unless you've turned off **Voice Abort** on the Dictation page.
 - **Mute:** switches voice commands off until you press it again.
 - **Arrange Overlay:** shows the on-screen overlay so you can move and resize it, even in the middle of a game.
 

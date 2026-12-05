@@ -344,7 +344,8 @@ class VoicePipeline:
         self.abort_event = threading.Event()
         self.busy = False  # executor is pressing keys right now
         # Accessibility (set by the service from Settings).
-        self.voice_control = False  # the app:* phrases beyond release/confirm
+        self.voice_control = False  # the app:* phrases beyond release/confirm/abort
+        self.voice_abort = True  # "abort" stops a running Sequence, like the Abort key
         self.confirm_ids: set[str] = set()  # actions that wait for "confirm"
         self.on_app: Callable[[str], None] = lambda name: None  # pages, mute, show
         self.on_prompt: Callable[[str], None] = lambda text: None  # "Say confirm…"
@@ -391,7 +392,7 @@ class VoicePipeline:
         if app_id == "app:confirm":
             return bool(self.confirm_ids)
         if app_id == "app:abort":
-            return True  # always on, like the Abort key
+            return self.voice_abort
         return self.voice_control
 
     def release_held(self) -> bool:

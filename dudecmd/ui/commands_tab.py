@@ -284,9 +284,7 @@ class CommandEditor(FitScroll):
         self.lay.addWidget(label("Commands", "section"))
         self.phrases = QListWidget()
         self.phrases.setObjectName("phraseList")
-        empty_hint(
-            self.phrases, "This action has no commands yet. Type one below, or pick a suggestion."
-        )
+        empty_hint(self.phrases, "No current commands. Type a command or add a suggestion below.")
         self.phrases.itemChanged.connect(self._edited)
         self.lay.addWidget(self.phrases)
         from dudecmd.ui.widgets import phrase_modes

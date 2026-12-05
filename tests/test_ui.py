@@ -1243,7 +1243,7 @@ def test_empty_list_hint_wraps_inside_its_box(qapp):
     from dudecmd.ui.widgets.common import empty_hint
 
     lst = QListWidget()
-    hint = empty_hint(lst, "This action has no commands yet. Type one below, or pick a suggestion.")
+    hint = empty_hint(lst, "No current commands. Type a command or add a suggestion below.")
     lst.resize(220, 120)
     lst.show()
     qapp.processEvents()

@@ -38,16 +38,22 @@ def label(text: str = "", name: str | None = None, wrap: bool = False) -> QLabel
     return w
 
 
+EMPTY_HINT_X, EMPTY_HINT_Y = 12, 9  # where the hint sits inside the list
+
+
 def empty_hint(view, text: str) -> QLabel:
     """A quiet line inside a list while it's empty, so an empty box doesn't look broken.
     Follows the list's contents on its own."""
-    hint = QLabel(text, view.viewport())
+    viewport = view.viewport()
+    hint = QLabel(text, viewport)
     hint.setObjectName("emptyHint")
-    hint.move(12, 9)
+    hint.setWordWrap(True)  # wraps to the box, however narrow it gets
+    hint.move(EMPTY_HINT_X, EMPTY_HINT_Y)
 
     def sync(*_args) -> None:
         try:
-            hint.adjustSize()
+            w = max(40, viewport.width() - 2 * EMPTY_HINT_X)
+            hint.resize(w, hint.heightForWidth(w))
             hint.setVisible(view.model().rowCount() == 0)
         except RuntimeError:  # the list is being torn down
             pass
@@ -55,8 +61,23 @@ def empty_hint(view, text: str) -> QLabel:
     model = view.model()
     for sig in (model.rowsInserted, model.rowsRemoved, model.modelReset, model.layoutChanged):
         sig.connect(sync)
+    hint._resize_watch = _OnResize(viewport, sync)
     sync()
     return hint
+
+
+class _OnResize(QObject):
+    """Calls back whenever the watched widget changes size."""
+
+    def __init__(self, target: QWidget, callback: Callable[[], None]) -> None:
+        super().__init__(target)
+        self._callback = callback
+        target.installEventFilter(self)
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802
+        if event.type() == QEvent.Type.Resize:
+            self._callback()
+        return False
 
 
 FIELD_LABEL_W = 104  # the label column in the Command and Sequence editors

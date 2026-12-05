@@ -1223,9 +1223,36 @@ def test_commands_side_panels_drag_shut_and_back_open(service, qapp):
     tab.editor.show_action(service.index.actions[0].id)
     qapp.processEvents()
     assert sp.sizes()[2] == narrow
+    # Its empty-list hint wraps to fit the box at that width, top to bottom.
+    phrases = tab.editor.phrases
+    hint = next(c for c in phrases.viewport().children() if c.objectName() == "emptyHint")
+    assert hint.isVisible()
+    assert hint.geometry().right() < phrases.viewport().width()
+    assert hint.geometry().bottom() < phrases.viewport().height()
     # Then push past it: it docks; drag away from the strip and it's back.
     _drag_gap(qapp, sp, 2, 200)
     assert not tab.dock.shown and sp.sizes()[2] == VerticalTab.WIDTH
     _drag_gap(qapp, sp, 2, -120)
     assert tab.dock.shown and sp.sizes()[2] >= tab.dock.narrowest()
     tab.close()
+
+
+def test_empty_list_hint_wraps_inside_its_box(qapp):
+    from PySide6.QtWidgets import QListWidget
+
+    from dudecmd.ui.widgets.common import empty_hint
+
+    lst = QListWidget()
+    hint = empty_hint(lst, "This action has no commands yet. Type one below, or pick a suggestion.")
+    lst.resize(220, 120)
+    lst.show()
+    qapp.processEvents()
+    vp = lst.viewport()
+    assert hint.isVisible() and hint.wordWrap()
+    assert hint.geometry().right() < vp.width()
+    one_line = hint.fontMetrics().height()
+    assert hint.height() > one_line  # it wrapped rather than running off the edge
+    lst.resize(600, 120)
+    qapp.processEvents()
+    assert hint.geometry().right() < vp.width() and hint.width() > 500
+    lst.close()

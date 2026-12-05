@@ -817,7 +817,8 @@ class SettingsDialog(QDialog):
 
         box, bl = card(
             "Abort Sequence",
-            "Stops a running sequence or hold straight away and lets go of any keys it's holding.",
+            "Stops a running sequence or hold straight away and lets go of any keys it's holding."
+            " You can also say “abort”, “stop sequence” or “cancel sequence”.",
         )
         self.abort_keys = TriggerList(
             self.service, b.get("abort_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add…"

@@ -228,6 +228,37 @@ def test_abort_drops_a_queued_job(index, tmp_path):  # noqa: F811
     assert p.abort() is False  # nothing left to stop
 
 
+def test_saying_abort_stops_a_sequence(index, tmp_path):  # noqa: F811
+    cs = CommandSet()
+    stealth(cs)
+    p, sender, fb = make_pipeline(index, "Stealth mode.", cs, tmp_path)
+    clip = __import__("numpy").zeros(16000, "float32")
+    p.process(clip, 0.0)  # queued, as if it were running
+    for said in ("Abort!", "cancel sequence", "Stop sequence."):
+        p.engine.text = said
+        p.process(clip, 0.0)
+        assert p._exec_q.empty() and sender.events == []
+        assert fb.played[-1] == "aborted"
+        assert p.activity.entries[-1].outcome == "stopped what was running"
+        p.engine.text = "Stealth mode."  # queue it again for the next try
+        p.process(clip, 0.0)
+    # With nothing running, it says so instead.
+    p._exec_q.get_nowait()
+    p.engine.text = "abort"
+    p.process(clip, 0.0)
+    assert fb.played[-1] == "repeat" and p.activity.entries[-1].outcome == "nothing was running"
+
+
+def test_your_own_abort_phrase_wins(index, tmp_path):  # noqa: F811
+    cs = CommandSet()
+    seq = stealth(cs)
+    seq.phrases = ["abort"]
+    p, sender, fb = make_pipeline(index, "abort", cs, tmp_path)
+    d = run_once(p)
+    assert d.sequence is not None and d.sequence.sequence.id == seq.id
+    assert fb.played == ["confirmed"]  # ran the Sequence, didn't abort
+
+
 def test_test_button_queues_without_counting(index, tmp_path):  # noqa: F811
     cs = CommandSet()
     seq = stealth(cs)

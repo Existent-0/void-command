@@ -41,6 +41,7 @@ PROCESSING = "Processing"
 APP = "app:"
 APP_PHRASES = {
     "app:release": ["release", "let go"],  # sticky holds
+    "app:abort": ["abort", "abort sequence", "cancel sequence", "stop sequence"],
     "app:confirm": ["confirm"],  # risky commands
     "app:repeat": ["repeat that", "do that again"],
     "app:mute": ["mute voice commands"],
@@ -52,6 +53,7 @@ APP_PHRASES = {
 }
 APP_LABELS = {
     "app:release": "Let go of held keys",
+    "app:abort": "Abort Sequence",
     "app:confirm": "Confirm",
     "app:repeat": "Repeat the last command",
     "app:mute": "Mute voice commands",
@@ -372,9 +374,13 @@ class VoicePipeline:
 
     def reload_phrases(self) -> None:
         phrases = self.commands.phrases()
+        # A phrase you gave one of your own commands or Sequences stays yours.
+        taken = {p.lower() for ps in phrases.values() for p in ps}
         for app_id, words in APP_PHRASES.items():
             if self._app_phrase_on(app_id):
-                phrases[app_id] = list(words)
+                free = [w for w in words if w not in taken]
+                if free:
+                    phrases[app_id] = free
         self.matcher.set_phrases(phrases, self.commands.phrase_modes())
         if self.engine is not None:
             self.engine.set_vocabulary(self.wake_phrases + self.commands.phrases_by_use())
@@ -384,6 +390,8 @@ class VoicePipeline:
             return self.voice_control or any(c.sticky for c in self.commands.commands)
         if app_id == "app:confirm":
             return bool(self.confirm_ids)
+        if app_id == "app:abort":
+            return True  # always on, like the Abort key
         return self.voice_control
 
     def release_held(self) -> bool:
@@ -678,6 +686,15 @@ class VoicePipeline:
             return d
         if pending is not None:
             self._log_app(match, pending[0].decision.label, "cancelled: not confirmed", **info)
+        if app_id == "app:abort":
+            # Same as the Abort key, which plays its own "aborted" line.
+            if self.abort():
+                self._log_app(match, label, "stopped what was running", **info)
+            else:
+                self.feedback.play(REPEAT)
+                self._log_app(match, label, "nothing was running", ok=False, **info)
+            self.on_state(IDLE)
+            return d
         ok, outcome = True, "done"
         if app_id == "app:release":
             ok = self.release_held()

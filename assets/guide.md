@@ -104,7 +104,7 @@ To try a sequence out, say its command in the game, or on the Diagnostics page w
 
 The Sequence Commands and Steps boxes (and the Commands box in the Command Editor) have a small handle underneath. Drag it to make the box taller or shorter, and double-click it to go back to the usual size.
 
-A sequence runs once each time you say it. It can hold up to 30 actions and take up to 60 seconds. Press your **Abort** key to stop one part way through.
+A sequence runs once each time you say it. It can hold up to 30 actions and take up to 60 seconds. Press your **Abort** key, or say "abort", "stop sequence" or "cancel sequence", to stop one part way through.
 
 ### Sharing Sequences
 
@@ -193,7 +193,7 @@ Pick the **Microphone** Void Command listens to (the meter shows the level while
 Hotkeys for Void Command itself:
 
 - **Push-to-Talk:** the same keys as on the Dictation page. Change them in either place and the other follows.
-- **Abort Sequence:** stops a running sequence or long hold straight away.
+- **Abort Sequence:** stops a running sequence or long hold straight away. Saying "abort" does the same.
 - **Mute:** switches voice commands off until you press it again.
 - **Arrange Overlay:** shows the on-screen overlay so you can move and resize it, even in the middle of a game.
 
@@ -231,7 +231,7 @@ You can make a voice from your own recordings, or any sound clips you like. Clic
 | Command Recognized | Void Command understood you and ran the command, like "Copy that" | Yes |
 | Didn't Catch That | It couldn't make out what you said, like "Say again?" | Yes |
 | No Keybind | It understood you, but the action has no key or button bound in Star Citizen | No, Didn't Catch That plays instead |
-| Sequence Aborted | You pressed your Abort key to stop a sequence | No, silent if empty |
+| Sequence Aborted | You pressed your Abort key or said "abort" to stop a sequence | No, silent if empty |
 
 WAV, MP3, OGG and FLAC files all work. (Recorded on a phone as M4A? Save it as MP3 first.) Short clips of a second or two are best, and anything over eight seconds is cut short. Add several sounds to one moment and a different one plays each time. Your voice then shows up with the others under **Voice**, and in the Command Editor's **Reply** list, so one command can answer in a different voice from the rest. Pick one of your voices to **Edit** or **Delete** it.
 

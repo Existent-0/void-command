@@ -235,7 +235,7 @@ class RecognitionPage(_Page):
         super().__init__(
             wiz,
             "Speech Model",
-            "Run a quick speed test to find the speech model that keeps commands quick on your PC.",
+            "Run a quick speed test to find the speech model that suits your PC.",
         )
         from dudecmd.speech.engine import available_tiers
 

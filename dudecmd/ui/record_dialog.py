@@ -37,9 +37,9 @@ from dudecmd.ui.widgets.common import PALETTE, keep_scroll, label, row
 from dudecmd.ui.widgets.rows import set_icon, style_tree
 
 INTRO = (
-    "Click Record and press your keys like you would in the game. You can switch to Star "
-    "Citizen while it records; come back and click Stop. A quick press is a tap. Hold a key "
-    "for a second or more and it's held."
+    "Click Record, then press your keys like you would in the game. Switch to Star Citizen "
+    "if you like (switching windows isn't recorded), then come back and click Stop. A quick "
+    "press is a tap. Hold a key for a second or more and it's held."
 )
 SPOTS_TIP = (
     "Left clicks become Click At steps and drags become Slide steps, at the spot on screen "
@@ -77,6 +77,7 @@ class RecordDialog(QDialog):
         self.service = service
         self.room = room  # how many more action steps the sequence can take
         self.events: list[HookEvent] = []
+        self.where: list[str | None] = []  # for each event: in the game, here, elsewhere
         self.recorded: list[recorder.Recorded] = []
         self.hooks = None
         self._started = 0.0
@@ -166,8 +167,15 @@ class RecordDialog(QDialog):
         self.service.config["behavior"]["record_mouse_spots"] = on
         save_config(self.service.config)
         if self.hooks is None and self.events:  # already recorded: show it the new way
-            end = max(e.t for e in self.events)
-            self.show_presses(recorder.drop_stop_click(recorder.presses(self.events, end)))
+            self.show_presses(self._found(max(e.t for e in self.events))[0])
+
+    def _found(self, end: float) -> tuple[list[recorder.Press], int]:
+        """The presses to keep, and how many were left out (made outside the game)."""
+        events, dropped = recorder.in_game_only(self.events, self.where)
+        found = recorder.drop_switching(recorder.presses(events, end))
+        if not any(w is not None for w in self.where):  # nothing noted (tests, old runs)
+            found = recorder.drop_stop_click(found)
+        return found, dropped
 
     def _build(self, found):
         return recorder.build(
@@ -287,6 +295,7 @@ class RecordDialog(QDialog):
         from dudecmd import system
 
         self.events.clear()
+        self.where.clear()
         self.list.clear()
         self.note.setVisible(False)
         self.add_btn.setEnabled(False)
@@ -323,18 +332,34 @@ class RecordDialog(QDialog):
         self.toggle.setText("Record Again")
         self.toggle.setObjectName("")
         self.toggle.style().polish(self.toggle)
-        found = recorder.drop_stop_click(recorder.presses(self.events, end))
+        found, dropped = self._found(end)
         self.show_presses(found)
+        if dropped:
+            n = f"{dropped} press{'es' if dropped != 1 else ''}"
+            self.status.setText(f"Left out {n} made outside Star Citizen.")
 
     def _on_event(self, e: HookEvent) -> None:
         if self.hooks is not None:
             self.events.append(e)
+            self.where.append(self._where() if e.down else None)
             self._tick()
+
+    @staticmethod
+    def _where() -> str:
+        """Where a press is going: Void Command, the game or somewhere else."""
+        from PySide6.QtWidgets import QApplication
+
+        if QApplication.activeWindow() is not None:
+            return recorder.IN_APP
+        try:
+            return recorder.IN_GAME if system.game_focused() else recorder.ELSEWHERE
+        except Exception:
+            return recorder.ELSEWHERE
 
     def _tick(self) -> None:
         """While recording: the presses so far, keys still down shown as held."""
         now = time.perf_counter()
-        found = recorder.presses(self.events, now)
+        found = self._found(now)[0]
         n = len(found)
         secs = int(now - self._started)
         self.status.setText(
@@ -452,7 +477,7 @@ class RecordDialog(QDialog):
         usable = sum(r.usable for r in self.recorded)
         notes = []
         if not self.recorded:
-            self.status.setText("Nothing was recorded. Hit Start and try again.")
+            self.status.setText("Nothing was recorded. Click Record and try again.")
         else:
             self.status.setText(f"{usable} of {len(self.recorded)} can become steps. {AFTER}")
         if any(r.overlapped for r in self.recorded):

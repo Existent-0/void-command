@@ -596,7 +596,7 @@ class VoiceService:
             self.watch_binds()
 
     def _reload_engine(self) -> None:
-        self.message("Loading the speech model...")
+        self.message("Loading the speech model…")
         try:
             self.load_engine()
             self.message(f"The {self.engine.tier.title()} speech model is ready.")

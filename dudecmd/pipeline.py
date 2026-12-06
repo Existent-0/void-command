@@ -988,7 +988,7 @@ class VoicePipeline:
         try:
             self._submit(job)
         except queue.Full:
-            return "It's already running, or too much is. Try again in a moment."
+            return "It's already running, or too much else is. Try again in a moment."
         self.feedback.acknowledge(seq.reply)
         return None
 

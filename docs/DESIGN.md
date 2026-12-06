@@ -123,7 +123,7 @@ Everything in the main window sits on a 4 px grid. The numbers live in
 | Thing | Size |
 | --- | --- |
 | Top bar | 72 px: the 64 px logo tile, centered |
-| Tabs | 34 px, centered like the buttons; the current one has a 2 px `accent_light` underline just under its word |
+| Tabs | 40 px, centered like the buttons; the current one has a 2 px `accent_light` underline a few px under its word |
 | Panel heading (`dockTitle`) | 48 px tall, `hairline` below; the same height in every column so the lines meet |
 | Toolbar under or beside a heading | 48 px, controls 28 px tall, centered |
 | Buttons, text boxes, drop-downs, chips in a toolbar | 28 px |

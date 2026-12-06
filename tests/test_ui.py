@@ -1296,7 +1296,7 @@ def test_main_window_chrome_lines_up(service, qapp):
     # The current tab's underline sits close under its word, not on the bar's edge.
     tab = w.nav_buttons["Commands"]
     bar = tab.parentWidget()
-    assert tab.height() <= bar.height() / 2
+    assert tab.height() <= bar.height() * 0.6  # a short gap under the word, not the edge
     middle = tab.mapTo(bar, tab.rect().center()).y()
     assert abs(middle - bar.height() / 2) <= 2
     w.close()

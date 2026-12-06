@@ -74,7 +74,7 @@ class Backdrop(QWidget):
         p.drawPixmap(0, 0, scaled)
 
 
-NAV_HEIGHT = 34
+NAV_HEIGHT = 40  # the underline sits 3 px below where a snug tab would put it
 
 
 class MutedOverlay(QWidget):

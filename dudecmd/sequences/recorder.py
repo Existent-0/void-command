@@ -11,6 +11,9 @@ Two more kinds of step come out of a recording:
 * With mouse spots on, a left click becomes a Click At step where it was clicked, and a
   left-button drag becomes a Slide from where it went down to where it came up.
 
+Switching windows isn't part of it: once anything is pressed in Star Citizen, only what
+was pressed there is kept (see in_game_only).
+
 Any key can also be kept as a generic key: it presses that key as it is, whatever it's
 bound to (Enter in a menu, a number key). A key with no keybind is left out unless it's
 made generic.
@@ -146,6 +149,41 @@ def presses(events: Iterable[HookEvent], end_t: float | None = None) -> list[Pre
             out.append(Press(token, (), start, max(start, end)))
     out.sort(key=lambda p: p.down_t)
     return out
+
+
+# Where a press went down, noted as it happens (see in_game_only).
+IN_GAME, IN_APP, ELSEWHERE = "game", "app", "elsewhere"
+
+
+def in_game_only(events: list[HookEvent], where: list[str | None]) -> tuple[list[HookEvent], int]:
+    """Leave out what happened while switching windows: the Alt+Tab, the taskbar click,
+    the click on Stop. ``where`` says, for each event, where it went down.
+
+    If anything was pressed in Star Citizen, only presses made there are kept. If the game
+    never came up (keys tried out right here), every key is kept and only clicks on Void
+    Command itself are left out. Releases are always kept (one with no press is ignored).
+    Returns (events kept, presses left out)."""
+    if len(where) != len(events):
+        return list(events), 0
+    game = any(w == IN_GAME for e, w in zip(events, where, strict=True) if e.down)
+    kept, dropped = [], 0
+    for e, w in zip(events, where, strict=True):
+        if e.down and (w != IN_GAME if game else (w == IN_APP and e.kind == "mouse")):
+            if not (e.ours or e.injected):
+                dropped += 1
+            continue
+        kept.append(e)
+    return kept, dropped
+
+
+def drop_switching(found: list[Press]) -> list[Press]:
+    """Alt+Tab and the Windows key are how you switch windows, not part of a sequence."""
+    return [
+        p
+        for p in found
+        if p.token not in ("lwin", "rwin")
+        and not (p.token == "tab" and {"lalt", "ralt"} & set(p.modifiers))
+    ]
 
 
 def drop_stop_click(found: list[Press]) -> list[Press]:

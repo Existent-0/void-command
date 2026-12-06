@@ -9,8 +9,8 @@ from rapidfuzz import fuzz
 from dudecmd.matching.normalize import DEFAULT_FILLERS, normalize
 
 SIMILAR_THRESHOLD = 85.0
-SIMILAR_WARNING = "These may be confused, so try wording that differs near the start."
-SHORT_WARNING = "Short, single words may fail to match consistently. Two or three words work best."
+SIMILAR_WARNING = "These could get mixed up. Try wording that starts differently."
+SHORT_WARNING = "One short word is easy to mishear. Two or three words work better."
 SHORT_LETTERS = 6
 
 

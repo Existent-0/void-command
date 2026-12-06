@@ -316,3 +316,30 @@ def test_a_hold_down_can_become_a_tap():
     ]
     # R still comes 2.0 s after F went down.
     assert sum(r.delay_after_ms for r in out[:2]) == 2000
+
+
+def test_switching_windows_is_left_out():
+    """Alt+Tab, the taskbar click and the click on Stop aren't steps: once anything is
+    pressed in the game, only what was pressed there is kept."""
+    G, A, E = recorder.IN_GAME, recorder.IN_APP, recorder.ELSEWHERE
+    SCAN["tab"] = 0x0F
+    click = lambda down, t, x: HookEvent("mouse", down, t, button=1, x=x, y=5)  # noqa: E731
+    events = [
+        (click(True, 0.0, 900), A), (click(False, 0.05, 900), None),  # a click here
+        (key("lalt", True, 0.2), A), (key("tab", True, 0.25), A),  # Alt+Tab to the game
+        (key("tab", False, 0.3), None), (key("lalt", False, 0.35), None),
+        (key("w", True, 1.0), G), (key("w", False, 1.1), None),
+        (click(True, 1.5, 300), G), (click(False, 1.55, 300), None),  # a real click
+        (click(True, 2.0, 40), E), (click(False, 2.05, 40), None),  # the taskbar
+        (click(True, 3.0, 900), A), (click(False, 3.05, 900), None),  # Stop
+    ]  # fmt: skip
+    evs, where = [e for e, _w in events], [w for _e, w in events]
+    kept, dropped = recorder.in_game_only(evs, where)
+    found = recorder.drop_switching(recorder.presses(kept, 3.1))
+    assert [(p.token, p.pos_down) for p in found] == [("w", None), ("mouse1", (300, 5))]
+    assert dropped == 5
+    # Never in the game (trying keys out right here): keys stay, our own clicks go.
+    here = [A if w else None for w in where]
+    kept, _ = recorder.in_game_only(evs, here)
+    tokens = [p.token for p in recorder.drop_switching(recorder.presses(kept, 3.1))]
+    assert tokens == ["w"]  # Alt+Tab gone too

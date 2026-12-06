@@ -99,8 +99,8 @@ A sequence presses several actions in order from one command. For example, "atta
 - **Record** also keeps your left clicks and drags at the spot on screen where you made them, for menus and sliders in the game. A click becomes a **Click At** step and a drag becomes a **Slide**, which holds the left button, moves along X first, then along Y, never both at once, and lets go. Hold a key while you click or press others, like F to interact, and it records as a **Hold Down** step and a **Let Go** step, so it stays held for everything in between. Select a mouse step to fine-tune its X and Y. Void Command never looks at the screen: a mouse step goes to the same spot every time, so keep the game's window, resolution and monitor layout the same. Turn off **Record left clicks and drags at their spot on screen** to record a left click as the game action on your left mouse button instead, like firing. A sequence can have up to 10 mouse steps, each with at least 150 ms before the next step. On Linux, mouse steps only work on an X11 desktop.
 - Click a step to see its settings, with **Move Up**, **Move Down**, **Duplicate** and **Remove** right above them. Right-clicking a step gives you the same. You can also drag steps to reorder them.
 - **Set All Timings** changes every step at once: how long each key is held, the wait after each one, and how long Wait steps last. Only what you tick changes.
-- Select a step to change how long its key is held and how long Void Command waits before the next step. Any step can hold its key for up to 30 seconds, even one that's normally a quick tap, so you can hold forward to fly for a while. New steps start with the times from **Settings › Commands › Default timings**.
-- **Record** turns the keys you press into steps. Press **Start Recording**, press your keys the way you would in the game (you can switch to Star Citizen while it records), then come back and press **Stop Recording**. Each key becomes a step for the action it's bound to, held as long as you held it, with the pause you left before the next key. Where one key does several things in the game, pick the one you meant. Keys show up in the list as you press them. Pick **Generic Key** for a key that isn't a keybind, like Enter in a menu or a number key: it's pressed as it is. Keys that aren't bound to anything start as **Leave Out**. Once you stop, you can change how long each key is held and the wait after it right there, one at a time or all at once with **Set All Timings**.
+- Select a step to change how long its key is held and how long Void Command waits before the next step. Any step can hold its key for up to 30 seconds, even one that's normally a quick tap, so you can hold forward to fly for a while. New steps start with the times from **Settings › Commands › Timings**.
+- **Record** turns the keys you press into steps. Click **Record**, press your keys the way you would in the game, then come back and click **Stop**. You can switch to Star Citizen while it records: switching windows (Alt+Tab, the taskbar, the click on Stop) isn't recorded, and once you've pressed anything in the game, only what you pressed there is kept. A quick press is a tap; hold a key for a second or more and it's held. Left clicks and drags keep their spot on screen and become **Click At** and **Slide** steps. Each key becomes a step for the action it's bound to, held as long as you held it, with the pause you left before the next key. Where one key does several things in the game, pick the one you meant. Keys show up in the list as you press them. Pick **Generic Key** for a key that isn't a keybind, like Enter in a menu or a number key: it's pressed as it is. Keys that aren't bound to anything start as **Leave Out**. Once you stop, you can change how long each key is held and the wait after it right there, one at a time or all at once with **Set All Timings**.
 - Right-click a sequence in the list to enable, disable, duplicate, export or delete it. Select several with Ctrl or Shift to do the same to all of them at once.
 
 To try a sequence out, say its command in the game, or on the Diagnostics page with Test Mode on.
@@ -119,7 +119,7 @@ Shared files list the game *actions* each step presses, not anyone's keys, so th
 
 Star Citizen only counts a key as *held* once it's been down for a moment. For most hold actions that's a quarter of a second (250 ms). If a key is let go any sooner, the game treats it as a tap.
 
-Void Command always holds those keys a little longer than the game needs, and it won't let you set a hold time below that minimum. You can make a hold longer if an action needs it, such as holding a button to charge something up. To make every hold longer by default, set **Hold time** in **Settings › Commands › Default timings**.
+Void Command always holds those keys a little longer than the game needs, and it won't let you set a hold time below that minimum. You can make a hold longer if an action needs it, such as holding a button to charge something up. To make every hold longer by default, set **Hold time** in **Settings › Commands › Timings**.
 
 ## The Diagnostics Page
 
@@ -223,7 +223,7 @@ How keys are pressed when a command or sequence runs.
 - **Chain commands:** off to start with. Turn it on to say two or three commands in one go with a joining word between them, like "gear down and lights on", and each one runs in turn. The joining word is "and" to start with; type your own in the box. Use it with care: a misheard word can fire a command you didn't mean. If a whole phrase matches one of your commands better, like "decoys and flares", that command runs instead, and risky commands never run this way.
 - **Confirm risky commands:** the commands on the list (Self Destruct and Eject to start with) won't run until you say the **Confirmation phrase**, "confirm" to start with, within ten seconds. You hear a short rising tone and the overlay shows what's waiting. Say anything else and it's canceled. Click **Edit** to change the list.
 
-**Default timings** are the starting times, used wherever a time hasn't been set by hand:
+**Timings** are the starting times, used wherever a time hasn't been set by hand:
 
 - **Hold time:** how long held keys stay down. It starts at the game's own time, which is 350 ms for most holds. Holds never go shorter than the game needs, whatever you pick here. Left at the default, keep-holding actions such as throttle hold for one second.
 - **Wait step length:** the length of a new **Add Wait** step in a sequence.
@@ -315,11 +315,11 @@ Changes are saved as you go, so there's no need to press Save unless you want to
 
 ## Troubleshooting
 
-**Nothing happens when I speak.** Check the microphone level on the Diagnostics page while you talk. If the bar barely moves, pick a different microphone in Settings › Sound. Also make sure you keep holding push-to-talk until you've finished the phrase.
+**Nothing happens when I speak.** Check the microphone level on the Diagnostics page while you talk. If the bar barely moves, pick a different microphone in Settings › Sound. Keep holding push-to-talk until you've finished the phrase.
 
 **It hears me but picks the wrong command.** Look at the Phrase Coach on the Diagnostics page. Usually two phrases sound too alike, and rewording one of them fixes it.
 
-**A command is recognized but nothing happens in the game.** Make sure the action has a keyboard or mouse bind in Star Citizen, then press **Refresh Binds**. If it's only bound to your stick, add a keyboard combo such as Left Alt + Left Shift + a letter. If "Only press keys while Star Citizen is the active window" is turned on, the game needs to be in front.
+**A command is recognized but nothing happens in the game.** Check the action has a keyboard or mouse bind in Star Citizen, then press **Refresh Binds**. If it's only bound to your stick, add a keyboard combo such as Left Alt + Left Shift + a letter. If **Only execute commands while game is in focus** is on, the game needs to be in front.
 
 **Hold actions act like a tap.** The hold time may be too short for that action. Raise it in the command editor or the sequence step.
 
@@ -338,7 +338,7 @@ On Linux, Void Command needs permission to see your push-to-talk key and to pres
 
 Your game folder is the LIVE folder inside your Wine prefix, usually `~/Games/star-citizen/drive_c/Program Files/Roberts Space Industries/StarCitizen/LIVE`.
 
-On Wayland desktops, Void Command can't tell which window is in front, so "Only press keys while Star Citizen is the active window" is turned off. On GNOME, the tray icon needs the *AppIndicator and KStatusNotifierItem Support* extension; without it, closing the window quits the app.
+On Wayland desktops, Void Command can't tell which window is in front, so **Only execute commands while game is in focus** is turned off. On GNOME, the tray icon needs the *AppIndicator and KStatusNotifierItem Support* extension; without it, closing the window quits the app.
 
 ## Privacy
 

@@ -74,7 +74,7 @@ BUS_USB = 0x03
 
 SETUP_HINT = "See Linux Setup in the User Guide."
 NO_UINPUT = f"Void Command can't press keys: /dev/uinput is missing. {SETUP_HINT}"
-UINPUT_DENIED = f"Void Command can't press keys until it may use /dev/uinput. {SETUP_HINT}"
+UINPUT_DENIED = f"Void Command can't press keys until it's allowed to use /dev/uinput. {SETUP_HINT}"
 INPUT_DENIED = (
     "Void Command can't read your keyboard or mouse, so push-to-talk keys don't work yet "
     f"(joystick buttons still do). {SETUP_HINT}"

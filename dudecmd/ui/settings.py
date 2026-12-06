@@ -1223,7 +1223,7 @@ class SettingsDialog(QDialog):
             self.bench_result.setText("The speech model is still loading.")
             return
         audio = load_wav(sample_path())
-        self.bench_result.setText("Testing, this takes a few seconds…")
+        self.bench_result.setText("Testing. This takes a few seconds…")
         times: list[float] = []
         self._qt = QtCall()
 

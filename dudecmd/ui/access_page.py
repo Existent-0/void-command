@@ -132,8 +132,8 @@ class AccessPage:
         self.patient = Switch("Patient listening", bool(a["patient"]))
         self.patient.setToolTip(
             "Waits a little longer for you to finish, keeps listening a moment after you let "
-            "go, and accepts a looser match. A wrong command gets a bit more likely, so "
-            "consider confirming risky commands."
+            "go, and accepts a looser match. Wrong commands get a little more likely, so you "
+            "may want risky ones to wait for a confirmation phrase."
         )
         g.row("Patient listening", "Waits longer, forgives more.", self.patient)
         self.stutter = Switch("Ignore repeats and false starts", bool(a["stutter"]))
@@ -263,7 +263,7 @@ class AccessPage:
         names = [self.confirm_list.item(i).text() for i in range(self.confirm_list.count())]
         shown = ", ".join(names[:2]) + (f" and {len(names) - 2} more" if len(names) > 2 else "")
         if not names:
-            text = "None picked yet. Click Edit… to pick some."
+            text = "None picked yet. Click Edit to pick some."
         else:
             text = f"Won't run until you say “{self.phrase()}”: {shown}."
         self.risky_row.set_hint(text)

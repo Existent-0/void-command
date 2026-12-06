@@ -18,13 +18,18 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from dudecmd.ui.theme import FALLBACK_PALETTE
+from dudecmd.ui.theme import FALLBACK_PALETTE, derived_colors
 
 PALETTE = dict(FALLBACK_PALETTE)  # replaced by the active theme at startup
+PALETTE.update({k: v for k, v in derived_colors(FALLBACK_PALETTE).items() if k not in PALETTE})
+FONTS = {"title": ""}  # the theme's title font, for widgets that paint their own text
 
 
 def set_palette(palette: dict[str, str]) -> None:
+    """The theme's colours, plus the shades the stylesheet derives from them (hairline,
+    faint, field_border...), so painted widgets use the same ones."""
     PALETTE.update(palette)
+    PALETTE.update({k: v for k, v in derived_colors(palette).items() if k not in palette})
 
 
 def label(text: str = "", name: str | None = None, wrap: bool = False) -> QLabel:
@@ -450,7 +455,9 @@ def coins_icon(size: int = 18) -> QIcon:
     side = QColor("#D69A2D")
     for i, dx in enumerate((0.0, -0.05, 0.04)):  # bottom coin first, a little uneven
         x = (s - w) / 2 + dx * s
-        y = s - h - rim - i * (rim + s * 0.1) - s * 0.03
+        # The stack runs from 0.26 to 0.97 of the height; lift it so it sits in the
+        # middle of its square and lines up with text beside it.
+        y = s - h - rim - i * (rim + s * 0.1) - s * 0.145
         p.setPen(QPen(edge, scale * 0.8))
         p.setBrush(side)
         body = QPainterPath()

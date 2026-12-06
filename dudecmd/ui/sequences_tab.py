@@ -12,15 +12,14 @@ from __future__ import annotations
 
 import copy
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QBrush, QColor, QFontMetrics, QKeySequence, QShortcut
+from PySide6.QtCore import QRect, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics, QKeySequence, QPainter, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView,
-    QCheckBox,
     QComboBox,
     QDialog,
+    QFrame,
     QHBoxLayout,
-    QHeaderView,
     QLabel,
     QLineEdit,
     QListWidget,
@@ -28,6 +27,8 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QSpinBox,
+    QStyle,
+    QStyledItemDelegate,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -63,6 +64,7 @@ from dudecmd.ui.commands_tab import ActionPicker
 from dudecmd.ui.message_dialog import MESSAGE_COLORS, MessageDialog, swatch
 from dudecmd.ui.record_dialog import LINUX_MOUSE_NOTE
 from dudecmd.ui.timings import HOLD_LIMIT_TEXT, HoldTime
+from dudecmd.ui.widgets import metrics
 from dudecmd.ui.widgets.common import (
     EDITOR_NUMBER_W,
     PALETTE,
@@ -70,14 +72,14 @@ from dudecmd.ui.widgets.common import (
     FlowLayout,
     empty_hint,
     field_label,
-    hline,
     keep_scroll,
     label,
     row,
 )
 from dudecmd.ui.widgets.reply import ReplyPicker, main_voice_name
-from dudecmd.ui.widgets.resize import BoxGrip, rows_height
-from dudecmd.ui.widgets.rows import set_icon, style_tree
+from dudecmd.ui.widgets.resize import BoxGrip
+from dudecmd.ui.widgets.rows import set_icon, theme_icon
+from dudecmd.ui.widgets.settings_rows import Switch
 
 ROLE = Qt.ItemDataRole.UserRole
 ADD_SEQUENCE_TIP = "Can be used to combine multiple sequences into a new sequence."
@@ -211,10 +213,12 @@ class SequenceEditor(FitScroll):
         body = QWidget()
         self.setWidget(body)
         lay = self.lay = QVBoxLayout(body)
-        lay.setContentsMargins(16, 14, 16, 14)
-        lay.setSpacing(8)
+        lay.setContentsMargins(metrics.PAD, metrics.PAD, metrics.PAD + 4, metrics.PAD)
+        lay.setSpacing(metrics.GAP)
 
-        self.empty = label("Pick a sequence on the left, or make a new one.", "muted", wrap=True)
+        self.empty = label(
+            f"{INTRO}\n\nPick a sequence on the left, or make a new one.", "muted", wrap=True
+        )
         lay.addWidget(self.empty)
         self.body = QWidget()
         bl = QVBoxLayout(self.body)
@@ -227,60 +231,53 @@ class SequenceEditor(FitScroll):
         self.name = QLineEdit()
         self.name.setPlaceholderText("Name, e.g. “Attack Mode”")
         self.name.editingFinished.connect(self._name_changed)
-        self.enabled = QCheckBox("Enabled")
+        self.name.setObjectName("titleEdit")
+        self.name.setToolTip("The sequence's name. Click to change it.")
+        self.enabled = Switch("Sequence on")
+        self.enabled.setToolTip("Off: the sequence is kept, but saying it does nothing.")
         self.enabled.toggled.connect(self._enabled_changed)
-        bl.addWidget(label("Name", "section"))
-        bl.addLayout(row(self.name, self.enabled, stretch_end=False))
+        self.delete_btn = QPushButton("Delete")
+        self.delete_btn.setObjectName("danger")
+        self.delete_btn.setToolTip("Delete this sequence")
+        set_icon(self.delete_btn, "trash-red")
+        self.delete_btn.clicked.connect(self._delete)
+        top = QHBoxLayout()
+        top.setSpacing(metrics.GAP)
+        top.addWidget(self.name, 1)
+        top.addSpacing(4)
+        top.addWidget(self.enabled, 0, Qt.AlignmentFlag.AlignVCenter)
+        on_lbl = label("On", "kvName")
+        on_lbl.setBuddy(self.enabled)
+        top.addWidget(on_lbl, 0, Qt.AlignmentFlag.AlignVCenter)
+        top.addSpacing(8)
+        top.addWidget(self.delete_btn, 0, Qt.AlignmentFlag.AlignVCenter)
+        bl.addLayout(top)
 
         # phrases
-        bl.addWidget(label("Sequence Commands", "section"))
-        self.phrases = QListWidget()
-        self.phrases.setObjectName("phraseList")
+        bl.addWidget(label("Commands", "section"))
+        from dudecmd.ui.widgets.phrase_chips import ChipList, add_field
+
+        self.phrases = ChipList()
         empty_hint(
-            self.phrases,
-            "No current commands. Type a command below, then say it to run the sequence.",
+            self.phrases, "No commands yet. Type one below, then say it to run the sequence."
         )
         from dudecmd.ui.widgets import phrase_modes
 
         phrase_modes.install(
             self.phrases, lambda: self.seq.phrase_modes if self.seq else {}, self._set_phrase_mode
         )
+        self.phrases.chips()
+        self.phrases.remove_requested.connect(self._remove_item)
         bl.addWidget(self.phrases)
-        row_h = QFontMetrics(self.phrases.font()).height() + 8
-        bl.addWidget(
-            BoxGrip(
-                self.phrases,
-                "sequence_phrases",
-                service.config,
-                rows_height(self.phrases, 5, row_h),
-            )
-        )
-        self.new_phrase = QLineEdit()
-        self.new_phrase.setPlaceholderText("Type a command and press Enter, e.g. “attack mode”")
+        self.new_phrase = add_field()
         self.new_phrase.returnPressed.connect(self._add_phrase)
-        add = QPushButton("Add")
-        add.clicked.connect(self._add_phrase)
-        rm = QPushButton("Remove")
-        rm.clicked.connect(self._remove_phrase)
-        bl.addLayout(row(self.new_phrase, add, rm, stretch_end=False))
+        bl.addWidget(self.new_phrase, 0, Qt.AlignmentFlag.AlignLeft)
         self.phrase_msg = label("", wrap=True)
         self.phrase_msg.setVisible(False)
         bl.addWidget(self.phrase_msg)
-        self.reply = ReplyPicker(
-            main_voice=lambda: main_voice_name(service),
-            player=lambda: getattr(service, "feedback", None),
-        )
-        self.reply.changed.connect(self._reply_changed)
-        reply_label = field_label("Reply")  # beside the voice, above the line list
-        reply_label.setFixedHeight(self.reply.combo.sizeHint().height())
-        reply_row = row(reply_label, self.reply, stretch_end=False)
-        reply_row.setAlignment(reply_label, Qt.AlignmentFlag.AlignTop)
-        bl.addLayout(reply_row)
-
         # steps
-        bl.addWidget(hline())
         bl.addWidget(label("Steps", "section"))
-        bl.addWidget(label(MINIMUM_NOTE, "muted", wrap=True))
+        bl.addWidget(label(MINIMUM_NOTE, "rowHint", wrap=True))
         self.steps = StepList()
         self.steps.reordered.connect(self._reordered)
         self.steps.currentRowChanged.connect(self._show_step)
@@ -306,7 +303,8 @@ class SequenceEditor(FitScroll):
         self.record.setToolTip("Press keys the way you would in the game and turn them into steps.")
         self.record.clicked.connect(self._record)
         self.set_all = QPushButton("Set All Timings…")
-        set_icon(self.set_all, "timings")
+        self.set_all.setObjectName("rowLink")
+        self.set_all.setCursor(Qt.CursorShape.PointingHandCursor)
         self.set_all.setToolTip("Change the hold and wait times of every step at once.")
         self.set_all.clicked.connect(self._set_all)
         add_row = FlowLayout()  # wraps when the editor is narrow
@@ -320,14 +318,20 @@ class SequenceEditor(FitScroll):
         ):
             add_row.addWidget(b)
         bl.addLayout(add_row)
+        # The link sits on the same middle line as the buttons beside it.
+        self.set_all.setFixedHeight(self.add_wait.sizeHint().height())
         self.total = label("", wrap=True)
         bl.addWidget(self.total)
+        self.msg = label("", wrap=True)
+        self.msg.setVisible(False)
+        bl.addWidget(self.msg)
 
         # selected step: what it does, and buttons that act on it. Also on right-click,
         # with Delete, Ctrl+D and Alt+Up / Alt+Down as shortcuts in the list.
         self.step_box = QWidget()
         sl = QVBoxLayout(self.step_box)
-        sl.setContentsMargins(0, 0, 0, 0)
+        sl.setContentsMargins(0, 8, 0, 0)
+        sl.setSpacing(metrics.GAP)
         self.step_title = label("", "section", wrap=True)
         sl.addWidget(self.step_title)
         self.up_btn = QPushButton("Move Up")
@@ -493,21 +497,26 @@ class SequenceEditor(FitScroll):
         mb.addWidget(self.mouse_linux)
         sl.addWidget(self.mouse_box)
         self.steps.itemDoubleClicked.connect(self._step_double_clicked)
-        self.step_on = QCheckBox("Step turned on")
+        self.step_on = Switch("Step on")
+        self.step_on.setToolTip("Off: the sequence skips this step.")
         self.step_on.toggled.connect(self._step_on_changed)
-        sl.addWidget(self.step_on)
+        step_on_row = QHBoxLayout()
+        on_name = field_label("Step on")
+        on_name.setBuddy(self.step_on)
+        step_on_row.addWidget(on_name)
+        step_on_row.addWidget(self.step_on)
+        step_on_row.addStretch(1)
+        sl.addLayout(step_on_row)
         bl.addWidget(self.step_box)
 
-        # delete
-        bl.addWidget(hline())
-        self.msg = label("", wrap=True)
-        self.msg.setVisible(False)
-        bl.addWidget(self.msg)
-        self.delete_btn = QPushButton("Delete Sequence")
-        self.delete_btn.setObjectName("danger")
-        set_icon(self.delete_btn, "trash-red")
-        self.delete_btn.clicked.connect(self._delete)
-        bl.addLayout(row(self.delete_btn))
+        # reply
+        bl.addWidget(label("Reply", "section"))
+        self.reply = ReplyPicker(
+            main_voice=lambda: main_voice_name(service),
+            player=lambda: getattr(service, "feedback", None),
+        )
+        self.reply.changed.connect(self._reply_changed)
+        bl.addWidget(self.reply)
 
         self._hold_default: int | None = None  # the hold that "not set by hand" means
         self.show_sequence(None)
@@ -828,6 +837,15 @@ class SequenceEditor(FitScroll):
         self.phrase_msg.setText(msg)
         self.phrase_msg.setVisible(bool(msg))
 
+    def _remove_item(self, item) -> None:
+        """× on a chip."""
+        self.phrases.setCurrentItem(item)
+        for it in list(self.phrases.selectedItems()):
+            if it is not item:
+                it.setSelected(False)
+        item.setSelected(True)
+        self._remove_phrase()
+
     def _remove_phrase(self) -> None:
         if self.seq is None:
             return
@@ -1124,6 +1142,90 @@ def _seq_detail(seq: Sequence) -> str:
     return f"{phrases} · {n} step{'s' if n != 1 else ''}"
 
 
+LIST_WIDTH = 300  # the sequence list opens this wide
+PHRASES_ROLE = Qt.ItemDataRole.UserRole + 50
+STEPS_ROLE = Qt.ItemDataRole.UserRole + 51
+ON_ROLE = Qt.ItemDataRole.UserRole + 52
+
+
+class SequenceRow(QStyledItemDelegate):
+    """A sequence in the list: its name in the title font, how many steps, an on/off
+    switch, and its commands underneath."""
+
+    SW_W, SW_H = 30, 18
+
+    @classmethod
+    def switch_rect(cls, r) -> QRect:
+        return QRect(r.right() - metrics.PAD - cls.SW_W + 1, r.top() + 11, cls.SW_W, cls.SW_H)
+
+    def sizeHint(self, option, index) -> QSize:  # noqa: N802
+        fm = QFontMetrics(option.font)
+        return QSize(200, max(52, 11 + 18 + 4 + fm.height() + 11))
+
+    def paint(self, p: QPainter, option, index) -> None:
+        from dudecmd.ui.widgets.groups import title_font
+        from dudecmd.ui.widgets.rows import _edge, _plain_background
+
+        _plain_background(self, p, option, index)
+        r = option.rect
+        on = bool(index.data(ON_ROLE))
+        selected = bool(option.state & QStyle.StateFlag.State_Selected)
+        faint = QColor(PALETTE.get("faint", PALETTE["muted"]))
+        p.save()
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.fillRect(QRect(r.left(), r.bottom(), r.width(), 1), QColor(PALETTE["hairline"]))
+        sw = self.switch_rect(r)
+        steps = index.data(STEPS_ROLE) or 0
+        small = QFont(option.font)
+        small.setPointSizeF(max(7.0, option.font.pointSizeF() - 1))
+        sfm = QFontMetrics(small)
+        steps_text = f"{steps} step" + ("" if steps == 1 else "s")
+        steps_w = sfm.horizontalAdvance(steps_text)
+        line1 = QRect(r.left() + metrics.PAD, sw.top(), 0, sw.height())
+        p.setFont(small)
+        p.setPen(QColor(PALETTE["muted"]))
+        p.drawText(
+            QRect(sw.left() - 10 - steps_w, line1.top(), steps_w, line1.height()),
+            Qt.AlignmentFlag.AlignVCenter,
+            steps_text,
+        )
+        tf = title_font(option.font)
+        tf.setPointSizeF(option.font.pointSizeF() + 1)
+        tf.setWeight(QFont.Weight.DemiBold)
+        p.setFont(tf)
+        p.setPen(QColor("#FFFFFF" if selected else PALETTE["text"]) if on else faint)
+        name_w = sw.left() - 10 - steps_w - 10 - line1.left()
+        name = QFontMetrics(tf).elidedText(index.data() or "", Qt.TextElideMode.ElideRight, name_w)
+        p.drawText(
+            QRect(line1.left(), line1.top() - 2, name_w, line1.height() + 4),
+            Qt.AlignmentFlag.AlignVCenter,
+            name,
+        )
+        phrases = index.data(PHRASES_ROLE) or "No commands yet"
+        p.setFont(small)
+        p.setPen(QColor(PALETTE["muted"]) if on else faint)
+        line2 = QRect(
+            line1.left(), sw.bottom() + 5, r.right() - metrics.PAD - line1.left(), sfm.height()
+        )
+        p.drawText(
+            line2,
+            Qt.AlignmentFlag.AlignVCenter,
+            sfm.elidedText(phrases, Qt.TextElideMode.ElideRight, line2.width()),
+        )
+        # the switch, drawn like Switch
+        track = QRectF(sw).adjusted(0.5, 0.5, -0.5, -0.5)
+        p.setPen(QColor(PALETTE["accent"] if on else PALETTE["field_border"]))
+        p.setBrush(QColor(PALETTE["accent"] if on else PALETTE["raised"]))
+        p.drawRoundedRect(track, track.height() / 2, track.height() / 2)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#FFFFFF" if on else PALETTE["muted"]))
+        d = 10
+        x = track.right() - 4 - d if on else track.left() + 4
+        p.drawEllipse(QRectF(x, track.center().y() - d / 2, d, d))
+        p.restore()
+        _edge(p, option)
+
+
 class SequencesTab(QWidget):
     show_action = Signal(str)  # open this action on the Commands page
 
@@ -1131,65 +1233,92 @@ class SequencesTab(QWidget):
         super().__init__(parent)
         self.service = service
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(12, 10, 12, 10)
-        head = QHBoxLayout()
-        titles = QVBoxLayout()
-        titles.addWidget(label("Sequences", "title"))
-        titles.addWidget(label(INTRO, "subtitle", wrap=True))
-        head.addLayout(titles, 1)
-        head.setSpacing(10)
-        self.import_btn = QPushButton("Import")
-        set_icon(self.import_btn, "import")
-        self.import_btn.setToolTip(
-            "Add sequences from a file someone shared with you, choosing which ones to bring in."
-        )
-        self.import_btn.clicked.connect(lambda: self.import_sequences())
-        self.export_btn = QPushButton("Export")
-        set_icon(self.export_btn, "export")
-        self.export_btn.setToolTip(
-            "Save any of your sequences to a file you can share with others."
-        )
-        # A lambda: clicked() passes a "checked" flag that mustn't land in `seqs`.
-        self.export_btn.clicked.connect(lambda: self.export_sequences())
-        self.new_btn = QPushButton("New Sequence")
-        set_icon(self.new_btn, "plus")
-        self.new_btn.setObjectName("primary")
-        self.new_btn.clicked.connect(self.new_sequence)
-        for b in (self.import_btn, self.export_btn, self.new_btn):
-            head.addWidget(b, 0, Qt.AlignmentFlag.AlignTop)
-        lay.addLayout(head)
-
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
         from dudecmd.ui.widgets.dock import DockSplitter, SideDock, VerticalTab
 
+        # Left: search, the sequences, then New / Import / Export at the foot.
         split = self.split = DockSplitter()
         left = QWidget()
         ll = QVBoxLayout(left)
-        ll.setContentsMargins(4, 0, 4, 4)
+        ll.setContentsMargins(0, 0, 0, 0)
+        ll.setSpacing(0)
+        search_bar = QFrame()
+        search_bar.setObjectName("paneBar")
+        sbl = QHBoxLayout(search_bar)
+        sbl.setContentsMargins(metrics.PAD, 10, metrics.PAD, 10)
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Search sequences")
+        self.search.addAction(theme_icon("search"), QLineEdit.ActionPosition.LeadingPosition)
+        self.search.setClearButtonEnabled(True)
+        self.search.setMinimumHeight(metrics.CTL)
+        self.search.textChanged.connect(self._filter)
+        sbl.addWidget(self.search)
+        ll.addWidget(search_bar)
         self.list = QTreeWidget()
         self.list.setObjectName("sequenceList")
-        self.list.setHeaderLabels(["Name", "Sequence Commands", "Steps", "On"])
-        style_tree(self.list)
+        self.list.setProperty("flat", True)
+        self.list.setHeaderHidden(True)
+        self.list.setColumnCount(1)
         self.list.setRootIsDecorated(False)
+        self.list.setIndentation(0)
+        self.list.setMouseTracking(True)
+        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.list.setItemDelegateForColumn(0, SequenceRow(self.list))
         self.list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
-        self.list.header().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
-        self.list.header().setStretchLastSection(True)
-        for i, w in enumerate((200, 220, 60, 40)):
-            self.list.setColumnWidth(i, w)
         self.list.currentItemChanged.connect(lambda *_: self._selected())
         self.list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.list.customContextMenuRequested.connect(self._menu)
+        self.list.viewport().installEventFilter(self)
         ll.addWidget(self.list, 1)
         self.empty = label(
-            "You don't have any sequences yet. Click “+ New Sequence”, give it a "
+            "You don't have any sequences yet. Click “New Sequence”, give it a "
             "command, and add the actions it should press.",
             "muted",
             wrap=True,
         )
-        ll.addWidget(self.empty)
+        self.empty.setContentsMargins(metrics.PAD, metrics.PAD, metrics.PAD, metrics.PAD)
+        self.empty.setAlignment(Qt.AlignmentFlag.AlignTop)
+        ll.addWidget(self.empty, 1)
+        foot = QFrame()
+        foot.setObjectName("paneFoot")
+        foot.setMinimumHeight(52)
+        fl = QHBoxLayout(foot)
+        fl.setContentsMargins(metrics.PAD, 0, metrics.PAD, 0)
+        fl.setSpacing(metrics.GAP)
+        self.new_btn = QPushButton("New Sequence")
+        set_icon(self.new_btn, "plus")
+        self.new_btn.setObjectName("primary")
+        self.new_btn.clicked.connect(self.new_sequence)
+        self.import_btn = QPushButton()
+        set_icon(self.import_btn, "import")
+        self.import_btn.setAccessibleName("Import")
+        self.import_btn.setToolTip(
+            "Import: add sequences from a file someone shared with you, choosing which ones "
+            "to bring in."
+        )
+        self.import_btn.clicked.connect(lambda: self.import_sequences())
+        self.export_btn = QPushButton()
+        set_icon(self.export_btn, "export")
+        self.export_btn.setAccessibleName("Export")
+        self.export_btn.setToolTip(
+            "Export: save any of your sequences to a file you can share with others."
+        )
+        # A lambda: clicked() passes a "checked" flag that mustn't land in `seqs`.
+        self.export_btn.clicked.connect(lambda: self.export_sequences())
+        fl.addWidget(self.new_btn, 0, Qt.AlignmentFlag.AlignVCenter)
+        fl.addStretch(1)
+        for b in (self.import_btn, self.export_btn):
+            b.setFixedSize(metrics.CTL + 2, metrics.CTL + 2)
+            fl.addWidget(b, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.new_btn.setMinimumHeight(metrics.CTL + 2)
+        ll.addWidget(foot)
         ui = service.config["ui"]
         self.list_dock = SideDock(left, "Your Sequences", "left")
         self.list_dock.toggled.connect(lambda on: ui.__setitem__("sequence_list_hidden", not on))
-        split.add_dock(self.list_dock, 480)
+        self.count = label("", "muted")
+        self.list_dock.head.lay.insertWidget(2, self.count, 0, Qt.AlignmentFlag.AlignVCenter)
+        split.add_dock(self.list_dock, LIST_WIDTH)
         self.editor = SequenceEditor(service)
         self.editor.reserve_full_width()  # picking something won't widen it
         self.editor.changed.connect(self.refresh)
@@ -1197,14 +1326,16 @@ class SequencesTab(QWidget):
         self.dock = SideDock(self.editor, "Sequence Editor", "right")
         self.dock.toggled.connect(lambda on: ui.__setitem__("sequence_editor_hidden", not on))
         split.add_dock(self.dock, 620)
-        split.setStretchFactor(0, 2)
-        split.setStretchFactor(1, 3)
+        split.setStretchFactor(0, 0)
+        split.setStretchFactor(1, 1)
         if ui.get("sequence_editor_hidden"):
             self.dock.set_shown(False)
         elif ui.get("sequence_list_hidden"):
             self.list_dock.set_shown(False)
         strip = VerticalTab.WIDTH
-        split.setSizes([480 if self.list_dock.shown else strip, 620 if self.dock.shown else strip])
+        split.setSizes(
+            [LIST_WIDTH if self.list_dock.shown else strip, 900 if self.dock.shown else strip]
+        )
         lay.addWidget(split, 1)
         bridge.index.connect(lambda _i: self.reload())
         self.reload()
@@ -1236,22 +1367,48 @@ class SequencesTab(QWidget):
         self.list.clear()
         pick = None
         for s in self.service.commands.sequences:
-            it = QTreeWidgetItem(
-                [s.name, ", ".join(s.phrases) or "—", str(len(s.steps)), "✓" if s.enabled else ""]
-            )
+            it = QTreeWidgetItem([s.name])
             it.setData(0, ROLE, s.id)
-            if not s.enabled:
-                for c in range(4):
-                    it.setForeground(c, QBrush(QColor(PALETTE["muted"])))
+            it.setData(0, PHRASES_ROLE, ", ".join(s.phrases))
+            it.setData(0, STEPS_ROLE, len(s.steps))
+            it.setData(0, ON_ROLE, s.enabled)
+            it.setToolTip(0, f"{s.name}\nCommands: {', '.join(s.phrases) or 'none yet'}")
             self.list.addTopLevelItem(it)
             if s.id == cur:
                 pick = it
         self.list.blockSignals(False)
-        self.empty.setVisible(self.list.topLevelItemCount() == 0)
+        n = self.list.topLevelItemCount()
+        self.count.setText(str(n) if n else "")
+        self.empty.setVisible(n == 0)
+        self.list.setVisible(n > 0)
+        self._filter()
         if pick is not None:
             self.list.setCurrentItem(pick)
         elif cur is not None and self.service.commands.sequence(cur) is None:
             self.editor.show_sequence(None)
+
+    def _filter(self, *_args) -> None:
+        words = self.search.text().lower().split()
+        for i in range(self.list.topLevelItemCount()):
+            it = self.list.topLevelItem(i)
+            hay = f"{it.text(0)} {it.data(0, PHRASES_ROLE)}".lower()
+            it.setHidden(bool(words) and not all(w in hay for w in words))
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802
+        """A click on a row's switch turns that sequence on or off."""
+        from PySide6.QtCore import QEvent
+
+        if obj is self.list.viewport() and event.type() == QEvent.Type.MouseButtonPress:
+            pos = event.position().toPoint()
+            it = self.list.itemAt(pos)
+            if it is not None and SequenceRow.switch_rect(self.list.visualItemRect(it)).contains(
+                pos
+            ):
+                seq = self.service.commands.sequence(it.data(0, ROLE))
+                if seq is not None:
+                    self.set_enabled([seq], not seq.enabled)
+                return True
+        return super().eventFilter(obj, event)
 
     def _selected(self) -> None:
         it = self.list.currentItem()

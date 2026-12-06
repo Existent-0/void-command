@@ -1,8 +1,8 @@
 """What Void Command says back when one command or sequence is recognized.
 
 First the voice: your main voice, another voice just for this one, no reply, or a sound
-file of your own. Then, for a voice, the line: any of its lines (a different one each
-time) or one line in particular. The play button plays whatever is picked.
+file of your own. Then, for a voice, the line: Random (any of its lines, a different
+one each time) or one line in particular. The play button plays whatever is picked.
 """
 
 from __future__ import annotations
@@ -108,7 +108,7 @@ class ReplyPicker(QWidget):
         lay.addLayout(top)
         self.lines = QComboBox()
         self.lines.setToolTip(
-            "Any line plays a different one each time. Pick a line to always hear that one."
+            "Random plays a different line each time. Pick a line to always hear that one."
         )
         self.lines.setSizeAdjustPolicy(
             QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
@@ -157,13 +157,13 @@ class ReplyPicker(QWidget):
         files = pack.clips.get("confirmed", []) if pack is not None else []
         self.lines.setVisible(bool(files))
         if files:
-            self.lines.addItem("Any line, a different one each time", ANY)
+            self.lines.addItem("Random", ANY)
             for n, path in enumerate(files, 1):
                 self.lines.addItem(line_label(pack, path, n), path.name)
             line = split_pack_reply(self._value)[1] if self._value else None
             i = self.lines.findData(line) if line else 0
             if i < 0:  # that line is gone from the voice: any line plays instead
-                self.lines.addItem("A line that's no longer there (any line plays)", line)
+                self.lines.addItem("A line that's no longer there (Random plays instead)", line)
                 i = self.lines.count() - 1
             self.lines.setCurrentIndex(i)
         self.lines.blockSignals(False)

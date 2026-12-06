@@ -13,15 +13,12 @@ from PySide6.QtCore import QEvent, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QPainter
 from PySide6.QtWidgets import (
     QAbstractItemView,
-    QCheckBox,
     QFrame,
-    QGridLayout,
     QHBoxLayout,
     QHeaderView,
     QPushButton,
     QScrollArea,
     QSizePolicy,
-    QSplitter,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -32,7 +29,9 @@ from dudecmd.pipeline import EXECUTE, LogEntry
 from dudecmd.service import VoiceService
 from dudecmd.store.config import TALK_MODES, talk_mode, talk_triggers
 from dudecmd.triggers.joystick import trigger_label
+from dudecmd.ui.widgets import metrics
 from dudecmd.ui.widgets.common import PALETTE, LevelMeter, label
+from dudecmd.ui.widgets.rows import TableRow, set_icon
 
 COLUMN_SAMPLES = {"Time": "00:00:00", "Match %": "100%", "First Key": "1000 ms"}
 COLUMNS = ["Time", "Heard", "Matched", "Match %", "Understood In", "First Key", "Result"]
@@ -123,20 +122,23 @@ class EmptyTable(QTableWidget):
 
 
 class Stat(QFrame):
+    """One number in the strip at the top: the value big, its name small under it, and
+    what it means on hover. A line on its left keeps the numbers apart."""
+
     def __init__(self, title: str, caption: str = "") -> None:
         super().__init__()
-        self.setObjectName("panel")
+        self.setObjectName("stat")
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(16, 12, 16, 12)
-        lay.setSpacing(2)
-        self.value = label("–", "bigNumber")
-        lay.addWidget(label(title, "statTitle"))
-        lay.addWidget(self.value)
-        if caption:
-            cap = label(caption, "statCaption", wrap=True)
-            lay.addWidget(cap)
-            self.setToolTip(caption)
+        lay.setContentsMargins(18, 0, 18, 0)
+        lay.setSpacing(4)
+        self.value = label("–", "statValue")
+        self.name = label(title, "statName")
         lay.addStretch(1)
+        lay.addWidget(self.value)
+        lay.addWidget(self.name)
+        lay.addStretch(1)
+        if caption:
+            self.setToolTip(f"{title}: {caption}")
 
     def set(self, text: str, color: str | None = None) -> None:
         self.value.setText(text)
@@ -152,12 +154,11 @@ class CoachPanel(QFrame):
 
     def __init__(self) -> None:
         super().__init__()
-        self.setObjectName("panel")
+        self.setObjectName("coachPanel")
         self.setMinimumWidth(260)
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(16, 14, 6, 14)
+        outer.setContentsMargins(metrics.PAD, metrics.PAD, 6, metrics.PAD)
         outer.setSpacing(10)
-        outer.addWidget(label("Phrase Coach", "cardTitle"))
         # Tips scroll rather than squeeze when there are several.
         scroll = QScrollArea()
         scroll.setObjectName("coachScroll")
@@ -260,86 +261,100 @@ class TestTab(QWidget):
         self.entries: list[LogEntry] = []
         self.dismissed_now: set[str] = set()  # coach tips hidden until the next start
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(12, 10, 12, 6)
-        outer.setSpacing(10)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        from dudecmd.ui.widgets.chrome import PaneHead
+        from dudecmd.ui.widgets.dock import DockSplitter, LineSplitter, SideDock
+        from dudecmd.ui.widgets.settings_rows import Switch
 
-        top = QHBoxLayout()
-        top.setSpacing(24)
-        titles = QVBoxLayout()
-        titles.setSpacing(4)
-        titles.addWidget(label("Diagnostics", "title"))
-        self.hint = label("", "subtitle", wrap=True)
-        titles.addWidget(self.hint)
-        top.addLayout(titles, 1)
-        mode_box = QVBoxLayout()
-        mode_box.setSpacing(2)
-        self.test_mode = QCheckBox("Test Mode")
-        self.test_mode.setObjectName("testMode")
-        self.test_mode.setToolTip(
-            "Everything runs with real timing, but no keys reach the game. Turn it off to "
-            "try your commands in Star Citizen."
-        )
-        self.test_mode.toggled.connect(self._mode)
-        self.test_mode.toggled.connect(self.test_mode_changed)
-        mode_box.addWidget(self.test_mode)
-        sub_ = label("Don't send commands to the game", "statCaption")
-        sub_.setIndent(26)
-        mode_box.addWidget(sub_)
-        top.addLayout(mode_box)
-        top.setAlignment(mode_box, Qt.AlignmentFlag.AlignTop)
-        outer.addLayout(top)
+        main = QWidget()
+        ml = QVBoxLayout(main)
+        ml.setContentsMargins(0, 0, 0, 0)
+        ml.setSpacing(0)
 
-        ctl = QHBoxLayout()
-        ctl.setSpacing(16)
-        self.talk = QPushButton("\U0001f399  Hold to Talk")
+        # The strip: talk, the microphone, and the numbers so far.
+        strip = QFrame()
+        strip.setObjectName("paneBar")
+        sl = QHBoxLayout(strip)
+        sl.setContentsMargins(metrics.PAD, 14, metrics.PAD, 14)
+        sl.setSpacing(metrics.PAD)
+        self.talk = QPushButton("Hold to Talk")
         self.talk.setObjectName("talk")
+        set_icon(self.talk, "mic")
         self.talk.setToolTip("Works just like your push-to-talk key.")
         self.talk.pressed.connect(self._talk_down)
         self.talk.released.connect(self._talk_up)
-        ctl.addWidget(self.talk)
+        self.talk.setMinimumHeight(40)
+        sl.addWidget(self.talk, 0, Qt.AlignmentFlag.AlignVCenter)
         meter_box = QVBoxLayout()
-        meter_box.setSpacing(4)
-        meter_box.addWidget(label("Microphone Level", "statTitle"))
+        meter_box.setSpacing(6)
         self.meter = LevelMeter(lambda: self.service.mic.buffer.level if self.service.mic else 0)
-        clear = QPushButton("Clear Results")
-        clear.clicked.connect(self.clear)
-        bar = QHBoxLayout()
-        bar.setSpacing(16)
-        bar.addWidget(self.meter, 1, Qt.AlignmentFlag.AlignVCenter)
-        bar.addWidget(clear, 0, Qt.AlignmentFlag.AlignVCenter)  # level with the bar's middle
-        meter_box.addLayout(bar)
-        self.mic_name = label("", "muted")
+        self.meter.setFixedHeight(8)
+        self.meter.setToolTip("Microphone level")
+        meter_box.addStretch(1)
+        meter_box.addWidget(self.meter)
+        self.mic_name = label("", "statName")
         meter_box.addWidget(self.mic_name)
         self.open_mic = label("", wrap=True)
         self.open_mic.setVisible(False)
         meter_box.addWidget(self.open_mic)
-        ctl.addLayout(meter_box, 1)
-        outer.addLayout(ctl)
-
-        stats = QGridLayout()
-        stats.setSpacing(10)
+        meter_box.addStretch(1)
+        mic = QWidget()
+        mic.setLayout(meter_box)
+        mic.setMaximumWidth(300)
+        mic.setMinimumWidth(140)
+        sl.addWidget(mic, 1)
+        sl.addStretch(0)
         self.stat: dict[str, Stat] = {}
-        for i, (key, title, caption) in enumerate(STATS):
+        stats = QHBoxLayout()
+        stats.setSpacing(0)
+        for key, title, caption in STATS:
             self.stat[key] = Stat(title, caption)
-            stats.addWidget(self.stat[key], 0, i)
-            stats.setColumnStretch(i, 1)  # every card the same width
-            self.stat[key].setMinimumWidth(0)
+            stats.addWidget(self.stat[key])
         self.s_attempts, self.s_rate = self.stat["attempts"], self.stat["rate"]
         self.s_median, self.s_p90, self.s_max = (
             self.stat["median"],
             self.stat["p90"],
             self.stat["max"],
         )
-        outer.addLayout(stats)
+        sl.addLayout(stats)
+        ml.addWidget(strip)
 
-        body = QSplitter(Qt.Orientation.Horizontal)
-        body.setHandleWidth(12)
-        body.setChildrenCollapsible(False)
-        split = QSplitter(Qt.Orientation.Vertical)
-        split.setChildrenCollapsible(False)
+        # Test Mode and Clear Results, over the attempts they apply to.
+        head = PaneHead()
+        self.test_mode = Switch("Test Mode")
+        self.test_mode.setToolTip(
+            "Everything runs with real timing, but no keys reach the game. Turn it off to "
+            "try your commands in Star Citizen."
+        )
+        self.test_mode.toggled.connect(self._mode)
+        self.test_mode.toggled.connect(self.test_mode_changed)
+        head.add(self.test_mode)
+        name = label("Test Mode", "dockTitle")
+        name.setBuddy(self.test_mode)
+        head.add(name)
+        head.add(label("Don't send commands to the game", "muted"))
+        head.stretch()
+        clear = QPushButton("Clear Results")
+        clear.clicked.connect(self.clear)
+        clear.setMinimumHeight(metrics.CTL)
+        head.add(clear)
+        ml.addWidget(head)
+        # How to use the page, until there's something to look at.
+        self.hint = label("", "muted", wrap=True)
+        self.hint.setContentsMargins(metrics.PAD, 10, metrics.PAD, 10)
+        ml.addWidget(self.hint)
+
+        split = LineSplitter(Qt.Orientation.Vertical)
         self.table = EmptyTable(
             0, len(COLUMNS), "Say a command and each attempt will show up here."
         )
+        self.table.setProperty("flat", True)
+        row_h = max(metrics.ROW, self.table.fontMetrics().height() + 10)
+        self.table.verticalHeader().setDefaultSectionSize(row_h)
+        self.table.verticalHeader().setMinimumSectionSize(row_h)
+        self.table.setItemDelegate(TableRow(self.table))
+        self.table.setItemDelegateForColumn(0, TableRow(self.table, edge=True))
         self.table.setHorizontalHeaderLabels(COLUMNS)
         for i, name in enumerate(COLUMNS):
             self.table.horizontalHeaderItem(i).setToolTip(COLUMN_TIPS[name])
@@ -355,24 +370,36 @@ class TestTab(QWidget):
         split.addWidget(self.table)
 
         self.detail = EmptyTable(0, 2, "Pick an attempt above to see its timeline.")
+        self.detail.setProperty("flat", True)
+        row_h = max(metrics.ROW, self.detail.fontMetrics().height() + 10)
+        self.detail.verticalHeader().setDefaultSectionSize(row_h)
+        self.detail.verticalHeader().setMinimumSectionSize(row_h)
+        self.detail.setItemDelegate(TableRow(self.detail))
+        self.detail.setItemDelegateForColumn(0, TableRow(self.detail, edge=True))
         self.detail.setHorizontalHeaderLabels(["When", "What Happened"])
         self.detail.verticalHeader().setVisible(False)
         self.detail.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.detail.horizontalHeader().setSectionResizeMode(
-            0, QHeaderView.ResizeMode.ResizeToContents
-        )
+        self.detail.setColumnWidth(0, self.detail.fontMetrics().horizontalAdvance("10,000 ms") + 40)
         self.detail.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         split.addWidget(self.detail)
         split.setSizes([360, 200])
-        body.addWidget(split)
+        ml.addWidget(split, 1)
+
+        body = DockSplitter()
+        body.addWidget(main)
         self.coach = CoachPanel()
         self.coach.fix.connect(self._apply_fix)
         self.coach.dismiss.connect(self._dismiss)
         self.coach.restore.connect(self._restore_tips)
-        body.addWidget(self.coach)
-        body.setStretchFactor(0, 3)
-        body.setStretchFactor(1, 1)
-        body.setSizes([900, 320])
+        ui = service.config["ui"]
+        self.coach_dock = SideDock(self.coach, "Phrase Coach", "right")
+        self.coach_dock.toggled.connect(lambda on: ui.__setitem__("coach_hidden", not on))
+        body.add_dock(self.coach_dock, 340)
+        body.setStretchFactor(0, 1)
+        body.setStretchFactor(1, 0)
+        if ui.get("coach_hidden"):
+            self.coach_dock.set_shown(False)
+        body.setSizes([900, 340])
         outer.addWidget(body, 1)
 
         bridge.entry.connect(self.add)
@@ -419,8 +446,12 @@ class TestTab(QWidget):
         if self.service.pipeline is not None:
             self.service._ptt_up()
 
+    def _show_hint(self) -> None:
+        self.hint.setVisible(not self.entries)
+
     def clear(self) -> None:
         self.entries.clear()
+        self._show_hint()
         self.table.setRowCount(0)
         self.detail.setRowCount(0)
         self._stats()
@@ -437,6 +468,7 @@ class TestTab(QWidget):
 
     def add(self, e: LogEntry) -> None:
         self.entries.append(e)
+        self._show_hint()
         self.table.insertRow(0)
         color = (
             PALETTE["success"]
@@ -527,7 +559,8 @@ class TestTab(QWidget):
         head, cell = QFontMetrics(bold), self.table.fontMetrics()
         for i, w in enumerate((76, 190, 190, 72, 110, 84)):
             sample = COLUMN_SAMPLES.get(COLUMNS[i], "")
-            need = max(head.horizontalAdvance(COLUMNS[i]), cell.horizontalAdvance(sample)) + 28
+            title = COLUMNS[i].upper()  # headings are shown in capitals
+            need = max(head.horizontalAdvance(title) + 12, cell.horizontalAdvance(sample)) + 28
             self.table.setColumnWidth(i, max(w, need))
 
     def changeEvent(self, event) -> None:  # noqa: N802 - Qt override

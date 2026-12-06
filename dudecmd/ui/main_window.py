@@ -41,6 +41,7 @@ from dudecmd.ui.sets import FILE_FILTER, NewSetDialog, as_set_path, safe_filenam
 from dudecmd.ui.settings import SettingsDialog
 from dudecmd.ui.test_tab import TestTab, fmt_ms
 from dudecmd.ui.tray import STATE_COLORS, Tray
+from dudecmd.ui.widgets import metrics
 from dudecmd.ui.widgets.common import PALETTE, Dot
 from dudecmd.ui.widgets.logo_menu import LogoMenuButton
 from dudecmd.ui.widgets.rows import set_icon
@@ -200,12 +201,9 @@ class MainWindow(QMainWindow):
         page = QFrame()
         page.setObjectName("page")
         pl = QVBoxLayout(page)
-        pl.setContentsMargins(2, 2, 2, 2)
+        pl.setContentsMargins(0, 0, 0, 0)
         pl.addWidget(self.tabs)
-        holder = QVBoxLayout()
-        holder.setContentsMargins(10, 10, 10, 8)
-        holder.addWidget(page)
-        lay.addLayout(holder, 1)
+        lay.addWidget(page, 1)  # flat: panels run edge to edge, split by 1 px lines
         title_font = theme.title_font if theme else "Segoe UI"
         self.muted_overlay = MutedOverlay(page, title_font)
         self.test_overlay = MutedOverlay(page, title_font, "TEST MODE", "warning")
@@ -214,6 +212,7 @@ class MainWindow(QMainWindow):
         self._statusbar()
         self.tray = Tray(self)
         self.tray.show()
+        self._state(service.state)
         from dudecmd.store.config import save_config
         from dudecmd.ui.overlay import Overlay
 
@@ -298,9 +297,12 @@ class MainWindow(QMainWindow):
     def _topbar(self) -> QWidget:
         bar = QFrame()
         bar.setObjectName("topbar")
+        bar.setFixedHeight(metrics.TOPBAR)
         h = QHBoxLayout(bar)
-        h.setContentsMargins(12, 1, 12, 1)
-        h.setSpacing(6)
+        # No margin above or below: the tabs fill the bar, so the current one's underline
+        # sits on the bar's bottom edge.
+        h.setContentsMargins(12, 0, 12, 0)
+        h.setSpacing(0)
 
         menu = QMenu(self)
         # A text box that has the keyboard keeps Ctrl+Z for its own typing.
@@ -334,7 +336,9 @@ class MainWindow(QMainWindow):
         self.file_btn.setMenu(menu)
         self.file_btn.setAccessibleName("Menu")
         h.addWidget(self.file_btn, 0, Qt.AlignmentFlag.AlignVCenter)
-        h.addWidget(self._divider())
+        h.addSpacing(6)
+        h.addWidget(self._divider(), 0, Qt.AlignmentFlag.AlignVCenter)
+        h.addSpacing(8)
 
         self.nav = QButtonGroup(self)
         self.nav.setExclusive(True)
@@ -344,13 +348,26 @@ class MainWindow(QMainWindow):
             b.setObjectName("navTab")
             b.setCheckable(True)
             b.setCursor(Qt.CursorShape.PointingHandCursor)
+            # The full height of the bar, so the text sits in its middle and the
+            # underline on the bar's edge.
+            b.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
             self.nav.addButton(b, i)
             self.nav_buttons[title] = b
             h.addWidget(b)
         self.nav.idClicked.connect(self.tabs.setCurrentIndex)
         self.tabs.currentChanged.connect(lambda i: self.nav.button(i).setChecked(True))
         self.nav.button(0).setChecked(True)
+        # The live status, in the middle of the room between the tabs and the buttons.
+        from dudecmd.ui.widgets.chrome import LivePill
+
+        self.live = LivePill(lambda: self.service.mic.buffer.level if self.service.mic else 0)
+        self.dot, self.state_label = self.live.dot, self.live.state_label
+        self.last_label, self.latency_label = self.live.last_label, self.live.latency_label
+        h.addSpacing(16)
         h.addStretch(1)
+        h.addWidget(self.live, 100, Qt.AlignmentFlag.AlignVCenter)
+        h.addStretch(1)
+        h.addSpacing(16)
 
         self.reload_btn = QPushButton("Refresh Binds")
         self.reload_btn.setObjectName("navAction")
@@ -369,17 +386,13 @@ class MainWindow(QMainWindow):
         set_icon(self.settings_btn, "settings")
         self.settings_btn.clicked.connect(lambda: self.open_settings())
         self._shortcut("Settings", lambda: self.open_settings(), "Ctrl+,")
-        for b in (self.reload_btn, self.mute_btn, self.settings_btn):
+        for i, b in enumerate((self.reload_btn, self.mute_btn, self.settings_btn)):
             b.setCursor(Qt.CursorShape.PointingHandCursor)
+            if i:
+                h.addSpacing(2)
             h.addWidget(b)
-        # One height and one baseline for everything in the bar. (Symbol glyphs such as
-        # ⟳ and ⚙ came from fallback fonts and made their buttons taller than Mute.)
-        for b in (
-            *self.nav_buttons.values(),
-            self.reload_btn,
-            self.mute_btn,
-            self.settings_btn,
-        ):
+            # One height and one middle line for all three. (Symbol glyphs such as ⟳ and
+            # ⚙ came from fallback fonts and made their buttons taller than Mute.)
             b.setFixedHeight(NAV_HEIGHT)
             h.setAlignment(b, Qt.AlignmentFlag.AlignVCenter)
         self.mute_btn.setMinimumWidth(self.mute_btn.fontMetrics().horizontalAdvance("Muted") + 40)
@@ -394,18 +407,28 @@ class MainWindow(QMainWindow):
         return d
 
     def _statusbar(self) -> None:
+        """Facts that change rarely on the left, messages in the middle, the referral code
+        and Donate in the corner. Every item is the same height, so they share one middle
+        line (the coins included)."""
         sb = self.statusBar()
-        self.dot = Dot(STATE_COLORS["Idle"])
-        self.state_label = QLabel("Idle")
-        self.channel_label = QLabel("")
+        sb.setFixedHeight(metrics.STATUS)
+        sb.setSizeGripEnabled(False)
+        sb.setContentsMargins(metrics.PAD - 8, 0, 4, 0)
+        focus = QWidget()
+        fl = QHBoxLayout(focus)
+        fl.setContentsMargins(8, 0, 0, 0)
+        fl.setSpacing(7)
+        self.focus_dot = Dot(PALETTE["muted"], 7)
         self.focus_label = QLabel("")
-        self.last_label = QLabel("")
-        self.latency_label = QLabel("")
-        sb.setContentsMargins(10, 0, 4, 0)  # off the window's corner
-        sb.addWidget(self.dot)
-        sb.addWidget(self.state_label)
-        for w in (self.channel_label, self.focus_label, self.last_label):
-            sb.addWidget(w)
+        self.focus_label.setObjectName("plain")
+        fl.addWidget(self.focus_dot, 0, Qt.AlignmentFlag.AlignVCenter)
+        fl.addWidget(self.focus_label, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.focus_box = focus
+        self.channel_label = QLabel("")
+        self.set_label = QLabel("")
+        sb.addWidget(focus)
+        sb.addWidget(self.channel_label)
+        sb.addWidget(self.set_label)
         # Messages get their own place in the bar, so they never draw over the status
         # labels (QStatusBar's own messages do), and sit in the middle of the window.
         self.message_label = CenteredMessage()
@@ -414,7 +437,6 @@ class MainWindow(QMainWindow):
         self._message_timer = QTimer(self)
         self._message_timer.setSingleShot(True)
         self._message_timer.timeout.connect(lambda: self.message_label.setText(""))
-        sb.addPermanentWidget(self.latency_label)
         # Bottom-right: the creator's referral code (click to copy) and Donate.
         from dudecmd import REFERRAL_CODE
         from dudecmd.ui.widgets.common import coins_icon
@@ -427,13 +449,15 @@ class MainWindow(QMainWindow):
         self.referral.setCursor(Qt.CursorShape.PointingHandCursor)
         self.referral.clicked.connect(self.copy_referral)
         self.donate_btn = QPushButton()
-        self.donate_btn.setObjectName("statusLink")
+        self.donate_btn.setObjectName("statusIcon")
         self.donate_btn.setIcon(coins_icon(18))
         self.donate_btn.setIconSize(QSize(18, 18))
         self.donate_btn.setToolTip("Donate")
         self.donate_btn.setAccessibleName("Donate")
         self.donate_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.donate_btn.clicked.connect(self.donate)
+        self.referral.setFixedHeight(24)
+        self.donate_btn.setFixedSize(28, 24)
         sb.addPermanentWidget(self.referral)
         sb.addPermanentWidget(self.donate_btn)
 
@@ -441,21 +465,38 @@ class MainWindow(QMainWindow):
     def _state(self, s: str) -> None:
         if self.service.muted:
             s = "Muted"
-        text = s
-        if s == "Idle" and self.service.open_mic_on:
-            text = "Idle · Open Mic on"
+        from dudecmd.store.config import TALK_MODES, talk_mode, talk_triggers
+        from dudecmd.triggers.joystick import trigger_label
+
+        keys = [trigger_label(t) for t in talk_triggers(self.service.config)]
+        mode = talk_mode(self.service.config)
+        key = ""
+        if s == "Idle":
+            if mode == "ptt" and keys:
+                text, key = "Ready, hold", keys[0]
+            elif mode == "ptt":
+                text = "Ready: set a push-to-talk key in Settings"
+            else:
+                text = f"Ready · {TALK_MODES[mode]}"
+        else:
+            text = {"Listening": "Listening…", "Processing": "Working it out…"}.get(s, s)
         self.state_label.setText(text)
-        color = {"Listening": PALETTE["success"], "Processing": PALETTE["warning"]}.get(
-            s, STATE_COLORS.get(s, PALETTE["muted"])
-        )
+        self.live.key.set_text(key)
+        self.live.key.setVisible(bool(key))
+        self.live.key.setToolTip("Push-to-talk: " + ", ".join(keys) if keys else "")
+        self.live.bars.set_live(s == "Listening")
+        color = {
+            "Idle": PALETTE["success"],
+            "Listening": PALETTE["success"],
+            "Processing": PALETTE["warning"],
+        }.get(s, STATE_COLORS.get(s, PALETTE["muted"]))
         self.dot.set_color(color)
         self.tray.set_state(s)
 
     def _entry(self, e) -> None:
         heard = e.transcript or "(nothing)"
-        self.last_label.setText(f"“{heard}” → {e.command}")
-        if e.latency_ms is not None:
-            self.latency_label.setText(f"Last: {fmt_ms(e.latency_ms)}")
+        took = fmt_ms(e.latency_ms) if e.latency_ms is not None else ""
+        self.live.set_last(heard, e.command, took)
 
     def populate(self) -> None:
         """Fill the lists (the slow part of building the window)."""
@@ -464,6 +505,7 @@ class MainWindow(QMainWindow):
     def _index(self, index) -> None:
         name = index.channel or "no game folder"
         self.channel_label.setText(f"Channel: {name}")
+        self._set_name()
         self.commands_tab.reload()
         self.sequences_tab.reload()
 
@@ -480,7 +522,16 @@ class MainWindow(QMainWindow):
         focused = is_game_focused()
         color = PALETTE["success"] if focused else PALETTE["muted"]
         text = {True: "Game focused", False: "Game not focused", None: ""}[focused]
-        self.focus_label.setText(f"<span style='color:{color}'>{text}</span>")
+        self.focus_label.setText(text)
+        self.focus_label.setStyleSheet(f"color: {color};")
+        self.focus_dot.set_color(color)
+        self.focus_box.setVisible(focused is not None)
+        self._set_name()
+
+    def _set_name(self) -> None:
+        name = f"Command set: {self.service.commands.name}"
+        if self.set_label.text() != name:
+            self.set_label.setText(name)
 
     # -- actions --
     def show_page(self, title: str) -> None:

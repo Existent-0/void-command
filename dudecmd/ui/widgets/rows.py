@@ -78,6 +78,38 @@ class SelectionEdge(QStyledItemDelegate):
         _edge(painter, option)
 
 
+class TableRow(QStyledItemDelegate):
+    """Rows of a table drawn like the app's lists: a selected row gets the purple tint
+    (and, in the first column, the bright left edge) instead of the style's own solid
+    highlight; a row under the mouse gets the raised colour."""
+
+    def __init__(self, parent=None, *, edge: bool = False) -> None:
+        super().__init__(parent)
+        self.edge = edge
+
+    def paint(self, painter, option, index) -> None:
+        o = QStyleOptionViewItem(option)
+        self.initStyleOption(o, index)
+        selected = bool(o.state & QStyle.StateFlag.State_Selected)
+        hover = bool(o.state & QStyle.StateFlag.State_MouseOver)
+        if selected:
+            tint = _mix(_c("background", "#0E0C14"), _c("accent", "#7851A9"), 0.30)
+            painter.fillRect(option.rect, tint)
+        elif hover:
+            painter.fillRect(option.rect, _c("raised", "#221D2E"))
+        o.state &= ~(QStyle.StateFlag.State_Selected | QStyle.StateFlag.State_MouseOver)
+        o.backgroundBrush = Qt.BrushStyle.NoBrush
+        if selected and index.data(Qt.ItemDataRole.ForegroundRole) is None:
+            from PySide6.QtGui import QPalette
+
+            o.palette.setColor(QPalette.ColorRole.Text, QColor("#FFFFFF"))
+        style = option.widget.style() if option.widget else None
+        if style is not None:
+            style.drawControl(QStyle.ControlElement.CE_ItemViewItem, o, painter, option.widget)
+        if self.edge:
+            _edge(painter, option)
+
+
 def _plain_background(delegate, painter, option, index) -> None:
     """The row's own background (selection, hover) without its text."""
     o = QStyleOptionViewItem(option)

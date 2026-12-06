@@ -70,6 +70,11 @@ Rules that came from real bugs:
   the dialog background, never in a box.
 - Focus outlines add a border; tick boxes keep a transparent one so focusing never changes
   their size or clips their label.
+- Tables draw their rows with `TableRow` (`widgets/rows.py`). The style's own selection
+  painted a solid magenta bar instead of the `accent_tint` every list uses.
+- Widgets that paint themselves read colours from `PALETTE`, which includes the derived
+  shades (`hairline`, `faint`, `field_border`...). Never look one up in the theme's raw
+  palette: it only has the base colours, and a missing one crashed the window.
 
 ## 4. Type
 
@@ -109,6 +114,38 @@ Text sizes are in points so Settings › Accessibility › Text size scales them
   and label inside its parent (`SettingRow(..., parent=)`, `SettingsGroup(title, parent)`)
   before calling `setVisible`. Tested in `tests/test_ui.py`
   (`test_building_settings_never_makes_stray_windows`).
+
+### The main window
+
+Everything in the main window sits on a 4 px grid. The numbers live in
+`dudecmd/ui/widgets/metrics.py` so code and stylesheet use the same ones.
+
+| Thing | Size |
+| --- | --- |
+| Top bar | 72 px: the 64 px logo tile, centred |
+| Tabs | The full bar height; the current one has a 2 px `accent_light` underline at the bottom edge |
+| Panel heading (`dockTitle`) | 48 px tall, `hairline` below; the same height in every column so the lines meet |
+| Toolbar under or beside a heading | 48 px, controls 28 px tall, centred |
+| Buttons, text boxes, drop-downs, chips in a toolbar | 28 px |
+| List rows | 28 px; group headings 32 px |
+| Status bar | 28 px; every item centred on the same middle line, icons included |
+| Padding | 16 px from a panel's edge to its content, 8 px between controls |
+
+- **Flat panels.** Panels sit edge to edge, split by a 1 px `border` line (the splitter
+  handle draws it). No box inside a box, no rounded panel corners in the main window.
+- **One live status, at the top.** The pill in the middle of the top bar shows the state,
+  the push-to-talk key and the last command heard. The status bar underneath only holds
+  facts that change rarely (game focus, channel, command set), messages, and the referral
+  code and Donate in the bottom-right corner.
+- **No page titles.** The tab says where you are; each panel's own heading says what it is.
+- **Folding groups.** In a list grouped under headings, each heading has a 16 px
+  `[−]`/`[+]` box (`field_border` edge, `accent_light` sign). A click on the heading folds it;
+  the app remembers which ones are folded.
+- **Button weight.** One `#primary` button per panel, for the thing you'd most often do
+  there. Everything else is a raised button, with an icon where one helps. Deleting is red
+  (`#danger`). Small actions inside a row or under a list are links (`#rowLink`).
+- **Random, not a sentence.** A choice that means "pick any of these at random" says
+  `Random`.
 
 ## 6. Dialogs
 

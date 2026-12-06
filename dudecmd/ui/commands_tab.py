@@ -9,7 +9,7 @@ Two ways to work, chosen per command set:
 from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QPoint, Qt, QTimer, Signal
-from PySide6.QtGui import QBrush, QColor
+from PySide6.QtGui import QBrush, QColor, QFontMetrics
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QButtonGroup,
@@ -17,15 +17,17 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
     QDialogButtonBox,
+    QFrame,
     QHBoxLayout,
     QHeaderView,
+    QLabel,
     QLineEdit,
-    QListWidget,
     QListWidgetItem,
     QPushButton,
     QSpinBox,
     QTreeWidget,
     QTreeWidgetItem,
+    QTreeWidgetItemIterator,
     QVBoxLayout,
     QWidget,
 )
@@ -43,7 +45,9 @@ from dudecmd.matching.suggest import suggest
 from dudecmd.pipeline import bind_key
 from dudecmd.service import VoiceService
 from dudecmd.store.commands import SPECIFIC, STANDARD, TOTAL, Command
+from dudecmd.ui.widgets import metrics
 from dudecmd.ui.widgets.chips import ChipBar
+from dudecmd.ui.widgets.chrome import PaneHead
 from dudecmd.ui.widgets.columns import ColumnHeader, ColumnsButton
 from dudecmd.ui.widgets.common import (
     EDITOR_NUMBER_W,
@@ -51,14 +55,17 @@ from dudecmd.ui.widgets.common import (
     FitScroll,
     FlowLayout,
     empty_hint,
-    field_label,
-    hline,
     label,
-    row,
 )
 from dudecmd.ui.widgets.dock import DockSplitter, SideDock, VerticalTab
+from dudecmd.ui.widgets.groups import (
+    COUNT_ROLE,
+    GROUP_ROLE,
+    CountDelegate,
+    GroupRowDelegate,
+    GroupTree,
+)
 from dudecmd.ui.widgets.reply import ReplyPicker, main_voice_name
-from dudecmd.ui.widgets.resize import BoxGrip
 from dudecmd.ui.widgets.rows import KeycapLabel, set_icon, style_tree, theme_icon
 
 STATUS_TEXT = {
@@ -256,7 +263,7 @@ class CommandEditor(FitScroll):
     removed = Signal(str)  # action id whose command was removed
 
     def __init__(self, service: VoiceService, bridge, parent=None) -> None:
-        super().__init__(380, parent)
+        super().__init__(EDITOR_FLOOR, parent)
         self.service = service
         self.bridge = bridge
         self.action: Action | None = None
@@ -265,29 +272,30 @@ class CommandEditor(FitScroll):
         body = QWidget()
         self.setWidget(body)
         self.lay = QVBoxLayout(body)
-        self.lay.setContentsMargins(16, 14, 16, 14)
-        self.lay.setSpacing(8)
+        self.lay.setContentsMargins(metrics.PAD, metrics.PAD, metrics.PAD + 4, metrics.PAD)
+        self.lay.setSpacing(metrics.GAP)
 
-        self.title = label("", "title", wrap=True)
-        self.path = label("", "muted", wrap=True)
+        from dudecmd.ui.widgets.phrase_chips import ChipList, add_field
+        from dudecmd.ui.widgets.settings_rows import Switch
+
+        # The action: its name, then one line with its status and where it is.
+        self.title = label("", "editorTitle", wrap=True)
         self.status = label("", wrap=True)
-        self.binds = KeycapLabel()  # the action's binds, as keycaps
+        self.path = label("", "muted", wrap=True)  # only for an action that's gone
         self.empty = label(
             "Pick an action on the left to give it voice commands.", "muted", wrap=True
         )
-        for w in (self.empty, self.title, self.path, self.status, self.binds):
+        for w in (self.empty, self.title, self.status, self.path):
             self.lay.addWidget(w)
-
         self.notice = label(TOGGLE_NOTICE, "notice", wrap=True)
         self.lay.addWidget(self.notice)
 
-        self.lay.addWidget(hline())
+        # Commands: the phrases as chips, then a box to add one.
         self.lay.addWidget(label("Commands", "section"))
-        self.phrases = QListWidget()
-        self.phrases.setObjectName("phraseList")
-        empty_hint(self.phrases, "No current commands. Type a command or add a suggestion below.")
+        self.phrases = ChipList()
+        empty_hint(self.phrases, "No commands yet. Type one below, or pick a suggestion.")
         self.phrases.itemChanged.connect(self._edited)
-        self.lay.addWidget(self.phrases)
+        self.phrases.remove_requested.connect(self._remove_item)
         from dudecmd.ui.widgets import phrase_modes
 
         phrase_modes.install(
@@ -295,50 +303,38 @@ class CommandEditor(FitScroll):
             lambda: self.command().phrase_modes if self.command() else {},
             self._set_phrase_mode,
         )
-        self.lay.addWidget(BoxGrip(self.phrases, "command_phrases", service.config, 150))
-        self.new_phrase = QLineEdit()
-        self.new_phrase.setPlaceholderText("Type a command and press Enter, e.g. “power on”")
+        self.phrases.chips()
+        self.lay.addWidget(self.phrases)
+        self.new_phrase = add_field()
         self.new_phrase.returnPressed.connect(self._add_typed)
-        add = QPushButton("Add")
-        add.clicked.connect(self._add_typed)
-        self.remove_phrase = QPushButton("Remove")
-        self.remove_phrase.clicked.connect(self._remove_selected)
-        self.lay.addLayout(row(self.new_phrase, add, self.remove_phrase, stretch_end=False))
-        self.feedback = label("", wrap=True)
+        self.lay.addWidget(self.new_phrase, 0, Qt.AlignmentFlag.AlignLeft)
+        self.hint = label(
+            "Say any of these to press it. Right-click one to change how closely it has to match.",
+            "rowHint",
+            wrap=True,
+        )
+        self.lay.addWidget(self.hint)
+        self.feedback = _Quiet()
         self.lay.addWidget(self.feedback)
 
         # Shown only while there's a suggestion left to add.
         self.sugg_box = QWidget()
         sb = QVBoxLayout(self.sugg_box)
-        sb.setContentsMargins(0, 0, 0, 0)
-        sb.setSpacing(4)
+        sb.setContentsMargins(0, 4, 0, 0)
+        sb.setSpacing(6)
         sb.addWidget(label("Suggestions", "muted"))
         self.sugg_row = FlowLayout()  # wraps, so long suggestions don't widen the editor
         sb.addLayout(self.sugg_row)
         self.lay.addWidget(self.sugg_box)
 
-        self.try_btn = QPushButton("\U0001f399  Hold to Test")
-        self.try_btn.setObjectName("talk")
-        self.try_btn.setToolTip(
-            "Hold this button, say a phrase, let go. Nothing is sent to the game."
-        )
-        self.try_btn.pressed.connect(self._try_down)
-        self.try_btn.released.connect(self._try_up)
-        self.try_result = label("", wrap=True)
-        self.lay.addWidget(self.try_btn)
-        self.lay.addWidget(self.try_result)
-
-        self.lay.addWidget(hline())
-        self.lay.addWidget(label("Options", "section"))
+        # Press: the binds, which one voice uses, and how it's pressed.
+        self.lay.addWidget(label("Press", "section"))
+        self.binds = KeycapLabel()  # the action's binds, as keycaps
+        self.lay.addWidget(self.binds)
         self.bind_pick = QComboBox()
         self.bind_pick.currentIndexChanged.connect(self._bind_changed)
-        self.bind_row = QWidget()
-        bl = QHBoxLayout(self.bind_row)
-        bl.setContentsMargins(0, 0, 0, 0)
-        bl.addWidget(field_label("Key to press"))
-        bl.addWidget(self.bind_pick, 1)
+        self.bind_row = _kv("Key to press", self.bind_pick, stretch=True)
         self.lay.addWidget(self.bind_row)
-
         self.press_info = label("", "muted", wrap=True)
         self.lay.addWidget(self.press_info)
         self.hold = QSpinBox()
@@ -351,43 +347,60 @@ class CommandEditor(FitScroll):
         )
         self.hold.valueChanged.connect(self._hold_changed)
         self.hold.setFixedWidth(EDITOR_NUMBER_W)
-        self.hold_row = QWidget()
-        hl = QHBoxLayout(self.hold_row)
-        hl.setContentsMargins(0, 0, 0, 0)
-        hl.addWidget(field_label("Hold for"))
-        hl.addWidget(self.hold)
-        hl.addStretch(1)
+        self.hold_row = _kv("Hold for", self.hold)
         self.lay.addWidget(self.hold_row)
-        self.sticky = QCheckBox("Keep holding until I say “release”")
+        self.sticky = Switch("Keep holding until I say “release”")
         self.sticky.setToolTip(
             "The key stays down after the command, until you say “release” or “let go”, "
             "press Abort, or say another hold command. Handy if holding a key is hard."
         )
         self.sticky.toggled.connect(self._sticky_changed)
-        self.lay.addWidget(self.sticky)
+        self.sticky_row = _kv("Keep holding until I say “release”", self.sticky, first=False)
+        self.lay.addWidget(self.sticky_row)
 
+        # Reply: what the voice says back.
+        self.lay.addWidget(label("Reply", "section"))
         self.reply = ReplyPicker(
             main_voice=lambda: main_voice_name(service),
             player=lambda: getattr(service, "feedback", None),
         )
         self.reply.changed.connect(self._reply_changed)
-        self.reply_row = QWidget()
-        rl = QHBoxLayout(self.reply_row)
-        rl.setContentsMargins(0, 0, 0, 0)
-        reply_label = field_label("Reply")  # beside the voice, above the line list
-        reply_label.setFixedHeight(self.reply.combo.sizeHint().height())
-        rl.addWidget(reply_label, 0, Qt.AlignmentFlag.AlignTop)
-        rl.addWidget(self.reply, 1)
-        self.lay.addWidget(self.reply_row)
+        self.reply_row = self.reply
+        self.lay.addWidget(self.reply)
 
-        self.enabled_box = QCheckBox("Voice command enabled")
+        # Options
+        self.lay.addWidget(label("Options", "section"))
+        self.enabled_box = Switch("Voice command on")
         self.enabled_box.toggled.connect(self._enabled_changed)
-        self.lay.addWidget(self.enabled_box)
-        self.remove_cmd = QPushButton("Remove Command")
+        self.enabled_row = _kv("On", self.enabled_box)
+        self.enabled_row.setToolTip("Off: the command is kept, but saying it does nothing.")
+        self.lay.addWidget(self.enabled_row)
+
+        # Footer: try it, or remove it.
+        self.try_result = _Quiet()
+        self.lay.addWidget(self.try_result)
+        self.footer = QFrame()
+        self.footer.setObjectName("editorFoot")
+        fl = QHBoxLayout(self.footer)
+        fl.setContentsMargins(0, 16, 0, 0)
+        fl.setSpacing(metrics.GAP)
+        self.try_btn = QPushButton("Hold to Test")
+        set_icon(self.try_btn, "mic")
+        self.try_btn.setToolTip(
+            "Hold this button, say a phrase, let go. Nothing is sent to the game."
+        )
+        self.try_btn.pressed.connect(self._try_down)
+        self.try_btn.released.connect(self._try_up)
+        self.remove_cmd = QPushButton("Remove")
         self.remove_cmd.setObjectName("danger")
+        self.remove_cmd.setToolTip("Remove this command (the action stays in the list)")
         set_icon(self.remove_cmd, "trash-red")
         self.remove_cmd.clicked.connect(self._remove_command)
-        self.lay.addLayout(row(self.remove_cmd))
+        fl.addWidget(self.try_btn)
+        fl.addStretch(1)
+        fl.addWidget(self.remove_cmd)
+        self.lay.addSpacing(8)
+        self.lay.addWidget(self.footer)
         self.lay.addStretch(1)
         self._loading = False
         self.show_action(None)
@@ -430,16 +443,18 @@ class CommandEditor(FitScroll):
             self.binds.setVisible(False)
         else:
             self.title.setText(a.label)
-            self.path.setText(category_path(a))
+            self.path.setText("")
             st = STATUS_TEXT.get(a.status, a.status)
             tip = ""
             if a.status == STATUS_JOYSTICK_ONLY:
                 tip = f"<br>{JOYSTICK_NOTE}"
             elif a.status == STATUS_UNBOUND:
-                tip = " – bind a key in Star Citizen and your commands here will start working."
+                tip = "<br>Bind a key in Star Citizen and your commands here will start working."
+            faint = PALETTE.get("faint", PALETTE["muted"])
             self.status.setText(
-                f"<span style='color:{status_color(a.status)}'>● {st}</span>"
-                f"<span style='color:{PALETTE['muted']}'>{tip}</span>"
+                f"<span style='color:{status_color(a.status)}'>●</span>&nbsp; {st}"
+                f"<span style='color:{faint}'>&nbsp; · &nbsp;</span>"
+                f"<span style='color:{PALETTE['muted']}'>{category_path(a)}{tip}</span>"
             )
             self.binds.set_binds([badge(b, self.service.index.devices) for b in a.binds])
             self.binds.setVisible(True)
@@ -469,6 +484,7 @@ class CommandEditor(FitScroll):
         self.reply.set_value(cmd.reply if cmd else None)
         self.enabled_box.setChecked(cmd.enabled if cmd else True)
         self.remove_cmd.setVisible(cmd is not None)
+        self.path.setVisible(bool(self.path.text()))
         self._loading = False
 
     def _show_press(self, a: Action | None, cmd: Command | None) -> None:
@@ -501,6 +517,7 @@ class CommandEditor(FitScroll):
             self.press_info.setText("")
             self.hold_row.setVisible(False)
             self.sticky.setVisible(False)
+            self.sticky_row.setVisible(False)
             return
         text = "How it's pressed: " + plan.press_text()
         if plan.family == HOLD and cmd and cmd.hold_ms and cmd.hold_ms < plan.press_ms:
@@ -511,6 +528,7 @@ class CommandEditor(FitScroll):
         self.press_info.setVisible(not simple)
         self.hold_row.setVisible(plan.family in (HOLD, CONTINUOUS) and not simple)
         self.sticky.setVisible(plan.family in (HOLD, CONTINUOUS))
+        self.sticky_row.setVisible(plan.family in (HOLD, CONTINUOUS))
         if plan.family == HOLD:
             floor = plan.game_hold_ms + timing.hold_margin_ms
             default = max(floor, timing.default_hold_ms)
@@ -600,6 +618,12 @@ class CommandEditor(FitScroll):
         self.add_phrase(self.new_phrase.text())
         if "already used" not in self.feedback.text():
             self.new_phrase.clear()
+
+    def _remove_item(self, item: QListWidgetItem) -> None:
+        """× on a chip."""
+        self.phrases.takeItem(self.phrases.row(item))
+        self._save_phrases()
+        self._fill_suggestions()
 
     def _remove_selected(self) -> None:
         for it in self.phrases.selectedItems():
@@ -758,6 +782,51 @@ class CommandEditor(FitScroll):
 # -- the tab -------------------------------------------------------------------------------
 
 
+def _kv(name: str, w: QWidget, *, stretch: bool = False, first: bool = True) -> QWidget:
+    """A row in the editor: a name on the left, its control beside it. With first=False
+    the control comes first (a switch with a long name after it)."""
+    box = QWidget()
+    lay = QHBoxLayout(box)
+    lay.setContentsMargins(0, 0, 0, 0)
+    lay.setSpacing(12)
+    name_lbl = label(name, wrap=not first)
+    name_lbl.setObjectName("kvName")
+    if first:
+        name_lbl.setFixedWidth(KV_NAME_W)
+        lay.addWidget(name_lbl)
+        lay.addWidget(w, 1 if stretch else 0)
+        if not stretch:
+            lay.addStretch(1)
+    else:
+        lay.addWidget(w, 0, Qt.AlignmentFlag.AlignTop)
+        lay.addWidget(name_lbl, 1)
+        name_lbl.setBuddy(w)
+    box.setMinimumHeight(metrics.CTL)
+    return box
+
+
+class _Quiet(QLabel):
+    """A message line that only takes room while it has something to say."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setWordWrap(True)
+        self.setVisible(False)
+
+    def setText(self, text: str) -> None:  # noqa: N802
+        super().setText(text)
+        self.setVisible(bool(text))
+
+    def clear(self) -> None:
+        self.setText("")
+
+
+EDITOR_FLOOR = 300  # the command editor's narrowest
+KV_NAME_W = 92  # the name column of the editor's rows
+CAT_WIDTH = 240  # the categories panel opens this wide, or as wide as its names need
+EDITOR_WIDTH = 340  # the command editor opens this wide
+
+
 class EditorDock(SideDock):
     """The command editor, docked on the right."""
 
@@ -785,12 +854,11 @@ class CommandsTab(QWidget):
         self.bridge = bridge
         ui = service.config["ui"]
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(12, 10, 12, 6)
-        outer.setSpacing(8)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
 
-        # Header: set name and mode on the left; mode switch and Add on the right.
-        self.set_title = label("", "title")
-        self.mode_label = label("", "subtitle")
+        # No page title: the tab says where you are, and the command set's name is in the
+        # status bar. Which actions are listed (the mapping) and Add sit over the list.
         self.mode_pick = QComboBox()
         for m in (SPECIFIC, STANDARD, TOTAL):
             self.mode_pick.addItem(MODE_NAMES[m], m)
@@ -804,22 +872,12 @@ class CommandsTab(QWidget):
         self.add_btn.setObjectName("primary")
         set_icon(self.add_btn, "plus")
         self.add_btn.clicked.connect(self.add_commands)
-        top = QHBoxLayout()
-        top.setSpacing(12)
-        titles = QVBoxLayout()
-        titles.setSpacing(0)
-        titles.addWidget(self.set_title)
-        titles.addWidget(self.mode_label)
-        top.addLayout(titles)
-        top.addStretch(1)
-        top.addWidget(self.mode_pick)
-        top.addWidget(self.add_btn)
-        outer.addLayout(top)
 
         split = DockSplitter()
         self.split = split
         self.categories = QTreeWidget()
         self.categories.setObjectName("categoryTree")
+        self.categories.setProperty("flat", True)
         self.categories.setHeaderLabels(["Category", "Voiced"])
         hdr = self.categories.headerItem()
         hdr.setTextAlignment(1, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
@@ -833,8 +891,10 @@ class CommandsTab(QWidget):
         ch.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         self.categories.itemSelectionChanged.connect(self.refresh)
         self.categories.setRootIsDecorated(False)
-        self.categories.setMinimumWidth(200)
+        self.categories.setIndentation(12)
+        self.categories.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         style_tree(self.categories)
+        self.categories.setItemDelegateForColumn(1, CountDelegate(self.categories))
 
         # Two ways to list the categories: grouped by what they're for, or as in the game.
         self.view = ui.get("category_view", CATEGORIZED)
@@ -842,8 +902,10 @@ class CommandsTab(QWidget):
             self.view = CATEGORIZED
         self.view_buttons = QButtonGroup(self)
         self.view_buttons.setExclusive(True)
-        views = QHBoxLayout()
-        views.setContentsMargins(10, 2, 10, 6)
+        views_row = QWidget()
+        views_row.setMinimumHeight(metrics.SUBBAR)
+        views = QHBoxLayout(views_row)
+        views.setContentsMargins(metrics.PAD, 6, metrics.PAD, 6)
         views.setSpacing(0)
         tips = {
             CATEGORIZED: "Actions grouped by what they're for, in alphabetical order",
@@ -858,13 +920,14 @@ class CommandsTab(QWidget):
             b.setToolTip(tips[v])
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             b.clicked.connect(lambda _on=False, v=v: self.set_view(v))
+            b.setMinimumHeight(metrics.CTL)
             self.view_buttons.addButton(b)
             views.addWidget(b, 1)
         cat_body = QWidget()
         cbl = QVBoxLayout(cat_body)
         cbl.setContentsMargins(0, 0, 0, 0)
         cbl.setSpacing(0)
-        cbl.addLayout(views)
+        cbl.addWidget(views_row)
         # Room that keeps the two header rows (Category | Voiced and Action | Binds | ...)
         # on one line, whatever sits above each list. See _align_headers.
         self._cat_gap = QWidget()
@@ -874,30 +937,39 @@ class CommandsTab(QWidget):
         self.cat_dock = SideDock(cat_body, "Categories", "left")
         self.cat_dock.toggled.connect(self._cat_dock_toggled)
 
-        # Center: search and filters sit right on top of the list they filter.
+        # Center: a heading row with the search, the mapping and Add; the filters under
+        # it; then the list they filter. The rows line up with the panels beside it.
         center = QWidget()
         cl = QVBoxLayout(center)
         cl.setContentsMargins(0, 0, 0, 0)
-        cl.setSpacing(6)
+        cl.setSpacing(0)
         self.search = QLineEdit()
         self.search.setPlaceholderText("Search actions and commands…")
         self.search.addAction(theme_icon("search"), QLineEdit.ActionPosition.LeadingPosition)
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self.refresh)
+        self.search.setMinimumWidth(120)
         self.count_label = label("", "muted")
-        self.count_label.setMinimumWidth(80)
         self.count_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        cl.addLayout(row(self.search, self.count_label, stretch_end=False, spacing=10))
+        head = PaneHead()
+        head.add(self.search, 1)
+        head.add(self.mode_pick)
+        head.add(self.count_label)
+        head.lay.addSpacing(4)
+        head.add(self.add_btn)
+        for w in (self.search, self.mode_pick, self.add_btn):
+            w.setMinimumHeight(metrics.CTL)
+        self.head = head
+        cl.addWidget(head)
         self.filters = ChipBar(list(self.FILTERS), ui.get("filter_order"), ui.get("filter", "all"))
         self.filters.changed.connect(self._filter_changed)
         self.filters.reordered.connect(self._filters_moved)
-        self.actions = QTreeWidget()
+        self.actions = GroupTree()
         self.actions.setHeader(ColumnHeader(self.actions))
         self.actions.setHeaderLabels(["Action", "Binds", "Status", "Commands"])
-        self.actions.setRootIsDecorated(True)
-        self.actions.setUniformRowHeights(True)
-        self.actions.setIndentation(14)
         style_tree(self.actions, binds=1, status=2)
+        self.actions.setItemDelegateForColumn(0, GroupRowDelegate(self.actions))
+        self.actions.folded.connect(self._folded)
         h = self.actions.header()
         # The action name takes whatever room is left, so every column always fits and
         # there's never a sideways scroll bar. The other columns can be dragged wider.
@@ -909,15 +981,29 @@ class CommandsTab(QWidget):
         widths = ui.get("action_columns") or self.COLUMN_WIDTHS
         # Saved widths from older versions may be anything: keep each column sensible.
         limits = {1: (80, 480), 2: (60, 280), 3: (50, 240)}
+        hfm = h.fontMetrics()
         for i, w in enumerate(widths[:4]):
             if i:
                 lo, hi = limits[i]
+                # Never narrower than its heading (the last one has 16 px to the edge).
+                title = self.actions.headerItem().text(i).upper()
+                lo = max(lo, hfm.horizontalAdvance(title) + (30 if i == 3 else 20))
+                if i == 2:  # the longest status, after its dot
+                    lo = max(lo, self.actions.fontMetrics().horizontalAdvance("! Needs Key") + 34)
                 self.actions.setColumnWidth(i, max(lo, min(hi, int(w))))
         h.sectionResized.connect(self._column_resized)
         # Binds, Status and Commands can be hidden; the action name always shows.
         self.columns_btn = ColumnsButton(self.actions, [1, 2, 3], ui.get("hidden_columns"))
         self.columns_btn.changed.connect(self._columns_changed)
-        cl.addLayout(row(self.filters, self.columns_btn, stretch_end=False, spacing=8))
+        chips = QWidget()
+        chips.setObjectName("chipRow")
+        chips.setMinimumHeight(metrics.SUBBAR)
+        crl = QHBoxLayout(chips)
+        crl.setContentsMargins(metrics.PAD, 4, metrics.PAD - 4, 4)
+        crl.setSpacing(metrics.GAP)
+        crl.addWidget(self.filters, 1, Qt.AlignmentFlag.AlignVCenter)
+        crl.addWidget(self.columns_btn, 0, Qt.AlignmentFlag.AlignVCenter)
+        cl.addWidget(chips)
         self.actions.itemSelectionChanged.connect(self._selected)
         self.empty = label("", "muted", wrap=True)
         self.empty.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
@@ -937,13 +1023,12 @@ class CommandsTab(QWidget):
 
         self.dock = EditorDock(self.editor)
         self.dock.toggled.connect(self._dock_toggled)
-        split.add_dock(self.cat_dock, 280)
+        split.add_dock(self.cat_dock, CAT_WIDTH)
         split.addWidget(center)
-        split.add_dock(self.dock, 420)
+        split.add_dock(self.dock, EDITOR_WIDTH)
         split.setStretchFactor(0, 0)
-        split.setStretchFactor(1, 3)
-        split.setStretchFactor(2, 2)
-        split.setSizes([280, 660, 420])
+        split.setStretchFactor(1, 1)
+        split.setStretchFactor(2, 0)
         outer.addWidget(split, 1)
         if ui.get("editor_hidden"):
             self.dock.set_shown(False)
@@ -952,9 +1037,9 @@ class CommandsTab(QWidget):
         strip = VerticalTab.WIDTH
         split.setSizes(
             [
-                280 if self.cat_dock.shown else strip,
+                CAT_WIDTH if self.cat_dock.shown else strip,
                 660,
-                420 if self.dock.shown else strip,
+                EDITOR_WIDTH if self.dock.shown else strip,
             ]
         )
         self._watch_layout()
@@ -993,6 +1078,14 @@ class CommandsTab(QWidget):
         if (cat, act) != (self._cat_gap.height(), self._act_gap.height()):
             self._cat_gap.setFixedHeight(cat)
             self._act_gap.setFixedHeight(act)
+
+    def _folded(self, key: str, folded: bool) -> None:
+        """Remember which groups are folded, per view."""
+        ui = self.service.config["ui"]
+        keep = [k for k in ui.get("folded_groups", []) if k != f"{self.view}:{key}"]
+        if folded:
+            keep.append(f"{self.view}:{key}")
+        ui["folded_groups"] = keep
 
     def _dock_toggled(self, shown: bool) -> None:
         self.service.config["ui"]["editor_hidden"] = not shown
@@ -1036,8 +1129,7 @@ class CommandsTab(QWidget):
     def reload(self) -> None:
         """Index or command set changed: rebuild everything."""
         cs = self.service.commands
-        self.set_title.setText(cs.name)
-        self.mode_label.setText(f"{MODE_NAMES.get(cs.mode, cs.mode)} – {MODE_HINT[cs.mode]}")
+        self.count_label.setToolTip(f"{MODE_NAMES.get(cs.mode, cs.mode)}: {MODE_HINT[cs.mode]}")
         self.mode_pick.blockSignals(True)
         self.mode_pick.setCurrentIndex(self.mode_pick.findData(cs.mode))
         self.mode_pick.blockSignals(False)
@@ -1100,6 +1192,7 @@ class CommandsTab(QWidget):
         lit = QBrush(QColor(PALETTE["accent_light"]))
         everything.setTextAlignment(1, right)
         everything.setForeground(1, lit if total_with else muted)
+        everything.setData(1, COUNT_ROLE, (total_with, len(rows)))
         for node in [*groups.values(), *subs.values()]:
             key = node.data(0, ID_ROLE)
             if key in counts:
@@ -1107,8 +1200,10 @@ class CommandsTab(QWidget):
                 node.setText(1, f"{n[0]} / {n[1]}")
                 node.setTextAlignment(1, right)
                 node.setForeground(1, lit if n[0] else muted)
+                node.setData(1, COUNT_ROLE, (n[0], n[1]))
                 node.setToolTip(1, f"{n[0]} of {n[1]} actions have commands")
             node.setToolTip(0, node.text(0))
+        self._fit_categories()
         target = None
         if sel:
             target = groups.get(sel[0]) if len(sel) == 1 else subs.get(tuple(sel))
@@ -1116,6 +1211,37 @@ class CommandsTab(QWidget):
         self.categories.setCurrentItem(target or everything)
         self.categories.blockSignals(False)
         self.categories.verticalScrollBar().setValue(scroll)
+
+    def _fit_categories(self) -> None:
+        """The categories panel is always wide enough to show every name and count in
+        full ("Shields and Countermeasures" included), at any text size."""
+        t = self.categories
+        fm = t.fontMetrics()
+        bold = t.font()
+        bold.setBold(True)
+        fb = QFontMetrics(bold)
+        names = counts = 0
+        it = QTreeWidgetItemIterator(t)
+        while it.value():
+            item = it.value()
+            depth = 0
+            p = item.parent()
+            while p is not None:
+                depth += 1
+                p = p.parent()
+            names = max(names, fm.horizontalAdvance(item.text(0)) + depth * t.indentation())
+            n = item.data(1, COUNT_ROLE)
+            if n:
+                counts = max(
+                    counts, fb.horizontalAdvance(str(n[0])) + fm.horizontalAdvance(f" / {n[1]}")
+                )
+            it += 1
+        # 16 px in from the edge, 16 px between the columns, 16 px out to the edge, and
+        # room for the scroll bar.
+        need = metrics.PAD + names + 2 * metrics.PAD + counts + metrics.PAD + 10
+        if t.minimumWidth() != need:
+            t.setMinimumWidth(need)
+            self.split._docks[self.cat_dock] = max(self.split._docks[self.cat_dock], need + 4)
 
     def _selected_category(self):
         items = self.categories.selectedItems()
@@ -1166,6 +1292,9 @@ class CommandsTab(QWidget):
         symbols = symbols_on(self.service.config)
         self.mode_pick.setVisible(not simple_mode(self.service.config))
         parents: dict[tuple, QTreeWidgetItem] = {}
+        from collections import defaultdict
+
+        tally: dict[tuple, list[int]] = defaultdict(lambda: [0, 0])  # (voiced, listed)
         shown = 0
         select_item = None
         rows = ordered(self._universe(), self.view)
@@ -1175,18 +1304,18 @@ class CommandsTab(QWidget):
             g, catn = heading(a, self.view) if a else (MISSING_GROUP, MISSING_GROUP)
             parent = parents.get((g,))
             if parent is None:
-                parent = parents[(g,)] = QTreeWidgetItem(self.actions, [g.upper()])
-                parent.setFlags(Qt.ItemFlag.ItemIsEnabled)
-                parent.setForeground(0, QBrush(QColor(PALETTE["accent_light"])))
-                parent.setFirstColumnSpanned(True)
+                parent = parents[(g,)] = self._group_item(self.actions, g, g)
+            tally[(g,)][1] += 1
             if catn != g:
                 sub = parents.get((g, catn))
                 if sub is None:
-                    sub = parents[(g, catn)] = QTreeWidgetItem(parent, [catn])
-                    sub.setFlags(Qt.ItemFlag.ItemIsEnabled)
-                    sub.setForeground(0, muted)
-                    sub.setFirstColumnSpanned(True)
+                    sub = parents[(g, catn)] = self._group_item(parent, catn, f"{g}/{catn}")
+                tally[(g, catn)][1] += 1
                 parent = sub
+            if c and c.phrases:
+                tally[(g,)][0] += 1
+                if catn != g:
+                    tally[(g, catn)][0] += 1
             name = a.label if a else aid
             tags = []
             if is_toggle(a, c):
@@ -1218,8 +1347,18 @@ class CommandsTab(QWidget):
             if aid == current:
                 select_item = it
             shown += 1
-        self.actions.expandAll()
+        # Folded groups stay folded, except while searching: then everything that matches
+        # shows.
+        folded = set(self.service.config["ui"].get("folded_groups", []))
+        for key, item in parents.items():
+            item.setData(0, COUNT_ROLE, tuple(tally[key]))
+            gkey = item.data(0, GROUP_ROLE)
+            item.setExpanded(bool(words) or f"{self.view}:{gkey}" not in folded)
         if select_item is not None:
+            p = select_item.parent()
+            while p is not None:  # the picked action is never hidden in a fold
+                p.setExpanded(True)
+                p = p.parent()
             self.actions.setCurrentItem(select_item)
         self.actions.blockSignals(False)
         if keep_scroll:
@@ -1243,6 +1382,16 @@ class CommandsTab(QWidget):
         self.empty.setText(msg)
         self.empty.setVisible(bool(msg))
         self.actions.setVisible(shown > 0)
+
+    @staticmethod
+    def _group_item(parent, name: str, key: str) -> QTreeWidgetItem:
+        """A heading row in the action list: drawn by GroupRowDelegate, folds on click."""
+        item = QTreeWidgetItem(parent, [name])
+        item.setFlags(Qt.ItemFlag.ItemIsEnabled)
+        item.setFirstColumnSpanned(True)
+        item.setData(0, GROUP_ROLE, key)
+        item.setToolTip(0, f"{name}: click to fold or unfold")
+        return item
 
     def _bind_text(self, a: Action | None) -> tuple[str, str]:
         """Short text for the list (the bind voice will press) and the full list as tooltip."""

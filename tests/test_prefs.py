@@ -52,7 +52,10 @@ def test_sequence_list_menu_actions_and_editor_defaults(service, qapp):  # noqa:
         "after_hold_ms": 480,
     }
     tab = SequencesTab(service, Bridge(service))
-    assert tab.import_btn.text() == "Import" and tab.export_btn.text() == "Export"
+    # Icon buttons at the foot of the list, named for screen readers and tooltips.
+    assert tab.import_btn.accessibleName() == "Import"
+    assert tab.export_btn.accessibleName() == "Export"
+    assert tab.import_btn.toolTip().startswith("Import")
     assert not hasattr(tab.editor, "test_btn")
     a = service.commands.add_sequence("Alpha")
     b = service.commands.add_sequence("Bravo")

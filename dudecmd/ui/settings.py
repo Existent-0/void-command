@@ -1425,7 +1425,7 @@ class SettingsDialog(QDialog):
             return
         n = sum(len(v) for v in pk.clips.values())
         what = "lines" if pk.captions else "sounds"
-        self.reply_row.set_hint(f"{n} {what}, a different one each time.")
+        self.reply_row.set_hint(f"{n} {what}, picked at random.")
 
     def _sample(self, clip: str | None, voice: str | None = None) -> None:
         """Play a random line from one group (any group when clip is None), of the picked

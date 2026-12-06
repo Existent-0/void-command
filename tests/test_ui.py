@@ -1258,3 +1258,88 @@ def test_building_settings_never_makes_stray_windows(service, qapp):
         qapp.removeEventFilter(watch)
     assert made == []
     d.reject()
+
+
+def test_main_window_chrome_lines_up(service, qapp):
+    """The top bar's live pill shows the state, the push-to-talk key and the last command;
+    the status bar's items (the Donate coins included) share one middle line."""
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.main_window import MainWindow
+    from dudecmd.ui.theme import load_theme
+
+    service.config["push_to_talk"]["triggers"] = ["capslock"]
+    service.config["push_to_talk"]["open_mic"] = False
+    w = MainWindow(service, Bridge(service), load_theme("void"))
+    w.resize(1360, 820)
+    w.show()
+    qapp.processEvents()
+    w._state("Idle")
+    assert w.state_label.text() == "Ready, hold" and w.live.key.text() == "Caps Lock"
+    assert not w.live.last_label.isVisible()
+
+    class E:
+        transcript, command, latency_ms = "landing gear", "Landing Gear (Toggle)", 410
+
+    w._entry(E())
+    qapp.processEvents()
+    assert w.last_label.text() == "Last: “landing gear” → Landing Gear (Toggle)"
+    assert w.live.last_label.isVisible()
+    sb = w.statusBar()
+
+    def middle(widget):
+        return widget.mapTo(sb, widget.rect().center()).y()
+
+    mids = {middle(x) for x in (w.referral, w.donate_btn, w.channel_label, w.set_label)}
+    assert max(mids) - min(mids) <= 1
+    assert w.set_label.text() == f"Command set: {service.commands.name}"
+    # The tabs fill the bar, so the current one's underline sits on its bottom edge.
+    tab = w.nav_buttons["Commands"]
+    bar = tab.parentWidget()
+    assert tab.mapTo(bar, tab.rect().bottomLeft()).y() >= bar.contentsRect().bottom() - 1
+    w.close()
+
+
+def test_command_groups_fold_and_stay_folded(service, qapp):
+    from dudecmd.store.commands import TOTAL
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.commands_tab import CommandsTab
+    from dudecmd.ui.widgets.groups import GROUP_ROLE
+
+    service.commands.mode = TOTAL
+    tab = CommandsTab(service, Bridge(service))
+    group = tab.actions.topLevelItem(0)
+    key = group.data(0, GROUP_ROLE)
+    assert key is not None and group.isExpanded()
+    word = group.child(0).text(0).split()[0]
+    tab.actions.toggle(group)
+    assert not group.isExpanded()
+    assert f"{tab.view}:{key}" in service.config["ui"]["folded_groups"]
+    tab.refresh()
+    assert not tab.actions.topLevelItem(0).isExpanded()  # remembered
+    tab.search.setText(word)  # searching opens every group
+    first = tab.actions.topLevelItem(0)
+    assert first.isExpanded()
+    tab.search.setText("")
+    tab.actions.toggle(tab.actions.topLevelItem(0))
+    assert tab.actions.topLevelItem(0).isExpanded()
+    assert not service.config["ui"]["folded_groups"]
+
+
+def test_categories_panel_shows_every_name_in_full(service, qapp):
+    from PySide6.QtWidgets import QTreeWidgetItemIterator
+
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.commands_tab import CommandsTab
+
+    tab = CommandsTab(service, Bridge(service))
+    t = tab.categories
+    fm = t.fontMetrics()
+    widest = counts = 0
+    it = QTreeWidgetItemIterator(t)
+    while it.value():
+        widest = max(widest, fm.horizontalAdvance(it.value().text(0)))
+        counts = max(counts, fm.horizontalAdvance(it.value().text(1)))
+        it += 1
+    # Name, the gap, the count and the edges all fit in the panel's narrowest width.
+    assert widest and counts
+    assert t.minimumWidth() >= 16 + widest + 32 + counts + 16

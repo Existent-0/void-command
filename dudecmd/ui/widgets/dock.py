@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from dudecmd.ui.widgets.common import PALETTE, label
+from dudecmd.ui.widgets.common import PALETTE
 
 SLIDE_MS = 180  # docking and undocking glide this long
 MIN_MIDDLE = 300  # what the panel in the middle keeps when a side panel comes back
@@ -63,10 +63,8 @@ class VerticalTab(QAbstractButton):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         hover = self.underMouse()
-        r = self.rect().adjusted(1, 1, -1, -1)
-        p.setPen(QColor(PALETTE["accent"] if hover else PALETTE["border"]))
-        p.setBrush(QColor(PALETTE["raised"] if hover else PALETTE["surface"]))
-        p.drawRoundedRect(r, 6, 6)
+        if hover:  # flat like the panels; it lights up under the mouse
+            p.fillRect(self.rect(), QColor(PALETTE["raised"]))
         p.setPen(QColor(PALETTE["text"] if hover else PALETTE["accent_light"]))
         f = QFont(self.font())
         f.setBold(True)
@@ -105,10 +103,14 @@ class SideDock(QWidget):
         pl = QVBoxLayout(self.panel)
         pl.setContentsMargins(0, 0, 0, 0)
         pl.setSpacing(0)
-        head = QHBoxLayout()
-        head.setContentsMargins(14, 8, 8, 4)
-        self.title = label(title, "dockTitle")
-        head.addWidget(self.title)
+        # The heading row is 48 px with a hairline under it, the same in every column, so
+        # the lines meet across the page (docs/DESIGN.md, "The main window").
+        from dudecmd.ui.widgets.chrome import PaneHead
+
+        self.head = PaneHead(title)
+        self.head.lay.setContentsMargins(16, 0, 8, 0)
+        self.title = self.head.title
+        head = self.head.lay
         head.addStretch(1)
         self.hide_btn = QToolButton()
         self.hide_btn.setObjectName("dockButton")
@@ -120,8 +122,9 @@ class SideDock(QWidget):
         keep = self.hide_btn.sizePolicy()
         keep.setRetainSizeWhenHidden(True)  # the title doesn't shift when it's hidden
         self.hide_btn.setSizePolicy(keep)
-        head.addWidget(self.hide_btn)
-        pl.addLayout(head)
+        self.hide_btn.setFixedSize(28, 28)
+        head.addWidget(self.hide_btn, 0, Qt.AlignmentFlag.AlignVCenter)
+        pl.addWidget(self.head)
         pl.addWidget(body, 1)
         self.tab = VerticalTab(title, "‹" if side == "right" else "›")
         self.tab.setToolTip(f"Show the {title.lower()}")
@@ -158,9 +161,29 @@ class SideDock(QWidget):
 
 
 class _Handle(QSplitterHandle):
-    """The gap between two panels. It drags like any splitter, stopping at each panel's
-    narrowest; panels only dock by their arrow. Dragging away from a strip brings its
-    panel gliding back, and the rest of that drag is ignored."""
+    """The line between two panels: 1 px to look at, a few px wider to grab. It drags
+    like any splitter, stopping at each panel's narrowest; panels only dock by their
+    arrow. Dragging away from a strip brings its panel gliding back, and the rest of that
+    drag is ignored."""
+
+    def paintEvent(self, _event) -> None:  # noqa: N802
+        p = QPainter(self)
+        hot = self.underMouse()
+        color = QColor(PALETTE["accent"] if hot else PALETTE["border"])
+        w = 3 if hot else 1
+        if self.orientation() == Qt.Orientation.Horizontal:
+            p.fillRect(self.width() // 2 - w // 2, 0, w, self.height(), color)
+        else:
+            p.fillRect(0, self.height() // 2 - w // 2, self.width(), w, color)
+        p.end()
+
+    def enterEvent(self, event) -> None:  # noqa: N802
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:  # noqa: N802
+        self.update()
+        super().leaveEvent(event)
 
     def mousePressEvent(self, event) -> None:  # noqa: N802
         self._x = (
@@ -172,7 +195,7 @@ class _Handle(QSplitterHandle):
     def mouseMoveEvent(self, event) -> None:  # noqa: N802
         if getattr(self, "_done", False):
             return  # a panel is gliding; this drag has done its job
-        if getattr(self, "_x", None) is not None:
+        if getattr(self, "_x", None) is not None and hasattr(self.splitter(), "dragged"):
             x = event.globalPosition().x()
             if self.splitter().dragged(self, x - self._x, x):
                 self._done = True
@@ -190,7 +213,7 @@ class DockSplitter(QSplitter):
 
     def __init__(self, parent=None) -> None:
         super().__init__(Qt.Orientation.Horizontal, parent)
-        self.setHandleWidth(12)
+        self.setHandleWidth(5)
         self.setChildrenCollapsible(False)  # panels stop at their narrowest; see _Handle
         self.slide_ms = SLIDE_MS
         self._docks: dict[SideDock, int] = {}  # each dock and the width it comes back at
@@ -335,3 +358,16 @@ class DockSplitter(QSplitter):
             self._anim = None
             self._land()
             self._settle_mins()
+
+
+class LineSplitter(QSplitter):
+    """Two panels split by a 1 px line (wider to grab), like the DockSplitter's, without
+    docking. Either way round."""
+
+    def __init__(self, orientation=Qt.Orientation.Vertical, parent=None) -> None:
+        super().__init__(orientation, parent)
+        self.setHandleWidth(5)
+        self.setChildrenCollapsible(False)
+
+    def createHandle(self) -> QSplitterHandle:  # noqa: N802
+        return _Handle(self.orientation(), self)

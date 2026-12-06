@@ -168,7 +168,7 @@ def apply_appearance(app, theme, config: dict) -> None:
     """Restyle the running app to match Settings › Accessibility."""
     from PySide6.QtGui import QFont
 
-    from dudecmd.ui.widgets.common import set_palette
+    from dudecmd.ui.widgets.common import FONTS, set_palette
 
     if theme is None:
         return
@@ -178,6 +178,7 @@ def apply_appearance(app, theme, config: dict) -> None:
 
     wheel.install(app)
     set_palette(t.palette)
+    FONTS["title"] = t.title_font
     app.setPalette(qt_palette(t.palette))
     factor = TEXT_SIZES.get(access(config).get("text_size", "normal"), 1.0)
     f = QFont(app.font())

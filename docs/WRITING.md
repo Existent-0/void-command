@@ -47,7 +47,13 @@ The app already sounds the way it should in most places. Copy that voice:
 
 - **Titles, buttons, tabs, menu items:** Title Case, a verb or a noun. "Add Sequence",
   "Set All Timings…". Add "…" when it opens a window that asks for more.
-- **Section and card titles:** a noun, Title Case. "Key Presses", "Running at the Same Time".
+- **Section and card titles:** a noun, Title Case. "Key Presses", "Overlapping Commands".
+- **Setting names:** two to four words that say what the setting controls, so the name
+  works without its hint. "Allow overlapping commands", not "Run at the same time" (what
+  runs? at the same time as what?). If a name only makes sense after reading its hint,
+  rename it.
+- **Hints under a setting:** only when the name can't say it alone. Ten words at most, one
+  line. No hint is better than one that repeats the name.
 - **Descriptions under a title:** sentence case, one or two sentences, ends with a full stop.
   Says what it's for, not that it exists.
 - **Tooltips:** a short phrase, no full stop unless it's two sentences. Says what clicking

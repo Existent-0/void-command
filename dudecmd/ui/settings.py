@@ -1488,20 +1488,17 @@ class SettingsDialog(QDialog):
 
     def _together_card(self) -> QWidget:
         box, bl = card(
-            "Running at the Same Time",
-            "Say a command while a Sequence is running, or start two Sequences, and they "
-            "run side by side, up to three at once. Turn this off to have each "
-            "one wait for the last to finish.",
+            "Overlapping Commands",
+            "Start a command while a Sequence is still running, up to three at once. Off: "
+            "each one waits for the last to finish.",
         )
-        self.concurrent = QCheckBox("Run commands and Sequences at the same time")
+        self.concurrent = QCheckBox("Allow overlapping commands")
         self.concurrent.setChecked(bool(self.cfg["behavior"].get("concurrent", True)))
         bl.addWidget(self.concurrent)
         bl.addWidget(
             label(
-                "⚠ When two of them need the same key at once, like tapping a key the other "
-                "is holding, or pressing a key while the other holds Alt, it may not do what "
-                "you meant. Void Command waits up to three seconds for the key to "
-                "be free, then presses it anyway. Abort stops all of them.",
+                "⚠ If both need the same key at once, the game may not do what you meant. "
+                "Void Command waits up to three seconds for the key, then presses it anyway.",
                 "warnText",
                 wrap=True,
             )

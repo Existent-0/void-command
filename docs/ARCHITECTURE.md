@@ -86,7 +86,7 @@ All platform-specific code lives in `dudecmd/system/`. `__init__.py` lists what 
 
 ## Updates
 
-Windows installs update themselves. Each release is split into components (the app, the runtime, the speech models and the voices), and an update downloads only the components that changed. The manifest is signed with an Ed25519 key, so the app won't install anything that didn't come from this project. Linux builds check for new versions and point the player to the new AppImage. [UPDATES.md](UPDATES.md) has the details.
+Windows installs update themselves. Each release is split into components (the app, the runtime, the speech models and the voices), and an update downloads only the components that changed. The manifest is signed with an Ed25519 key, so the app won't install anything that didn't come from this project. On Linux the AppImage is one file, so an update downloads the new one, checks it against the signed manifest and swaps it in. [UPDATES.md](UPDATES.md) has the details.
 
 ## Further Reading
 

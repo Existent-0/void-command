@@ -95,6 +95,11 @@ def prepare_process() -> None:
     # top, which Wayland doesn't allow apps to do.
     if os.environ.get("DISPLAY") and "QT_QPA_PLATFORM" not in os.environ:
         os.environ["QT_QPA_PLATFORM"] = "xcb"
+    # An AppImage isn't installed, so the desktop portal doesn't know its app ID and Qt
+    # prints a harmless "Failed to register with host portal" warning. Keep it quiet.
+    rules = os.environ.get("QT_LOGGING_RULES", "")
+    if "qt.qpa.services" not in rules:
+        os.environ["QT_LOGGING_RULES"] = ";".join(filter(None, [rules, "qt.qpa.services=false"]))
     _use_bundled_portaudio()
 
 

@@ -118,14 +118,17 @@ echo 'KERNEL=="uinput", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput
 sudo udevadm control --reload-rules && sudo udevadm trigger
 ```
 
-Log out and back in so the group change takes effect. Then give the AppImage a fixed home and start it. Keeping the same name and folder means updates and shortcuts never need changing:
+Log out and back in so the group change takes effect. Then put the AppImage in `~/Applications` and start it. This downloads the newest one straight from GitHub, so there's no file to find or rename:
 
 ```sh
-mkdir -p ~/Applications
-mv ~/Downloads/VoidCommand-*-x86_64.AppImage ~/Applications/VoidCommand.AppImage
-chmod +x ~/Applications/VoidCommand.AppImage
+curl -fsSL https://api.github.com/repos/Existent-0/void-command/releases/latest \
+  | grep -o 'https://[^"]*x86_64\.AppImage' | head -n 1 \
+  | xargs curl -fL --create-dirs -o ~/Applications/VoidCommand.AppImage \
+  && chmod +x ~/Applications/VoidCommand.AppImage
 ~/Applications/VoidCommand.AppImage
 ```
+
+Already downloaded it from the release page? Move it there instead, using its real file name (for example `VoidCommand-1.0.0-x86_64.AppImage`), then make it runnable with `chmod +x`. Any folder works, but a fixed one keeps shortcuts working.
 
 - **Game folder:** the LIVE folder inside your Wine prefix, usually `~/Games/star-citizen/drive_c/Program Files/Roberts Space Industries/StarCitizen/LIVE`. Setup checks the usual spots.
 - **Wayland** doesn't tell apps which window is in front, so the "only press keys while Star Citizen is focused" check is off there. Everything else works the same.
@@ -137,27 +140,9 @@ chmod +x ~/Applications/VoidCommand.AppImage
 <details>
 <summary>Updating on Linux</summary>
 
-The AppImage can't replace itself while it's running, so updates on Linux are a quick manual step. Void Command still checks for new versions and shows a banner when one is out.
+Void Command updates itself. When a new version is out, a banner offers **Update**: it downloads the new AppImage, checks it against the release's signed checksum and swaps it in for the old one, wherever you keep it. Click **Restart** and you're on the new version.
 
-1. Close Void Command.
-2. Download the new AppImage from the [latest release](../../releases/latest) (the banner's **Get the new version** button opens it).
-3. Replace the old file with it:
-
-   ```sh
-   mv ~/Downloads/VoidCommand-*-x86_64.AppImage ~/Applications/VoidCommand.AppImage
-   chmod +x ~/Applications/VoidCommand.AppImage
-   ```
-
-4. Start it as usual.
-
-Or do all of it in one go. This downloads the newest AppImage straight from GitHub and puts it in place:
-
-```sh
-curl -fsSL https://api.github.com/repos/Existent-0/void-command/releases/latest \
-  | grep -o 'https://[^"]*x86_64\.AppImage' | head -n 1 \
-  | xargs curl -fL -o ~/Applications/VoidCommand.AppImage \
-  && chmod +x ~/Applications/VoidCommand.AppImage
-```
+If the banner says it can't write to the AppImage's folder, or you'd rather update by hand, close Void Command and run the download command from *One-time setup* again. It replaces `~/Applications/VoidCommand.AppImage` with the newest version.
 
 Your commands and settings live in `~/.config/VoidCommand` and `~/Documents/Void Command`, so they carry over untouched.
 

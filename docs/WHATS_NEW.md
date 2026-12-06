@@ -57,7 +57,7 @@ Write the entry while the work is fresh, in the same commit as the feature or at
 
 ### How it works
 
-- `CHANGELOG.md` is bundled with the app, next to the user guide, so What's New works offline and on Linux too, where there's no in-app updater.
+- `CHANGELOG.md` is bundled with the app, next to the user guide, so What's New works offline and on Linux too.
 - A small reader (`dudecmd/changelog.py`) splits the file into versions and sections, using the layout in part 1.
 - The config keeps the last version the player saw (`ui.last_seen_version`). On start, if the running version is newer, the banner appears. Dismissing it or opening the window records the new version.
 - The release workflow copies the version's section of `CHANGELOG.md` to the top of the GitHub release page, under the Download section, in place of GitHub's automatic list of commits.

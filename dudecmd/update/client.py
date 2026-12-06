@@ -1,4 +1,5 @@
 """The app's side of updating: ask GitHub, fetch changed components, hand off to VoidUpdater.
+On Linux, the AppImage is one file: fetch the new one, check it and swap it in.
 
 The check is the app's only network call: one GET to the GitHub API for the shared
 "update-files" release, then the newest update.json kept there, then (only after the user
@@ -83,9 +84,12 @@ class Offer:
     manifest: dict
     changed: list[str] = field(default_factory=list)
     full_install_only: bool = False  # too old to update in place: use the installer
+    appimage: dict | None = None  # Linux: the new AppImage (name, url, sha256, size)
 
     @property
     def size(self) -> int:
+        if self.appimage is not None:
+            return int(self.appimage.get("size", 0))
         comps = self.manifest["components"]
         return sum(int(comps[c].get("size", 0)) for c in self.changed)
 
@@ -150,6 +154,9 @@ def check(
     min_from = manifest.get("min_updatable_from")
     if install is None or (min_from and newer(min_from, current)):
         offer.full_install_only = True
+    entry = (manifest.get("linux") or {}).get("appimage")
+    if entry and appimage_path() is not None:
+        offer.appimage = entry
     return offer
 
 
@@ -318,3 +325,85 @@ def cleanup(current: str = __version__) -> None:
         except OSError:
             pass
     log.info("Update files cleaned up (running %s)", current)
+
+
+# -- Linux: the AppImage replaces itself ------------------------------------------------------
+
+
+def appimage_path() -> Path | None:
+    """The AppImage we're running from (its runtime says where), or None."""
+    p = os.environ.get("APPIMAGE")
+    return Path(p) if p else None
+
+
+def update_appimage(
+    offer: Offer,
+    progress: Callable[[int, int], None] | None = None,
+    opener: Callable[[str, int], object] = http_open,
+    cancelled: Callable[[], bool] = lambda: False,
+    target: Path | None = None,
+) -> Path:
+    """Download the new AppImage next to the running one, check it against the signed
+    update.json, then swap it in. Linux keeps the running copy going until it closes, so
+    the new one starts next time. Returns the AppImage's path.
+
+    A partial download is kept beside it and resumed next time."""
+    entry = offer.appimage
+    target = target or appimage_path()
+    if entry is None or target is None:
+        raise UpdateError("This copy of Void Command can't update itself.")
+    folder = target.parent
+    if not os.access(folder, os.W_OK):
+        raise UpdateError(
+            f"Void Command can't write to {folder}. Move the AppImage to a folder in your "
+            "home folder, or get the new version by hand."
+        )
+    size, want = int(entry["size"]), entry["sha256"]
+    part = folder / f".{target.name}.part"
+    start = part.stat().st_size if part.exists() else 0
+    if start >= size:
+        part.unlink()
+        start = 0
+    resp = opener(entry["url"], start)
+    status = getattr(resp, "status", 206 if start else 200)
+    mode = "ab" if start and status == 206 else "wb"
+    got = start if mode == "ab" else 0
+    with resp, open(part, mode) as f:
+        while True:
+            if cancelled():
+                raise UpdateError("Download cancelled.")
+            chunk = resp.read(CHUNK)
+            if not chunk:
+                break
+            f.write(chunk)
+            got += len(chunk)
+            if progress:
+                progress(got, size)
+    if _sha256(part) != want:
+        part.unlink()
+        raise UpdateError("The download was damaged. Try again.")
+    keep = target.stat().st_mode & 0o777 if target.exists() else 0o755
+    part.chmod(keep | 0o111)  # runnable, like the one it replaces
+    os.replace(part, target)
+    log.info("AppImage updated to %s at %s", offer.version, target)
+    return target
+
+
+def restart_appimage(target: Path, pid: int | None = None) -> None:
+    """Start the AppImage again once this copy has closed (only one copy may run)."""
+    env = dict(os.environ)
+    # Undo what this copy's bundle set up, so the new one starts clean. The bundle points
+    # LD_LIBRARY_PATH at its own libraries and keeps what was there before as *_ORIG.
+    env.pop("LD_LIBRARY_PATH", None)
+    for key in [k for k in env if k.endswith("_ORIG")]:
+        env[key[: -len("_ORIG")]] = env.pop(key)
+    for key in ("APPDIR", "APPIMAGE", "ARGV0", "OWD"):
+        env.pop(key, None)
+    wait = 'while kill -0 "$1" 2>/dev/null; do sleep 0.2; done; exec "$2"'
+    subprocess.Popen(  # noqa: S603
+        ["/bin/sh", "-c", wait, "sh", str(pid or os.getpid()), str(target)],  # noqa: S607
+        env=env,
+        cwd=str(Path.home()),
+        start_new_session=True,
+        close_fds=True,
+    )

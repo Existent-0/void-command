@@ -188,6 +188,12 @@ jobs:
           name: windows-packages
           path: out/packages
 
+      # Linux updates swap in the whole AppImage, so update.json carries its checksum.
+      - name: Add the AppImage to update.json
+        run: python tools/release.py add-appimage --repo "${{ github.repository }}"
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+
       # Component zips and update.json go on one shared pre-release, so each version's page
       # only shows the downloads. Zips are named by content, so ones already there are
       # skipped. update.json goes up last, once the release is published, so the app never

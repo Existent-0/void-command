@@ -1286,3 +1286,32 @@ def test_voice_abort_switch_sits_under_push_to_talk(service, qapp):
     b = d.result_config()["behavior"]
     assert b["voice_abort"] is False and b["abort_phrases"] == ["belay that", "scrub"]
     d.reject()
+
+
+def test_banner_updates_the_appimage_then_restarts(service, qapp, monkeypatch, tmp_path):
+    """Linux: Update swaps the AppImage in; Restart starts the new one once we close."""
+    import dudecmd.ui.update_banner as ub
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.main_window import MainWindow
+    from dudecmd.ui.theme import load_theme
+    from dudecmd.update import client
+    from dudecmd.update.client import Offer
+
+    w = MainWindow(service, Bridge(service), load_theme("void"))
+    banner = w.update_banner
+    entry = {"name": "x.AppImage", "url": "u", "sha256": "h", "size": 210_000_000}
+    offer = Offer("9.9.9", "0.8.0", "", {"components": {}}, [], True, appimage=entry)
+    monkeypatch.setattr(client, "check", lambda: offer)
+    monkeypatch.setattr(ub, "run_in_thread", lambda fn, done: done(fn(), None))
+    banner.check()
+    assert "210.0 MB" in banner.text.text() and banner.buttons["update"].isVisibleTo(w)
+    path = tmp_path / "VoidCommand.AppImage"
+    monkeypatch.setattr(client, "update_appimage", lambda o, p, cancelled: path)
+    banner._download()
+    assert "is installed" in banner.text.text() and banner.buttons["restart"].isVisibleTo(w)
+    started, quit_ = [], []
+    monkeypatch.setattr(client, "restart_appimage", started.append)
+    monkeypatch.setattr(w, "quit_app", lambda: quit_.append(True))
+    banner._restart()
+    assert started == [path] and quit_
+    w.close()

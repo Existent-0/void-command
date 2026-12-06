@@ -1481,9 +1481,9 @@ class SettingsDialog(QDialog):
             "Void Command can check GitHub for new versions. Nothing downloads until you click "
             "Update, and your commands and settings are kept."
             if system.IN_PLACE_UPDATES
-            else "Void Command can check GitHub for new versions and let you know when one is "
-            "out. To update, replace your AppImage with the new one. Your commands and "
-            "settings are kept.",
+            else "Void Command can check GitHub for new versions. Nothing downloads until you "
+            "click Update, which replaces your AppImage with the new one, wherever you keep "
+            "it. Your commands and settings are kept.",
         )
         self.check_updates = QCheckBox("Check for updates when Void Command starts")
         self.check_updates.setChecked(self.cfg.get("updates", {}).get("check_on_start", True))

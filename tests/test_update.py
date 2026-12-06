@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -427,3 +428,99 @@ def test_version_1_needs_the_donation_link(monkeypatch):
 
 def test_this_version_is_ready_to_ship():
     assert _release_tool().release_blockers() == []
+
+
+# -- Linux: the AppImage replaces itself ------------------------------------------------------
+
+
+def _with_appimage(release, tmp_path, monkeypatch, data=b"new appimage " * 5000):
+    """Add a v2 AppImage to update.json the way the release workflow does, serve it, and
+    pretend we're running from an old AppImage in ~/Apps."""
+    tool = _release_tool()
+    built = tmp_path / "built" / "VoidCommand-2.0.0-x86_64.AppImage"
+    built.parent.mkdir()
+    built.write_bytes(data)
+    m = tool.add_appimage(release["m2"], built, "2.0.0", REPO, SECRET)
+    url = f"https://github.com/{REPO}/releases/download/v2.0.0/update.json"
+    served = {
+        url: json.dumps(m).encode(),
+        m["linux"]["appimage"]["url"]: data,
+    }
+    old_get, old_open = release["get"], release["opener"]
+    release["get"] = lambda u: served.get(u) or old_get(u)
+    release["opener"] = lambda u, start=0: (
+        FakeResponse(served[u][start:], 206 if start else 200)
+        if u in served
+        else old_open(u, start)
+    )
+    running = tmp_path / "Apps" / "VoidCommand.AppImage"
+    running.parent.mkdir()
+    running.write_bytes(b"old appimage")
+    running.chmod(0o755)
+    monkeypatch.setenv("APPIMAGE", str(running))
+    return m, running, data
+
+
+def test_signed_update_json_carries_the_appimage(release, tmp_path, monkeypatch):
+    m, running, data = _with_appimage(release, tmp_path, monkeypatch)
+    assert verify_manifest(m, PUBLIC)  # still valid for every older app too
+    entry = m["linux"]["appimage"]
+    assert entry["url"].endswith("/v2.0.0/VoidCommand-2.0.0-x86_64.AppImage")
+    assert entry["size"] == len(data)
+    offer = _check(release)
+    assert offer.appimage == entry and offer.size == len(data)
+    monkeypatch.delenv("APPIMAGE")  # not run as an AppImage: nothing to swap
+    assert _check(release).appimage is None
+
+
+def test_appimage_downloads_checks_and_swaps_in(release, tmp_path, monkeypatch):
+    m, running, data = _with_appimage(release, tmp_path, monkeypatch)
+    offer = _check(release)
+    seen = []
+    path = client.update_appimage(offer, lambda d, t: seen.append((d, t)), release["opener"])
+    assert path == running and running.read_bytes() == data
+    assert seen[-1] == (len(data), len(data))
+    assert not list(running.parent.glob(".*.part"))
+    if os.name != "nt":
+        assert running.stat().st_mode & 0o111  # still runnable
+
+
+def test_appimage_download_resumes(release, tmp_path, monkeypatch):
+    m, running, data = _with_appimage(release, tmp_path, monkeypatch)
+    offer = _check(release)
+    part = running.parent / f".{running.name}.part"
+    part.write_bytes(data[:1000])
+    client.update_appimage(offer, None, release["opener"])
+    assert running.read_bytes() == data
+
+
+def test_a_damaged_appimage_is_never_swapped_in(release, tmp_path, monkeypatch):
+    m, running, data = _with_appimage(release, tmp_path, monkeypatch)
+    offer = _check(release)
+
+    def bad(url, start=0):
+        return FakeResponse(b"x" * len(data), 200)
+
+    with pytest.raises(client.UpdateError, match="damaged"):
+        client.update_appimage(offer, None, bad)
+    assert running.read_bytes() == b"old appimage"
+    assert not list(running.parent.glob(".*.part"))
+
+
+def test_appimage_restart_waits_and_starts_clean(monkeypatch, tmp_path):
+    started = {}
+
+    class Popen:
+        def __init__(self, args, **kw):
+            started.update(args=args, **kw)
+
+    monkeypatch.setattr(client.subprocess, "Popen", Popen)
+    monkeypatch.setenv("APPDIR", "/tmp/.mount_old")
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/tmp/.mount_old/_internal")
+    monkeypatch.setenv("LD_LIBRARY_PATH_ORIG", "/usr/local/lib")
+    target = tmp_path / "VoidCommand.AppImage"
+    client.restart_appimage(target, pid=4321)
+    assert started["args"][-2:] == ["4321", str(target)]  # waits for us to close first
+    env = started["env"]
+    assert "APPDIR" not in env and env["LD_LIBRARY_PATH"] == "/usr/local/lib"
+    assert "LD_LIBRARY_PATH_ORIG" not in env and started["start_new_session"]

@@ -32,9 +32,10 @@ Releases are built by GitHub Actions (`.github/workflows/release.yml`) when a ve
    - signs `update.json`
    - builds the installer
 
-   The Linux build runs in an AlmaLinux 9 container (the free rebuild of Red Hat Enterprise Linux 9), so the AppImage works on RHEL 9 and anything newer. It builds `VoidCommand` with PyInstaller, stages and smoke-tests it, and wraps it into `VoidCommand-<version>-x86_64.AppImage`. Linux has no in-app updater: the app points people at the new release instead.
+   The Linux build runs in an AlmaLinux 9 container (the free rebuild of Red Hat Enterprise Linux 9), so the AppImage works on RHEL 9 and anything newer. It builds `VoidCommand` with PyInstaller, stages and smoke-tests it, and wraps it into `VoidCommand-<version>-x86_64.AppImage`. Installed AppImages update themselves from it.
 
    Then the publish step:
+   - adds the AppImage's size and checksum to `update.json` and signs it again
    - uploads the new component zips to the shared **Update files** release
    - publishes the version's release with the installer and AppImage, and notes made of a Download section, the version's `CHANGELOG.md` entry and SHA-256 checksums
    - replaces `update.json` on **Update files**, which is what tells installed copies the new version is out

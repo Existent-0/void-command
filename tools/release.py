@@ -351,6 +351,38 @@ def cmd_manifest(args) -> None:
     print(f"Wrote {Path(args.out) / MANIFEST_NAME} for {manifest['version']}")
 
 
+def add_appimage(manifest: dict, appimage: Path, version: str, repo: str, secret: bytes) -> dict:
+    """update.json with the Linux AppImage added (it lives on the version's own page), signed
+    again. The app checks the download against this before swapping it in."""
+    body = {k: v for k, v in manifest.items() if k != "signature"}
+    name = appimage.name
+    body["linux"] = {
+        "appimage": {
+            "name": name,
+            "url": f"https://github.com/{repo}/releases/download/v{version}/{name}",
+            "sha256": file_sha256(appimage),
+            "size": appimage.stat().st_size,
+        }
+    }
+    return sign_manifest(body, secret)
+
+
+def cmd_add_appimage(args) -> None:
+    from dudecmd.update import PUBLIC_KEY
+
+    secret = _secret()
+    path = Path(args.manifest)
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    if not verify_manifest(manifest, PUBLIC_KEY):
+        sys.exit(f"{path} has a bad signature.")
+    found = sorted(Path(args.downloads).glob("*.AppImage"))
+    if len(found) != 1:
+        sys.exit(f"Expected one AppImage in {args.downloads}, found {len(found)}.")
+    manifest = add_appimage(manifest, found[0], manifest["version"], args.repo, secret)
+    path.write_text(json.dumps(manifest, indent=1), encoding="utf-8")
+    print(f"Added {found[0].name} to {path}")
+
+
 # Shown at the top of each release page; the version's CHANGELOG.md entry follows.
 RELEASE_NOTES = [
     "## Download",
@@ -361,9 +393,8 @@ RELEASE_NOTES = [
     "({download}/v{version}/VoidCommand-{version}-x86_64.AppImage)."
     " Do the one-time [Linux Setup](https://github.com/{repo}#linux-setup) first."
     " Linux support is best effort.",
-    "Already using Void Command? On Windows the app offers this update itself and only"
-    " downloads what changed. On Linux, replace your AppImage with the new one, as the"
-    " [Linux Setup](https://github.com/{repo}#linux-setup) section explains.",
+    "Already using Void Command? The app offers this update itself. On Windows it only"
+    " downloads what changed; on Linux it replaces your AppImage with the new one.",
     "Windows may show **“Windows protected your PC”** because the app isn't code-signed."
     " Click **More info**, then **Run anyway**.",
 ]
@@ -494,6 +525,10 @@ def main() -> None:
     t.add_argument("--repo", default=REPO)
     t.add_argument("--update-files", action="store_true", help="notes for the update-files release")
     t.add_argument("--downloads", help="folder with the .exe and .AppImage, for checksums")
+    x = sub.add_parser("add-appimage", help="add the AppImage to update.json and sign it again")
+    x.add_argument("--manifest", default=str(RELEASE / MANIFEST_NAME))
+    x.add_argument("--downloads", default=str(RELEASE), help="folder with the .AppImage")
+    x.add_argument("--repo", default=REPO)
     a = sub.add_parser("appimage", help="wrap out/stage into a Linux AppImage")
     a.add_argument("--stage", default=str(STAGE))
     a.add_argument("--appdir", default=str(ROOT / "out" / "AppDir"))
@@ -506,6 +541,7 @@ def main() -> None:
         "manifest": cmd_manifest,
         "notes": cmd_notes,
         "appimage": cmd_appimage,
+        "add-appimage": cmd_add_appimage,
     }
     commands[args.cmd](args)
 

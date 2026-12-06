@@ -74,7 +74,15 @@ The update check is the app's only network call, and it can be turned off.
 
 ## Linux
 
-An AppImage can't replace itself while it runs, so Linux builds only check. When a newer version is out, the banner offers **Get the new version**, which opens its release page, and the README explains how to swap in the new AppImage.
+The AppImage is the whole app in one file, so a Linux update swaps the whole file instead of components. `update.json` carries the new AppImage's address, size and SHA-256 under `linux.appimage`, covered by the same signature.
+
+1. The AppImage runtime sets `APPIMAGE` to the running file's path, wherever the player keeps it. Without it (run from source), Linux only checks and the banner offers **Get the new version**.
+2. On **Update**, the app downloads the new AppImage into a hidden `.part` file beside the running one, so the final rename stays on one disk. A cancelled download resumes next time.
+3. It checks the SHA-256 against the signed manifest. A mismatch deletes the download and leaves the running AppImage untouched.
+4. It makes the file runnable and renames it over the old one. Linux keeps the running copy going until it closes, so this is safe while the app is open.
+5. **Restart** starts a small shell that waits for this process to exit (only one copy may run) and then starts the new AppImage, with the old bundle's library paths taken out of its environment.
+
+If the AppImage's folder can't be written to, the banner says so and offers **Get the new version** instead. Linux has no rollback; the previous release stays on GitHub.
 
 ## Install location
 
@@ -90,8 +98,9 @@ On a version tag:
 2. Hash every file and group the files into components.
 3. Download the current `update.json` from `update-files`. For each component whose hash matches, reuse its entry; zip only the components that changed and upload them to the `update-files` release.
 4. Sign the new `update.json` with the private key, which is stored as an Actions secret.
-5. Publish the version's release with only the installer and the AppImage, with checksums in its notes.
-6. Replace `update.json` on `update-files` with the new one. This comes last, so the app never offers a version whose files aren't all up yet.
+5. Add the AppImage's size and SHA-256 to `update.json` and sign it again (`release.py add-appimage`).
+6. Publish the version's release with only the installer and the AppImage, with checksums in its notes.
+7. Replace `update.json` on `update-files` with the new one. This comes last, so the app never offers a version whose files aren't all up yet.
 
 ## Not in scope
 

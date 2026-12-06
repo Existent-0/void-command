@@ -31,6 +31,7 @@ class UpdateBanner(QFrame):
         self.offer = None
         self.staged = None
         self.pending_on_exit = None  # pending.json to apply when the app closes
+        self.appimage = None  # Linux: the AppImage, once the new one is swapped in
         self._cancel = False
         self._qt = QtCall()
         h = QHBoxLayout(self)
@@ -135,7 +136,12 @@ class UpdateBanner(QFrame):
                 report(f"Version {offer.version} is available.")
             elif new:
                 self._notify(offer.version)
-            if not system.IN_PLACE_UPDATES:  # Linux: get the new download
+            if offer.appimage is not None:  # Linux: the AppImage replaces itself
+                self._show(
+                    f"Version {offer.version} is available ({offer.size_text()}).",
+                    ("notes", "update", "skip", "close"),
+                )
+            elif not system.IN_PLACE_UPDATES:  # Linux, not run as an AppImage
                 self._show(
                     f"Version {offer.version} is available.",
                     ("notes", "installer", "skip", "close"),
@@ -181,18 +187,28 @@ class UpdateBanner(QFrame):
             pct = int(done * 1000 / total) if total else 1000
             self._qt.call(lambda: self.bar.setValue(pct))
 
-        def work():
-            return client.download(offer, progress, cancelled=lambda: self._cancel)
+        linux = offer.appimage is not None
 
-        def done(staged, err):
+        def work():
+            fetch = client.update_appimage if linux else client.download
+            return fetch(offer, progress, cancelled=lambda: self._cancel)
+
+        def done(result, err):
             if err is not None:
                 self._show(
                     f"The update didn't download: {err}",
-                    ("update", "close"),
+                    ("update", "installer", "close") if linux else ("update", "close"),
                 )
                 self.buttons["update"].setText("Try again")
                 return
-            self.staged = staged
+            if linux:
+                self.appimage = result
+                self._show(
+                    f"Version {offer.version} is installed. Restart to start using it.",
+                    ("restart", "close"),
+                )
+                return
+            self.staged = result
             self._show(
                 f"Version {offer.version} is ready. Restarting takes a few seconds.",
                 ("restart", "on_exit", "close"),
@@ -219,6 +235,14 @@ class UpdateBanner(QFrame):
     def _restart(self) -> None:
         from dudecmd.update import client
 
+        if self.appimage is not None:
+            try:
+                client.restart_appimage(self.appimage)
+            except Exception as exc:
+                self._show(f"Couldn't restart: {exc}. Close and reopen Void Command.", ("close",))
+                return
+            self.window.quit_app()
+            return
         prepared = self._prepare(restart=True)
         if prepared is None:
             return

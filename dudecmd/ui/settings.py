@@ -1469,6 +1469,7 @@ class SettingsDialog(QDialog):
             )
         )
         lay.addWidget(box)
+        lay.addWidget(self._together_card())
         lay.addWidget(self._joined_card())
         lay.addWidget(self.access_page.risky_card())
         reset = QPushButton("Reset to Defaults")
@@ -1480,6 +1481,28 @@ class SettingsDialog(QDialog):
         lay.addLayout(row(reset))
         lay.addStretch(1)
         return w
+
+    def _together_card(self) -> QWidget:
+        box, bl = card(
+            "Running at the Same Time",
+            "Say a command while a Sequence is running, or start two Sequences, and they "
+            "run side by side, up to three at once. Turn this off to have each "
+            "one wait for the last to finish.",
+        )
+        self.concurrent = QCheckBox("Run commands and Sequences at the same time")
+        self.concurrent.setChecked(bool(self.cfg["behavior"].get("concurrent", True)))
+        bl.addWidget(self.concurrent)
+        bl.addWidget(
+            label(
+                "⚠ When two of them need the same key at once, like tapping a key the other "
+                "is holding, or pressing a key while the other holds Alt, it may not do what "
+                "you meant. Void Command waits up to three seconds for the key to "
+                "be free, then presses it anyway. Abort stops all of them.",
+                "warnText",
+                wrap=True,
+            )
+        )
+        return box
 
     def _joined_card(self) -> QWidget:
         b = self.cfg["behavior"]
@@ -1656,6 +1679,7 @@ class SettingsDialog(QDialog):
         c["behavior"]["only_when_game_focused"] = self.focus_only.isChecked()
         c["behavior"]["tap_ms"] = self.tap.value()
         c["behavior"]["combine"] = self.combine.isChecked()
+        c["behavior"]["concurrent"] = self.concurrent.isChecked()
         word = " ".join(self.combine_word.text().lower().split())
         c["behavior"]["combine_word"] = word or "and"
         c["preferences"] = {

@@ -45,6 +45,8 @@ DEFAULTS: dict = {
         "abort_phrases": ["cancel", "abort", "abort sequence"],
         # Settings › Preferences › Joined Commands: "landing gear and lights" runs both.
         "combine": False,
+        # Commands and Sequences run at the same time instead of waiting their turn.
+        "concurrent": True,
         "combine_word": "and",
         "mute_hotkey": None,  # turns voice commands off and on
         "overlay_hotkey": None,  # shows the overlay's drag-and-resize mode

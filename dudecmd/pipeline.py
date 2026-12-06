@@ -24,6 +24,7 @@ from pathlib import Path
 from dudecmd.feedback.packs import ABORTED, REPEAT, UNAVAILABLE
 from dudecmd.importer.model import KEYBOARD, MOUSE, Action, ActionIndex, Bind
 from dudecmd.input.activation import Plan, TimingSettings, UnsupportedBind, build_plan
+from dudecmd.input.arbiter import STICKY, ArbitratedSender, KeyArbiter
 from dudecmd.input.base import InputSender
 from dudecmd.input.keymap import KeyInfo
 from dudecmd.input.player import play
@@ -33,6 +34,7 @@ from dudecmd.store.commands import Command, CommandSet
 log = logging.getLogger(__name__)
 
 OPEN_MIC_MIN_SCORE = 90.0  # Open Mic needs a closer match than push-to-talk
+MAX_RUNNING = 3  # commands and Sequences running at the same time
 MAX_JOINED = 3  # "gear and lights and doors": at most this many commands in one breath
 
 IDLE = "Idle"
@@ -355,9 +357,15 @@ class VoicePipeline:
         self.muted = False  # push-to-talk ignored entirely
         self.open_mic_history = False  # list Open Mic misses on the Diagnostics page (memory only)
         self._recog_q: queue.Queue = queue.Queue()
-        self._exec_q: queue.Queue = queue.Queue(maxsize=1)
-        self.abort_event = threading.Event()
-        self.busy = False  # executor is pressing keys right now
+        # Jobs waiting for the executor. _submit decides how many may wait or run.
+        self._exec_q: queue.Queue = queue.Queue()
+        # Running at the same time (Settings › Preferences): each job on its own thread,
+        # sharing the keyboard through the arbiter. Off: one at a time, one waiting.
+        self.concurrent = True
+        self.arbiter = KeyArbiter()
+        self._run_lock = threading.Lock()
+        self._running: dict[int, tuple[Job, threading.Event]] = {}  # owner -> (job, abort)
+        self._next_owner = 0
         # Accessibility (set by the service from Settings).
         self.voice_control = False  # the app:* phrases beyond release/confirm/abort
         self.voice_abort = True  # "abort" stops a running Sequence, like the Abort key
@@ -428,7 +436,42 @@ class VoicePipeline:
                 self.sender.release(k)
             except Exception:
                 log.exception("Couldn't release %s", k.token)
+        self.arbiter.give_back_all(STICKY)
         return bool(keys)
+
+    @property
+    def busy(self) -> bool:
+        """Something is pressing keys right now."""
+        return bool(self._running)
+
+    @staticmethod
+    def _job_ids(job: Job) -> set[str]:
+        out = set()
+        for d in [job.decision, *job.decision.then]:
+            if d.sequence is not None:
+                out.add(d.sequence.sequence.id)
+            elif d.command is not None:
+                out.add(d.command.id)
+        return out
+
+    def _submit(self, job: Job) -> None:
+        """Queue a job, or raise queue.Full: too much is already running, or this same
+        command is (running it twice at once would only fight itself)."""
+        with self._run_lock:
+            with self._exec_q.mutex:
+                waiting = [j for j in self._exec_q.queue if j is not None]
+            if not self.concurrent:
+                if waiting:
+                    raise queue.Full
+            else:
+                if len(self._running) + len(waiting) >= MAX_RUNNING:
+                    raise queue.Full
+                busy_ids = set()
+                for j in [*waiting, *(r[0] for r in self._running.values())]:
+                    busy_ids |= self._job_ids(j)
+                if self._job_ids(job) & busy_ids:
+                    raise queue.Full
+            self._exec_q.put_nowait(job)
 
     def needs_confirm(self, d: Decision) -> bool:
         if not self.confirm_ids:
@@ -476,8 +519,11 @@ class VoicePipeline:
             pass
         released = self.release_held()
         self.pending = None
-        if self.busy or dropped or released:
-            self.abort_event.set()
+        with self._run_lock:
+            running = [ev for _job, ev in self._running.values()]
+        if running or dropped or released:
+            for ev in running:  # stops every run, wherever it is
+                ev.set()
             self.feedback.play(ABORTED)
             return True
         return False
@@ -499,10 +545,7 @@ class VoicePipeline:
         self.release_held()  # never leave a key down when Void Command closes
         self._stop.set()
         self._recog_q.put(None)
-        try:
-            self._exec_q.put_nowait(None)
-        except queue.Full:
-            pass
+        self._exec_q.put_nowait(None)
         for t in self._threads:
             t.join(3)
         self._threads.clear()
@@ -578,7 +621,7 @@ class VoicePipeline:
                 self.on_state(PROCESSING)
             self.last_transcript = transcript
             try:
-                self._exec_q.put_nowait(Job(decision, t_release, transcript, recognized_ms))
+                self._submit(Job(decision, t_release, transcript, recognized_ms))
                 self.last_decision = decision
                 # Acknowledge as soon as it's recognized, not after the keys are sent.
                 self.feedback.acknowledge(reply_for(decision))
@@ -704,7 +747,7 @@ class VoicePipeline:
             else:
                 job = pending[0]
                 try:
-                    self._exec_q.put_nowait(job)
+                    self._submit(job)
                     self.last_decision = job.decision
                     self.feedback.acknowledge(reply_for(job.decision))
                     self._log_app(match, label, f"confirmed {job.decision.label}", **info)
@@ -740,7 +783,7 @@ class VoicePipeline:
                 return d
             else:
                 try:
-                    self._exec_q.put_nowait(Job(last, t_release, transcript, recognized_ms))
+                    self._submit(Job(last, t_release, transcript, recognized_ms))
                     outcome = f"repeating {last.label}"
                 except queue.Full:
                     ok, outcome = False, "still busy with the last command"
@@ -806,31 +849,51 @@ class VoicePipeline:
             job = self._exec_q.get()
             if job is None:
                 return
-            self.run_job(job)
+            if self.concurrent:
+                # Claimed now, so _submit counts it while its thread starts.
+                owner = self._claim(job)
+                threading.Thread(
+                    target=self.run_job, args=(job, owner), name="run", daemon=True
+                ).start()
+            else:
+                self.run_job(job)
 
-    def run_job(self, job: Job) -> None:
+    def _claim(self, job: Job) -> int:
+        with self._run_lock:
+            self._next_owner += 1
+            owner = self._next_owner
+            self._running[owner] = (job, threading.Event())
+        return owner
+
+    def run_job(self, job: Job, owner: int | None = None) -> None:
         """Run a command, or each of a joined command's parts in turn. If one doesn't run
         (aborted, game lost focus), the rest are dropped."""
-        self.abort_event.clear()
-        self.busy = True
+        if owner is None:
+            owner = self._claim(job)
+        abort = self._running[owner][1]
         try:
             for d in [job.decision, *job.decision.then]:
-                if not self._run_decision(job, d):
+                if not self._run_decision(job, d, owner, abort):
                     break
         finally:
-            self.busy = False
-        self.on_state(IDLE)
+            with self._run_lock:
+                self._running.pop(owner, None)
+                idle = not self._running
+            self.arbiter.give_back_all(owner)
+        if idle:
+            self.on_state(IDLE)
 
-    def _run_decision(self, job: Job, d: Decision) -> bool:
+    def _run_decision(self, job: Job, d: Decision, owner: int, abort: threading.Event) -> bool:
         dry = self.dry_run or getattr(self.sender, "dry", False)
         sender = NullSender() if self.dry_run else self.sender
         guard = None if self.dry_run else self.guard
         stamping = _StampingSender(sender, job.t_release)
+        keys = ArbitratedSender(stamping, self.arbiter, owner, abort)
         if self.timer_ctx is not None:
             with self.timer_ctx():
-                result = self._press(d, stamping, guard)
+                result = self._press(d, keys, guard, abort, owner)
         else:
-            result = self._press(d, stamping, guard)
+            result = self._press(d, keys, guard, abort, owner)
         latency = (stamping.first - job.t_release) * 1000 if stamping.first else None
         if latency is not None:
             self.last_latency_ms = latency
@@ -866,8 +929,8 @@ class VoicePipeline:
         return result.ok
 
     def queue_sequence(self, seq) -> str | None:
-        """Editor "Test" button: run a sequence through the executor (so it never overlaps
-        a voice command). Returns why it can't run, or None once it's queued."""
+        """Editor "Test" button: run a sequence through the executor, like a voice command.
+        Returns why it can't run, or None once it's queued."""
         from dudecmd.matching.matcher import MatchResult
         from dudecmd.sequences.runner import plan_sequence
 
@@ -879,13 +942,13 @@ class VoicePipeline:
         match = MatchResult("(Test button)", "", True, seq.id, None, 100.0)
         job = Job(Decision(EXECUTE, match, sequence=sp), time.perf_counter(), counts=False)
         try:
-            self._exec_q.put_nowait(job)
+            self._submit(job)
         except queue.Full:
-            return "Busy with another command. Try again in a moment."
+            return "It's already running, or too much is. Try again in a moment."
         self.feedback.acknowledge(seq.reply)
         return None
 
-    def _press(self, d: Decision, sender: InputSender, guard):
+    def _press(self, d: Decision, sender: InputSender, guard, abort, owner: int):
         if d.sequence is not None:
             from dudecmd.sequences.runner import run_sequence
 
@@ -894,18 +957,19 @@ class VoicePipeline:
                 d.sequence,
                 sender,
                 guard=guard,
-                abort=self.abort_event,
+                abort=abort,
                 on_message=lambda step: self.on_message(step, name),
             )
         if d.command is not None and d.command.sticky and d.plan.family in ("hold", "continuous"):
             from dudecmd.input.player import press_and_keep
 
-            result, keys = press_and_keep(d.plan, sender, guard=guard, abort=self.abort_event)
+            result, keys = press_and_keep(d.plan, sender, guard=guard, abort=abort)
             if keys and not self.dry_run:  # let go later, through the real sender
                 with self._held_lock:
                     self.held.extend(keys)
+                self.arbiter.hand_over(owner, STICKY, [k.token for k in keys])
             return result
-        return play(d.plan, sender, guard=guard, abort=self.abort_event)
+        return play(d.plan, sender, guard=guard, abort=abort)
 
     def command_label(self, command_id: str) -> str:
         seq = self.commands.sequence(command_id)

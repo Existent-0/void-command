@@ -385,6 +385,7 @@ class VoiceService:
             self.pipeline.abort_phrases = clean_wake_phrases(b.get("abort_phrases"))
             word = " ".join(str(b.get("combine_word") or "").lower().split())
             self.pipeline.combine_word = word if b.get("combine") else ""
+            self.pipeline.concurrent = bool(b.get("concurrent", True))
             ids = a.get("confirm_actions") or []
             self.pipeline.confirm_ids = set(ids) if a.get("confirm_risky") else set()
             self.pipeline.reload_phrases()

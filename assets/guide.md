@@ -106,7 +106,7 @@ To try a sequence out, say its command in the game, or on the Diagnostics page w
 
 The Sequence Commands and Steps boxes (and the Commands box in the Command Editor) have a small handle underneath. Drag it to make the box taller or shorter, and double-click it to go back to the usual size.
 
-A sequence runs once each time you say it. It can hold up to 30 actions and take up to 60 seconds. Press your **Abort** key, or say "abort", to stop one part way through.
+A sequence runs once each time you say it. It can hold up to 30 actions and take up to 60 seconds. Press your **Abort** key, or say "abort", to stop one part way through. Sequences and commands can run at the same time (see **Settings › Preferences**).
 
 ### Sharing Sequences
 
@@ -206,6 +206,7 @@ Hotkeys for Void Command itself:
 How keys are pressed, which commands ask first, and your own starting times. **Reset to Defaults** at the bottom puts the times back to how they started.
 
 - **Key Presses:** keeps keys from being pressed unless Star Citizen is the active window, and sets how long a quick tap lasts.
+- **Running at the Same Time:** on to start with. Say a command while a sequence is running, or start a second sequence, and they run side by side, up to three at once. The same command or sequence never runs twice at once. When two of them need the same key at the same moment, like tapping a key the other is holding, or pressing a key while the other holds Alt, the game may not do what you meant. Void Command waits up to three seconds for the key to be free, then presses it anyway. Turn this off to have each one wait for the last to finish. **Abort** stops all of them.
 - **Joined Commands:** off to start with. Turn it on to say two or three commands in one go with a joining word between them, like "landing gear and lights on", and each one runs in turn. The joining word is "and" to start with; you can pick your own. Use it with care: a misheard word can fire a command you didn't mean. If a whole phrase matches one of your commands better, like "decoys and flares", that command runs instead, and commands that wait for "confirm" never run this way.
 - **Risky Commands:** actions on the list (Self Destruct and Eject to start with) wait for you to say "confirm" within ten seconds. You hear a short rising tone and the overlay shows what's waiting. Say anything else and it's cancelled. Use **Add…** and **Remove** to change the list.
 

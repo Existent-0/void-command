@@ -47,6 +47,16 @@ def _load():
         ctypes.POINTER(ctypes.c_void_p),
     ]
     lib.XFree.argtypes = [ctypes.c_void_p]
+    lib.XQueryPointer.argtypes = [ctypes.c_void_p, ctypes.c_ulong] + [ctypes.c_void_p] * 7
+    lib.XWarpPointer.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_ulong,
+        ctypes.c_ulong,
+        *[ctypes.c_int] * 2,
+        *[ctypes.c_uint] * 2,
+        *[ctypes.c_int] * 2,
+    ]
+    lib.XFlush.argtypes = [ctypes.c_void_p]
     # A window can close between two calls; X's default reaction to that is to exit.
     handler_type = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)
     _ERROR_HANDLER = handler_type(lambda _d, _e: 0)
@@ -116,6 +126,49 @@ def active_window() -> tuple[int, str]:
             pid = _first_long(raw)
             _fmt, wm_class = _property(lib, display, window, b"WM_CLASS")
             return pid, wm_class.replace(b"\0", b" ").decode("utf-8", "replace").strip()
+        finally:
+            lib.XCloseDisplay(display)
+
+
+def pointer_position() -> tuple[int, int] | None:
+    with _lock:
+        lib = _load()
+        display = lib.XOpenDisplay(None)
+        if not display:
+            return None
+        try:
+            root = lib.XDefaultRootWindow(display)
+            r, c = ctypes.c_ulong(), ctypes.c_ulong()
+            rx, ry, wx, wy = (ctypes.c_int() for _ in range(4))
+            mask = ctypes.c_uint()
+            ok = lib.XQueryPointer(
+                display,
+                root,
+                ctypes.byref(r),
+                ctypes.byref(c),
+                ctypes.byref(rx),
+                ctypes.byref(ry),
+                ctypes.byref(wx),
+                ctypes.byref(wy),
+                ctypes.byref(mask),
+            )
+            return (rx.value, ry.value) if ok else None
+        finally:
+            lib.XCloseDisplay(display)
+
+
+def warp_pointer(x: int, y: int) -> bool:
+    """Put the pointer on (x, y) of the whole X screen."""
+    with _lock:
+        lib = _load()
+        display = lib.XOpenDisplay(None)
+        if not display:
+            return False
+        try:
+            root = lib.XDefaultRootWindow(display)
+            lib.XWarpPointer(display, 0, root, 0, 0, 0, 0, x, y)
+            lib.XFlush(display)
+            return True
         finally:
             lib.XCloseDisplay(display)
 

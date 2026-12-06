@@ -272,6 +272,9 @@ class NullSender(InputSender):
     def is_physically_down(self, key: KeyInfo) -> bool:
         return False
 
+    def move_mouse(self, x: int, y: int) -> None:
+        pass
+
 
 class _StampingSender(InputSender):
     """Records when each event went out: latency (first event) and the step-by-step trace."""
@@ -305,6 +308,11 @@ class _StampingSender(InputSender):
 
     def is_physically_down(self, key: KeyInfo) -> bool:
         return self.inner.is_physically_down(key)
+
+    def move_mouse(self, x: int, y: int) -> None:
+        self.inner.move_mouse(x, y)
+        if self.first is None:
+            self.first = time.perf_counter()
 
 
 @dataclass

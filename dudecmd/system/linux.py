@@ -262,6 +262,15 @@ def make_sender(only_when_game_focused: bool):
     return linux_input.UInputSender(), guard, contextlib.nullcontext
 
 
+def cursor_position() -> tuple[int, int] | None:
+    """X11 only: Wayland doesn't tell apps where the pointer is outside their windows."""
+    if not focus_check_available():
+        return None
+    from dudecmd.system import linux_x11
+
+    return linux_x11.pointer_position()
+
+
 def input_hooks(callback):
     from dudecmd.system.linux_input import EvdevHooks
 

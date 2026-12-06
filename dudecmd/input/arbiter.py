@@ -128,3 +128,8 @@ class ArbitratedSender(InputSender):
     def wheel(self, key: KeyInfo) -> None:
         self.arbiter.wait_clear(self.owner, key.token, self.abort)
         self.inner.wheel(key)
+
+    def move_mouse(self, x: int, y: int) -> None:
+        # Don't pull the pointer out from under another run's slide.
+        self.arbiter.wait_clear(self.owner, "mouse1", self.abort)
+        self.inner.move_mouse(x, y)

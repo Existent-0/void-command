@@ -47,6 +47,8 @@ DEFAULTS: dict = {
         "combine": False,
         # Commands and Sequences run at the same time instead of waiting their turn.
         "concurrent": True,
+        # The key that marks a point when making a mouse step (it also reaches the game).
+        "mouse_mark_key": "rctrl",
         "combine_word": "and",
         "mute_hotkey": None,  # turns voice commands off and on
         "overlay_hotkey": None,  # shows the overlay's drag-and-resize mode

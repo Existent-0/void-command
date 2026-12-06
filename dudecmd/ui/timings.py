@@ -210,7 +210,7 @@ class Timings:
     def apply(self, steps) -> int:
         """Change the steps in place (SequenceSteps, or anything with the same fields).
         Returns how many changed."""
-        from dudecmd.store.commands import ACTION_STEP, WAIT_STEP
+        from dudecmd.store.commands import ACTION_STEP, MIN_MOUSE_GAP_MS, MOUSE_STEPS, WAIT_STEP
 
         n = 0
         for st in steps:
@@ -220,6 +220,9 @@ class Timings:
                     st.hold_ms = self.hold_ms or None
                 if self.delay_after_ms is not None:
                     st.delay_after_ms = self.delay_after_ms
+            elif getattr(st, "type", "") in MOUSE_STEPS:
+                if self.delay_after_ms is not None:
+                    st.delay_after_ms = max(MIN_MOUSE_GAP_MS, self.delay_after_ms)
             elif self.wait_ms is not None and getattr(st, "type", "") == WAIT_STEP:
                 st.wait_ms = self.wait_ms
             n += before != (st.hold_ms, st.delay_after_ms, getattr(st, "wait_ms", 0))

@@ -40,13 +40,17 @@ from dudecmd.sequences.runner import PlannedStep, plan_sequence
 from dudecmd.service import VoiceService
 from dudecmd.store.commands import (
     ACTION_STEP,
+    CLICK_STEP,
     MAIN_OVERLAY,
     MAX_ACTIONS,
     MAX_MESSAGE_LEN,
+    MAX_MOUSE_STEPS,
     MAX_RUNTIME_MS,
     MAX_STEPS,
     MESSAGE_ICONS,
     MESSAGE_STEP,
+    MIN_MOUSE_GAP_MS,
+    MOUSE_STEPS,
     OWN_OVERLAY,
     WAIT_STEP,
     Sequence,
@@ -101,6 +105,12 @@ def _seconds(ms: int) -> str:
 def step_text(ps: PlannedStep | None, step: SequenceStep, number: int, label_: str) -> str:
     if step.type == WAIT_STEP:
         text = f"{number}.  Wait {step.wait_ms} ms"
+    elif step.type in MOUSE_STEPS:
+        from dudecmd.sequences.mouse import describe
+
+        text = f"{number}.  {describe(step)}"
+        if step.delay_after_ms:
+            text += f"   · then {step.delay_after_ms} ms"
     elif step.type == MESSAGE_STEP:
         shown = f"{step.icon} {step.message}".strip() if step.icon else step.message
         text = f"{number}.  Message: “{shown or '(empty)'}”"
@@ -286,6 +296,12 @@ class SequenceEditor(FitScroll):
         set_icon(self.add_msg, "message")
         self.add_msg.setToolTip("Show a line on the overlay, like “Reload missiles”.")
         self.add_msg.clicked.connect(self._add_message)
+        self.add_mouse = QPushButton("Add Mouse Step…")
+        set_icon(self.add_mouse, "mouse")
+        self.add_mouse.setToolTip(
+            "A left click, or a slide, at a fixed spot on your screen that you point at."
+        )
+        self.add_mouse.clicked.connect(self._add_mouse)
         self.record = QPushButton("Record…")
         set_icon(self.record, "record")
         self.record.setToolTip("Press keys the way you would in the game and turn them into steps.")
@@ -301,6 +317,7 @@ class SequenceEditor(FitScroll):
             self.record,
             self.add_wait,
             self.add_msg,
+            self.add_mouse,
             self.set_all,
         ):
             add_row.addWidget(b)
@@ -445,6 +462,17 @@ class SequenceEditor(FitScroll):
         self.edit_msg.clicked.connect(self._edit_message)
         ml.addLayout(row(self.edit_msg))
         sl.addWidget(self.msg_box)
+        self.mouse_box = QWidget()
+        mb = QVBoxLayout(self.mouse_box)
+        mb.setContentsMargins(0, 0, 0, 0)
+        self.mouse_info = label("", "muted", wrap=True)
+        mb.addWidget(self.mouse_info)
+        self.edit_mouse = QPushButton("Edit Mouse Step…")
+        set_icon(self.edit_mouse, "mouse")
+        self.edit_mouse.setToolTip("Mark the spot again, or switch between Click At and Slide")
+        self.edit_mouse.clicked.connect(self._edit_mouse)
+        mb.addLayout(row(self.edit_mouse))
+        sl.addWidget(self.mouse_box)
         self.steps.itemDoubleClicked.connect(self._step_double_clicked)
         self.step_on = QCheckBox("Step turned on")
         self.step_on.toggled.connect(self._step_on_changed)
@@ -532,6 +560,8 @@ class SequenceEditor(FitScroll):
         sp = self._plan()
         n = self.seq.action_count
         text = f"Runs in about {sp.total_ms / 1000:.1f} s · {n} of {MAX_ACTIONS} actions"
+        if self.seq.mouse_count:
+            text += f" · {self.seq.mouse_count} of {MAX_MOUSE_STEPS} mouse steps"
         color = PALETTE["muted"]
         if sp.too_long:
             text += f" · over the {MAX_RUNTIME_MS // 1000} s limit, it won't run"
@@ -546,6 +576,7 @@ class SequenceEditor(FitScroll):
         self.record.setEnabled(not full and n < MAX_ACTIONS)
         self.add_wait.setEnabled(not full)
         self.add_msg.setEnabled(not full)
+        self.add_mouse.setEnabled(not full and self.seq.mouse_count < MAX_MOUSE_STEPS)
         others = [s for s in self.service.commands.sequences if s is not self.seq and s.steps]
         self.add_seq.setEnabled(not full and bool(others))
         self.dup.setEnabled(not full and self.steps.currentRow() >= 0)
@@ -575,10 +606,13 @@ class SequenceEditor(FitScroll):
         from dudecmd.ui.access import simple_mode
 
         self.simple = simple_mode(self.service.config)
+        is_mouse = st.type in MOUSE_STEPS
         for w in (self.bind_row, self.press_info, self.delay_row):
             w.setVisible(is_action and not self.simple)
         self.wait_row.setVisible(st.type == WAIT_STEP)
         self.msg_box.setVisible(is_message)
+        self.mouse_box.setVisible(is_mouse)
+        self.delay.setMinimum(MIN_MOUSE_GAP_MS if is_mouse else 0)
         self.hold_row.setVisible(False)
         self.goto_btn.setVisible(False)
         self.step_on.setChecked(st.enabled)
@@ -588,6 +622,19 @@ class SequenceEditor(FitScroll):
             self.msg_icon.setCurrentIndex(max(0, self.msg_icon.findData(st.icon)))
             self._show_color(st.color)
             self.msg_where.setCurrentIndex(max(0, self.msg_where.findData(st.overlay)))
+            self._loading = False
+            return
+        if is_mouse:
+            from dudecmd.sequences.mouse import describe
+
+            self.step_title.setText("Click At" if st.type == CLICK_STEP else "Slide")
+            self.delay_row.setVisible(not self.simple)
+            self.delay.setValue(st.delay_after_ms)
+            self.mouse_info.setText(
+                describe(st)
+                + ". It goes to the same spot every time, so keep the game's window and "
+                f"resolution the same. At least {MIN_MOUSE_GAP_MS} ms before the next step."
+            )
             self._loading = False
             return
         if not is_action:
@@ -769,6 +816,7 @@ class SequenceEditor(FitScroll):
     def _insert(self, steps: list[SequenceStep], defaults: bool = True) -> None:
         room = MAX_STEPS - len(self.seq.steps)
         action_room = MAX_ACTIONS - self.seq.action_count
+        mouse_room = MAX_MOUSE_STEPS - self.seq.mouse_count
         kept, dropped = [], 0
         for st in steps[:room]:
             if st.type == ACTION_STEP:
@@ -776,12 +824,18 @@ class SequenceEditor(FitScroll):
                     dropped += 1
                     continue
                 action_room -= 1
+            if st.type in MOUSE_STEPS:
+                if mouse_room <= 0:
+                    dropped += 1
+                    continue
+                mouse_room -= 1
             kept.append(st)
         steps = kept
         if dropped:
             self.msg.setStyleSheet(f"color: {PALETTE['warning']};")
             self.msg.setText(
-                f"A sequence can have up to {MAX_ACTIONS} actions; {dropped} weren't added."
+                f"A sequence can have up to {MAX_ACTIONS} actions and {MAX_MOUSE_STEPS} mouse "
+                f"steps; {dropped} weren't added."
             )
             self.msg.setVisible(True)
         if not steps:
@@ -898,6 +952,37 @@ class SequenceEditor(FitScroll):
         st = it.data(ROLE)
         if st is not None and st.type == MESSAGE_STEP:
             self._edit_message()
+        elif st is not None and st.type in MOUSE_STEPS:
+            self._edit_mouse()
+
+    def _mouse_dialog(self, step=None):
+        from dudecmd.ui.mouse_dialog import DEFAULT_MARK_KEY, MouseStepDialog
+
+        b = self.service.config["behavior"]
+        dlg = MouseStepDialog(self, step, b.get("mouse_mark_key", DEFAULT_MARK_KEY))
+        ok = dlg.exec() == QDialog.DialogCode.Accepted
+        if ok and dlg.mark_key() != b.get("mouse_mark_key"):
+            b["mouse_mark_key"] = dlg.mark_key()
+            from dudecmd.store.config import save_config
+
+            save_config(self.service.config)
+        return dlg if ok else None
+
+    def _add_mouse(self) -> None:
+        dlg = self._mouse_dialog()
+        if dlg is not None:
+            st = dlg.step()
+            st.delay_after_ms = max(MIN_MOUSE_GAP_MS, self._pref("after_press_ms"))
+            self._insert([st], defaults=False)
+
+    def _edit_mouse(self) -> None:
+        st = self._current_step()
+        if st is None or st.type not in MOUSE_STEPS:
+            return
+        dlg = self._mouse_dialog(st)
+        if dlg is not None:
+            dlg.apply_to(st)
+            self._save()
 
     def _show_color(self, color: str) -> None:
         i = self.msg_color.findData(color)

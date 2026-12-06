@@ -46,6 +46,14 @@ class Command:
 ACTION_STEP = "action"
 WAIT_STEP = "wait"
 MESSAGE_STEP = "message"  # shows a line on the overlay; presses nothing
+# Mouse steps go to fixed points on the screen, marked by the player when they make the
+# step. Void Command never looks at the screen to find anything.
+CLICK_STEP = "click"  # a left click at (x, y)
+SLIDE_STEP = "slide"  # left button down at (x, y), along X then Y to (x2, y2), up
+MOUSE_STEPS = (CLICK_STEP, SLIDE_STEP)
+MAX_MOUSE_STEPS = 10  # per sequence
+MIN_MOUSE_GAP_MS = 150  # the shortest wait after a mouse step
+SCREEN_LIMIT = 32_000  # pixels either way: room for any row of monitors
 MAX_MESSAGE_LEN = 80
 MAIN_OVERLAY, OWN_OVERLAY = "main", "own"
 # The icons a message can carry: emoji, so they draw in colour on any desktop.
@@ -79,9 +87,16 @@ def _ms(v, default: int = 0) -> int:
         return default
 
 
+def _px(v) -> int:
+    try:
+        return max(-SCREEN_LIMIT, min(SCREEN_LIMIT, int(v)))
+    except (TypeError, ValueError):
+        return 0
+
+
 @dataclass
 class SequenceStep:
-    type: str = ACTION_STEP  # action | wait
+    type: str = ACTION_STEP  # action | wait | message | click | slide
     action_id: str | None = None
     bind_choice: str | None = None
     # None: the game's own timing. Set: hold the key this long (up to MAX_HOLD_MS); a hold
@@ -96,10 +111,20 @@ class SequenceStep:
     icon: str = ""
     color: str = ""
     overlay: str = MAIN_OVERLAY
+    # Mouse steps: screen pixels. A click uses (x, y); a slide goes from (x, y) to (x2, y2).
+    x: int = 0
+    y: int = 0
+    x2: int = 0
+    y2: int = 0
 
     def to_json(self) -> dict:
         if self.type == WAIT_STEP:
             d = {"type": WAIT_STEP, "wait_ms": self.wait_ms}
+        elif self.type in MOUSE_STEPS:
+            d = {"type": self.type, "x": self.x, "y": self.y}
+            if self.type == SLIDE_STEP:
+                d.update(x2=self.x2, y2=self.y2)
+            d["delay_after_ms"] = self.delay_after_ms
         elif self.type == MESSAGE_STEP:
             d = {"type": MESSAGE_STEP, "message": self.message}
             if self.icon:
@@ -127,6 +152,20 @@ class SequenceStep:
         enabled = bool(d.get("enabled", True))
         if d.get("type") == WAIT_STEP:
             return cls(WAIT_STEP, wait_ms=_ms(d.get("wait_ms")), enabled=enabled)
+        if d.get("type") in MOUSE_STEPS:
+            kind = d["type"]
+            return cls(
+                kind,
+                delay_after_ms=max(
+                    MIN_MOUSE_GAP_MS,
+                    _ms(d.get("delay_after_ms", DEFAULT_DELAY_MS), DEFAULT_DELAY_MS),
+                ),
+                enabled=enabled,
+                x=_px(d.get("x")),
+                y=_px(d.get("y")),
+                x2=_px(d.get("x2")) if kind == SLIDE_STEP else 0,
+                y2=_px(d.get("y2")) if kind == SLIDE_STEP else 0,
+            )
         if d.get("type") == MESSAGE_STEP:
             color = str(d.get("color") or "")
             return cls(
@@ -165,6 +204,10 @@ class Sequence:
     def action_count(self) -> int:
         return sum(1 for s in self.steps if s.type == ACTION_STEP)
 
+    @property
+    def mouse_count(self) -> int:
+        return sum(1 for s in self.steps if s.type in MOUSE_STEPS)
+
     def to_json(self) -> dict:
         d = {
             "id": self.id,
@@ -185,7 +228,7 @@ class Sequence:
     def from_json(cls, d) -> Sequence | None:
         if not isinstance(d, dict) or not d.get("id"):
             return None
-        steps, actions = [], 0
+        steps, actions, mouse = [], 0, 0
         for st in map(SequenceStep.from_json, d.get("steps") or []):
             if st is None:
                 continue
@@ -193,6 +236,10 @@ class Sequence:
                 if actions >= MAX_ACTIONS:
                     continue
                 actions += 1
+            if st.type in MOUSE_STEPS:
+                if mouse >= MAX_MOUSE_STEPS:
+                    continue
+                mouse += 1
             steps.append(st)
         return cls(
             str(d["id"]),

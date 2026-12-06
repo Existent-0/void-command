@@ -258,6 +258,12 @@ def make_sender(only_when_game_focused: bool):
     return ws.WindowsSender(), guard, ws.HighResolutionTimer
 
 
+def cursor_position() -> tuple[int, int] | None:
+    from dudecmd.system import windows_input as ws
+
+    return ws.cursor_position()
+
+
 def input_hooks(callback):
     from dudecmd.system.windows_hooks import LowLevelHooks
 

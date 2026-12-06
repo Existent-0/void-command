@@ -175,6 +175,17 @@ class UInputSender(InputSender):
         events += EVENT.pack(0, 0, EV_REL, REL_WHEEL_HI_RES, 120 * key.wheel)
         os.write(self.mouse, events + EVENT.pack(0, 0, EV_SYN, SYN_REPORT, 0))
 
+    def move_mouse(self, x: int, y: int) -> None:
+        from dudecmd.input.base import MouseUnavailable
+        from dudecmd.system import linux_x11
+        from dudecmd.system.linux import cursor_position
+
+        if cursor_position() is None or not linux_x11.warp_pointer(x, y):
+            raise MouseUnavailable(
+                "Mouse steps need an X11 desktop session; Wayland doesn't let apps move "
+                "the pointer."
+            )
+
     def is_physically_down(self, key: KeyInfo) -> bool:
         if key.kind == KIND_MOUSE_BUTTON:
             return BUTTONS[key.button] in PHYSICAL_DOWN

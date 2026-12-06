@@ -10,6 +10,7 @@ Timing rules:
 * Abort stops it at once; the player releases any key it is holding.
 * If the guard fails (Star Citizen lost focus), the rest of the sequence is cancelled.
 * A message step shows its line on the overlay and takes no time; it presses nothing.
+* A mouse step (Click At, Slide) goes to the fixed points it was made with; see mouse.py.
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ from dudecmd.store.commands import (
     ACTION_STEP,
     MAX_RUNTIME_MS,
     MESSAGE_STEP,
+    MOUSE_STEPS,
     WAIT_STEP,
     Sequence,
     SequenceStep,
@@ -52,13 +54,17 @@ class PlannedStep:
 
     @property
     def runnable(self) -> bool:
-        return self.step.type in (WAIT_STEP, MESSAGE_STEP) or self.plan is not None
+        return self.step.type in (WAIT_STEP, MESSAGE_STEP, *MOUSE_STEPS) or self.plan is not None
 
     @property
     def duration_ms(self) -> int:
         """Time this step takes, including its delay after."""
         if self.step.type == WAIT_STEP:
             return self.step.wait_ms
+        if self.step.type in MOUSE_STEPS:
+            from dudecmd.sequences.mouse import duration_ms
+
+            return duration_ms(self.step) + self.step.delay_after_ms
         if self.step.type == MESSAGE_STEP or self.plan is None:
             return 0
         return self.plan.duration_ms + self.step.delay_after_ms
@@ -79,7 +85,11 @@ class SequencePlan:
 
     @property
     def runnable_actions(self) -> int:
-        return sum(1 for s in self.steps if s.step.type == ACTION_STEP and s.plan is not None)
+        return sum(
+            1
+            for s in self.steps
+            if (s.step.type == ACTION_STEP and s.plan is not None) or s.step.type in MOUSE_STEPS
+        )
 
     @property
     def skipped(self) -> list[PlannedStep]:
@@ -104,6 +114,11 @@ def plan_sequence(
             continue
         if step.type == MESSAGE_STEP:
             out.append(PlannedStep(i, step, f"Message: {step.message}"))
+            continue
+        if step.type in MOUSE_STEPS:
+            from dudecmd.sequences.mouse import describe
+
+            out.append(PlannedStep(i, step, describe(step)))
             continue
         action = actions.get(step.action_id or "")
         if action is None:
@@ -184,13 +199,19 @@ def run_sequence(
             if on_message is not None:
                 on_message(ps.step)
             continue
-        r = play(ps.plan, sender, guard=guard, abort=abort, sleep=sleep)
-        held.update(r.skipped_held)
-        if r.status == GUARD_FAILED:
+        if ps.step.type in MOUSE_STEPS:
+            from dudecmd.sequences.mouse import run_mouse_step
+
+            status, reason = run_mouse_step(ps.step, sender, guard=guard, abort=abort, sleep=sleep)
+        else:
+            r = play(ps.plan, sender, guard=guard, abort=abort, sleep=sleep)
+            held.update(r.skipped_held)
+            status, reason = r.status, r.reason
+        if status == GUARD_FAILED:
             result.status = GUARD_FAILED
-            result.reason = f"{r.reason} Stopped at step {ps.number} ({ps.label})."
+            result.reason = f"{reason} Stopped at step {ps.number} ({ps.label})."
             break
-        if r.status == ABORTED:
+        if status == ABORTED:
             result.status, result.reason = ABORTED, "Aborted."
             break
         result.pressed.append(ps.label)

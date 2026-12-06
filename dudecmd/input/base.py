@@ -7,6 +7,10 @@ from abc import ABC, abstractmethod
 from dudecmd.input.keymap import KeyInfo
 
 
+class MouseUnavailable(Exception):
+    """This system can't put the pointer on a point (the message says why)."""
+
+
 class InputSender(ABC):
     @abstractmethod
     def press(self, key: KeyInfo) -> None:
@@ -23,6 +27,10 @@ class InputSender(ABC):
     @abstractmethod
     def is_physically_down(self, key: KeyInfo) -> bool:
         """True if the key/button is already held (by the user) before we touch it."""
+
+    def move_mouse(self, x: int, y: int) -> None:
+        """Put the pointer on screen pixel (x, y). Raises MouseUnavailable if it can't."""
+        raise MouseUnavailable("This system can't move the mouse pointer.")
 
 
 class RecordingSender(InputSender):
@@ -46,6 +54,9 @@ class RecordingSender(InputSender):
 
     def is_physically_down(self, key: KeyInfo) -> bool:
         return key.token in self.held
+
+    def move_mouse(self, x: int, y: int) -> None:
+        self.events.append(("move", f"{x},{y}", self.clock()))
 
     def sequence(self) -> list[str]:
         return [f"{op} {tok}" for op, tok, _ in self.events]

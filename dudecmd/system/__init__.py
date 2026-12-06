@@ -60,6 +60,7 @@ game_focused = _impl.game_focused  # True / False, or None when the system can't
 focus_check_available = _impl.focus_check_available
 make_sender = _impl.make_sender  # (only_when_game_focused) -> (sender, guard, timer)
 input_hooks = _impl.input_hooks  # (callback(HookEvent)) -> object with start()/stop()
+cursor_position = _impl.cursor_position  # () -> (x, y) screen pixels, or None
 
 
 def recognition_threads() -> int:

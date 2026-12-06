@@ -31,6 +31,12 @@ MOUSEEVENTF_MIDDLEUP = 0x0040
 MOUSEEVENTF_XDOWN = 0x0080
 MOUSEEVENTF_XUP = 0x0100
 MOUSEEVENTF_WHEEL = 0x0800
+MOUSEEVENTF_MOVE = 0x0001
+MOUSEEVENTF_VIRTUALDESK = 0x4000
+MOUSEEVENTF_ABSOLUTE = 0x8000
+SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN = 76, 77, 78, 79
+# Real screen pixels on every monitor, whatever the display scaling.
+DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = ctypes.c_void_p(-4)
 WHEEL_DELTA = 120
 XBUTTON1 = 1
 XBUTTON2 = 2
@@ -94,6 +100,49 @@ user32.GetAsyncKeyState.restype = ctypes.c_short
 user32.GetForegroundWindow.restype = wintypes.HWND
 user32.GetWindowThreadProcessId.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
 user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+
+
+user32.GetSystemMetrics.argtypes = (ctypes.c_int,)
+user32.GetSystemMetrics.restype = ctypes.c_int
+user32.GetCursorPos.argtypes = (ctypes.POINTER(wintypes.POINT),)
+user32.SetCursorPos.argtypes = (ctypes.c_int, ctypes.c_int)
+user32.SetThreadDpiAwarenessContext.argtypes = (ctypes.c_void_p,)
+user32.SetThreadDpiAwarenessContext.restype = ctypes.c_void_p
+
+
+def _real_pixels() -> None:
+    user32.SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)
+
+
+def cursor_position() -> tuple[int, int] | None:
+    """Where the pointer is, in screen pixels."""
+    _real_pixels()
+    pt = wintypes.POINT()
+    if not user32.GetCursorPos(ctypes.byref(pt)):
+        return None
+    return pt.x, pt.y
+
+
+def move_pointer(x: int, y: int) -> None:
+    """Move the pointer as a mouse would (the game sees a mouse move), then make sure it
+    landed on the exact pixel."""
+    _real_pixels()
+    left = user32.GetSystemMetrics(SM_XVIRTUALSCREEN)
+    top = user32.GetSystemMetrics(SM_YVIRTUALSCREEN)
+    width = max(2, user32.GetSystemMetrics(SM_CXVIRTUALSCREEN))
+    height = max(2, user32.GetSystemMetrics(SM_CYVIRTUALSCREEN))
+    inp = INPUT(type=INPUT_MOUSE)
+    inp.mi = MOUSEINPUT(
+        round((x - left) * 65535 / (width - 1)),
+        round((y - top) * 65535 / (height - 1)),
+        0,
+        MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
+        0,
+        INJECTED_TAG,
+    )
+    _send(inp)
+    if cursor_position() != (x, y):
+        user32.SetCursorPos(x, y)  # the scaling above can round one pixel off
 
 
 class SendInputError(OSError):
@@ -160,6 +209,9 @@ class WindowsSender(InputSender):
     def is_physically_down(self, key: KeyInfo) -> bool:
         vk = vk_for(key)
         return bool(vk) and bool(user32.GetAsyncKeyState(vk) & 0x8000)
+
+    def move_mouse(self, x: int, y: int) -> None:
+        move_pointer(x, y)
 
 
 class HighResolutionTimer:

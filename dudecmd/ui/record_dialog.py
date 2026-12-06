@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import time
 
-from PySide6.QtCore import QObject, Qt, QTimer, Signal
+from PySide6.QtCore import QObject, QSize, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
@@ -225,6 +225,9 @@ class RecordDialog(QDialog):
                     )
                 combo.setCurrentIndex(min(picks.get(i, 0), combo.count() - 1))
                 self.list.setItemWidget(it, 3, combo)
+                # Tall enough for its boxes, so bigger text never clips them.
+                tall = max(hold.sizeHint().height(), combo.sizeHint().height()) + 8
+                it.setSizeHint(1, QSize(0, tall))
             else:
                 it.setText(1, _seconds(r.press.held_ms) if r.hold_ms else "tap")
                 it.setText(2, "" if i == last else _seconds(r.delay_after_ms))

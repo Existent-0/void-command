@@ -54,8 +54,8 @@ QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox {
     border: 1px solid {hairline};
     border-radius: 6px;
     padding: 4px 8px;
-    selection-background-color: {accent};
-    selection-color: {text};
+    selection-background-color: {accent_deep};
+    selection-color: #FFFFFF;
 }
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus { border: 1px solid {accent}; }
 /* Switched off (like an unticked Set All Timings row): flatter and dimmer. */
@@ -96,7 +96,7 @@ QSpinBox::up-arrow:off, QSpinBox::down-arrow:off,
 QDoubleSpinBox::up-arrow:off, QDoubleSpinBox::down-arrow:off { image: none; }
 QComboBox QAbstractItemView {
     background: {raised}; border: 1px solid {border}; selection-background-color: {accent_tint};
-    selection-color: {text};
+    selection-color: #FFFFFF;
 }
 
 /* Buttons */
@@ -113,6 +113,9 @@ QPushButton:disabled { color: {muted}; }
 QPushButton#primary { background: {accent}; border-color: {accent}; font-weight: 600; }
 QPushButton#primary:hover { background: #8A63BC; }
 QPushButton#primary:pressed { background: {accent_deep}; }
+/* Not ready yet (Apply before anything is ticked): an ordinary flat button, so grey text
+   never sits on the purple fill. */
+QPushButton#primary:disabled { background: {raised}; border-color: {border}; color: {muted}; }
 /* Buttons that delete or remove something: red, so they never pass for an ordinary one. */
 QPushButton#danger { color: {error}; border-color: #6B2A34; background: #2A1820; }
 QPushButton#danger:hover { color: #FFFFFF; border-color: {error}; background: #5A1E28; }

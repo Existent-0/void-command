@@ -116,6 +116,7 @@ QSlider::handle:horizontal { width: 22px; margin: -8px 0; }
 
 EXTRA_FOCUS = """
 *:focus { outline: none; }
+QCheckBox, QRadioButton { border: 2px solid transparent; padding-right: 6px; }
 QPushButton:focus, QToolButton:focus, QCheckBox:focus, QRadioButton:focus,
 QComboBox:focus, QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QSlider:focus,
 QListWidget:focus, QTreeWidget:focus, QTableWidget:focus, QTextBrowser:focus {
@@ -206,8 +207,8 @@ def qt_palette(colors: dict[str, str]):
         R.ToolTipBase: c["raised"],
         R.ToolTipText: c["text"],
         R.PlaceholderText: c["muted"],
-        R.Highlight: c["accent"],
-        R.HighlightedText: c["text"],
+        R.Highlight: c["accent_deep"],  # white on it reads far better than on the accent
+        R.HighlightedText: QColor("#FFFFFF"),
         R.Link: c["accent_light"],
         R.LinkVisited: c["accent_light"],
         R.Light: c["border"],

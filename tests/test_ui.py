@@ -1315,3 +1315,16 @@ def test_banner_updates_the_appimage_then_restarts(service, qapp, monkeypatch, t
     banner._restart()
     assert started == [path] and quit_
     w.close()
+
+
+def test_disabled_and_selected_text_stay_readable():
+    """A greyed-out purple button turns flat (grey text on the purple fill was barely
+    legible), and selected text is white on deep purple, in both normal and high contrast."""
+    from dudecmd.ui.access import HIGH_CONTRAST
+    from dudecmd.ui.theme import contrast_ratio, load_theme
+
+    theme = load_theme("void")
+    assert re.search(r"QPushButton#primary:disabled\s*\{[^}]*background:\s*\{raised\}", theme.qss)
+    for p in (theme.palette, {**theme.palette, **HIGH_CONTRAST}):
+        assert contrast_ratio(p["muted"], p["raised"]) >= 4.5  # the disabled button
+        assert contrast_ratio("#FFFFFF", p["accent_deep"]) >= 7  # selected text

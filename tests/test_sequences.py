@@ -816,11 +816,12 @@ def test_record_steps_offers_generic_key_for_any_key(qapp, service):
 
 
 def test_sequences_can_be_dragged_into_your_own_order(service, qapp):
-    """Each row has a grip; dragging a sequence by it and letting go somewhere else keeps
-    that order (saved). Our own drag, not Qt's drag and drop (that stuttered), and the
-    order change doesn't reload the speech phrases. Not while searching."""
+    """Each row has a grip; dragging a sequence by it lifts the row, the others make room,
+    and letting go keeps that order (saved; Esc puts it back). Our own drag, not Qt's
+    drag and drop (that stuttered), and the order change doesn't reload the speech
+    phrases. Not while searching."""
     from PySide6.QtCore import QEvent, QPointF, Qt
-    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtGui import QKeyEvent, QMouseEvent
 
     from dudecmd.ui.bridge import Bridge
     from dudecmd.ui.sequences_tab import SequenceRow, SequencesTab
@@ -846,11 +847,30 @@ def test_sequences_can_be_dragged_into_your_own_order(service, qapp):
         )
         qapp.sendEvent(vp, ev)
 
+    def names():
+        return [lst.topLevelItem(i).text(0) for i in range(lst.topLevelItemCount())]
+
     grip = SequenceRow.grip_rect(lst.visualItemRect(lst.topLevelItem(2))).center()
     top = lst.visualItemRect(lst.topLevelItem(0)).top() + 2
+    at_top = grip.__class__(grip.x(), top)
+    # Picked up, the row lifts off and follows the mouse; the others make room as it goes.
     send(QEvent.Type.MouseButtonPress, grip, left, left)
-    send(QEvent.Type.MouseMove, grip.__class__(grip.x(), top), none, left)
-    send(QEvent.Type.MouseButtonRelease, grip.__class__(grip.x(), top), left, none)
+    assert lst._ghost is not None and lst._ghost.isVisible()
+    send(QEvent.Type.MouseMove, at_top, none, left)
+    assert names() == ["Charlie", "Alpha", "Bravo"]
+    assert service.commands.sequences[0].name == "Alpha"  # nothing saved until it's dropped
+    # Esc puts it back where it was.
+    qapp.sendEvent(
+        lst, QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Escape, Qt.KeyboardModifier.NoModifier)
+    )
+    assert names() == ["Alpha", "Bravo", "Charlie"] and lst._ghost is None
+    send(QEvent.Type.MouseButtonRelease, at_top, left, none)
+    assert [s.name for s in service.commands.sequences] == ["Alpha", "Bravo", "Charlie"]
+    # Again, and let go: that order is kept.
+    send(QEvent.Type.MouseButtonPress, grip, left, left)
+    send(QEvent.Type.MouseMove, at_top, none, left)
+    send(QEvent.Type.MouseButtonRelease, at_top, left, none)
+    assert lst._ghost is None
     assert [s.name for s in service.commands.sequences] == ["Charlie", "Alpha", "Bravo"]
     assert [lst.topLevelItem(i).text(0) for i in range(3)] == ["Charlie", "Alpha", "Bravo"]
     assert len(lst.selectedItems()) <= 1 and not reloads

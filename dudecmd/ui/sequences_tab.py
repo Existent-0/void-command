@@ -12,8 +12,18 @@ from __future__ import annotations
 
 import copy
 
-from PySide6.QtCore import QRect, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics, QKeySequence, QPainter, QShortcut
+from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import (
+    QBrush,
+    QColor,
+    QFont,
+    QFontMetrics,
+    QKeySequence,
+    QPainter,
+    QPen,
+    QPixmap,
+    QShortcut,
+)
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -1159,17 +1169,31 @@ class SequenceRow(QStyledItemDelegate):
 
     @staticmethod
     def paint_grip(p: QPainter, r: QRect, level: int) -> None:
-        """Six dots, two by three: "you can drag this". level 0 resting, 1 the row is
-        under the mouse or picked, 2 the grip itself is."""
+        """Three short bars, like a handle: "you can drag this". level 0 resting, 1 the row
+        is under the mouse or picked, 2 the grip itself is."""
         p.save()
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.setPen(Qt.PenStyle.NoPen)
         key = ("faint", "muted", "accent_light")[level]
-        p.setBrush(QColor(PALETTE.get(key, PALETTE["muted"])))
-        cx, cy = r.left() + 7, r.center().y() + 0.5
-        for dx in (-1.75, 1.75):
-            for dy in (-3.5, 0, 3.5):
-                p.drawEllipse(QRectF(cx + dx - 0.9, cy + dy - 0.9, 1.8, 1.8))
+        pen = QPen(QColor(PALETTE.get(key, PALETTE["muted"])), 1.5)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        p.setPen(pen)
+        cx, cy = r.left() + 7.5, r.center().y() + 0.5
+        for dy in (-4, 0, 4):
+            p.drawLine(QPointF(cx - 3.5, cy + dy), QPointF(cx + 3.5, cy + dy))
+        p.restore()
+
+    @staticmethod
+    def paint_slot(p: QPainter, r: QRect) -> None:
+        """Where the row being dragged will land: an empty, dashed spot."""
+        p.save()
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.fillRect(r, QColor(PALETTE["surface"]))
+        pen = QPen(QColor(PALETTE["accent_light"]), 1, Qt.PenStyle.DashLine)
+        p.setPen(pen)
+        tint = QColor(PALETTE["accent"])  # accent_tint is CSS rgba(), not a QColor
+        tint.setAlphaF(0.16)
+        p.setBrush(tint)
+        p.drawRoundedRect(QRectF(r).adjusted(6.5, 4.5, -6.5, -4.5), 4, 4)
         p.restore()
 
     @classmethod
@@ -1184,6 +1208,10 @@ class SequenceRow(QStyledItemDelegate):
         from dudecmd.ui.widgets.groups import title_font
         from dudecmd.ui.widgets.rows import _edge, _plain_background
 
+        view = option.widget
+        if getattr(view, "_dragging", None) is not None and index.row() == view._slot:
+            self.paint_slot(p, option.rect)
+            return
         _plain_background(self, p, option, index)
         r = option.rect
         on = bool(index.data(ON_ROLE))
@@ -1241,7 +1269,6 @@ class SequenceRow(QStyledItemDelegate):
         x = track.right() - 4 - d if on else track.left() + 4
         p.drawEllipse(QRectF(x, track.center().y() - d / 2, d, d))
         p.restore()
-        view = option.widget
         if getattr(view, "_draggable", False):
             hover = bool(option.state & QStyle.StateFlag.State_MouseOver)
             level = 2 if hover and view.grip_hover else 1 if hover or selected else 0
@@ -1249,24 +1276,63 @@ class SequenceRow(QStyledItemDelegate):
         _edge(p, option)
 
 
+class _Ghost(QWidget):
+    """The row being dragged, lifted off the list with a soft shadow. It follows the mouse
+    and lets every click through."""
+
+    M = 6  # room around the row for the shadow
+
+    def __init__(self, pix: QPixmap, parent: QWidget) -> None:
+        super().__init__(parent)
+        self.pix = pix
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        dpr = pix.devicePixelRatio() or 1.0
+        self.row = QRectF(self.M, self.M, pix.width() / dpr, pix.height() / dpr)
+        self.resize(round(self.row.width()) + 2 * self.M, round(self.row.height()) + 2 * self.M)
+
+    def paintEvent(self, _event) -> None:  # noqa: N802
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(Qt.PenStyle.NoPen)
+        shadow = QColor(0, 0, 0, 14)
+        for i in range(self.M, 0, -1):  # darker toward the row
+            p.setBrush(shadow)
+            p.drawRoundedRect(self.row.adjusted(-i, -i + 2, i, i + 2), 3 + i, 3 + i)
+        p.fillRect(self.row, QColor(PALETTE["surface"]))  # the grab has no background
+        p.drawPixmap(self.row.topLeft(), self.pix)
+        p.setPen(QPen(QColor(PALETTE["accent_light"]), 1))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRect(self.row.adjusted(0.5, 0.5, -0.5, -0.5))
+        p.end()
+
+
 class SequenceList(QTreeWidget):
     """The sequences, in your order. Drag one by its grip to move it up or down; Ctrl or
     Shift and click picks several. Pressing and dragging anywhere else never selects a
     run of rows.
 
-    The drag is our own: a line shows where it will land, and nothing else is redrawn.
-    (Qt's drag and drop runs the system's drag loop and repainted the whole list on every
-    move, which stuttered.)"""
+    The drag is our own: the row lifts off and follows the mouse, the others slide out of
+    its way, and a dashed spot shows where it will land. Esc puts it back. (Qt's drag and
+    drop runs the system's drag loop and repainted the whole list on every move, which
+    stuttered.)"""
 
     moved = Signal(list)  # the sequence ids in their new order
+
+    EDGE = 24  # near the top or bottom edge while dragging: the list scrolls
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self.grip_hover = False
         self._draggable = False  # cached: can_drag() for the rows painted right now
         self._dragging: QTreeWidgetItem | None = None
-        self._drop_at = -1  # the row the dragged one will go before (count: at the end)
-        self._line_y = -1
+        self._slot = -1  # the row the dragged one sits in right now
+        self._ghost: _Ghost | None = None
+        self._grab_dy = 0  # where on the row it was picked up
+        self._from = -1  # where it started, for Esc
+        self._mouse_y = 0
+        self._scroll = QTimer(self)
+        self._scroll.setInterval(16)
+        self._scroll.timeout.connect(self._edge_scroll)
 
     def can_drag(self) -> bool:
         """Not while searching: with rows hidden, "between these two" isn't clear."""
@@ -1279,11 +1345,6 @@ class SequenceList(QTreeWidget):
     def paintEvent(self, event) -> None:  # noqa: N802
         self._draggable = self.can_drag()  # once per paint, not once per row
         super().paintEvent(event)
-        if self._dragging is not None and self._line_y >= 0:
-            p = QPainter(self.viewport())
-            p.fillRect(QRect(4, self._line_y - 1, self.viewport().width() - 8, 2),
-                       QColor(PALETTE["accent_light"]))  # fmt: skip
-            p.end()
 
     def _on_grip(self, pos) -> QTreeWidgetItem | None:
         it = self.itemAt(pos)
@@ -1296,41 +1357,80 @@ class SequenceList(QTreeWidget):
         pos = event.position().toPoint()
         it = self._on_grip(pos) if event.button() == Qt.MouseButton.LeftButton else None
         if it is not None:
-            self._dragging = it
-            self.setCurrentItem(it)
-            self.viewport().setCursor(Qt.CursorShape.ClosedHandCursor)
+            self._pick_up(it, pos)
             event.accept()
             return
         super().mousePressEvent(event)
 
-    def _drop_spot(self, y: int) -> tuple[int, int]:
-        """(row the dragged one goes before, where to draw the line)."""
+    def _pick_up(self, it: QTreeWidgetItem, pos) -> None:
+        self.setCurrentItem(it)
+        rect = self.visualItemRect(it)
+        rect.setLeft(0)
+        rect.setRight(self.viewport().width() - 1)
+        pix = self.viewport().grab(rect)  # the row as it looks now, picked
+        self._dragging = it
+        self._slot = self._from = self.indexOfTopLevelItem(it)
+        self._grab_dy = pos.y() - rect.top()
+        self._ghost = _Ghost(pix, self.viewport())
+        self._ghost.show()
+        self.viewport().setCursor(Qt.CursorShape.ClosedHandCursor)
+        self._follow(pos.y())
+        self.viewport().update(rect)
+
+    def _row_height(self) -> int:
+        return max(1, self.visualItemRect(self.topLevelItem(0)).height())
+
+    def _follow(self, y: int) -> None:
+        """Move the lifted row to the mouse, and its spot to wherever it's over now."""
+        self._mouse_y = y
+        g, item = self._ghost, self._dragging
+        if g is None or item is None:
+            return
+        h = self._row_height()
+        top = max(0, min(y - self._grab_dy, self.viewport().height() - h))
+        g.move(-g.M, top - g.M)
+        # Every row is the same height, so the spot nearest the lifted row is simple.
+        first = self.visualItemRect(self.topLevelItem(0)).top()
         n = self.topLevelItemCount()
-        for i in range(n):
-            r = self.visualItemRect(self.topLevelItem(i))
-            if y < r.center().y():
-                return i, r.top()
-        last = self.visualItemRect(self.topLevelItem(n - 1)) if n else QRect()
-        return n, last.bottom() + 1
+        at = max(0, min(n - 1, (top - first + h // 2) // h))
+        if at != self._slot:
+            self._place(item, at)
+        near = y < self.EDGE or y > self.viewport().height() - self.EDGE
+        if near and not self._scroll.isActive():
+            self._scroll.start()
+        elif not near:
+            self._scroll.stop()
+
+    def _place(self, item: QTreeWidgetItem, at: int) -> None:
+        """Move the dragged row's spot; the rows between slide over by one."""
+        old = self.indexOfTopLevelItem(item)
+        self.blockSignals(True)  # still the same sequence picked: the editor stays put
+        self.takeTopLevelItem(old)
+        self.insertTopLevelItem(at, item)
+        self._slot = at
+        auto = self.hasAutoScroll()
+        self.setAutoScroll(False)  # don't jump the list to the row
+        self.setCurrentItem(item)
+        self.setAutoScroll(auto)
+        self.blockSignals(False)
+
+    def _edge_scroll(self) -> None:
+        if self._dragging is None:
+            self._scroll.stop()
+            return
+        bar = self.verticalScrollBar()
+        step = -6 if self._mouse_y < self.EDGE else 6
+        before = bar.value()
+        bar.setValue(before + step)
+        if bar.value() == before:
+            self._scroll.stop()
+            return
+        self._follow(self._mouse_y)
 
     def mouseMoveEvent(self, event) -> None:  # noqa: N802
         pos = event.position().toPoint()
         if self._dragging is not None:
-            at, y = self._drop_spot(pos.y())
-            if (at, y) != (self._drop_at, self._line_y):
-                old = self._line_y
-                self._drop_at, self._line_y = at, y
-                w = self.viewport().width()
-                for line in (old, y):  # only the two thin strips change
-                    if line >= 0:
-                        self.viewport().update(QRect(0, line - 2, w, 4))
-            # Near the top or bottom edge: scroll a little.
-            h = self.viewport().height()
-            bar = self.verticalScrollBar()
-            if pos.y() < 20:
-                bar.setValue(bar.value() - 8)
-            elif pos.y() > h - 20:
-                bar.setValue(bar.value() + 8)
+            self._follow(pos.y())
             return
         if event.buttons() & Qt.MouseButton.LeftButton:
             return  # pressing and dragging doesn't select a run of rows
@@ -1346,22 +1446,35 @@ class SequenceList(QTreeWidget):
                 self.viewport().update(self.visualItemRect(it))
         super().mouseMoveEvent(event)
 
+    def _put_down(self) -> None:
+        self._scroll.stop()
+        if self._ghost is not None:
+            self._ghost.hide()
+            self._ghost.deleteLater()
+        self._ghost, self._dragging, self._slot = None, None, -1
+        self.viewport().unsetCursor()
+        self.grip_hover = False
+        self.viewport().update()
+
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
         if self._dragging is None:
             super().mouseReleaseEvent(event)
             return
-        item, at = self._dragging, self._drop_at
-        self._dragging, self._drop_at, self._line_y = None, -1, -1
-        self.viewport().unsetCursor()
-        self.grip_hover = False
-        self.viewport().update()
-        ids = [self.topLevelItem(i).data(0, ROLE) for i in range(self.topLevelItemCount())]
-        frm = self.indexOfTopLevelItem(item)
-        if at < 0 or at in (frm, frm + 1):
-            return  # dropped where it was
-        moving = ids.pop(frm)
-        ids.insert(at - 1 if at > frm else at, moving)
-        self.moved.emit(ids)
+        moved = self._slot != self._from
+        self._put_down()
+        if moved:
+            self.moved.emit(
+                [self.topLevelItem(i).data(0, ROLE) for i in range(self.topLevelItemCount())]
+            )
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802
+        if self._dragging is not None:
+            if event.key() == Qt.Key.Key_Escape:
+                self._place(self._dragging, self._from)  # back where it was
+                self._put_down()
+            event.accept()
+            return
+        super().keyPressEvent(event)
 
 
 class SequencesTab(QWidget):

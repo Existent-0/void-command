@@ -144,9 +144,12 @@ Everything in the main window sits on a 4 px grid. The numbers live in
 - **Button weight.** One `#primary` button per panel, for the thing you'd most often do
   there. Everything else is a raised button, with an icon where one helps. Deleting is red
   (`#danger`). Small actions inside a row or under a list are links (`#rowLink`).
-- **Drag by the grip.** A list you can reorder shows a small six-dot grip at the left of
-  each row and moves only when dragged by it. The drag is drawn by the list itself (a
-  2 px `accent_light` line where it will land), not Qt's drag and drop, which stuttered.
+- **Drag by the grip.** A list you can reorder shows a small three-bar grip at the left of
+  each row and moves only when dragged by it. The row lifts off and follows the mouse (an
+  `accent_light` edge and a soft shadow, the one place black with transparency is allowed),
+  the other rows slide out of its way, and a dashed `accent_light` spot shows where it will
+  land. Esc puts it back. The list draws all of this itself, not Qt's drag and drop, which
+  stuttered.
 - **Headings fit.** A column is never narrower than its heading in the small-capitals
   header font (`header_font`), at every text size.
 - **The tour stays on screen.** Each stop lights up one box, kept inside the window, and

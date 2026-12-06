@@ -1373,3 +1373,54 @@ def test_opening_a_file_that_isnt_a_command_set_changes_nothing(
     assert service.commands_path == before and shared.read_text() == text
     assert "Import on the Sequences page" in warned[0]
     w.close()
+
+
+def test_settings_sections_open_and_close_only_by_their_arrow(service, qapp):
+    """Clicking a page's name shows the page but never opens or closes its sections; the
+    arrow does, and they stay as the arrow left them when you move to another page."""
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+
+    from dudecmd.ui.settings import SettingsDialog
+    from dudecmd.ui.widgets.settings_nav import ARROW_W
+
+    d = SettingsDialog(service, None, "General")
+    d.ensure_all()  # pages build when first shown; build them all for their arrows
+    d.nav.slide_ms = 0
+    d.show()
+    qapp.processEvents()
+    nav = d.nav
+    vp = nav.viewport()
+    rows = [r for r in range(nav.count()) if nav.has_sections(nav.topLevelItem(r))]
+    assert len(rows) >= 2
+    a, b = rows[0], rows[1]
+
+    def click(row: int, arrow: bool) -> None:
+        r = nav.visualItemRect(nav.topLevelItem(row))
+        x = vp.width() - ARROW_W // 2 if arrow else r.left() + 30
+        QTest.mouseClick(vp, Qt.MouseButton.LeftButton, pos=QPoint(x, r.center().y()))
+        qapp.processEvents()
+
+    assert not any(nav.is_open(r) for r in rows)  # nothing open to start with
+    click(b, arrow=False)  # the name: shows the page, sections stay shut
+    assert nav.currentRow() == b and not nav.is_open(b)
+    click(b, arrow=True)  # the arrow opens them
+    assert nav.is_open(b)
+    click(a, arrow=False)  # moving away leaves them open
+    assert nav.currentRow() == a and nav.is_open(b) and not nav.is_open(a)
+    click(b, arrow=False)  # clicking the name again doesn't close them
+    assert nav.is_open(b)
+    click(b, arrow=True)  # only the arrow does
+    assert not nav.is_open(b)
+    d.reject()
+    # A page not built yet (they build in the background): its arrow still opens it.
+    d = SettingsDialog(service, None, "General")
+    d.nav.slide_ms = 0
+    d.show()
+    qapp.processEvents()
+    nav, vp = d.nav, d.nav.viewport()
+    last = nav.count() - 1
+    assert not nav.has_sections(nav.topLevelItem(last))
+    click(last, arrow=True)
+    assert nav.is_open(last) and nav.currentRow() == d.pages["General"]
+    d.reject()

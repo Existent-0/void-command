@@ -131,7 +131,9 @@ class SettingsNav(QTreeWidget):
         self.setMouseTracking(True)
         style_tree(self)
         self.setItemDelegateForColumn(0, _NavDelegate(self))
-        self.auto_open = True  # a page's sections open when the page does
+        # Only the arrow opens or closes a page's sections. Picking a page never does
+        # (on: picking a page opens them, and leaving it folds them away again).
+        self.auto_open = False
         self._kept: set[int] = set()  # pages opened with their arrow: they stay open
         self.slide_ms = SLIDE_MS  # 0: no sliding (reduce motion)
         self._row = -1
@@ -261,6 +263,16 @@ class SettingsNav(QTreeWidget):
     def mousePressEvent(self, event) -> None:  # noqa: N802
         pos = event.position().toPoint()
         it = self.itemAt(pos)
+        on_arrow = pos.x() >= self.viewport().width() - ARROW_W
+        if (
+            event.button() == Qt.MouseButton.LeftButton
+            and it is not None
+            and it.parent() is None
+            and on_arrow
+            and not self.has_sections(it)
+            and self.prepare is not None
+        ):
+            self.prepare(self.indexOfTopLevelItem(it))  # not built yet: its arrow works too
         if (
             event.button() == Qt.MouseButton.LeftButton
             and it is not None
@@ -288,16 +300,19 @@ class SettingsNav(QTreeWidget):
                 self.prepare(row)
             before, self._row = self._row, row
             self._hide_missing(row)
-            # The page you're on shows its sections; the one you left folds them away,
-            # unless you opened it with its arrow. A page whose sections you closed stays
-            # closed until you open it again (picking one of its sections does that).
+            # Sections stay as the arrows left them. (Going straight to a section, from
+            # Quick Search, shows it; with auto_open, picking a page opens its sections
+            # and the page you left folds them away unless you opened it by its arrow.)
             want = (self.auto_open and row not in self._shut) or parent is not None
             opening = [row] if want and not self.is_open(row) else []
             if want:
                 self._shut.discard(row)
             closing = (
                 [before]
-                if before >= 0 and before not in self._kept and (self.is_open(before))
+                if self.auto_open
+                and before >= 0
+                and before not in self._kept
+                and self.is_open(before)
                 else []
             )
             if opening or closing:

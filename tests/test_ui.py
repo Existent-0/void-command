@@ -388,7 +388,7 @@ def test_adding_a_phrase_keeps_the_action_list_in_place(service, qapp):
     tab.editor.add_phrase("zap the thing")
     qapp.processEvents()
     assert tab.actions.currentItem() is row  # same item: the list wasn't rebuilt
-    assert row.text(3) == "1" and not rebuilt
+    assert row.text(3) == "zap the thing" and not rebuilt  # the phrases themselves
     assert bar.value() == before
     tab.close()
 
@@ -429,7 +429,7 @@ def test_action_columns_hide_and_every_divider_drags(service, qapp):
     h = tab.actions.header()
     # Hide Status from the menu: it's gone, and remembered by name.
     names = [a.text() for a in tab.columns_btn.actions_.values()]
-    assert names == ["Binds", "Status", "Commands"]
+    assert names == ["Binds", "Commands", "Status"]  # in the order they show
     tab.columns_btn.actions_[2].setChecked(False)
     assert h.isSectionHidden(2) and service.config["ui"]["hidden_columns"] == ["Status"]
     again = CommandsTab(service, Bridge(service))
@@ -456,7 +456,7 @@ def test_action_columns_hide_and_every_divider_drags(service, qapp):
         qapp.processEvents()
 
     assert h.divider_at(edges()[0] + 30) == -1
-    for col in (0, 1, 2):
+    for col in (0, 1, 3):  # shown as Action, Binds, Commands, Status
         for dx in (-25, 25):
             before = edges()
             drag(col, dx)

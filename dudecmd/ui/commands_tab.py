@@ -256,6 +256,11 @@ class ActionPicker(QDialog):
 # -- command editor ----------------------------------------------------------------------
 
 
+def phrase_text(c) -> str:
+    """The Commands column: the phrases themselves, as many as fit ("…" for the rest)."""
+    return ", ".join(c.phrases) if c is not None and c.phrases else ""
+
+
 class CommandEditor(FitScroll):
     """Right-hand editor for one action's voice command."""
 
@@ -847,7 +852,7 @@ class CommandsTab(QWidget):
         ("toggle", "Toggle"),
         ("unbound", "Unbound"),
     )
-    COLUMN_WIDTHS = [320, 190, 96, 72]
+    COLUMN_WIDTHS = [320, 190, 96, 190]
 
     def __init__(self, service: VoiceService, bridge, parent=None, *, fill: bool = True) -> None:
         super().__init__(parent)
@@ -981,20 +986,23 @@ class CommandsTab(QWidget):
         self.actions.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         widths = ui.get("action_columns") or self.COLUMN_WIDTHS
         # Saved widths from older versions may be anything: keep each column sensible.
-        limits = {1: (80, 480), 2: (60, 280), 3: (50, 240)}
+        limits = {1: (80, 480), 2: (60, 280), 3: (120, 520)}
         hfm = h.fontMetrics()
         for i, w in enumerate(widths[:4]):
             if i:
                 lo, hi = limits[i]
                 # Never narrower than its heading (the last one has 16 px to the edge).
                 title = self.actions.headerItem().text(i).upper()
-                lo = max(lo, hfm.horizontalAdvance(title) + (30 if i == 3 else 20))
+                lo = max(lo, hfm.horizontalAdvance(title) + (30 if i == 2 else 20))
                 if i == 2:  # the longest status, after its dot
                     lo = max(lo, self.actions.fontMetrics().horizontalAdvance("! Needs Key") + 34)
                 self.actions.setColumnWidth(i, max(lo, min(hi, int(w))))
+        # Shown as Action, Binds, Commands, Status: what you say before whether it can run.
+        # (Kept as columns 0-3 underneath, so saved widths and hidden columns still fit.)
+        h.moveSection(h.visualIndex(3), 2)
         h.sectionResized.connect(self._column_resized)
         # Binds, Status and Commands can be hidden; the action name always shows.
-        self.columns_btn = ColumnsButton(self.actions, [1, 2, 3], ui.get("hidden_columns"))
+        self.columns_btn = ColumnsButton(self.actions, [1, 3, 2], ui.get("hidden_columns"))
         self.columns_btn.changed.connect(self._columns_changed)
         chips = QWidget()
         chips.setObjectName("chipRow")
@@ -1334,7 +1342,9 @@ class CommandsTab(QWidget):
                 mark = {STATUS_READY: "✓", STATUS_JOYSTICK_ONLY: "!", MISSING: "✕"}
                 status = f"{mark.get(st0, '–')} {status}"
             n = len(c.phrases) if c else 0
-            it = QTreeWidgetItem(parent, [name, binds, status, str(n) if n else ""])
+            it = QTreeWidgetItem(parent, [name, binds, status, phrase_text(c)])
+            if n:
+                it.setToolTip(3, "\n".join(c.phrases))
             it.setData(0, ID_ROLE, aid)
             it.setToolTip(1, all_binds)
             it.setToolTip(0, f"{name}\nCommands: {', '.join(c.phrases)}" if n else name)
@@ -1427,7 +1437,8 @@ class CommandsTab(QWidget):
         c = self.editor.command()
         if items and c is not None:
             n = len(c.phrases)
-            items[0].setText(3, str(n) if n else "")
+            items[0].setText(3, phrase_text(c))
+            items[0].setToolTip(3, "\n".join(c.phrases))
             name = items[0].text(0)
             items[0].setToolTip(0, f"{name}\nCommands: {', '.join(c.phrases)}" if n else name)
         self._fill_categories()

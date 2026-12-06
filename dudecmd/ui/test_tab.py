@@ -141,8 +141,11 @@ class Stat(QFrame):
             self.setToolTip(f"{title}: {caption}")
 
     def set(self, text: str, color: str | None = None) -> None:
-        self.value.setText(text)
-        self.value.setStyleSheet(f"color: {color};" if color else "")
+        if self.value.text() != text:
+            self.value.setText(text)
+        sheet = f"color: {color};" if color else ""
+        if self.value.styleSheet() != sheet:  # restyling re-polishes the label
+            self.value.setStyleSheet(sheet)
 
 
 class CoachPanel(QFrame):

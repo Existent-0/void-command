@@ -301,7 +301,10 @@ class GroupTree(QTreeWidget):
 
     def scrollContentsBy(self, dx: int, dy: int) -> None:  # noqa: N802
         super().scrollContentsBy(dx, dy)
-        self.viewport().update()  # the pinned heading moves with the scroll
+        # The rows were moved as they are (see solid_ground); only the pinned heading
+        # and the strip it was copied into need drawing again.
+        h = max(self._pin_rect.height(), self.sizeHintForRow(0), 1)
+        self.viewport().update(QRect(0, 0, self.viewport().width(), h + abs(dy) + 1))
 
 
 class CountDelegate(QStyledItemDelegate):

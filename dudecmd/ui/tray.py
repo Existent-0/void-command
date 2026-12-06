@@ -52,5 +52,8 @@ class Tray(QSystemTrayIcon):
             self.window.bring_to_front()
 
     def set_state(self, state: str) -> None:
+        if state == getattr(self, "_state", None):
+            return  # the system tray redraws on every setIcon
+        self._state = state
         self.setIcon(make_icon(STATE_COLORS.get(state, STATE_COLORS["Idle"])))
         self.setToolTip(f"Void Command – {state}")

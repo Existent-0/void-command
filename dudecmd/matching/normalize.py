@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 
 DEFAULT_FILLERS = ("uh", "um", "please", "okay")
 HESITATIONS = ("er", "erm", "ah", "uhh", "umm", "hmm", "mm", "eh")
@@ -120,6 +121,13 @@ def collapse_repeats(norm: str) -> str:
 def normalize(
     text: str, fillers: tuple[str, ...] | list[str] = DEFAULT_FILLERS, stutter: bool = False
 ) -> str:
+    """Lowercase words without punctuation, fillers or (with stutter) false starts, and
+    numbers as digits. Cached: the same phrases are normalized after every attempt."""
+    return _normalize(text, tuple(fillers), stutter)
+
+
+@lru_cache(maxsize=8192)
+def _normalize(text: str, fillers: tuple[str, ...], stutter: bool) -> str:
     t = text.lower().replace("-", " ").replace("_", " ")
     t = _PUNCT.sub(" ", t)
     words = _SPACE.sub(" ", t).strip().split(" ")

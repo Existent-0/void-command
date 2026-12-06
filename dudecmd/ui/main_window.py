@@ -210,6 +210,14 @@ class MainWindow(QMainWindow):
         pl.addWidget(self.tabs)
         lay.addWidget(page, 1)  # flat: panels run edge to edge, split by 1 px lines
         self.page = page
+        if central.pixmap is None:  # the lists sit on the plain background
+            from PySide6.QtWidgets import QAbstractItemView
+
+            from dudecmd.ui.widgets.common import solid_ground
+
+            for view in page.findChildren(QAbstractItemView):
+                if view.property("flat"):
+                    solid_ground(view)
         from dudecmd.ui.widgets.chrome import PageSwap
 
         self.page_swap = PageSwap(central)
@@ -556,12 +564,16 @@ class MainWindow(QMainWindow):
     def _poll(self) -> None:
         self.test_tab.show_open_mic()
         focused = is_game_focused()
-        color = PALETTE["success"] if focused else PALETTE["muted"]
-        text = {True: "Game focused", False: "Game not focused", None: ""}[focused]
-        self.focus_label.setText(text)
-        self.focus_label.setStyleSheet(f"color: {color};")
-        self.focus_dot.set_color(color)
-        self.focus_box.setVisible(focused is not None)
+        if focused != getattr(self, "_focused", object()):
+            # Only on a change: restyling and relaying out the status bar every second
+            # repainted it every second.
+            self._focused = focused
+            color = PALETTE["success"] if focused else PALETTE["muted"]
+            text = {True: "Game focused", False: "Game not focused", None: ""}[focused]
+            self.focus_label.setText(text)
+            self.focus_label.setStyleSheet(f"color: {color};")
+            self.focus_dot.set_color(color)
+            self.focus_box.setVisible(focused is not None)
         self._set_name()
 
     def _set_name(self) -> None:

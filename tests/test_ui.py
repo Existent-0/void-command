@@ -1454,3 +1454,45 @@ def test_settings_sections_open_and_close_only_by_their_arrow(service, qapp):
     click(last, arrow=True)
     assert nav.is_open(last) and nav.currentRow() == d.pages["General"]
     d.reject()
+
+
+def test_nothing_redraws_while_the_window_sits_idle(service, qapp):
+    """At rest the window draws nothing: the once-a-second game-focus check and a silent
+    level meter change nothing on screen, so they repaint nothing. The flat lists paint
+    their own plain background, so scrolling moves rows instead of redrawing them all."""
+    from PySide6.QtCore import QEvent, QObject
+    from PySide6.QtWidgets import QAbstractItemView
+
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.main_window import MainWindow
+    from dudecmd.ui.widgets.common import LevelMeter
+
+    w = MainWindow(service, Bridge(service), None)
+    w.resize(1100, 700)
+    w.show()
+    w.tabs.setCurrentWidget(w.test_tab)
+    for _ in range(5):
+        qapp.processEvents()
+
+    class Count(QObject):
+        n = 0
+
+        def eventFilter(self, obj, event):  # noqa: N802
+            if event.type() in (QEvent.Type.Paint, QEvent.Type.StyleChange):
+                Count.n += 1
+            return False
+
+    counter = Count()
+    qapp.installEventFilter(counter)
+    try:
+        for _ in range(3):
+            w._poll()
+            for meter in w.findChildren(LevelMeter):
+                meter._tick()
+            qapp.processEvents()
+    finally:
+        qapp.removeEventFilter(counter)
+    assert Count.n == 0
+    flat = [v for v in w.page.findChildren(QAbstractItemView) if v.property("flat")]
+    assert flat and all(v.viewport().property("solid_ground") for v in flat)
+    w.close()

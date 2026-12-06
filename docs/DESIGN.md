@@ -155,6 +155,13 @@ Everything in the main window sits on a 4 px grid. The numbers live in
   (200 ms). It's drawn from two pictures taken at the click, so the pages aren't redrawn
   every frame. Pages the app opens by itself just switch, and Reduce motion turns it all
   off.
+- **Nothing redraws at rest.** A timer that checks something (game focus, the level
+  meter) changes the screen only when the answer changes, and never restyles a widget
+  with the same stylesheet again. The flat lists in the main window paint their own plain
+  background (`solid_ground` in `widgets/common.py`), so scrolling moves the drawn rows
+  and draws only the new strip; anything a list paints on top in a fixed place (the
+  pinned group heading) redraws its own strip in `scrollContentsBy`. Tested in
+  `tests/test_ui.py` (`test_nothing_redraws_while_the_window_sits_idle`).
 - **Headings fit.** A column is never narrower than its heading in the small-capitals
   header font (`header_font`), at every text size.
 - **The tour stays on screen.** Each stop lights up one box, kept inside the window, and

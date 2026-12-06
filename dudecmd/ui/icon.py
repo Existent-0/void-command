@@ -10,6 +10,7 @@ colors the disk by state.
 from __future__ import annotations
 
 import math
+from functools import lru_cache
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPen, QPixmap, QRadialGradient
@@ -150,6 +151,7 @@ def app_icon() -> QIcon:
     return icon
 
 
+@lru_cache(maxsize=16)  # a handful of state colors, drawn once each
 def tray_icon(bars: str) -> QIcon:
     icon = QIcon()
     for size in (16, 20, 24, 32, 64):

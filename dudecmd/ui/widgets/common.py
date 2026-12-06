@@ -286,8 +286,11 @@ class LevelMeter(QWidget):
         except Exception:
             level = 0.0
         db = 20 * math.log10(max(level, 1e-5))
+        was = (self._db, self._peak)
         self._db = max(db, self._db - 3)  # fall back smoothly
         self._peak = max(db, self._peak - 0.6)
+        if max(was[0], self._db) <= -60 and max(was[1], self._peak) <= -60:
+            return  # silent before and after: the bar shows nothing either way
         self.update()
 
     def paintEvent(self, _event) -> None:
@@ -309,6 +312,30 @@ class LevelMeter(QWidget):
         p.setPen(QColor(PALETTE["text"]))
         x = r.x() + (r.width() - 2) * pk
         p.drawLine(int(x), int(r.y() + 2), int(x), int(r.bottom() - 2))
+
+
+class _Ground(QObject):
+    """Paints a list's background itself, before its rows (see solid_ground)."""
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802
+        if event.type() == QEvent.Type.Paint:
+            p = QPainter(obj)
+            p.fillRect(event.rect(), QColor(PALETTE["background"]))
+            p.end()
+        return False
+
+
+def solid_ground(view) -> None:
+    """For a see-through list on the plain window background: paint that background
+    itself, so Qt knows nothing shows through. Then scrolling moves the drawn rows and
+    draws only the strip that comes into view, instead of every row and the whole
+    window behind them. Not with a backdrop picture (it would hide it)."""
+    vp = view.viewport()
+    if vp.property("solid_ground"):
+        return
+    vp.setProperty("solid_ground", True)
+    vp.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
+    vp.installEventFilter(_Ground(vp))
 
 
 class Dot(QWidget):

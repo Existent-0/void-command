@@ -512,9 +512,11 @@ def test_sequences_tab_edits_and_enforces_hold_minimum(service, qapp):
     dlg.show_presses(two)
     hold = dlg.list.itemWidget(dlg.list.topLevelItem(0), 1)
     pause = dlg.list.itemWidget(dlg.list.topLevelItem(0), 2)
-    assert hold.value() == 2000 and pause.value() == 500
+    # Hold is a box like the others: Tap, or Hold for a time.
+    assert hold.currentText() == "Hold 2.0 s" and hold.currentData() == 2000
+    assert pause.value() == 500
     assert dlg.list.itemWidget(dlg.list.topLevelItem(1), 2) is None  # last: no wait after
-    hold.setValue(0)
+    hold.setCurrentIndex(hold.findData(0))
     pause.setValue(1200)
     assert [(s.hold_ms, s.delay_after_ms) for s in dlg.steps()] == [(None, 1200), (None, 0)]
     from dudecmd.ui.timings import Timings
@@ -601,12 +603,12 @@ def test_record_list_fills_in_while_recording(qapp, service):
     dlg._started = 0.0
     dlg._on_event(HookEvent("key", True, 1.0, scan=0x11))  # W goes down
     assert dlg.list.topLevelItemCount() == 1
-    assert dlg.list.topLevelItem(0).text(1) == "holding…"
+    assert dlg.list.topLevelItem(0).text(1) == "Holding…"
     dlg._on_event(HookEvent("key", False, 1.1, scan=0x11))
     dlg._on_event(HookEvent("key", True, 1.5, scan=0x10))
     assert dlg.list.topLevelItemCount() == 2
-    assert dlg.list.topLevelItem(0).text(1) == "tap"
-    assert dlg.list.topLevelItem(0).text(2) == "400 ms"
+    assert dlg.list.topLevelItem(0).text(1) == "Tap"
+    assert dlg.list.topLevelItem(0).text(2) == "500 ms"  # a tap: from when it went down
     dlg.hooks = None
     dlg.reject()
 
@@ -834,3 +836,28 @@ def test_sequences_can_be_dragged_into_your_own_order(service, qapp):
     assert [lst.topLevelItem(i).text(0) for i in range(3)] == ["Charlie", "Alpha", "Bravo"]
     tab.search.setText("alp")
     assert not lst.can_drag()
+
+
+def test_record_tick_steps_then_delete_them_all_at_once(qapp, service):
+    from PySide6.QtCore import Qt
+
+    from dudecmd.sequences import recorder
+    from dudecmd.system.events import HookEvent
+    from dudecmd.ui.record_dialog import CHECK, RecordDialog
+
+    dlg = RecordDialog(service, room=10)
+    events = []
+    for n, scan in enumerate((0x11, 0x10, 0x11, 0x10)):  # W Q W Q, quick taps
+        events += [HookEvent("key", True, n * 0.5, scan=scan)]
+        events += [HookEvent("key", False, n * 0.5 + 0.1, scan=scan)]
+    dlg.events = events
+    dlg.show_presses(recorder.presses(events, 3.0))
+    assert dlg.list.topLevelItemCount() == 4
+    assert not dlg.delete_btn.isEnabled() and dlg.delete_btn.text() == "Delete Steps"
+    for row in (1, 3):
+        dlg.list.topLevelItem(row).setCheckState(CHECK, Qt.CheckState.Checked)
+    assert dlg.delete_btn.isEnabled() and dlg.delete_btn.text() == "Delete 2 Steps"
+    dlg.delete_btn.click()
+    assert dlg.list.topLevelItemCount() == 2
+    assert [r.press.token for r in dlg.recorded] == ["w", "w"]
+    assert dlg.delete_btn.text() == "Delete Steps"

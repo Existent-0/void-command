@@ -37,7 +37,9 @@ from dudecmd.store.commands import (
 from dudecmd.system.events import HookEvent
 
 MODIFIERS = frozenset(MODIFIER_TOKENS)
-HELD_MS = 300  # pressed at least this long: keep it held when played back
+# Held at least this long: a hold. Anything shorter is a tap, however long the finger
+# lingered, so a sequence doesn't copy how slowly you happened to let go.
+HELD_MS = 1000
 # Fingers rarely land together: a modifier that goes down this soon after a key still
 # counts as part of it ("Q" then "Left Alt" 40 ms later is Left Alt + Q).
 COMBO_MS = 120
@@ -232,7 +234,7 @@ def build(
             rows.append((p.down_t, p.up_t, 1, r))
             continue
         choices = sorted(matching_actions(p, actions), key=lambda ab: rank(*ab))
-        if p.token not in MODIFIERS and _spans_others(p, found):
+        if p.token not in MODIFIERS and p.held_ms >= HELD_MS and _spans_others(p, found):
             down = Recorded(p, choices, kind=HOLD_DOWN)
             up = Recorded(p, choices, kind=LET_GO, partner=down)
             down.partner = up
@@ -242,11 +244,13 @@ def build(
         r = Recorded(p, choices)
         if p.held_ms >= HELD_MS:
             r.hold_ms = min(p.held_ms, MAX_HOLD_MS)
-        rows.append((p.down_t, p.up_t, 1, r))
+            rows.append((p.down_t, p.up_t, 1, r))
+        else:  # a tap: the next step waits from when this key went down
+            rows.append((p.down_t, p.down_t, 1, r))
     rows.sort(key=lambda row: (row[0], row[2]))
     out = [r for *_x, r in rows]
     for i, (_start, end, _o, r) in enumerate(rows[:-1]):
-        gap = round((rows[i + 1][0] - end) * 1000)
+        gap = round((rows[i + 1][0] - end) * 100) * 10  # to the nearest 10 ms
         r.overlapped = gap < 0 and r.kind == PRESS and rows[i + 1][3].kind == PRESS
         r.delay_after_ms = max(0, min(gap, MAX_GAP_MS))
         if r.is_mouse:
@@ -269,7 +273,7 @@ def to_steps(recorded: list[Recorded], picks: dict[int, int] | None = None) -> l
     for i, r in enumerate(recorded):
         if not r.usable:
             if steps:
-                extra = (round(r.press.held_ms) if r.kind == PRESS else 0) + r.delay_after_ms
+                extra = ((r.hold_ms or 0) if r.kind == PRESS else 0) + r.delay_after_ms
                 steps[-1].delay_after_ms = min(MAX_GAP_MS, steps[-1].delay_after_ms + extra)
             continue
         if r.is_mouse:
@@ -298,6 +302,20 @@ def to_steps(recorded: list[Recorded], picks: dict[int, int] | None = None) -> l
     return steps
 
 
+def as_tap(recorded: list[Recorded], row: int) -> list[Recorded]:
+    """Make a Hold Down a single quick press, and drop its Let Go (its time goes into the
+    wait before it, so nothing after moves)."""
+    down = recorded[row]
+    if down.kind != HOLD_DOWN:
+        return list(recorded)
+    up = down.partner
+    down.kind, down.partner, down.hold_ms = PRESS, None, None
+    if up is None or up not in recorded:
+        return list(recorded)
+    up.partner = None  # on its own now, so removing it leaves the press
+    return remove(recorded, {recorded.index(up)})
+
+
 def remove(recorded: list[Recorded], rows) -> list[Recorded]:
     """Drop rows (a stray key, say). Their time goes into the wait before them, so
     everything after still happens when it did. Taking out one half of a hold takes out
@@ -312,7 +330,7 @@ def remove(recorded: list[Recorded], rows) -> list[Recorded]:
         if i not in gone:
             out.append(r)
         elif out:
-            extra = (round(r.press.held_ms) if r.kind == PRESS else 0) + r.delay_after_ms
+            extra = ((r.hold_ms or 0) if r.kind == PRESS else 0) + r.delay_after_ms
             out[-1].delay_after_ms = min(MAX_GAP_MS, out[-1].delay_after_ms + extra)
     if out:
         out[-1].delay_after_ms = 0  # nothing comes after the last one

@@ -32,14 +32,14 @@ from dudecmd.sequences.mouse import describe
 from dudecmd.service import VoiceService
 from dudecmd.store.commands import CLICK_STEP, HOLD_DOWN, LET_GO, MIN_MOUSE_GAP_MS
 from dudecmd.system.events import HookEvent, SystemProblem
-from dudecmd.ui.timings import SetAllDialog, hold_box, pause_box
+from dudecmd.ui.timings import SetAllDialog, pause_box
 from dudecmd.ui.widgets.common import PALETTE, keep_scroll, label, row
 from dudecmd.ui.widgets.rows import set_icon, style_tree
 
 INTRO = (
-    "Hit Start and press your keys like you would in the game. You can switch over to Star "
-    "Citizen while it records. Come back and hit Stop when you're done. Hold a key, like F "
-    "to interact, while you click or press others and it stays held for those steps."
+    "Click Record and press your keys like you would in the game. You can switch to Star "
+    "Citizen while it records; come back and click Stop. A quick press is a tap. Hold a key "
+    "for a second or more and it's held."
 )
 SPOTS_TIP = (
     "Left clicks become Click At steps and drags become Slide steps, at the spot on screen "
@@ -50,7 +50,9 @@ LINUX_MOUSE_NOTE = (
     "⚠ On Linux, clicks and drags only keep their spot on an X11 desktop, and this hasn't "
     "had much testing there. It may not work."
 )
-AFTER = "Change any time below, or right-click a row you didn't mean to record."
+AFTER = "Tick any you didn't mean to record and delete them."
+CHECK = 4  # the tick-box column (shown first)
+HOLD_CHOICES = (500, 1000, 1500, 2000, 3000, 5000)  # ms, besides Tap and what you held
 GENERIC_TEXT = "Generic Key"
 GENERIC_PICK = -1  # combo data: press the key as it is
 LEAVE_OUT = -2  # combo data: a key with no keybind, not made generic
@@ -89,15 +91,20 @@ class RecordDialog(QDialog):
         lay.addWidget(self.spots)
         if not system.IS_WINDOWS:
             lay.addWidget(label(LINUX_MOUSE_NOTE, "warnText", wrap=True))
-        self.toggle = QPushButton("Start Recording")
+        self.toggle = QPushButton("Record")
+        set_icon(self.toggle, "record")
         self.toggle.setObjectName("primary")
+        self.toggle.setMinimumWidth(
+            self.toggle.fontMetrics().horizontalAdvance("Record Again") + 48
+        )
         self.toggle.clicked.connect(self._toggle)
         self.status = label("", "muted", wrap=True)
         top = row(self.toggle, self.status, stretch_end=False)
         top.setStretch(1, 1)  # the status takes the room, not the button
         lay.addLayout(top)
         self.list = QTreeWidget()
-        self.list.setHeaderLabels(["Key", "Hold for", "Then wait", "Action"])
+        # The tick box has a column of its own (the keycaps are painted over column 0).
+        self.list.setHeaderLabels(["Key", "Hold", "Then", "Does", ""])
         self.list.setRootIsDecorated(False)
         style_tree(self.list, keys=0)
         self.list.setSelectionMode(QTreeWidget.SelectionMode.ExtendedSelection)
@@ -110,10 +117,21 @@ class RecordDialog(QDialog):
         rm.activated.connect(self.remove_selected)
         h = self.list.header()
         h.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-        for col, width in ((1, 160), (2, 120)):
+        probe = QComboBox()  # as wide as its longest choice really draws, at any text size
+        probe.addItems(["Hold Down", "Hold 1.5 s"])
+        probe.ensurePolished()
+        hold_w = max(130, probe.sizeHint().width() + 16)
+        probe.deleteLater()
+        for col, width in ((1, hold_w), (2, 120)):
             h.setSectionResizeMode(col, QHeaderView.ResizeMode.Fixed)
             h.resizeSection(col, width)
         h.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        h.setStretchLastSection(False)
+        h.setSectionResizeMode(CHECK, QHeaderView.ResizeMode.Fixed)
+        h.resizeSection(CHECK, 34)
+        h.moveSection(3, 1)  # Key, Does, Hold, Then: what it is before how long
+        h.moveSection(CHECK, 0)  # the tick box first
+        self.list.itemChanged.connect(lambda *_: self._checked_changed())
         lay.addWidget(self.list, 1)
         self.note = label("", wrap=True)
         self.note.setVisible(False)
@@ -124,12 +142,18 @@ class RecordDialog(QDialog):
         self.set_all.setToolTip("Change the hold and wait times of every step at once.")
         self.set_all.setEnabled(False)
         self.set_all.clicked.connect(self._set_all)
+        self.delete_btn = QPushButton("Delete Steps")
+        self.delete_btn.setObjectName("danger")
+        set_icon(self.delete_btn, "trash-red")
+        self.delete_btn.setToolTip("Tick the steps you didn't mean to record, then delete them.")
+        self.delete_btn.setEnabled(False)
+        self.delete_btn.clicked.connect(self.remove_checked)
         self.add_btn = self.buttons.addButton("Add Steps", QDialogButtonBox.ButtonRole.AcceptRole)
         self.add_btn.setObjectName("primary")
         self.add_btn.setEnabled(False)
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
-        lay.addLayout(row(self.set_all, self.buttons, stretch_end=False))
+        lay.addLayout(row(self.delete_btn, self.set_all, self.buttons, stretch_end=False))
         self._bridge = _Bridge()
         self._bridge.event.connect(self._on_event)
         self._clock = QTimer(self)
@@ -191,6 +215,44 @@ class RecordDialog(QDialog):
         combo.currentIndexChanged.connect(lambda _i, r=r, c=combo: self._picked(r, c))
         return combo
 
+    def _hold_pick(self, r: recorder.Recorded, row: int) -> QComboBox:
+        """Tap or Hold, in a box like the rest of the row. A key held while you did other
+        things can be Hold Down (it stays down for them) or just a Tap."""
+        box = QComboBox()
+        box.setAccessibleName(f"How {r.press.name} is pressed")
+        if r.kind == HOLD_DOWN:
+            box.addItem("Hold Down", "down")
+            box.addItem("Tap", "tap")
+            box.setToolTip("Hold Down keeps the key down for the steps until Let Go.")
+            box.currentIndexChanged.connect(
+                lambda _i, b=box, row=row: b.currentData() == "tap" and self._to_tap(row)
+            )
+            return box
+        lengths = sorted({*HOLD_CHOICES, *([r.hold_ms] if r.hold_ms else [])})
+        box.addItem("Tap", 0)
+        for ms in lengths:
+            box.addItem(f"Hold {_seconds(ms)}", ms)
+        box.setCurrentIndex(max(0, box.findData(r.hold_ms or 0)))
+        box.setToolTip("Tap is a quick press. Fine-tune any hold in the editor afterwards.")
+        box.currentIndexChanged.connect(
+            lambda _i, b=box, r=r: setattr(r, "hold_ms", b.currentData() or None)
+        )
+        return box
+
+    def _to_tap(self, row: int) -> None:
+        """A Hold Down picked as Tap: one quick press, and its Let Go row goes."""
+        down = self.recorded[row]
+        up = down.partner
+        picks = self.picks()
+        gone = self.recorded.index(up) if up in self.recorded else -1
+        kept = [picks.get(k, 0) for k in range(len(self.recorded)) if k != gone]
+        self.recorded = recorder.as_tap(self.recorded, row)
+        QTimer.singleShot(0, lambda: self._refill_with(dict(enumerate(kept))))
+
+    def _refill_with(self, picks: dict[int, int]) -> None:
+        with keep_scroll(self.list):
+            self._fill_review(picks)
+
     def _picked(self, r: recorder.Recorded, combo: QComboBox) -> None:
         was_usable = r.usable
         r.generic = combo.currentData() == GENERIC_PICK
@@ -208,7 +270,11 @@ class RecordDialog(QDialog):
         if down.partner in self.recorded:
             it = self.list.topLevelItem(self.recorded.index(down.partner))
             if it is not None:
-                it.setText(3, f"Let go of {action}")
+                box = self.list.itemWidget(it, 3)
+                if isinstance(box, QComboBox):
+                    box.setItemText(0, f"Let go of {action}")
+                else:
+                    it.setText(3, f"Let go of {action}")
 
     # -- recording --
     def _toggle(self) -> None:
@@ -224,7 +290,10 @@ class RecordDialog(QDialog):
         self.list.clear()
         self.note.setVisible(False)
         self.add_btn.setEnabled(False)
+        self.add_btn.setText("Add Steps")
         self.set_all.setEnabled(False)
+        self.delete_btn.setEnabled(False)
+        self.delete_btn.setText("Delete Steps")
         self.recorded = []
         try:
             self.hooks = system.input_hooks(self._bridge.event.emit)
@@ -235,7 +304,7 @@ class RecordDialog(QDialog):
             self.status.setStyleSheet(f"color: {PALETTE['error']};")
             return
         self._started = time.perf_counter()
-        self.toggle.setText("Stop Recording")
+        self.toggle.setText("Stop")
         self.toggle.setObjectName("danger")
         self.toggle.style().polish(self.toggle)
         self.status.setStyleSheet("")
@@ -252,7 +321,7 @@ class RecordDialog(QDialog):
             self.hooks = None
             self._clock.stop()
         self.toggle.setText("Record Again")
-        self.toggle.setObjectName("primary")
+        self.toggle.setObjectName("")
         self.toggle.style().polish(self.toggle)
         found = recorder.drop_stop_click(recorder.presses(self.events, end))
         self.show_presses(found)
@@ -267,8 +336,9 @@ class RecordDialog(QDialog):
         now = time.perf_counter()
         found = recorder.presses(self.events, now)
         n = len(found)
+        secs = int(now - self._started)
         self.status.setText(
-            f"Recording… {now - self._started:.0f} s, {n} press{'es' if n != 1 else ''}"
+            f"Recording · {secs // 60}:{secs % 60:02d} · {n} press{'es' if n != 1 else ''}"
         )
         recorded = self._build(found)
         self.list.setUpdatesEnabled(False)
@@ -277,14 +347,17 @@ class RecordDialog(QDialog):
         for i, r in enumerate(recorded):
             down = r.press.up_t >= now
             last = i == len(recorded) - 1
+            # The same words as the boxes after recording.
             if r.kind == HOLD_DOWN:
-                hold = "holds down"
+                hold = "Hold Down"
             elif r.kind == LET_GO:
-                hold = "lets go"
+                hold = "Let Go"
             elif r.is_mouse:
                 hold = ""
             else:
-                hold = "holding…" if down else (_seconds(r.hold_ms) if r.hold_ms else "tap")
+                hold = (
+                    "Holding…" if down else (f"Hold {_seconds(r.hold_ms)}" if r.hold_ms else "Tap")
+                )
             it = QTreeWidgetItem(
                 [
                     self._key_text(r),
@@ -316,8 +389,12 @@ class RecordDialog(QDialog):
         self.list.clear()
         muted = PALETTE["muted"]
         last = len(self.recorded) - 1
+        self.list.blockSignals(True)
         for i, r in enumerate(self.recorded):
             it = QTreeWidgetItem([self._key_text(r), "", "", ""])
+            it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            it.setCheckState(CHECK, Qt.CheckState.Unchecked)
+            it.setToolTip(CHECK, "Tick to delete")
             self.list.addTopLevelItem(it)
             pause = None
             if r.usable and i < last:  # nothing comes after the last one
@@ -327,20 +404,32 @@ class RecordDialog(QDialog):
                 pause.valueChanged.connect(lambda v, r=r: setattr(r, "delay_after_ms", v))
                 self.list.setItemWidget(it, 2, pause)
             if r.is_mouse or r.kind == LET_GO:
-                it.setText(1, "lets go" if r.kind == LET_GO else "")
-                it.setText(3, self._action_text(r) if r.usable else "Left out with its key")
-                if pause is not None:
-                    it.setSizeHint(1, QSize(0, pause.sizeHint().height() + 8))
+                let_go = None
+                if r.kind == LET_GO:  # the same kind of box as every other row, fixed
+                    let_go = QComboBox()
+                    let_go.addItem("Let Go")
+                    let_go.setEnabled(False)
+                    let_go.setToolTip("Lets go of the key held down above.")
+                    self.list.setItemWidget(it, 1, let_go)
+                does = None
+                if r.kind == LET_GO and r.usable:  # follows the key's pick above
+                    does = QComboBox()
+                    does.addItem(self._action_text(r))
+                    does.setEnabled(False)
+                    self.list.setItemWidget(it, 3, does)
+                else:
+                    it.setText(3, self._action_text(r) if r.usable else "Left out with its key")
+                boxes = [w for w in (pause, let_go, does) if w is not None]
+                if boxes:
+                    tall = max(w.sizeHint().height() for w in boxes) + 8
+                    it.setSizeHint(1, QSize(0, tall))
                 if not r.usable:
                     for col in range(4):
                         it.setForeground(col, _color(muted))
             else:
                 hold = None
-                if r.kind == HOLD_DOWN:
-                    it.setText(1, "holds down")
-                elif r.usable:
-                    hold = hold_box(r.hold_ms)
-                    hold.valueChanged.connect(lambda v, r=r: setattr(r, "hold_ms", v or None))
+                if r.usable:
+                    hold = self._hold_pick(r, i)
                     self.list.setItemWidget(it, 1, hold)
                 else:
                     it.setText(1, _seconds(r.press.held_ms) if r.hold_ms else "tap")
@@ -359,6 +448,7 @@ class RecordDialog(QDialog):
                 combo = self.list.itemWidget(self.list.topLevelItem(self.recorded.index(r)), 3)
                 if isinstance(combo, QComboBox):
                     self._let_go_text(r, self._let_go_name(r, combo))
+        self.list.blockSignals(False)
         usable = sum(r.usable for r in self.recorded)
         notes = []
         if not self.recorded:
@@ -372,8 +462,13 @@ class RecordDialog(QDialog):
         self.note.setText(" ".join(notes))
         self.note.setStyleSheet(f"color: {PALETTE['warning']};")
         self.note.setVisible(bool(notes))
-        self.add_btn.setEnabled(usable > 0 and self.room > 0)
+        adding = min(usable, self.room)
+        self.add_btn.setEnabled(adding > 0)
+        self.add_btn.setText(
+            f"Add {adding} Step{'' if adding == 1 else 's'}" if adding else "Add Steps"
+        )
         self.set_all.setEnabled(usable > 0)
+        self._checked_changed()
 
     def _set_all(self) -> None:
         usable = [r for r in self.recorded if r.usable]
@@ -385,6 +480,22 @@ class RecordDialog(QDialog):
             with keep_scroll(self.list):
                 self._fill_review(self.picks())
 
+    def checked_rows(self) -> set[int]:
+        return {
+            i
+            for i in range(self.list.topLevelItemCount())
+            if self.list.topLevelItem(i).checkState(CHECK) == Qt.CheckState.Checked
+        }
+
+    def _checked_changed(self) -> None:
+        """The delete button says how many it will take out."""
+        n = len(self.checked_rows())
+        self.delete_btn.setEnabled(n > 0 and self.hooks is None)
+        self.delete_btn.setText(f"Delete {n} Step{'' if n == 1 else 's'}" if n else "Delete Steps")
+
+    def remove_checked(self) -> None:
+        self._remove_rows(self.checked_rows())
+
     def _menu(self, pos) -> None:
         from PySide6.QtWidgets import QMenu
 
@@ -395,7 +506,7 @@ class RecordDialog(QDialog):
             self.list.setCurrentItem(it)
         n = len(self.list.selectedItems())
         menu = QMenu(self)
-        menu.addAction("Remove" if n == 1 else f"Remove {n} Presses", self.remove_selected)
+        menu.addAction("Delete" if n == 1 else f"Delete {n} Steps", self.remove_selected)
         menu.exec(self.list.viewport().mapToGlobal(pos))
 
     def remove_selected(self) -> None:
@@ -403,8 +514,13 @@ class RecordDialog(QDialog):
         timing doesn't shift."""
         if self.hooks is not None:
             return
-        rows = {self.list.indexOfTopLevelItem(it) for it in self.list.selectedItems()}
-        if not rows:
+        self._remove_rows(
+            self.checked_rows()
+            or {self.list.indexOfTopLevelItem(it) for it in self.list.selectedItems()}
+        )
+
+    def _remove_rows(self, rows: set[int]) -> None:
+        if self.hooks is not None or not rows:
             return
         picks = self.picks()
         kept = [picks.get(i, 0) for i in range(len(self.recorded)) if i not in rows]

@@ -6,10 +6,11 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from PySide6.QtCore import QRectF, QSize, Qt
+from PySide6.QtCore import QEvent, QObject, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPen
 from PySide6.QtWidgets import (
     QAbstractButton,
+    QApplication,
     QSizePolicy,
     QStyle,
     QStyledItemDelegate,
@@ -355,6 +356,46 @@ class StatusDelegate(QStyledItemDelegate):
         painter.restore()
 
 
+def header_font(base: QFont) -> QFont:
+    """Column headings: small bold capitals with a little spacing."""
+    f = QFont(base)
+    f.setPointSizeF(max(7.0, base.pointSizeF() - 1.5))
+    f.setBold(True)
+    f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 0.7)
+    f.setCapitalization(QFont.Capitalization.AllUppercase)
+    return f
+
+
+class _HeaderFont(QObject):
+    """Keeps a header's font in step with Settings › Accessibility › Text size. (A
+    font per header, not a style hook, so painting the rows costs nothing extra; and
+    QApplication.setFont(font, "QHeaderView") is ignored once a stylesheet is set.)"""
+
+    WATCH = (QEvent.Type.ApplicationFontChange, QEvent.Type.FontChange, QEvent.Type.Polish)
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802
+        # Also when a parent hands its font down (a table set up later did, quietly).
+        if event.type() in self.WATCH:
+            want = header_font(QApplication.font())
+            if obj.font() != want:
+                obj.setFont(want)
+        return False
+
+
+_HEADER_FONT: _HeaderFont | None = None
+
+
+def caps_header(view) -> None:
+    """Give a tree's or table's column headings the app's small-capitals look."""
+    global _HEADER_FONT
+    h = view.header() if hasattr(view, "header") else view.horizontalHeader()
+    if _HEADER_FONT is None:
+        _HEADER_FONT = _HeaderFont(QApplication.instance())
+    h.setFont(header_font(QApplication.font()))
+    h.removeEventFilter(_HEADER_FONT)
+    h.installEventFilter(_HEADER_FONT)
+
+
 def style_tree(
     tree: QTreeWidget,
     *,
@@ -365,6 +406,8 @@ def style_tree(
     """The app's row look for a tree: the selected row's edge, and optional columns drawn
     as keycaps (binds: "[KB] Z", keys: plain "Left Shift + U") and status dots."""
     tree.setItemDelegateForColumn(0, SelectionEdge(tree))
+    if not tree.isHeaderHidden():
+        caps_header(tree)
     if binds is not None:
         tree.setItemDelegateForColumn(binds, KeycapDelegate(tree, edge=binds == 0))
     if keys is not None:

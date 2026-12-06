@@ -184,18 +184,26 @@ QPushButton#talk:hover { background: #8A63BC; border-color: {accent_light}; }
 QPushButton#talk:pressed { background: {success}; border-color: {success}; color: {background}; }
 
 QCheckBox::indicator, QRadioButton::indicator {
-    width: 16px; height: 16px; border: 1px solid {border}; background: {raised};
+    width: 16px; height: 16px; border: 1px solid {field_border}; background: {raised};
 }
 QCheckBox::indicator { border-radius: 3px; }
 QRadioButton::indicator { border-radius: 8px; }
+QCheckBox::indicator:hover, QRadioButton::indicator:hover { border-color: {accent}; }
 QCheckBox::indicator:checked, QRadioButton::indicator:checked {
     background: {accent}; border-color: {accent};
 }
 QCheckBox::indicator:checked { image: url({images}/check.svg); }
-QListWidget::indicator {
-    width: 16px; height: 16px; border: 1px solid {border}; background: {raised}; border-radius: 3px;
+/* Tick boxes inside lists and tables look like every other tick box. */
+QListWidget::indicator, QTreeView::indicator, QTableView::indicator {
+    width: 16px; height: 16px; border: 1px solid {field_border}; background: {raised};
+    border-radius: 3px;
 }
-QListWidget::indicator:checked { background: {accent}; border-color: {accent}; image: url({images}/check.svg); }
+QListWidget::indicator:hover, QTreeView::indicator:hover, QTableView::indicator:hover {
+    border-color: {accent};
+}
+QListWidget::indicator:checked, QTreeView::indicator:checked, QTableView::indicator:checked {
+    background: {accent}; border-color: {accent}; image: url({images}/check.svg);
+}
 
 /* Lists and trees. A little room inside the rounded border, so a highlighted row
    never covers its corners; single-column lists round the highlight too. */

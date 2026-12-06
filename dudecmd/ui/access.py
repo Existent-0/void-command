@@ -183,16 +183,7 @@ def apply_appearance(app, theme, config: dict) -> None:
     factor = TEXT_SIZES.get(access(config).get("text_size", "normal"), 1.0)
     f = QFont(app.font())
     f.setPointSizeF(t.font_size * factor)
-    app.setFont(f)  # (this clears the per-class fonts, so the header's comes after)
-    # Table and list headings: small bold capitals with a little spacing. A font for the
-    # class costs nothing while painting (a Python style hook ran for every row drawn and
-    # made resizing the window stutter).
-    hf = QFont(f)
-    hf.setPointSizeF(max(7.0, f.pointSizeF() - 1.5))
-    hf.setBold(True)
-    hf.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 0.7)
-    hf.setCapitalization(QFont.Capitalization.AllUppercase)
-    app.setFont(hf, "QHeaderView")
+    app.setFont(f)
     app.setStyleSheet(stylesheet(theme, config))
 
 

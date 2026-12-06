@@ -15,7 +15,10 @@ from dudecmd.store.commands import (
 )
 from dudecmd.system.events import HookEvent
 
-SCAN = {"w": 0x11, "q": 0x10, "lalt": 0x38, "lshift": 0x2A, "space": 0x39, "f": 0x21}
+SCAN = {
+    "w": 0x11, "q": 0x10, "lalt": 0x38, "lshift": 0x2A, "space": 0x39, "f": 0x21,
+    "e": 0x12, "r": 0x13, "g": 0x22,
+}  # fmt: skip
 
 
 def key(name: str, down: bool, t: float) -> HookEvent:
@@ -197,10 +200,13 @@ def test_removing_a_press_keeps_the_timing_of_the_rest():
         ]
     )
     rec = recorder.build(found, [action("forward", "w"), action("q", "q")])
-    assert [r.delay_after_ms for r in rec] == [500, 400, 0]
+    # W was held a full second (a hold); the stray Q was a tap, so the wait after it
+    # runs from when it went down.
+    assert rec[0].hold_ms == 1000 and rec[1].hold_ms is None
+    assert [r.delay_after_ms for r in rec] == [500, 500, 0]
     left = recorder.remove(rec, {1})
     assert [r.press.token for r in left] == ["w", "w"]
-    assert left[0].delay_after_ms == 500 + 100 + 400  # the second W still comes at 2.0 s
+    assert left[0].delay_after_ms == 500 + 500  # the second W still comes at 2.0 s
     last = recorder.remove(left, {1})
     assert len(last) == 1 and last[0].delay_after_ms == 0  # nothing after it now
     assert recorder.remove(last, {0}) == []
@@ -264,3 +270,49 @@ def test_generic_keys_held_down_let_go_of_their_own_key():
         "up f",
         "up q",  # still down at the end: let go then
     ]
+
+
+def test_only_a_long_press_is_a_hold():
+    """Under a second is a tap, however slowly the key came up; a quick key pressed
+    while another is still down doesn't turn it into Hold Down and Let Go."""
+    found = recorder.presses(
+        [
+            key("g", True, 0.0),
+            key("g", False, 0.45),  # a lazy tap
+            key("f", True, 1.0),
+            key("e", True, 1.2),  # pressed before F came up
+            key("e", False, 1.3),
+            key("f", False, 1.5),
+            key("r", True, 2.0),
+            key("r", False, 3.2),  # a real hold
+        ]
+    )
+    rec = recorder.build(
+        found, [action("g", "g"), action("f", "f"), action("e", "e"), action("r", "r")]
+    )
+    assert [r.kind for r in rec] == ["press"] * 4
+    assert [r.hold_ms for r in rec] == [None, None, None, 1200]
+    assert [r.delay_after_ms for r in rec] == [1000, 200, 800, 0]
+
+
+def test_a_hold_down_can_become_a_tap():
+    found = recorder.presses(
+        [
+            key("f", True, 0.0),
+            key("e", True, 0.5),
+            key("e", False, 0.6),
+            key("f", False, 1.5),
+            key("r", True, 2.0),
+            key("r", False, 2.1),
+        ]
+    )
+    rec = recorder.build(found, [action("f", "f"), action("e", "e"), action("r", "r")])
+    assert [r.kind for r in rec] == ["down", "press", "up", "press"]
+    out = recorder.as_tap(rec, 0)
+    assert [(r.press.token, r.kind) for r in out] == [
+        ("f", "press"),
+        ("e", "press"),
+        ("r", "press"),
+    ]
+    # R still comes 2.0 s after F went down.
+    assert sum(r.delay_after_ms for r in out[:2]) == 2000

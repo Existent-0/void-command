@@ -31,7 +31,7 @@ from dudecmd.store.config import TALK_MODES, talk_mode, talk_triggers
 from dudecmd.triggers.joystick import trigger_label
 from dudecmd.ui.widgets import metrics
 from dudecmd.ui.widgets.common import PALETTE, LevelMeter, label
-from dudecmd.ui.widgets.rows import TableRow, set_icon
+from dudecmd.ui.widgets.rows import TableRow, caps_header, set_icon
 
 COLUMN_SAMPLES = {"Time": "00:00:00", "Match %": "100%", "First Key": "1000 ms"}
 COLUMNS = ["Time", "Heard", "Matched", "Match %", "Understood In", "First Key", "Result"]
@@ -359,6 +359,7 @@ class TestTab(QWidget):
         self.table.setItemDelegate(TableRow(self.table))
         self.table.setItemDelegateForColumn(0, TableRow(self.table, edge=True))
         self.table.setHorizontalHeaderLabels(COLUMNS)
+        caps_header(self.table)
         for i, name in enumerate(COLUMNS):
             self.table.horizontalHeaderItem(i).setToolTip(COLUMN_TIPS[name])
         self.table.verticalHeader().setVisible(False)
@@ -380,6 +381,7 @@ class TestTab(QWidget):
         self.detail.setItemDelegate(TableRow(self.detail))
         self.detail.setItemDelegateForColumn(0, TableRow(self.detail, edge=True))
         self.detail.setHorizontalHeaderLabels(["When", "What Happened"])
+        caps_header(self.detail)
         self.detail.verticalHeader().setVisible(False)
         self.detail.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.detail.setColumnWidth(0, self.detail.fontMetrics().horizontalAdvance("10,000 ms") + 40)

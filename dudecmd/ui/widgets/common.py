@@ -468,3 +468,33 @@ def coins_icon(size: int = 18) -> QIcon:
     p.end()
     pm.setDevicePixelRatio(scale)
     return QIcon(pm)
+
+
+class keep_scroll:  # noqa: N801 - used like a function: `with keep_scroll(view):`
+    """Refill a list without losing your place: the scroll position (both ways) is put
+    back after the list is rebuilt, and again once Qt has laid it out. Every list that
+    is cleared and filled again while someone is working in it goes through this
+    (docs/DESIGN.md, Layout)."""
+
+    def __init__(self, view) -> None:
+        self.view = view
+
+    def __enter__(self):
+        self.v = self.view.verticalScrollBar().value()
+        self.h = self.view.horizontalScrollBar().value()
+        return self
+
+    def __exit__(self, *_exc) -> None:
+        from PySide6.QtCore import QTimer
+
+        view, v, h = self.view, self.v, self.h
+
+        def put_back() -> None:
+            view.verticalScrollBar().setValue(v)
+            view.horizontalScrollBar().setValue(h)
+            cur = view.currentIndex()
+            if cur.isValid():  # ...unless the picked row would be off screen
+                view.scrollTo(cur, view.ScrollHint.EnsureVisible)
+
+        put_back()
+        QTimer.singleShot(0, view, put_back)  # after the new rows are laid out

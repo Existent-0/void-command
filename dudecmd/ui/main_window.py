@@ -231,7 +231,7 @@ class MainWindow(QMainWindow):
             key="message_overlay",
         )
         self.message_overlay.arranged.connect(
-            lambda: self._message("Message overlay position saved.")
+            lambda: self._message("Custom Messages position saved.")
         )
         bridge.seq_message.connect(self._seq_message)
         bridge.state.connect(self.overlay.set_state)

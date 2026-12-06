@@ -138,6 +138,8 @@ def test_coach_tips_close_from_a_corner_menu(service, qapp):  # noqa: F811
 
 
 def test_settings_pages_hold_the_right_settings(service, qapp):  # noqa: F811
+    from PySide6.QtWidgets import QPushButton
+
     from dudecmd.ui.settings import SettingsDialog
     from dudecmd.ui.widgets.settings_rows import Switch
 
@@ -156,7 +158,12 @@ def test_settings_pages_hold_the_right_settings(service, qapp):  # noqa: F811
 
     assert {"Push-to-Talk", "Open Mic", "Recognition", "Voice Abort"} <= groups("Voice")
     assert {"Microphone", "Audio Output", "Reply voice", "Miss volume"} <= names("Sound")
-    assert {"Abort keys", "Mute key", "Arrange overlay key", "Game folders"} <= names("General")
+    assert {"Abort keys", "Mute keys", "Game folders"} <= names("General")
+    assert "Keep running in system tray when closed" in names("General")
+    assert "Automatic updates" in names("General")
+    assert "Arrange overlay key" in names("Overlay") and "Arrange overlay key" not in names(
+        "General"
+    )
     assert {
         "Only execute commands while game is in focus",
         "Allow overlapping commands",
@@ -165,7 +172,10 @@ def test_settings_pages_hold_the_right_settings(service, qapp):  # noqa: F811
         "Confirmation phrase",
         "Hold time",
     } <= names("Commands")
-    assert groups("Overlay") == {"General", "Appearance", "Sequence Messages"}
+    assert groups("Overlay") == {"Command Overlay", "", "Custom Messages"}
+    assert "Arrange Custom Messages…" in {
+        b.text() for r, _w in d._rows["Overlay"] for b in r.findChildren(QPushButton)
+    }
     assert "Confirm risky commands" not in names("Accessibility")
     # Push-to-talk keys are only on the Voice page now.
     assert "Push-to-talk keys" in names("Voice") and "Push-to-talk keys" not in names("General")

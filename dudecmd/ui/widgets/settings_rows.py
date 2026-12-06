@@ -108,33 +108,43 @@ class SettingRow(QFrame):
         below: QWidget | None = None,
         opens: Callable[[], None] | None = None,
         keywords: str = "",
+        parent: QWidget | None = None,
     ) -> None:
-        super().__init__()
+        super().__init__(parent)
         self.setObjectName("settingRow")
         self.name = name
         self.keywords = keywords
         self._opens = opens
+        # Every piece is placed inside the row before it's shown or hidden. A label shown
+        # while it has no parent counts as a window of its own: Windows makes a real one
+        # and throws it away, about 30 ms a row (Settings took seconds to open).
         outer = QVBoxLayout(self)
         outer.setContentsMargins(*ROW_MARGINS)
         outer.setSpacing(8)
+        has_line = bool(name or controls or opens is not None)
         line = QHBoxLayout()
         line.setSpacing(10)
+        if has_line:
+            outer.addLayout(line)
         text = QVBoxLayout()
         text.setSpacing(2)
+        line.addLayout(text, 1)
         self.name_label = label(name, "rowName", wrap=True)
-        text.addWidget(self.name_label)
+        self.name_label.setParent(self)
         self.hint_label = label("", "rowHint", wrap=True)
+        self.hint_label.setParent(self)
+        text.addWidget(self.name_label)
         if isinstance(hint, QWidget):
             text.addWidget(hint, 0, Qt.AlignmentFlag.AlignLeft)
+        text.addWidget(self.hint_label)
+        if isinstance(hint, QWidget):
             self.hint_label.setVisible(False)
         else:
             self.set_hint(hint)
-        text.addWidget(self.hint_label)
-        line.addLayout(text, 1)
         for c in controls:
             line.addWidget(c, 0, Qt.AlignmentFlag.AlignVCenter)
         if opens is not None:
-            self.chevron = QPushButton("›")
+            self.chevron = QPushButton("›", self)
             self.chevron.setObjectName("rowChevron")
             self.chevron.setAccessibleName(f"Open {name}")
             self.chevron.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -146,11 +156,8 @@ class SettingRow(QFrame):
             if not first.accessibleName():
                 first.setAccessibleName(name)
             self.name_label.setBuddy(first)
-        if name or controls or opens is not None:
-            outer.addLayout(line)
-        else:  # just the widget below: no empty line above it
+        if not has_line:  # just the widget below: no empty line above it
             self.name_label.setVisible(False)
-            self.hint_label.setParent(None)
             self.hint_label.setVisible(False)
         if below is not None:
             outer.addWidget(below)
@@ -175,17 +182,19 @@ class SettingRow(QFrame):
 class SettingsGroup(QWidget):
     """A heading over a soft box of rows, with hairlines between them."""
 
-    def __init__(self, title: str = "") -> None:
-        super().__init__()
+    def __init__(self, title: str = "", parent: QWidget | None = None) -> None:
+        # Made inside its page, never on its own: a widget with no parent is styled as a
+        # window of its own, which is slow.
+        super().__init__(parent)
         self.setObjectName("settingsGroupBox")
         self.title = title
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(6)
         self.heading = label(title, "groupTitle")
-        self.heading.setVisible(bool(title))
         lay.addWidget(self.heading)
-        self.box = QFrame()
+        self.heading.setVisible(bool(title))
+        self.box = QFrame(self)
         self.box.setObjectName("settingsGroup")
         self._rows = QVBoxLayout(self.box)
         self._rows.setContentsMargins(1, 1, 1, 1)
@@ -205,7 +214,7 @@ class SettingsGroup(QWidget):
         return row
 
     def row(self, *args, **kw) -> SettingRow:
-        return self.add(SettingRow(*args, **kw))
+        return self.add(SettingRow(*args, parent=self.box, **kw))
 
     def note(self, widget: QWidget) -> QWidget:
         """A line under the box (a warning, say)."""

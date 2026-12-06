@@ -12,8 +12,8 @@ from dudecmd.ui.widgets.common import label
 
 SETTINGS_PAGES = {
     "General": "tray, start with Windows, start when I log in, updates, what's new, game "
-    "folder, LIVE, PTU, refresh binds, keybinds, hotkeys, abort key, mute key, arrange "
-    "overlay key, files, folders, logs",
+    "folder, LIVE, PTU, refresh binds, keybinds, hotkeys, abort key, mute keys, files, "
+    "folders, logs, system tray, automatic updates",
     "Voice": "push-to-talk, open mic, voice activated, voice activation, hands free, "
     "wake phrase, hotword, skip key, skip the wake phrase, always listening, discord, "
     "push to mute, toggle to talk, press to talk, press once, stop on silence, "
@@ -27,7 +27,8 @@ SETTINGS_PAGES = {
     "risky commands, confirm, confirmation phrase, self destruct, default timings, hold "
     "time, wait, pause",
     "Overlay": "on-screen overlay, transcription, text size, colour, background, display "
-    "time, position, arrange, large and clear, message overlay",
+    "time, position, arrange, large and clear, arrange overlay key, command overlay, "
+    "custom messages, message overlay",
     "Accessibility": "accessibility, "
     "patient listening, stutter, repeated words, voice control, repeat that, release, "
     "let go, scale, zoom, text size, high contrast, bigger buttons, "

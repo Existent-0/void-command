@@ -13,6 +13,7 @@ Timing rules:
 * A mouse step (Click At, Slide) goes to the fixed points it was made with; see mouse.py.
 * A "hold down" step keeps its key down while the next steps run, until a "let go" step
   for the same action, or the end of the sequence (or an abort), lets go.
+* A generic step presses its key as it is, a plain tap or hold with no keybind behind it.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from dudecmd.input.base import InputSender
 from dudecmd.input.player import ABORTED, GUARD_FAILED, OK, play, precise_sleep
 from dudecmd.store.commands import (
     ACTION_STEP,
+    GENERIC,
     HOLD_DOWN,
     LET_GO,
     MAX_RUNTIME_MS,
@@ -108,7 +110,7 @@ def plan_sequence(
     modes: dict,
     timing: TimingSettings | None = None,
 ) -> SequencePlan:
-    from dudecmd.pipeline import choose_bind
+    from dudecmd.pipeline import bind_from_key, choose_bind, key_label
 
     timing = timing or TimingSettings()
     out: list[PlannedStep] = []
@@ -126,20 +128,27 @@ def plan_sequence(
 
             out.append(PlannedStep(i, step, describe(step)))
             continue
-        action = actions.get(step.action_id or "")
-        if action is None:
-            out.append(PlannedStep(i, step, step.action_id or "?", problem="action not found"))
-            continue
-        bind = choose_bind(action, step.bind_choice, timing.prefer_device)
-        if bind is None:
-            out.append(PlannedStep(i, step, action.label, problem="no keyboard or mouse bind"))
-            continue
+        if step.action_id == GENERIC:
+            label = f"Press {key_label(step.bind_choice)}"
+            bind = bind_from_key(step.bind_choice)
+            if bind is None:
+                out.append(PlannedStep(i, step, label, problem="no key to press"))
+                continue
+        else:
+            action = actions.get(step.action_id or "")
+            if action is None:
+                out.append(PlannedStep(i, step, step.action_id or "?", problem="action not found"))
+                continue
+            label = action.label
+            bind = choose_bind(action, step.bind_choice, timing.prefer_device)
+            if bind is None:
+                out.append(PlannedStep(i, step, label, problem="no keyboard or mouse bind"))
+                continue
         try:
             plan = build_plan(bind, modes, timing, hold_ms=step.hold_ms)
         except UnsupportedBind as exc:
-            out.append(PlannedStep(i, step, action.label, problem=str(exc)))
+            out.append(PlannedStep(i, step, label, problem=str(exc)))
             continue
-        label = action.label
         if step.held == HOLD_DOWN:
             label = f"Hold Down: {label}"
         elif step.held == LET_GO:
@@ -215,6 +224,13 @@ def run_sequence(
     return result
 
 
+def _held_id(step: SequenceStep) -> str:
+    """Which "hold down" a "let go" step ends: the action, or for a generic step its key."""
+    if step.action_id == GENERIC:
+        return f"{GENERIC}:{step.bind_choice or ''}"
+    return step.action_id or ""
+
+
 def _run_steps(
     sp, sender, result, held, kept, guard, abort, sleep, clock, deadline, on_step, rng, on_message
 ) -> None:
@@ -247,11 +263,11 @@ def _run_steps(
 
             r, keys = press_and_keep(ps.plan, sender, guard=guard, abort=abort)
             if keys:
-                kept.setdefault(ps.step.action_id or "", []).extend(keys)
+                kept.setdefault(_held_id(ps.step), []).extend(keys)
             held.update(r.skipped_held)
             status, reason = r.status, r.reason
         elif ps.step.held == LET_GO:
-            for k in reversed(kept.pop(ps.step.action_id or "", [])):
+            for k in reversed(kept.pop(_held_id(ps.step), [])):
                 sender.release(k)
             status, reason = OK, ""
         else:

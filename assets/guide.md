@@ -95,12 +95,12 @@ A sequence presses several actions in order from one command. For example, "atta
 - Click **New Sequence**, give it a name and a command, then use **Add Action** to add steps, or **Record** to press the keys yourself.
 - **Add Sequence** can be used to combine multiple sequences into a new sequence. Tick the ones you want and their steps are copied in, added in the order selected. Each ticked row shows where it goes ("added 1st"). It's a copy: changing the original later doesn't change this one.
 - **Add Wait** adds a pause between steps.
-- **Add Message** shows a line on the overlay when the sequence reaches it, like "Reload missiles". A window opens to write it and pick an icon and a colour, with a preview, and choose whether it shows on the main overlay or on a message overlay of its own (see **Overlay** below). A message presses nothing and takes no time. To change one later, double-click it, click **Edit Message…**, or change it right under the step list.
+- **Add Message** shows a line on the overlay when the sequence reaches it, like "Reload missiles". A window opens to write it and pick an icon and a colour, with a preview, and choose whether it shows on the **Command Overlay** or on **Custom Messages**, a box of its own (see **Overlay** below). A message presses nothing and takes no time. To change one later, double-click it, click **Edit Message…**, or change it right under the step list.
 - **Record** also keeps your left clicks and drags at the spot on screen where you made them, for menus and sliders in the game. A click becomes a **Click At** step and a drag becomes a **Slide**, which holds the left button, moves along X first, then along Y, never both at once, and lets go. Hold a key while you click or press others, like F to interact, and it records as a **Hold Down** step and a **Let Go** step, so it stays held for everything in between. Select a mouse step to fine-tune its X and Y. Void Command never looks at the screen: a mouse step goes to the same spot every time, so keep the game's window, resolution and monitor layout the same. Turn off **Record left clicks and drags at their spot on screen** to record a left click as the game action on your left mouse button instead, like firing. A sequence can have up to 10 mouse steps, each with at least 150 ms before the next step. On Linux, mouse steps only work on an X11 desktop.
 - Click a step to see its settings, with **Move Up**, **Move Down**, **Duplicate** and **Remove** right above them. Right-clicking a step gives you the same. You can also drag steps to reorder them.
 - **Set All Timings** changes every step at once: how long each key is held, the wait after each one, and how long Wait steps last. Only what you tick changes.
 - Select a step to change how long its key is held and how long Void Command waits before the next step. Any step can hold its key for up to 30 seconds, even one that's normally a quick tap, so you can hold forward to fly for a while. New steps start with the times from **Settings › Commands › Default timings**.
-- **Record** turns the keys you press into steps. Press **Start Recording**, press your keys the way you would in the game (you can switch to Star Citizen while it records), then come back and press **Stop Recording**. Each key becomes a step for the action it's bound to, held as long as you held it, with the pause you left before the next key. Where one key does several things in the game, pick the one you meant. Keys show up in the list as you press them. Keys that aren't bound to anything are skipped. Once you stop, you can change how long each key is held and the wait after it right there, one at a time or all at once with **Set All Timings**.
+- **Record** turns the keys you press into steps. Press **Start Recording**, press your keys the way you would in the game (you can switch to Star Citizen while it records), then come back and press **Stop Recording**. Each key becomes a step for the action it's bound to, held as long as you held it, with the pause you left before the next key. Where one key does several things in the game, pick the one you meant. Keys show up in the list as you press them. Pick **Generic Key** for a key that isn't a keybind, like Enter in a menu or a number key: it's pressed as it is. Keys that aren't bound to anything start as **Leave Out**. Once you stop, you can change how long each key is held and the wait after it right there, one at a time or all at once with **Set All Timings**.
 - Right-click a sequence in the list to enable, disable, duplicate, export or delete it. Select several with Ctrl or Shift to do the same to all of them at once.
 
 To try a sequence out, say its command in the game, or on the Diagnostics page with Test Mode on.
@@ -155,10 +155,10 @@ Settings has six pages. Each setting has its name on the left and its switch or 
 
 ### General
 
-- **Keep running when closed** keeps Void Command in the tray, still listening, when you close the window. **Start with Windows** starts it when you log in.
-- **Check for updates** looks for a new version when Void Command starts; **Check Now** looks straight away. **Show what's new** shows the changes after an update.
+- **Keep running in system tray when closed** keeps Void Command in the tray, still listening, when you close the window. **Start with Windows** starts it when you log in.
+- **Automatic updates** looks for a new version when Void Command starts; **Check Now** looks straight away. **Show what's new** shows the changes after an update.
 - **Star Citizen:** **Game folders** is where you add your LIVE folder (the one with Data.p4k), plus PTU if you play it. **Active install** is the one your keybinds are read from. They refresh on their own when you change them in the game, or click **Refresh Binds**.
-- **Hotkeys:** **Abort keys** stop a running sequence or long hold straight away and let go of its keys. **Mute key** switches voice commands off until you press it again. **Arrange overlay key** shows the overlay so you can move and resize it, even in the middle of a game.
+- **Hotkeys:** **Abort keys** stop a running sequence or long hold straight away and let go of its keys. **Mute keys** switch voice commands off until you press one again; add as many as you like.
 - **Open folder** opens your command sets, settings or logs.
 
 ### Voice
@@ -234,18 +234,18 @@ When an action has both a keyboard and a mouse bind, Void Command uses the keybo
 
 ### Overlay
 
-The overlay is a small box over the game showing what you said and whether it worked. Turn it on in **Settings › Overlay**.
+The **Command Overlay** is a small box over the game showing what you said and whether it worked. Turn it on in **Settings › Overlay**.
 
 - It appears the moment you hold push-to-talk, with a live microphone level so you can see it hearing you.
 - Then it shows what was heard and the command it matched. A **green** edge means the command ran, **amber** means it didn't catch what you said, and **red** means it heard you but couldn't run it, for example because the action has no keybind.
 - It stays up for as long as you choose (four seconds to start with), then fades out in under a second.
 - Clicks go straight through it to the game, and it never takes focus, so your keys keep reaching Star Citizen.
 
-To move it, press your **Arrange overlay key** or click **Arrange Overlay…** in Settings. Drag the box to move it, and drag any edge or corner to resize it. The toolbar underneath sets the text size, text colour, background strength and how long it stays up. Press **Done**, Esc or the key again to save.
+To move it, press your **Arrange overlay key** or click **Arrange Overlay…** in **Settings › Overlay**, where you can also set that key. Drag the box to move it, and drag any edge or corner to resize it. The toolbar underneath sets the text size, text colour, background strength and how long it stays up. Press **Done**, Esc or the key again to save.
 
 **Large and Clear** sets big text, a solid background and a longer stay in one click.
 
-A sequence's **Add Message** steps show on this overlay, even with it turned off. Or pick **Message Overlay** for a step to use a second box with its own place, size, text size, background and stay time. Click **Arrange Message Overlay…** in **Settings › Overlay** to set it up. On the main overlay, a message stays up its full time, even when the sequence finishes first.
+**Custom Messages** are the lines your sequences show with **Add Message** steps. They show on the Command Overlay, even with it turned off, or pick **Custom Messages** for a step to use a second box with its own place, size, text size, background and stay time. Click **Arrange Custom Messages…** in **Settings › Overlay** to set it up. On the main overlay, a message stays up its full time, even when the sequence finishes first.
 
 Star Citizen needs to be in Borderless or Windowed mode for the overlay to show on top. In exclusive Fullscreen the game hides it.
 

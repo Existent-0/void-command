@@ -10,6 +10,10 @@ Two more kinds of step come out of a recording:
   a "hold down" step where it went down and a "let go" step where it came up.
 * With mouse spots on, a left click becomes a Click At step where it was clicked, and a
   left-button drag becomes a Slide from where it went down to where it came up.
+
+Any key can also be kept as a generic key: it presses that key as it is, whatever it's
+bound to (Enter in a menu, a number key). A key with no keybind is left out unless it's
+made generic.
 """
 
 from __future__ import annotations
@@ -22,6 +26,7 @@ from dudecmd.input.keymap import token_for_scan
 from dudecmd.store.commands import (
     ACTION_STEP,
     CLICK_STEP,
+    GENERIC,
     HOLD_DOWN,
     LET_GO,
     MAX_HOLD_MS,
@@ -173,6 +178,13 @@ class Recorded:
     overlapped: bool = False  # the next key went down before this one came up
     kind: str = PRESS  # PRESS | HOLD_DOWN | LET_GO | CLICK_STEP | SLIDE_STEP
     partner: Recorded | None = field(default=None, repr=False)  # the other half of a hold
+    generic: bool = False  # press the key as it is, not an action bound to it
+
+    @property
+    def is_generic(self) -> bool:
+        if self.kind == LET_GO and self.partner is not None:
+            return self.partner.generic
+        return self.generic
 
     @property
     def usable(self) -> bool:
@@ -180,7 +192,7 @@ class Recorded:
             return True
         if self.kind == LET_GO and self.partner is not None:
             return self.partner.usable
-        return bool(self.choices)
+        return self.generic or bool(self.choices)
 
     @property
     def is_mouse(self) -> bool:
@@ -244,12 +256,12 @@ def build(
 
 def to_steps(recorded: list[Recorded], picks: dict[int, int] | None = None) -> list[SequenceStep]:
     """Steps for the usable rows. ``picks`` maps row -> chosen index in its choices (a
-    "let go" row follows the pick of its "hold down" row).
+    "let go" row follows the pick of its "hold down" row). A generic row presses its key.
 
     A row with no bound action is skipped, and its pause is added to the step before it
     so the timing of the rest stays the same.
     """
-    from dudecmd.pipeline import bind_key
+    from dudecmd.pipeline import bind_key, key_choice
 
     picks = picks or {}
     row_of = {id(r): i for i, r in enumerate(recorded)}
@@ -265,15 +277,19 @@ def to_steps(recorded: list[Recorded], picks: dict[int, int] | None = None) -> l
             st.delay_after_ms = max(MIN_MOUSE_GAP_MS, r.delay_after_ms)
             steps.append(st)
             continue
-        pick_row = i
-        if r.kind == LET_GO and r.partner is not None:
-            pick_row = row_of.get(id(r.partner), i)
-        action, bind = r.choices[min(picks.get(pick_row, 0), len(r.choices) - 1)]
+        if r.is_generic:
+            action_id, choice = GENERIC, key_choice(r.press.token, r.press.modifiers)
+        else:
+            pick_row = i
+            if r.kind == LET_GO and r.partner is not None:
+                pick_row = row_of.get(id(r.partner), i)
+            action, bind = r.choices[min(picks.get(pick_row, 0), len(r.choices) - 1)]
+            action_id, choice = action.id, bind_key(bind)
         steps.append(
             SequenceStep(
                 ACTION_STEP,
-                action.id,
-                bind_key(bind),
+                action_id,
+                choice,
                 r.hold_ms if r.kind == PRESS else None,
                 r.delay_after_ms,
                 held=r.kind if r.kind in (HOLD_DOWN, LET_GO) else "",

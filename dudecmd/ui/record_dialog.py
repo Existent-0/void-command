@@ -5,7 +5,8 @@ with the pause before your next press. Where one key does several things in Star
 pick which one you meant. Timings can be fine-tuned in the editor afterwards.
 
 Left clicks and drags are kept at the spot you made them (Click At and Slide steps), and a
-key held while other things happen becomes a Hold Down step and a Let Go step.
+key held while other things happen becomes a Hold Down step and a Let Go step. Any key can
+be a Generic Key instead: pressed as it is, whatever it's bound to.
 """
 
 from __future__ import annotations
@@ -32,7 +33,7 @@ from dudecmd.service import VoiceService
 from dudecmd.store.commands import CLICK_STEP, HOLD_DOWN, LET_GO, MIN_MOUSE_GAP_MS
 from dudecmd.system.events import HookEvent, SystemProblem
 from dudecmd.ui.timings import SetAllDialog, hold_box, pause_box
-from dudecmd.ui.widgets.common import PALETTE, label, row
+from dudecmd.ui.widgets.common import PALETTE, keep_scroll, label, row
 from dudecmd.ui.widgets.rows import set_icon, style_tree
 
 INTRO = (
@@ -50,6 +51,9 @@ LINUX_MOUSE_NOTE = (
     "had much testing there. It may not work."
 )
 AFTER = "Change any time below, or right-click a row you didn't mean to record."
+GENERIC_TEXT = "Generic Key"
+GENERIC_PICK = -1  # combo data: press the key as it is
+LEAVE_OUT = -2  # combo data: a key with no keybind, not made generic
 OVERLAP_NOTE = (
     "Keys you held down together will be pressed one after the other, since steps run in order."
 )
@@ -156,9 +160,49 @@ class RecordDialog(QDialog):
     def _action_text(r: recorder.Recorded) -> str:
         if r.is_mouse:
             return describe(r.mouse_step())
+        if r.is_generic:
+            return f"Let go of {r.press.name}" if r.kind == LET_GO else GENERIC_TEXT
         if r.kind == LET_GO and r.partner is not None and r.partner.choices:
             return f"Let go of {r.partner.choices[0][0].label}"
         return r.choices[0][0].label if r.usable else "Not bound in Star Citizen"
+
+    @staticmethod
+    def _let_go_name(r: recorder.Recorded, combo: QComboBox) -> str:
+        return r.press.name if r.generic else combo.currentText()
+
+    def _pick_box(self, r: recorder.Recorded, pick: int) -> QComboBox:
+        """What a key does: one of the actions bound to it, or the key as it is (Generic
+        Key). A key with no keybind starts as Leave Out."""
+        combo = QComboBox()
+        if not r.choices:
+            combo.addItem("Leave Out", LEAVE_OUT)
+        for n, (action, _bind) in enumerate(r.choices):
+            combo.addItem(action.label, n)
+            combo.setItemData(combo.count() - 1, action.category, Qt.ItemDataRole.ToolTipRole)
+        combo.addItem(GENERIC_TEXT, GENERIC_PICK)
+        combo.setItemData(
+            combo.count() - 1,
+            f"Presses {r.press.name} as it is, whatever it's bound to",
+            Qt.ItemDataRole.ToolTipRole,
+        )
+        at = combo.findData(GENERIC_PICK) if r.generic else combo.findData(pick)
+        combo.setCurrentIndex(max(0, at))
+        combo.setAccessibleName(f"What {r.press.name} does")
+        combo.currentIndexChanged.connect(lambda _i, r=r, c=combo: self._picked(r, c))
+        return combo
+
+    def _picked(self, r: recorder.Recorded, combo: QComboBox) -> None:
+        was_usable = r.usable
+        r.generic = combo.currentData() == GENERIC_PICK
+        if r.kind == HOLD_DOWN and r.usable:
+            self._let_go_text(r, self._let_go_name(r, combo))
+        if r.usable != was_usable:
+            # Its timing boxes come and go with it; rebuilt once the list has settled.
+            QTimer.singleShot(0, self._refill)
+
+    def _refill(self) -> None:
+        with keep_scroll(self.list):
+            self._fill_review(self.picks())
 
     def _let_go_text(self, down: recorder.Recorded, action: str) -> None:
         if down.partner in self.recorded:
@@ -282,44 +326,39 @@ class RecordDialog(QDialog):
                     pause.setMinimum(MIN_MOUSE_GAP_MS)
                 pause.valueChanged.connect(lambda v, r=r: setattr(r, "delay_after_ms", v))
                 self.list.setItemWidget(it, 2, pause)
-            if r.usable and (r.is_mouse or r.kind == LET_GO):
+            if r.is_mouse or r.kind == LET_GO:
                 it.setText(1, "lets go" if r.kind == LET_GO else "")
-                it.setText(3, self._action_text(r))
+                it.setText(3, self._action_text(r) if r.usable else "Left out with its key")
                 if pause is not None:
                     it.setSizeHint(1, QSize(0, pause.sizeHint().height() + 8))
-            elif r.usable:
+                if not r.usable:
+                    for col in range(4):
+                        it.setForeground(col, _color(muted))
+            else:
+                hold = None
                 if r.kind == HOLD_DOWN:
                     it.setText(1, "holds down")
-                    hold = None
-                else:
+                elif r.usable:
                     hold = hold_box(r.hold_ms)
                     hold.valueChanged.connect(lambda v, r=r: setattr(r, "hold_ms", v or None))
                     self.list.setItemWidget(it, 1, hold)
-                combo = QComboBox()
-                for action, _bind in r.choices:
-                    combo.addItem(action.label, action.id)
-                    combo.setItemData(
-                        combo.count() - 1, action.category, Qt.ItemDataRole.ToolTipRole
-                    )
-                combo.setCurrentIndex(min(picks.get(i, 0), combo.count() - 1))
+                else:
+                    it.setText(1, _seconds(r.press.held_ms) if r.hold_ms else "tap")
+                    it.setText(2, "" if i == last else _seconds(r.delay_after_ms))
+                combo = self._pick_box(r, picks.get(i, 0))
                 self.list.setItemWidget(it, 3, combo)
-                if r.kind == HOLD_DOWN:  # its Let Go row names the same action
-                    combo.currentTextChanged.connect(lambda text, r=r: self._let_go_text(r, text))
+                if not r.usable:  # left out: greyed, so the steps that stay stand out
+                    for col in range(3):
+                        it.setForeground(col, _color(muted))
                 # Tall enough for its boxes, so bigger text never clips them.
                 boxes = [w for w in (hold, pause, combo) if w is not None]
                 tall = max(w.sizeHint().height() for w in boxes) + 8
                 it.setSizeHint(1, QSize(0, tall))
-            else:
-                it.setText(1, _seconds(r.press.held_ms) if r.hold_ms else "tap")
-                it.setText(2, "" if i == last else _seconds(r.delay_after_ms))
-                it.setText(3, "Not bound in Star Citizen, so it's left out")
-                for col in range(4):
-                    it.setForeground(col, _color(muted))
         for r in self.recorded:
-            if r.kind == HOLD_DOWN and r.partner is not None:
+            if r.kind == HOLD_DOWN and r.partner is not None and r.usable:
                 combo = self.list.itemWidget(self.list.topLevelItem(self.recorded.index(r)), 3)
                 if isinstance(combo, QComboBox):
-                    self._let_go_text(r, combo.currentText())
+                    self._let_go_text(r, self._let_go_name(r, combo))
         usable = sum(r.usable for r in self.recorded)
         notes = []
         if not self.recorded:
@@ -343,7 +382,8 @@ class RecordDialog(QDialog):
         dlg = SetAllDialog(self, hold=usable[0].hold_ms or 0, pause=usable[0].delay_after_ms)
         if dlg.exec() == QDialog.DialogCode.Accepted:
             dlg.timings().apply(usable)
-            self._fill_review(self.picks())
+            with keep_scroll(self.list):
+                self._fill_review(self.picks())
 
     def _menu(self, pos) -> None:
         from PySide6.QtWidgets import QMenu
@@ -369,14 +409,21 @@ class RecordDialog(QDialog):
         picks = self.picks()
         kept = [picks.get(i, 0) for i in range(len(self.recorded)) if i not in rows]
         self.recorded = recorder.remove(self.recorded, rows)
-        self._fill_review(dict(enumerate(kept)))
+        with keep_scroll(self.list):
+            self._fill_review(dict(enumerate(kept)))
+            # The row that took the removed one's place is picked, so Remove can go again.
+            if self.list.topLevelItemCount():
+                at = min(min(rows), self.list.topLevelItemCount() - 1)
+                self.list.setCurrentItem(self.list.topLevelItem(at))
 
     def picks(self) -> dict[int, int]:
+        """Row -> which of its actions is picked (generic and left-out rows have none)."""
         out = {}
         for i in range(self.list.topLevelItemCount()):
             combo = self.list.itemWidget(self.list.topLevelItem(i), 3)
-            if isinstance(combo, QComboBox):
-                out[i] = combo.currentIndex()
+            if isinstance(combo, QComboBox) and isinstance(combo.currentData(), int):
+                if combo.currentData() >= 0:
+                    out[i] = combo.currentData()
         return out
 
     def steps(self):

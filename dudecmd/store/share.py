@@ -11,7 +11,7 @@ import copy
 from dataclasses import dataclass, field
 
 from dudecmd.matching.conflicts import check_phrases
-from dudecmd.store.commands import ACTION_STEP, CommandSet, Sequence, SequenceStep
+from dudecmd.store.commands import ACTION_STEP, GENERIC, CommandSet, Sequence, SequenceStep
 
 FORMAT = "void-command-sequences"
 VERSION = 1
@@ -32,7 +32,7 @@ def export_sequences(sequences: list[Sequence], labels: dict[str, str] | None = 
             d = st.to_json()
             d.pop("bind_choice", None)
             steps.append(d)
-            if st.type == ACTION_STEP and st.action_id:
+            if st.type == ACTION_STEP and st.action_id and st.action_id != GENERIC:
                 names[st.action_id] = labels.get(st.action_id, st.action_id)
         item = {"name": seq.name, "phrases": list(seq.phrases), "steps": steps}
         if seq.reply == "silent":  # a sound file path wouldn't exist on their PC
@@ -51,7 +51,7 @@ class ImportResult:
         seen: dict[str, None] = {}
         for seq in self.added:
             for st in seq.steps:
-                if st.type == ACTION_STEP and st.action_id:
+                if st.type == ACTION_STEP and st.action_id and st.action_id != GENERIC:
                     seen.setdefault(st.action_id)
         return list(seen)
 

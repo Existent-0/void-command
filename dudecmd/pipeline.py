@@ -79,6 +79,29 @@ def bind_key(b: Bind) -> str:
     return f"{b.device}:{'+'.join([*b.modifiers, b.input])}"
 
 
+def key_choice(token: str, modifiers=()) -> str:
+    """The bind_choice of a generic step that presses ``token`` with ``modifiers``."""
+    device = MOUSE if token.startswith(("mouse", "mwheel")) else KEYBOARD
+    return f"{device}:{'+'.join([*modifiers, token])}"
+
+
+def bind_from_key(choice: str | None) -> Bind | None:
+    """The bind a generic step presses, from its bind_choice ("keyboard:lalt+q")."""
+    device, _, keys = (choice or "").partition(":")
+    parts = [k for k in keys.split("+") if k]
+    if device not in (KEYBOARD, MOUSE) or not parts:
+        return None
+    return Bind(device, 1, parts[-1], parts[:-1])
+
+
+def key_label(choice: str | None) -> str:
+    """What a generic step's key is called on screen: "Left Alt + Q"."""
+    from dudecmd.triggers.joystick import trigger_label
+
+    _device, _, keys = (choice or "").partition(":")
+    return trigger_label(keys) if keys else "?"
+
+
 def voice_binds(action: Action, prefer: str = KEYBOARD) -> list[Bind]:
     """The binds voice can press, your preferred device first (keyboard unless you chose
     mouse in Preferences), each in the game's order."""

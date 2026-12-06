@@ -37,12 +37,13 @@ from PySide6.QtWidgets import (
 from dudecmd import system
 from dudecmd.input.activation import CONTINUOUS, HOLD, TAP, TimingSettings
 from dudecmd.matching.conflicts import check_phrases, short_word_warning
-from dudecmd.pipeline import bind_key
+from dudecmd.pipeline import bind_key, key_label
 from dudecmd.sequences.runner import PlannedStep, plan_sequence
 from dudecmd.service import VoiceService
 from dudecmd.store.commands import (
     ACTION_STEP,
     CLICK_STEP,
+    GENERIC,
     MAIN_OVERLAY,
     MAX_ACTIONS,
     MAX_MESSAGE_LEN,
@@ -70,6 +71,7 @@ from dudecmd.ui.widgets.common import (
     empty_hint,
     field_label,
     hline,
+    keep_scroll,
     label,
     row,
 )
@@ -118,7 +120,7 @@ def step_text(ps: PlannedStep | None, step: SequenceStep, number: int, label_: s
         shown = f"{step.icon} {step.message}".strip() if step.icon else step.message
         text = f"{number}.  Message: “{shown or '(empty)'}”"
         if step.overlay == OWN_OVERLAY:
-            text += "   · message overlay"
+            text += "   · Custom Messages"
     else:
         text = f"{number}.  {label_}"
         if ps is not None and ps.plan is not None:
@@ -424,10 +426,10 @@ class SequenceEditor(FitScroll):
         self.msg_color.addItem("Custom…", "custom")
         self.msg_color.activated.connect(self._color_picked)
         self.msg_where = QComboBox()
-        self.msg_where.addItem("Main Overlay", MAIN_OVERLAY)
-        self.msg_where.addItem("Message Overlay", OWN_OVERLAY)
+        self.msg_where.addItem("Command Overlay", MAIN_OVERLAY)
+        self.msg_where.addItem("Custom Messages", OWN_OVERLAY)
         self.msg_where.setToolTip(
-            "The message overlay is a second box with its own place, size and look. "
+            "Custom Messages is a second box with its own place, size and look. "
             "Arrange it in Settings › Overlay."
         )
         self.msg_where.currentIndexChanged.connect(self._message_changed)
@@ -553,13 +555,14 @@ class SequenceEditor(FitScroll):
     def _fill_steps(self, select: int | None = None) -> None:
         cur = self.steps.currentRow() if select is None else select
         planned = {id(ps.step): ps for ps in self._plan().steps}
+        place = keep_scroll(self.steps).__enter__()
         self.steps.blockSignals(True)
         self.steps.clear()
         muted = QBrush(QColor(PALETTE["muted"]))
         warn = QBrush(QColor(PALETTE["warning"]))
         for i, st in enumerate(self.seq.steps, 1):
             ps = planned.get(id(st))
-            name = self._action_label(st.action_id) if st.type == ACTION_STEP else ""
+            name = self._action_label(st.action_id, st) if st.type == ACTION_STEP else ""
             it = QListWidgetItem(step_text(ps, st, i, name))
             it.setData(ROLE, st)
             if not st.enabled:
@@ -570,6 +573,7 @@ class SequenceEditor(FitScroll):
         self.steps.blockSignals(False)
         if self.steps.count():
             self.steps.setCurrentRow(max(0, min(cur, self.steps.count() - 1)))
+        place.__exit__(None, None, None)  # your place in the list stays put
         self._show_step(self.steps.currentRow())
         self._show_total()
 
@@ -598,7 +602,9 @@ class SequenceEditor(FitScroll):
         self.dup.setEnabled(not full and self.steps.currentRow() >= 0)
         self.set_all.setEnabled(bool(self.seq.steps))
 
-    def _action_label(self, action_id: str | None) -> str:
+    def _action_label(self, action_id: str | None, st: SequenceStep | None = None) -> str:
+        if action_id == GENERIC:
+            return f"Press {key_label(st.bind_choice if st else None)}"
         a = self.service.action(action_id or "")
         return a.label if a else f"{action_id} (not in your game)"
 
@@ -658,7 +664,7 @@ class SequenceEditor(FitScroll):
             self.wait.setValue(st.wait_ms)
             self._loading = False
             return
-        self.step_title.setText(self._action_label(st.action_id))
+        self.step_title.setText(self._action_label(st.action_id, st))
         self.delay.setValue(st.delay_after_ms)
         a = self.service.action(st.action_id or "")
         self.bind_pick.clear()
@@ -670,12 +676,14 @@ class SequenceEditor(FitScroll):
         i = self.bind_pick.findData(st.bind_choice) if st.bind_choice else 0
         self.bind_pick.setCurrentIndex(max(0, i))
         self.bind_row.setEnabled(len(binds) > 1)
+        if st.action_id == GENERIC:  # no keybind to choose: it presses its own key
+            self.bind_row.setVisible(False)
         self._show_press(st)
         self._loading = False
 
     def _goto_action(self) -> None:
         st = self._current_step()
-        if st is not None and st.action_id:
+        if st is not None and st.action_id and st.action_id != GENERIC:
             self.show_action.emit(st.action_id)
 
     def _show_press(self, st: SequenceStep) -> None:
@@ -691,7 +699,7 @@ class SequenceEditor(FitScroll):
             )
             self.press_info.setStyleSheet(f"color: {PALETTE['warning']};")
             self.hold_row.setVisible(False)
-            self.goto_btn.setVisible(bool(st.enabled and st.action_id))
+            self.goto_btn.setVisible(bool(st.enabled and st.action_id not in (None, GENERIC)))
             return
         plan = ps.plan
         self.press_info.setStyleSheet("")
@@ -1058,7 +1066,7 @@ class SequenceEditor(FitScroll):
 
     def _bind_changed(self) -> None:
         st = self._current_step()
-        if self._loading or st is None:
+        if self._loading or st is None or st.action_id == GENERIC:  # its key is its bind
             return
         data = self.bind_pick.currentData()
         st.bind_choice = None if self.bind_pick.currentIndex() == 0 else data

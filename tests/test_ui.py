@@ -1232,3 +1232,29 @@ def test_joined_commands_are_opt_in_with_your_own_word(service, qapp):
     service._apply_access()
     assert service.pipeline.combine_word == "and then"
     d.reject()
+
+
+def test_building_settings_never_makes_stray_windows(service, qapp):
+    """A widget shown before it has a parent becomes a window of its own for a moment:
+    Windows makes a real one and throws it away (Settings took seconds to open)."""
+    from PySide6.QtCore import QEvent, QObject
+
+    from dudecmd.ui.settings import SettingsDialog
+
+    made = []
+
+    class Watch(QObject):
+        def eventFilter(self, obj, e):  # noqa: N802 - Qt name
+            if e.type() == QEvent.Type.Show and obj.isWidgetType() and obj.isWindow():
+                made.append(type(obj).__name__)
+            return False
+
+    watch = Watch()
+    qapp.installEventFilter(watch)
+    try:
+        d = SettingsDialog(service)
+        d.ensure_all()
+    finally:
+        qapp.removeEventFilter(watch)
+    assert made == []
+    d.reject()

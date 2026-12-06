@@ -44,6 +44,9 @@ class Command:
 # (Add Sequence in the editor copies another sequence's steps in; nothing links to it.)
 
 ACTION_STEP = "action"
+# An action step with this id presses its key as it is, with no Star Citizen keybind
+# behind it (Enter in a menu, a number key). Its bind_choice holds the key.
+GENERIC = "generic"
 WAIT_STEP = "wait"
 MESSAGE_STEP = "message"  # shows a line on the overlay; presses nothing
 # Mouse steps go to fixed points on the screen, marked by the player when they make the

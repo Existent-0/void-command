@@ -422,7 +422,7 @@ class VoiceService:
         ptt = parse_triggers(talk_triggers(self.config), self.message)
         b = self.config["behavior"]
         abort = parse_triggers(b.get("abort_hotkeys") or [], self.message)
-        mute = parse_triggers([b["mute_hotkey"]] if b.get("mute_hotkey") else [], self.message)
+        mute = parse_triggers(b.get("mute_hotkeys") or [], self.message)
         arrange = parse_triggers(
             [b["overlay_hotkey"]] if b.get("overlay_hotkey") else [], self.message
         )
@@ -558,7 +558,7 @@ class VoiceService:
             self.open_mic()
         else:
             self.set_open_mic()
-        hotkeys = ("abort_hotkeys", "mute_hotkey", "overlay_hotkey")
+        hotkeys = ("abort_hotkeys", "mute_hotkeys", "overlay_hotkey")
         if old["push_to_talk"] != new["push_to_talk"] or any(
             old["behavior"].get(k) != new["behavior"].get(k) for k in hotkeys
         ):

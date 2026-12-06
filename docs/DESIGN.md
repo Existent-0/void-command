@@ -99,6 +99,16 @@ Text sizes are in points so Settings › Accessibility › Text size scales them
   settings are a `Switch`, never a tick box. A list or tip goes full width under the row
   (`below=`). Anything bigger gets its own page, opened from a row with › (`opens=`).
   A group the current choice doesn't use is greyed out (`set_dim`), never hidden.
+- **Keep your place.** A list that is cleared and filled again while someone is using it
+  (removing a step, Set All Timings, a pick that changes a row) keeps its scroll position
+  and selection: wrap the refill in `keep_scroll(list)` from `widgets/common.py`. After a
+  removal, the row that took the removed one's place is selected, so Remove can go again.
+  Tested in `tests/test_sequences.py` (`..._keeps_your_place`).
+- **Parent first, then show or hide.** A widget shown or hidden before it has a parent
+  becomes a window of its own for a moment (about 30 ms each on Windows). Build every row
+  and label inside its parent (`SettingRow(..., parent=)`, `SettingsGroup(title, parent)`)
+  before calling `setVisible`. Tested in `tests/test_ui.py`
+  (`test_building_settings_never_makes_stray_windows`).
 
 ## 6. Dialogs
 

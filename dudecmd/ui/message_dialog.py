@@ -176,10 +176,10 @@ class MessageDialog(QDialog):
         self.where_buttons: dict[str, QPushButton] = {}
         for i, (key, text, tip) in enumerate(
             (
-                (MAIN_OVERLAY, "Main Overlay", "The overlay that shows your commands"),
+                (MAIN_OVERLAY, "Command Overlay", "The overlay that shows your commands"),
                 (
                     OWN_OVERLAY,
-                    "Message Overlay",
+                    "Custom Messages",
                     "A second box with its own place, size and look. Arrange it in "
                     "Settings › Overlay.",
                 ),

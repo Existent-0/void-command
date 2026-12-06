@@ -204,3 +204,63 @@ def test_removing_a_press_keeps_the_timing_of_the_rest():
     last = recorder.remove(left, {1})
     assert len(last) == 1 and last[0].delay_after_ms == 0  # nothing after it now
     assert recorder.remove(last, {0}) == []
+
+
+def test_any_key_can_be_kept_as_a_generic_key():
+    from dudecmd.input.base import RecordingSender
+    from dudecmd.sequences.runner import plan_sequence, run_sequence
+    from dudecmd.store.commands import GENERIC, Sequence, SequenceStep
+
+    found = recorder.presses(
+        [
+            key("lalt", True, 0.0),
+            key("q", True, 0.1),  # Left Alt + Q: no keybind
+            key("q", False, 0.2),
+            key("lalt", False, 0.3),
+            key("w", True, 0.5),  # bound to an action, made generic anyway
+            key("w", False, 0.6),
+            key("space", True, 0.8),  # no keybind, left out
+            key("space", False, 0.9),
+        ]
+    )
+    rec = recorder.build(found, [action("forward", "w")])
+    assert [r.usable for r in rec] == [False, True, False]  # unbound keys start left out
+    rec[0].generic = rec[1].generic = True
+    steps = recorder.to_steps(rec)
+    assert [(s.action_id, s.bind_choice) for s in steps] == [
+        (GENERIC, "keyboard:lalt+q"),
+        (GENERIC, "keyboard:w"),
+    ]
+    # Saved and loaded like any step, and pressed as it is.
+    steps = [SequenceStep.from_json(s.to_json()) for s in steps]
+    sp = plan_sequence(Sequence("s_01", "Test", steps=steps), {}, {})
+    assert [s.label for s in sp.steps] == ["Press Left Alt + Q", "Press W"]
+    sender = RecordingSender()
+    assert run_sequence(sp, sender, sleep=lambda s, a=None: True).ok
+    assert sender.sequence() == ["down lalt", "down q", "up q", "up lalt", "down w", "up w"]
+
+
+def test_generic_keys_held_down_let_go_of_their_own_key():
+    from dudecmd.input.base import RecordingSender
+    from dudecmd.sequences.runner import plan_sequence, run_sequence
+    from dudecmd.store.commands import GENERIC, Sequence, SequenceStep
+
+    def step(k, held):
+        return SequenceStep(ACTION_STEP, GENERIC, f"keyboard:{k}", delay_after_ms=0, held=held)
+
+    seq = Sequence(
+        "s_01",
+        "Test",
+        steps=[step("w", HOLD_DOWN), step("q", HOLD_DOWN), step("w", LET_GO), step("f", "")],
+    )
+    sender = RecordingSender()
+    sp = plan_sequence(seq, {}, {})
+    assert run_sequence(sp, sender, sleep=lambda s, a=None: True).ok
+    assert sender.sequence() == [
+        "down w",
+        "down q",
+        "up w",  # W's let go doesn't touch Q
+        "down f",
+        "up f",
+        "up q",  # still down at the end: let go then
+    ]

@@ -123,8 +123,7 @@ RESET = {
         ("ui", "whats_new"),
         ("updates", "check_on_start"),
         ("behavior", "abort_hotkeys"),
-        ("behavior", "mute_hotkey"),
-        ("behavior", "overlay_hotkey"),
+        ("behavior", "mute_hotkeys"),
     ],
     "Voice": [
         ("push_to_talk", "triggers"),
@@ -169,8 +168,19 @@ RESET = {
         ("access", "confirm_phrase"),
     ],
     "Overlay": [
-        ("overlay", k)
-        for k in ("enabled", "show_listening", "show", "font_size", "color", "opacity", "linger_s")
+        *(
+            ("overlay", k)
+            for k in (
+                "enabled",
+                "show_listening",
+                "show",
+                "font_size",
+                "color",
+                "opacity",
+                "linger_s",
+            )
+        ),
+        ("behavior", "overlay_hotkey"),
     ],
     "Accessibility": [
         ("access", k)
@@ -553,7 +563,7 @@ class SettingsDialog(QDialog):
         return getattr(self, name)
 
     def _group(self, lay: QVBoxLayout, title: str) -> SettingsGroup:
-        g = SettingsGroup(title)
+        g = SettingsGroup(title, lay.parentWidget())
         lay.addWidget(g)
         return g
 
@@ -662,8 +672,9 @@ class SettingsDialog(QDialog):
         b = self.cfg["behavior"]
 
         g = self._group(lay, "Application")
-        self.tray = Switch("Keep running when closed", ui.get("minimize_to_tray", True))
-        g.row("Keep running when closed", "", self.tray, keywords="tray minimise minimize")
+        tray = "Keep running in system tray when closed"
+        self.tray = Switch(tray, ui.get("minimize_to_tray", True))
+        g.row(tray, "", self.tray, keywords="tray minimise minimize")
         self.startup = Switch(system.START_AT_LOGIN_LABEL, ui.get("start_with_windows", False))
         g.row(system.START_AT_LOGIN_LABEL, "", self.startup, keywords="startup log in")
 
@@ -711,21 +722,14 @@ class SettingsDialog(QDialog):
             below=self.abort_keys,
             keywords="abort sequence stop",
         )
-        self.mute_key = HotkeyField(
-            self.service,
-            b.get("mute_hotkey"),
-            "Press the key or button that switches voice commands off and on.",
-        )
-        g.row("Mute key", "Switches voice commands off and on.", _width(self.mute_key, 300))
-        self.overlay_key = HotkeyField(
-            self.service,
-            b.get("overlay_hotkey"),
-            "Press the key or button that lets you arrange the overlay.",
+        self.mute_keys = TriggerList(
+            self.service, b.get("mute_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add…"
         )
         g.row(
-            "Arrange overlay key",
-            "Move and resize the overlay in the game.",
-            _width(self.overlay_key, 300),
+            "Mute keys",
+            "Switches voice commands off and on.",
+            below=self.mute_keys,
+            keywords="mute pause off",
         )
         self.hotkey_warn = g.note(label("", "errorText", wrap=True))
         self.hotkey_warn.setVisible(False)
@@ -838,7 +842,7 @@ class SettingsDialog(QDialog):
 
         g = self._group(lay, "Updates")
         self.check_updates = Switch(
-            "Check for updates", self.cfg.get("updates", {}).get("check_on_start", True)
+            "Automatic updates", self.cfg.get("updates", {}).get("check_on_start", True)
         )
         self.check_updates.setToolTip(
             "Checks GitHub when Void Command starts. Nothing downloads until you click Update, "
@@ -853,11 +857,11 @@ class SettingsDialog(QDialog):
             undo.clicked.connect(self._roll_back)
             buttons.append(undo)
         row = g.row(
-            "Check for updates",
+            "Automatic updates",
             f"You have version {__version__}.",
             *buttons,
             self.check_updates,
-            keywords="version github roll back",
+            keywords="check for updates version github roll back",
         )
         self.update_info = row.hint_label
         self.show_whats_new = Switch(
@@ -1613,10 +1617,14 @@ class SettingsDialog(QDialog):
     def _overlay(self) -> QWidget:
         from dudecmd.ui.overlay import FONT_RANGE, SHOW_CHOICES, ColorButton
 
-        w, lay = page("Overlay", "A small box over the game that shows what you said.")
+        w, lay = page(
+            "Overlay",
+            "The Command Overlay shows what you said. Custom Messages show what your "
+            "sequences tell you.",
+        )
         o = self.cfg["overlay"]
 
-        g = self._group(lay, "General")
+        g = self._group(lay, "Command Overlay")
         self.ov_enabled = Switch("Show overlay", bool(o.get("enabled")))
         self.ov_enabled.setToolTip(
             "Green means the command ran, amber means it didn't catch you, and red means it "
@@ -1631,7 +1639,7 @@ class SettingsDialog(QDialog):
         self.ov_show.setCurrentIndex(max(0, self.ov_show.findData(o.get("show", "both"))))
         g.row("Results shown", "", self.ov_show)
 
-        g = self._group(lay, "Appearance")
+        g = self._group(lay, "")  # still the Command Overlay: how it looks
         self.ov_size = QSpinBox()
         self.ov_size.setRange(*FONT_RANGE)
         self.ov_size.setSuffix(" pt")
@@ -1656,22 +1664,34 @@ class SettingsDialog(QDialog):
         arrange = QPushButton("Arrange Overlay…")
         arrange.setToolTip("Saves your settings, then shows the overlay so you can move it")
         arrange.clicked.connect(self._arrange_overlay)
+        g.row("Position and size", "", clear, arrange, keywords="move resize")
+        self.overlay_key = HotkeyField(
+            self.service,
+            self.cfg["behavior"].get("overlay_hotkey"),
+            "Press the key or button that lets you arrange the overlay.",
+        )
         g.row(
-            "Position and size",
-            "Or set an arrange overlay key in General.",
-            clear,
-            arrange,
-            keywords="move resize",
+            "Arrange overlay key",
+            "Move and resize it during a game.",
+            _width(self.overlay_key, 300),
+            keywords="hotkey",
         )
 
-        g = self._group(lay, "Sequence Messages")
-        arrange_msg = QPushButton("Arrange Message Overlay…")
+        g = self._group(lay, "Custom Messages")
+        arrange_msg = QPushButton("Arrange Custom Messages…")
         arrange_msg.setToolTip(
-            "Saves your settings, then shows the message overlay so you can move it, resize "
-            "it and set its text size, background and how long it stays"
+            "Saves your settings, then shows the Custom Messages box so you can move it, "
+            "resize it and set its text size, background and how long it stays"
         )
         arrange_msg.clicked.connect(self._arrange_message_overlay)
-        g.row("Message overlay", "Its own place, size and look.", arrange_msg)
+        g.row(
+            "Position, size and look",
+            "Sequences show these with a Message step.",
+            arrange_msg,
+            keywords="message overlay sequence",
+        )
+        self.overlay_warn = g.note(label("", "errorText", wrap=True))
+        self.overlay_warn.setVisible(False)
         lay.addStretch(1)
         return w
 
@@ -1695,25 +1715,27 @@ class SettingsDialog(QDialog):
         self.accept()
 
     # -- checks --
-    def _hotkey_clash(self) -> str:
-        """A hotkey can't also be push-to-talk or the other hotkey."""
+    def _hotkey_clash(self) -> tuple[str, str]:
+        """A hotkey can't also be push-to-talk or another hotkey. Returns the page to show
+        and what's wrong ("" when nothing is)."""
         ptt = set(self.triggers.texts()) | set(self._om_keys or [])
-        aborts, m = self.abort_keys.texts(), self.mute_key.value()
+        aborts, mutes = self.abort_keys.texts(), self.mute_keys.texts()
         o = self.overlay_key.value()
         for v in aborts:
             if v in ptt:
-                return f"Abort key {trigger_label(v)} is also a push-to-talk key."
-            if v == m:
-                return f"{trigger_label(v)} can't be both an Abort key and the Mute key."
-            if v == o:
-                return f"{trigger_label(v)} can't be both an Abort key and the Overlay key."
-        if m and m in ptt:
-            return f"Mute key {trigger_label(m)} is also a push-to-talk key."
+                return "General", f"Abort key {trigger_label(v)} is also a push-to-talk key."
+            if v in mutes:
+                return "General", f"{trigger_label(v)} can't be both an Abort key and a Mute key."
+        for v in mutes:
+            if v in ptt:
+                return "General", f"Mute key {trigger_label(v)} is also a push-to-talk key."
         if o and o in ptt:
-            return f"Overlay key {trigger_label(o)} is also a push-to-talk key."
-        if o and o == m:
-            return f"{trigger_label(o)} can't be both the Mute key and the Overlay key."
-        return ""
+            return "Overlay", f"Arrange overlay key {trigger_label(o)} is also a push-to-talk key."
+        if o and o in aborts:
+            return "Overlay", f"{trigger_label(o)} is also an Abort key."
+        if o and o in mutes:
+            return "Overlay", f"{trigger_label(o)} is also a Mute key."
+        return "", ""
 
     # -- apply --
     def result_config(self) -> dict:
@@ -1768,7 +1790,8 @@ class SettingsDialog(QDialog):
         c["behavior"]["voice_abort"] = self.voice_abort.isChecked()
         c["behavior"]["abort_phrases"] = parse_wake_phrases(self.abort_phrases.text())
         c["behavior"].pop("abort_hotkey", None)
-        c["behavior"]["mute_hotkey"] = self.mute_key.value()
+        c["behavior"]["mute_hotkeys"] = self.mute_keys.texts()
+        c["behavior"].pop("mute_hotkey", None)
         c["behavior"]["overlay_hotkey"] = self.overlay_key.value()
         o = c["overlay"]
         o["enabled"] = self.ov_enabled.isChecked()
@@ -1798,11 +1821,12 @@ class SettingsDialog(QDialog):
             self.wake_warn.setVisible(True)
             self.wake.setFocus()
             return
-        clash = self._hotkey_clash()
+        where, clash = self._hotkey_clash()
         if clash:
-            self.nav_to("General")
-            self.hotkey_warn.setText(clash)
-            self.hotkey_warn.setVisible(True)
+            self.nav_to(where)
+            warn = self.overlay_warn if where == "Overlay" else self.hotkey_warn
+            warn.setText(clash)
+            warn.setVisible(True)
             return
         c = self.result_config()
         before = bool(self.service.config.get("ui", {}).get("start_with_windows"))

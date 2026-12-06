@@ -50,7 +50,7 @@ DEFAULTS: dict = {
         # Recording: left clicks and drags become Click At / Slide steps at their spot.
         "record_mouse_spots": True,
         "combine_word": "and",
-        "mute_hotkey": None,  # turns voice commands off and on
+        "mute_hotkeys": [],  # any of these turns voice commands off and on
         "overlay_hotkey": None,  # shows the overlay's drag-and-resize mode
     },
     # Your own default timings, used wherever a hold or wait hasn't been set by hand.
@@ -150,6 +150,9 @@ def load_config(path: Path | None = None) -> dict:
     old = b.pop("abort_hotkey", None)  # one abort key before; a list now
     if old and old not in b["abort_hotkeys"]:
         b["abort_hotkeys"].append(old)
+    old = b.pop("mute_hotkey", None)  # one mute key before; a list now
+    if old and old not in b["mute_hotkeys"]:
+        b["mute_hotkeys"].append(old)
     p = config["push_to_talk"]
     old = p.pop("wake_phrase", None)  # one wake phrase before; a list now
     if old and "wake_phrases" not in (saved.get("push_to_talk") or {}):

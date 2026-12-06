@@ -419,15 +419,15 @@ def service(index, tmp_path, monkeypatch):  # noqa: F811
     return s
 
 
-def test_mute_hotkey_toggles_and_tells_listeners(service):
+def test_mute_hotkeys_toggle_and_tell_listeners(service):
     seen = []
     service.on_muted.append(seen.append)
-    service.config["behavior"]["mute_hotkey"] = "f10"
+    service.config["behavior"]["mute_hotkeys"] = ["f10", "f9"]
     service.start_triggers()  # off Windows this only builds the router
-    key = Trigger.parse("f10").key_id
+    key, other = Trigger.parse("f10").key_id, Trigger.parse("f9").key_id
     service.router.event(key, True)
     service.router.event(key, False)
-    service.router.event(key, True)
+    service.router.event(other, True)  # any of them
     assert seen == [True, False] and service.pipeline.muted is False
     if service.source is not None:
         service.source.stop()
@@ -437,7 +437,18 @@ def test_config_has_hotkey_defaults():
     from dudecmd.store.config import DEFAULTS
 
     assert DEFAULTS["behavior"]["abort_hotkeys"] == []
-    assert DEFAULTS["behavior"]["mute_hotkey"] is None
+    assert DEFAULTS["behavior"]["mute_hotkeys"] == []
+
+
+def test_one_old_mute_key_becomes_a_list(tmp_path):
+    import json
+
+    from dudecmd.store.config import load_config
+
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({"behavior": {"mute_hotkey": "f10"}}), encoding="utf-8")
+    b = load_config(path)["behavior"]
+    assert b["mute_hotkeys"] == ["f10"] and "mute_hotkey" not in b
 
 
 # -- editor (Qt, offscreen) -------------------------------------------------------------------
@@ -710,3 +721,93 @@ def test_undo_and_redo_cover_sequences_and_commands(service, qapp):
     assert not history.can_undo() and not history.can_redo()
     history.undo()
     assert service.commands.name == "Other" and not service.commands.sequences
+
+
+def _settle(qapp, ms: int = 250) -> None:
+    import time
+
+    end = time.monotonic() + ms / 1000
+    while time.monotonic() < end:
+        qapp.processEvents()
+
+
+def _press_many(dlg, n):
+    from dudecmd.system.events import HookEvent
+
+    dlg.hooks = object()
+    dlg._started = 0.0
+    for i in range(n):
+        dlg._on_event(HookEvent("key", True, 1.0 + i, scan=0x11))
+        dlg._on_event(HookEvent("key", False, 1.1 + i, scan=0x11))
+    dlg.hooks = None
+    from dudecmd.sequences import recorder
+
+    dlg.show_presses(recorder.presses(dlg.events, 2.0 + n))
+
+
+def test_removing_a_recorded_press_keeps_your_place(qapp, service):
+    from dudecmd.ui.record_dialog import RecordDialog
+
+    dlg = RecordDialog(service, room=30)
+    dlg.resize(700, 360)
+    dlg.show()
+    _press_many(dlg, 25)
+    qapp.processEvents()
+    _settle(qapp)
+    bar = dlg.list.verticalScrollBar()
+    assert bar.maximum() > 0
+    bar.setValue(bar.maximum() // 2)
+    dlg.list.setCurrentItem(dlg.list.topLevelItem(12))
+    _settle(qapp)
+    where = bar.value()
+    assert where > 0
+    dlg.remove_selected()
+    _settle(qapp)
+    assert bar.value() == where  # still where you were
+    assert dlg.list.currentItem() is dlg.list.topLevelItem(12)  # the next one is picked
+    dlg.reject()
+
+
+def test_removing_a_step_keeps_your_place(qapp, service):
+    from dudecmd.ui.sequences_tab import SequenceEditor
+
+    ed = SequenceEditor(service)
+    ed.resize(900, 500)
+    seq = Sequence("s9", "S", ["go"], [SequenceStep(WAIT_STEP, wait_ms=100 + i) for i in range(30)])
+    service.commands.sequences.append(seq)
+    ed.show_sequence(seq)
+    ed.show()
+    qapp.processEvents()
+    bar = ed.steps.verticalScrollBar()
+    assert bar.maximum() > 0
+    ed.steps.setCurrentRow(15)
+    where = bar.value()
+    ed._remove_step()
+    _settle(qapp)
+    assert bar.value() == where and ed.steps.currentRow() == 15
+
+
+def test_record_steps_offers_generic_key_for_any_key(qapp, service):
+    from dudecmd.store.commands import GENERIC
+    from dudecmd.system.events import HookEvent
+    from dudecmd.ui.record_dialog import GENERIC_PICK, LEAVE_OUT, RecordDialog
+
+    dlg = RecordDialog(service, room=30)
+    dlg.hooks = object()
+    dlg._on_event(HookEvent("key", True, 1.0, scan=0x58))  # F12: no keybind in the test game
+    dlg._on_event(HookEvent("key", False, 1.1, scan=0x58))
+    dlg.hooks = None
+    from dudecmd.sequences import recorder
+
+    dlg.show_presses(recorder.presses(dlg.events, 2.0))
+    combo = dlg.list.itemWidget(dlg.list.topLevelItem(0), 3)
+    assert [combo.itemData(i) for i in range(combo.count())] == [LEAVE_OUT, GENERIC_PICK]
+    assert combo.currentData() == LEAVE_OUT and not dlg.add_btn.isEnabled()
+    combo.setCurrentIndex(1)
+    _settle(qapp, 50)
+    assert dlg.add_btn.isEnabled()
+    assert [(s.action_id, s.bind_choice) for s in dlg.steps()] == [(GENERIC, "keyboard:f12")]
+    # Its pick survives the list being rebuilt.
+    combo = dlg.list.itemWidget(dlg.list.topLevelItem(0), 3)
+    assert combo.currentData() == GENERIC_PICK
+    dlg.done(0)

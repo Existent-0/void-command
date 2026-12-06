@@ -137,3 +137,24 @@ def test_abort_stops_every_run(index, tmp_path):  # noqa: F811
     finally:
         p.stop()
     assert "down g" not in sender.sequence()
+
+
+def test_closing_mid_sequence_lets_go_of_its_keys(index, tmp_path):  # noqa: F811
+    """A sequence holding a key down when Void Command closes stops and lets go, so no
+    key is left down in the game."""
+    from dudecmd.store.commands import HOLD_DOWN
+
+    cs = CommandSet()
+    seq = cs.add_sequence("Hold")
+    seq.steps = [act(GEAR, held=HOLD_DOWN), SequenceStep(WAIT_STEP, wait_ms=5000)]
+    p, sender, fb = make_pipeline(index, "", cs, tmp_path)
+    p.start()
+    assert p.queue_sequence(seq) is None
+    deadline = time.time() + 2
+    while "down g" not in sender.sequence() and time.time() < deadline:
+        time.sleep(0.01)
+    assert "down g" in sender.sequence()
+    t = time.perf_counter()
+    p.stop()
+    assert time.perf_counter() - t < 1.5
+    assert sender.sequence().count("down g") == sender.sequence().count("up g")

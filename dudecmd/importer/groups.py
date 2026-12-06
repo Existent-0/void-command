@@ -12,6 +12,7 @@ sensible group, and anything unknown goes to "Other".
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 
 IN_GAME = "in_game"
 CATEGORIZED = "categorized"
@@ -63,6 +64,7 @@ RULES: tuple[tuple[str, str], ...] = (
 _PATTERNS = tuple((re.compile(r"(?<![a-z])" + re.escape(word)), name) for word, name in RULES)
 
 
+@lru_cache(maxsize=1024)  # a few hundred categories, asked for on every list rebuild
 def common_category(category: str, group: str = "") -> str:
     """The everyday group for one of the game's keybind categories. The category name
     decides; the game's wider group (like "FLIGHT") is only a fallback."""

@@ -31,6 +31,36 @@ class Command:
     # Per-phrase matching: {"phrase": "strict" | "relaxed"}; anything else is normal.
     phrase_modes: dict[str, str] = field(default_factory=dict)
 
+    @classmethod
+    def from_json(cls, d) -> Command | None:
+        """One command from a file, or None if it's damaged. Wrong types (hand-edited or
+        broken files) fall back to the defaults instead of failing to load the set."""
+        if not isinstance(d, dict) or not d.get("id") or not d.get("action_id"):
+            return None
+        raw = d.get("phrases")
+        if isinstance(raw, str):  # one phrase written on its own
+            raw = [raw]
+        phrases = (
+            [p for p in raw if isinstance(p, str) and p.strip()] if isinstance(raw, list) else []
+        )
+        hold = d.get("hold_ms")
+        choice = d.get("bind_choice")
+        reply = d.get("reply")
+        override = d.get("toggle_override")
+        return cls(
+            str(d["id"]),
+            str(d["action_id"]),
+            phrases,
+            bool(d.get("enabled", True)),
+            choice if isinstance(choice, str) and choice else None,
+            _ms(hold) if hold is not None else None,
+            override if isinstance(override, bool) else None,
+            _count(d.get("uses")),
+            reply if isinstance(reply, str) and reply else None,
+            bool(d.get("sticky", False)),
+            _modes(d.get("phrase_modes")),
+        )
+
     def to_json(self) -> dict:
         d = asdict(self)
         skip = {"uses": 0, "sticky": False, "phrase_modes": {}}
@@ -91,6 +121,13 @@ def _ms(v, default: int = 0) -> int:
         return max(0, min(MAX_RUNTIME_MS, int(v)))
     except (TypeError, ValueError):
         return default
+
+
+def _count(v) -> int:
+    try:
+        return max(0, int(v))
+    except (TypeError, ValueError):
+        return 0
 
 
 def _px(v) -> int:
@@ -241,7 +278,8 @@ class Sequence:
         if not isinstance(d, dict) or not d.get("id"):
             return None
         steps, actions, mouse = [], 0, 0
-        for st in map(SequenceStep.from_json, d.get("steps") or []):
+        raw = d.get("steps")
+        for st in map(SequenceStep.from_json, raw if isinstance(raw, list) else []):
             if st is None:
                 continue
             if st.type == ACTION_STEP:
@@ -256,10 +294,12 @@ class Sequence:
         return cls(
             str(d["id"]),
             str(d.get("name") or "Sequence"),
-            [str(p) for p in d.get("phrases") or []],
+            [str(p) for p in d.get("phrases") or [] if isinstance(p, str) and p.strip()]
+            if isinstance(d.get("phrases"), list)
+            else [],
             steps[:MAX_STEPS],
             bool(d.get("enabled", True)),
-            int(d.get("uses") or 0),
+            _count(d.get("uses")),
             str(d["reply"]) if d.get("reply") else None,
             _modes(d.get("phrase_modes")),
         )
@@ -364,22 +404,24 @@ class CommandSet:
 
     @classmethod
     def from_json(cls, data: dict | None) -> CommandSet:
-        data = data or {}
-        fields = Command.__dataclass_fields__
-        commands = [
-            Command(
-                **{
-                    **{k: v for k, v in c.items() if k in fields},
-                    "phrase_modes": _modes(c.get("phrase_modes")),
-                }
-            )
-            for c in data.get("commands", [])
-            if c.get("id") and c.get("action_id")
-        ]
+        data = data if isinstance(data, dict) else {}
+
+        def items(raw) -> list:
+            return raw if isinstance(raw, list) else []
+
+        commands, seen = [], set()
+        for c in map(Command.from_json, items(data.get("commands"))):
+            if c is not None and c.id not in seen:  # a repeated id would confuse matching
+                seen.add(c.id)
+                commands.append(c)
         mode = data.get("mode") if data.get("mode") in MODES else STANDARD
         # Older files called them "macros".
-        raw = data.get("sequences", data.get("macros")) or []
-        sequences = [s for s in map(Sequence.from_json, raw) if s]
+        raw = items(data.get("sequences", data.get("macros")))
+        sequences = []
+        for sq in map(Sequence.from_json, raw):
+            if sq is not None and sq.id not in seen:
+                seen.add(sq.id)
+                sequences.append(sq)
         return cls(
             commands,
             sequences,
@@ -430,6 +472,15 @@ def migrate_user_files(config: dict) -> list[str]:
     if chosen and Path(chosen) in moves:
         config["command_set"] = str(moves[Path(chosen)])
     return copied
+
+
+def is_command_set(path: Path) -> bool:
+    """The file holds a command set (or an empty one we wrote): a JSON object with commands
+    or sequences in it. Anything else must not be opened, or saving would overwrite it."""
+    data = read_json(Path(path))
+    if not isinstance(data, dict) or data.get("format") == "void-command-sequences":
+        return False  # (a shared sequences file: that's Import, on the Sequences page)
+    return any(k in data for k in ("commands", "sequences", "macros"))
 
 
 def load_commands(path: Path | None = None) -> CommandSet:

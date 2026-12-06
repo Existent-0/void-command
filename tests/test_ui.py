@@ -1346,3 +1346,30 @@ def test_categories_panel_shows_every_name_in_full(service, qapp):
     # Name, the gap, the count and the edges all fit in the panel's narrowest width.
     assert widest and counts
     assert t.minimumWidth() >= 16 + widest + 32 + counts + 16
+
+
+def test_opening_a_file_that_isnt_a_command_set_changes_nothing(
+    service, qapp, tmp_path, monkeypatch
+):
+    """A shared sequences file (or anything else) is refused, never opened as an empty set
+    and saved over."""
+    import json
+
+    from PySide6.QtWidgets import QFileDialog, QMessageBox
+
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.main_window import MainWindow
+    from dudecmd.ui.theme import load_theme
+
+    w = MainWindow(service, Bridge(service), load_theme("void"))
+    shared = tmp_path / "shared.json"
+    text = json.dumps({"format": "void-command-sequences", "version": 1, "sequences": []})
+    shared.write_text(text)
+    warned = []
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: (str(shared), ""))
+    monkeypatch.setattr(QMessageBox, "warning", lambda *a, **k: warned.append(a[2]))
+    before = service.commands_path
+    w.open_set()
+    assert service.commands_path == before and shared.read_text() == text
+    assert "Import on the Sequences page" in warned[0]
+    w.close()

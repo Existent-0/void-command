@@ -37,14 +37,17 @@ def data_root() -> Path:
 
 
 def read_json(path: Path) -> dict | None:
-    """Read JSON; if the file is damaged, fall back to the .bak copy."""
+    """Read a JSON object; if the file is damaged (or isn't an object), fall back to the
+    .bak copy."""
     for p in (path, path.with_suffix(path.suffix + ".bak")):
         try:
-            return json.loads(p.read_text(encoding="utf-8"))
+            data = json.loads(p.read_text(encoding="utf-8"))
         except FileNotFoundError:
             continue
         except (OSError, ValueError):
             continue
+        if isinstance(data, dict):  # anything else is damaged: try the backup
+            return data
     return None
 
 

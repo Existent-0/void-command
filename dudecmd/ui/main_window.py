@@ -609,6 +609,23 @@ class MainWindow(QMainWindow):
         )
         if not path:
             return
+        from dudecmd.store.commands import is_command_set
+
+        if not is_command_set(Path(path)):
+            # Opening it anyway would save an empty set over it.
+            from dudecmd.store.files import read_json
+            from dudecmd.store.share import FORMAT
+
+            name = Path(path).name
+            if (read_json(Path(path)) or {}).get("format") == FORMAT:
+                text = f"{name} holds shared sequences. Add them with Import on the Sequences page."
+            else:
+                text = (
+                    f"{name} isn't a Void Command command set, or it's damaged. "
+                    "Nothing was changed."
+                )
+            QMessageBox.warning(self, "Open Command Set", text)
+            return
         try:
             data = load_commands(Path(path))
         except Exception as exc:

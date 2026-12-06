@@ -1122,11 +1122,9 @@ class SequenceEditor(FitScroll):
     def _delete(self) -> None:
         if self.seq is None:
             return
-        answer = QMessageBox.question(
-            self,
-            "Delete Sequence",
-            f"Delete “{self.seq.name}” and its {len(self.seq.steps)} steps?",
-        )
+        n = len(self.seq.steps)
+        steps = "" if not n else (" and its step" if n == 1 else f" and its {n} steps")
+        answer = QMessageBox.question(self, "Delete Sequence", f"Delete “{self.seq.name}”{steps}?")
         if answer != QMessageBox.StandardButton.Yes:
             return
         self.service.commands.remove_sequence(self.seq.id)
@@ -1688,6 +1686,9 @@ class SequencesTab(QWidget):
             result = import_sequences(data, self.service.commands, fillers, only)
         except ShareError as exc:
             QMessageBox.warning(self, "Import Sequences", f"Couldn't import that file. {exc}")
+            return
+        if not result.added:
+            QMessageBox.information(self, "Import Sequences", "Nothing was imported.")
             return
         self.service.commands_changed()
         self.refresh()

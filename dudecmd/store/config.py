@@ -123,8 +123,10 @@ DEFAULTS: dict = {
 def _merge(defaults: dict, data: dict) -> dict:
     out = copy.deepcopy(defaults)
     for k, v in (data or {}).items():
-        if isinstance(v, dict) and isinstance(out.get(k), dict):
-            out[k] = _merge(out[k], v)
+        if isinstance(out.get(k), dict):
+            if isinstance(v, dict):
+                out[k] = _merge(out[k], v)
+            # A section that isn't a section any more (damaged file): keep the defaults.
         else:
             out[k] = v
     return out
@@ -147,6 +149,11 @@ def load_config(path: Path | None = None) -> dict:
         if new not in fb_saved:
             fb[new] = fb[old_key]
     fb["pack"] = RETIRED_VOICES.get(fb.get("pack"), fb.get("pack"))
+    rec = config["recognition"]
+    if rec.get("sensitivity") not in ("strict", "normal", "loose"):
+        rec["sensitivity"] = DEFAULTS["recognition"]["sensitivity"]
+    if not isinstance(rec.get("fillers"), list):
+        rec["fillers"] = list(DEFAULTS["recognition"]["fillers"])
     b = config["behavior"]
     old = b.pop("abort_hotkey", None)  # one abort key before; a list now
     if old and old not in b["abort_hotkeys"]:

@@ -112,7 +112,7 @@ class Matcher:
         exact = {e.command_id for e in self.entries if e.normalized == norm}
         if len(exact) == 1:
             cid = next(iter(exact))
-            phrase = next(e.phrase for e in self.entries if e.command_id == cid)
+            phrase = next(e.phrase for e in self.entries if e.normalized == norm)
             return MatchResult(transcript, norm, True, cid, phrase, 100.0, reason="exact")
 
         # Best score per command.

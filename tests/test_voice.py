@@ -86,6 +86,11 @@ def test_exact_after_normalization(matcher):
     assert r.accepted and r.command_id == "shields" and r.reason == "exact"
 
 
+def test_exact_match_names_the_phrase_that_was_said(matcher):
+    r = matcher.match("deploy landing gear")
+    assert r.reason == "exact" and r.phrase == "deploy landing gear"
+
+
 def test_fuzzy_accept(matcher):
     r = matcher.match("the landing gear")
     assert r.accepted and r.command_id == "gear" and r.score >= 85
@@ -253,6 +258,54 @@ def test_stores_roundtrip_and_backup(tmp_path, monkeypatch):
     (tmp_path / "commands.json.bak").write_text((tmp_path / "commands.json").read_text())
     (tmp_path / "commands.json").write_text("{broken")
     assert load_commands().commands[0].uses == 3  # falls back to .bak
+
+
+def test_damaged_files_load_with_defaults_instead_of_failing(tmp_path, monkeypatch):
+    """Hand-edited or broken files: wrong types fall back to defaults, never a crash."""
+    import json
+
+    from dudecmd.store.commands import is_command_set
+
+    monkeypatch.setenv("DUDECMD_HOME", str(tmp_path))
+    p = tmp_path / "set.json"
+    for data in ("x", [], {"commands": ["x", None]}, {"commands": "x"}):
+        p.write_text(json.dumps(data))
+        assert load_commands(p).commands == []
+    p.write_text(json.dumps({"commands": [
+        {"id": "c_01", "action_id": "a", "phrases": "gear up", "uses": "lots", "hold_ms": "x"},
+        {"id": "c_01", "action_id": "b", "phrases": ["dupe"]},  # the same id again
+    ], "sequences": [{"id": "s_01", "steps": "nope", "uses": None}]}))  # fmt: skip
+    cs = load_commands(p)
+    assert [(c.id, c.phrases, c.uses, c.hold_ms) for c in cs.commands] == [
+        ("c_01", ["gear up"], 0, 0)
+    ]
+    assert cs.sequences[0].steps == [] and cs.phrases_by_use() == ["gear up"]
+    cfg = tmp_path / "config.json"
+    cfg.write_text(json.dumps({"recognition": "x", "audio": {"input_device": None}}))
+    c = load_config()
+    assert c["recognition"]["sensitivity"] == "loose" and c["audio"]["input_device"] is None
+    cfg.write_text(json.dumps({"recognition": {"sensitivity": "weird", "fillers": "um"}}))
+    assert load_config()["recognition"]["sensitivity"] == "loose"
+    assert isinstance(load_config()["recognition"]["fillers"], list)
+    # Only real command sets can be opened (opening anything else would save over it).
+    assert is_command_set(p)
+    p.write_text(json.dumps({"format": "void-command-sequences", "sequences": []}))
+    assert not is_command_set(p)
+    p.write_text(json.dumps({"hello": 1}))
+    assert not is_command_set(p)
+
+
+def test_a_damaged_active_set_is_kept_before_anything_saves_over_it(tmp_path, monkeypatch):
+    from dudecmd.service import VoiceService
+
+    monkeypatch.setenv("DUDECMD_HOME", str(tmp_path))
+    cfg = load_config()
+    path = tmp_path / "mine.json"
+    path.write_text("{this isn't json")
+    cfg["command_set"] = str(path)
+    VoiceService(cfg)
+    kept = [f for f in tmp_path.iterdir() if "damaged" in f.name]
+    assert len(kept) == 1 and kept[0].read_text() == "{this isn't json"
 
 
 def test_example_commands_json_from_spec():

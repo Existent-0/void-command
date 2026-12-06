@@ -576,7 +576,17 @@ class VoicePipeline:
             self._threads.append(t)
 
     def stop(self) -> None:
-        self.release_held()  # never leave a key down when Void Command closes
+        # Never leave a key down when Void Command closes: stop whatever is running (each
+        # run lets go of its own keys as it stops), wait a moment for that, then let go of
+        # sticky holds.
+        with self._run_lock:
+            running = list(self._running.values())
+        for _job, ev in running:
+            ev.set()
+        deadline = time.monotonic() + 1.0
+        while self._running and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.release_held()
         self._stop.set()
         self._recog_q.put(None)
         self._exec_q.put_nowait(None)

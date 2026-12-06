@@ -115,6 +115,7 @@ class VoiceService:
         self.index: ActionIndex = empty_index()
         self.index_error: str | None = None
         self.commands_path: Path = active_set_path(config)
+        self._keep_damaged(self.commands_path)
         self.commands: CommandSet = load_commands(self.commands_path)
         self.engine = None
         self.engine_error: str | None = None
@@ -150,6 +151,23 @@ class VoiceService:
         self._lock = threading.Lock()
         self._detector = None  # Open Mic UtteranceDetector, when on
         self.ui_focused = False  # Void Command's own window is in front (set by the UI)
+
+    @staticmethod
+    def _keep_damaged(path: Path) -> None:
+        """A command set that can't be read (and has no good backup) would be saved over
+        as an empty set. Keep a copy beside it first, so nothing is lost for good."""
+        from dudecmd.store.commands import is_command_set
+
+        if not path.is_file() or path.stat().st_size == 0 or is_command_set(path):
+            return
+        import shutil
+
+        keep = path.with_name(f"{path.stem} (damaged {time.strftime('%Y-%m-%d %H%M')}).json")
+        try:
+            shutil.copy2(path, keep)
+            log.warning("Couldn't read %s; kept a copy as %s", path, keep.name)
+        except OSError as exc:
+            log.warning("Couldn't keep a copy of damaged %s: %s", path, exc)
 
     # -- events --
     @staticmethod

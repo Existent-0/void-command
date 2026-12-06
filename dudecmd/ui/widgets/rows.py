@@ -4,6 +4,7 @@ keycaps, a small status dot, and the theme's line icons for buttons."""
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QObject, QRectF, QSize, Qt
@@ -127,22 +128,25 @@ _BADGE = re.compile(r"\[([^\]]+)\]\s*([^\[]*)")
 _MORE = re.compile(r"\s+(\+\d+)\s*$")
 
 
-def parse_badges(text: str, plain: bool = False) -> tuple[list[tuple[str, list[str]]], str]:
+@lru_cache(maxsize=4096)  # the same few hundred binds are drawn over and over
+def parse_badges(
+    text: str, plain: bool = False
+) -> tuple[tuple[tuple[str, tuple[str, ...]], ...], str]:
     """'[KB] Left Ctrl + I  +2' -> ([('KB', ['Left Ctrl', 'I'])], '+2'). With plain, text
     without a [device] is keys too: 'Left Shift + U' -> ([('', ['Left Shift', 'U'])], '')."""
     if plain and "[" not in text:
-        keys = [k.strip() for k in text.split(" + ") if k.strip()]
-        return ([("", keys)] if keys else []), ""
+        keys = tuple(k.strip() for k in text.split(" + ") if k.strip())
+        return ((("", keys),) if keys else ()), ""  # tuples: the result is shared (cached)
     more = ""
     m = _MORE.search(text)
     if m:
         more, text = m.group(1), text[: m.start()]
     found = []
     for dev, keys in _BADGE.findall(text):
-        parts = [k.strip() for k in re.split(r"\s\+\s", keys.strip()) if k.strip()]
+        parts = tuple(k.strip() for k in re.split(r"\s\+\s", keys.strip()) if k.strip())
         if parts:
             found.append((dev.strip(), parts))
-    return found, more
+    return tuple(found), more
 
 
 def paint_keys(
@@ -261,7 +265,25 @@ class KeycapDelegate(QStyledItemDelegate):
 
 
 def keys_width(text: str, font: QFont, plain: bool = False) -> float:
-    """How wide paint_keys draws text, measured on a scrap image."""
+    """How wide paint_keys draws text, measured on a scrap image (once per text and font:
+    rebuilding a list asks for every row's width)."""
+    return _keys_width(text, font.key(), plain, font)
+
+
+@lru_cache(maxsize=4096)
+def _keys_width_cached(text: str, font_key: str, plain: bool) -> float:
+    return _measure_keys(text, _FONTS[font_key], plain)
+
+
+_FONTS: dict[str, QFont] = {}
+
+
+def _keys_width(text: str, font_key: str, plain: bool, font: QFont) -> float:
+    _FONTS.setdefault(font_key, QFont(font))
+    return _keys_width_cached(text, font_key, plain)
+
+
+def _measure_keys(text: str, font: QFont, plain: bool) -> float:
     from PySide6.QtGui import QImage
 
     img = QImage(1, 1, QImage.Format.Format_ARGB32)

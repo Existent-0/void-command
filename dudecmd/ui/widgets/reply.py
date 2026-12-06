@@ -216,7 +216,7 @@ class ReplyPicker(QWidget):
                 self, "Pick a Sound", str(Path.home()), SOUND_FILTER
             )
             if not path:
-                self._show(self._value)  # cancelled: show the old choice again
+                self._show(self._value)  # canceled: show the old choice again
                 return
             self._set(str(Path(path)))
 

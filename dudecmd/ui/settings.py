@@ -131,6 +131,7 @@ RESET = {
         ("push_to_talk", "open_mic_ptt"),
         ("push_to_talk", "open_mic_triggers"),
         ("push_to_talk", "open_mic_history"),
+        ("push_to_talk", "open_mic_history_keep"),
         ("push_to_talk", "wake_enabled"),
         ("push_to_talk", "wake_phrases"),
         ("push_to_talk", "wake_grace_s"),
@@ -322,12 +323,21 @@ class VoicePicker(QComboBox):
 
 
 class SettingsDialog(QDialog):
-    def __init__(self, service: VoiceService, parent=None, start_page: str | None = None) -> None:
+    ARRANGE = 2  # exec() result: closed for a moment to arrange an overlay
+
+    def __init__(
+        self,
+        service: VoiceService,
+        parent=None,
+        start_page: str | None = None,
+        draft: dict | None = None,
+    ) -> None:
         super().__init__(parent)
         self.service = service
-        self.cfg = copy.deepcopy(service.config)
-        self.arrange_overlay = False  # the Arrange Overlay button closed the dialog
-        self.arrange_message_overlay = False  # ...or Arrange Message Overlay did
+        # draft: unsaved changes from before an Arrange button closed it for a moment.
+        self.cfg = copy.deepcopy(draft if draft is not None else service.config)
+        self.arrange_target = ""  # "overlay" or "message_overlay" when ARRANGE
+        self.draft: dict | None = None
         self._rng = random.SystemRandom()  # sample buttons: OS randomness
         self._player = None
         self.setWindowTitle("Settings")
@@ -492,6 +502,8 @@ class SettingsDialog(QDialog):
         self.stack.removeWidget(old)
         old.deleteLater()
         self._collect_rows(name, area.widget(), name)
+        # Its group headings, listed under the page's name behind a small arrow.
+        self.nav.add_page_sections(self.stack, row)
         if name == "Voice":
             self._show_mode()
 
@@ -714,7 +726,7 @@ class SettingsDialog(QDialog):
 
         g = self._group(lay, "Hotkeys")
         self.abort_keys = TriggerList(
-            self.service, b.get("abort_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add…"
+            self.service, b.get("abort_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add"
         )
         g.row(
             "Abort keys",
@@ -723,7 +735,7 @@ class SettingsDialog(QDialog):
             keywords="abort sequence stop",
         )
         self.mute_keys = TriggerList(
-            self.service, b.get("mute_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add…"
+            self.service, b.get("mute_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add"
         )
         g.row(
             "Mute keys",
@@ -754,7 +766,7 @@ class SettingsDialog(QDialog):
             "play it. Keybinds refresh on their own when you change them in the game.",
             back=("General", lambda: self.nav_to("General")),
         )
-        add = QPushButton("Add Folder…")
+        add = QPushButton("Add Folder")
         add.clicked.connect(self._add_channel)
         rm = QPushButton("Remove")
         rm.clicked.connect(self._remove_channel)
@@ -990,7 +1002,7 @@ class SettingsDialog(QDialog):
         own = p.get("open_mic_triggers")
         self._om_keys: list[str] | None = list(own) if own else None
         self.om_key = Keycap()
-        self.om_change = LinkButton("Change…")
+        self.om_change = LinkButton("Change")
         self.om_change.clicked.connect(self._om_pick)
         self.om_same = LinkButton(
             "Use Push-to-Talk Key", "Go back to using your push-to-talk key here."
@@ -1001,10 +1013,26 @@ class SettingsDialog(QDialog):
         )
         self.om_note = self.override_row.hint_label
         self.om_row = self.override_row
-        self.open_mic_history = Switch("Log everything heard", bool(p.get("open_mic_history")))
-        g.row(
-            "Log everything heard", "In Diagnostics, for this session only.", self.open_mic_history
+        self.open_mic_history = Switch(
+            "Record open mic inputs in Diagnostics", bool(p.get("open_mic_history"))
         )
+        g.row(
+            "Record open mic inputs in Diagnostics",
+            "Everything it hears, not only the commands it runs.",
+            self.open_mic_history,
+            keywords="log history heard",
+        )
+        self.history_keep = Segments([("session", "This Session Only"), ("always", "Always")])
+        keep = "always" if p.get("open_mic_history_keep") == "always" else "session"
+        self.history_keep.buttons[keep].setChecked(True)
+        self.history_keep_row = g.row(
+            "Keep recording",
+            "This Session Only turns it off the next time Void Command starts.",
+            self.history_keep,
+            keywords="log history",
+        )
+        self.history_keep.setEnabled(self.open_mic_history.isChecked())
+        self.open_mic_history.toggled.connect(self.history_keep.setEnabled)
         self.wake_warn = g.note(label("", "warnText", wrap=True))
         self.wake_warn.setVisible(False)
         self.wake.textChanged.connect(self._check_wake)
@@ -1106,7 +1134,7 @@ class SettingsDialog(QDialog):
             self.wake_on.blockSignals(False)
         self.mode_hint.setText({PTT: PTT_TEXT, OPEN: OPEN_TEXT, VOICE: VOICE_TEXT}[picked])
         # Push-to-talk keys work in Push-to-Talk and Voice Activated; Open Mic's group in
-        # Open Mic and Voice Activated. A group the mode doesn't use is greyed out.
+        # Open Mic and Voice Activated. A group the mode doesn't use is grayed out.
         self.ptt_group.set_dim(picked == OPEN)
         self.open_group.set_dim(picked == PTT)
         for r in (self.wake_row, self.grace_row, self.om_ptt_row, self.override_row):
@@ -1301,10 +1329,10 @@ class SettingsDialog(QDialog):
             keywords="repeat didn't catch that",
         )
         self.voices_row = g.row(
-            "Custom voices",
+            "Custom voice lines",
             "",
             opens=lambda: self.open_sub("Custom Voices"),
-            keywords="make a voice recordings your own",
+            keywords="custom voices make a voice recordings your own lines",
         )
 
         g = self._group(lay, "When to Speak")
@@ -1328,11 +1356,11 @@ class SettingsDialog(QDialog):
         self.own_voices = QListWidget()
         self.own_voices.setObjectName("keyList")
         self.own_voices.setMinimumHeight(140)
-        self.own_hint = empty_hint(self.own_voices, "Click Make a Voice… to start one.")
-        self.make_voice = QPushButton("Make a Voice…")
+        self.own_hint = empty_hint(self.own_voices, "Click Make a Voice to start one.")
+        self.make_voice = QPushButton("Make a Voice")
         self.make_voice.setObjectName("primary")
         self.make_voice.clicked.connect(lambda: self._edit_voice(None))
-        self.edit_voice = QPushButton("Edit…")
+        self.edit_voice = QPushButton("Edit")
         self.edit_voice.clicked.connect(lambda: self._edit_voice(self._own_pick()))
         self.delete_voice = QPushButton("Delete")
         self.delete_voice.setObjectName("danger")
@@ -1648,7 +1676,7 @@ class SettingsDialog(QDialog):
         from dudecmd.ui.widgets.common import PALETTE
 
         self.ov_color = ColorButton(o.get("color", PALETTE["text"]))
-        g.row("Text colour", "", self.ov_color, keywords="color")
+        g.row("Text color", "", self.ov_color, keywords="colour")
         self.ov_opacity = QSlider(Qt.Orientation.Horizontal)
         self.ov_opacity.setRange(0, 100)
         self.ov_opacity.setValue(round(float(o.get("opacity", 0.8)) * 100))
@@ -1661,10 +1689,33 @@ class SettingsDialog(QDialog):
         clear = QPushButton("Large and Clear")
         clear.setToolTip("Big text, a solid background, and it stays up longer")
         clear.clicked.connect(self._large_and_clear)
-        arrange = QPushButton("Arrange Overlay…")
-        arrange.setToolTip("Saves your settings, then shows the overlay so you can move it")
+        g.row("Easier to read", "", clear, keywords="large clear")
+
+        # Both overlays' places on screen, side by side.
+        g = self._group(lay, "Position on Screen")
+        arrange = QPushButton("Arrange")
+        arrange.setAccessibleName("Arrange Command Overlay")
+        arrange.setToolTip(
+            "Shows the Command Overlay so you can move and resize it. Settings comes back "
+            "when you're done."
+        )
         arrange.clicked.connect(self._arrange_overlay)
-        g.row("Position and size", "", clear, arrange, keywords="move resize")
+        g.row(
+            "Command Overlay", "What you said, and whether it ran.", arrange, keywords="move resize"
+        )
+        arrange_msg = QPushButton("Arrange")
+        arrange_msg.setAccessibleName("Arrange Custom Messages")
+        arrange_msg.setToolTip(
+            "Shows the Custom Messages box so you can move it, resize it and set its text "
+            "size, background and how long it stays. Settings comes back when you're done."
+        )
+        arrange_msg.clicked.connect(self._arrange_message_overlay)
+        g.row(
+            "Custom Messages",
+            "Sequences show these with a Message step.",
+            arrange_msg,
+            keywords="message overlay sequence move resize",
+        )
         self.overlay_key = HotkeyField(
             self.service,
             self.cfg["behavior"].get("overlay_hotkey"),
@@ -1672,23 +1723,9 @@ class SettingsDialog(QDialog):
         )
         g.row(
             "Arrange overlay key",
-            "Move and resize it during a game.",
+            "Move and resize the Command Overlay during a game.",
             _width(self.overlay_key, 300),
             keywords="hotkey",
-        )
-
-        g = self._group(lay, "Custom Messages")
-        arrange_msg = QPushButton("Arrange Custom Messages…")
-        arrange_msg.setToolTip(
-            "Saves your settings, then shows the Custom Messages box so you can move it, "
-            "resize it and set its text size, background and how long it stays"
-        )
-        arrange_msg.clicked.connect(self._arrange_message_overlay)
-        g.row(
-            "Position, size and look",
-            "Sequences show these with a Message step.",
-            arrange_msg,
-            keywords="message overlay sequence",
         )
         self.overlay_warn = g.note(label("", "errorText", wrap=True))
         self.overlay_warn.setVisible(False)
@@ -1696,8 +1733,17 @@ class SettingsDialog(QDialog):
         return w
 
     def _arrange_message_overlay(self) -> None:
-        self.arrange_message_overlay = True
-        self.accept()
+        self._arrange("message_overlay")
+
+    def _arrange(self, key: str) -> None:
+        """Arranging happens over the game, so step aside: keep every change as a draft
+        (the main window opens Settings again on this page when you're done), and let the
+        overlay show its new look while you move it. Nothing else is saved yet."""
+        self.draft = self.result_config()
+        live = self.service.config.setdefault(key, {})
+        live.update({k: v for k, v in self.draft[key].items() if k != "geometry"})
+        self.arrange_target = key
+        self.done(self.ARRANGE)
 
     def _large_and_clear(self) -> None:
         from dudecmd.ui.overlay import LARGE_AND_CLEAR as L
@@ -1709,10 +1755,8 @@ class SettingsDialog(QDialog):
         self.ov_enabled.setChecked(True)
 
     def _arrange_overlay(self) -> None:
-        """Arranging happens outside this window, so save and close first."""
         self.ov_enabled.setChecked(True)
-        self.arrange_overlay = True
-        self.accept()
+        self._arrange("overlay")
 
     # -- checks --
     def _hotkey_clash(self) -> tuple[str, str]:
@@ -1751,6 +1795,9 @@ class SettingsDialog(QDialog):
         c["push_to_talk"]["open_mic_triggers"] = list(self._om_keys) if self._om_keys else None
         c["push_to_talk"]["open_mic_history"] = (
             self.open_mic.isChecked() and self.open_mic_history.isChecked()
+        )
+        c["push_to_talk"]["open_mic_history_keep"] = (
+            "always" if self.history_keep.buttons["always"].isChecked() else "session"
         )
         c["push_to_talk"]["wake_enabled"] = self.wake_on.isChecked()
         c["push_to_talk"]["wake_phrases"] = parse_wake_phrases(self.wake.text())

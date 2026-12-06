@@ -21,7 +21,7 @@ QScrollArea#editorScroll {
     border-radius: 10px;
 }
 /* Only the editor's own page: a dialog opened from the editor is a child too, and must
-   keep the dialog background (labels drew square panel-coloured boxes). */
+   keep the dialog background (labels drew square panel-colored boxes). */
 QScrollArea#editorScroll > QWidget#qt_scrollarea_viewport > QWidget { background: {surface}; }
 
 QFrame#card { background: {surface}; border: 1px solid {hairline}; border-radius: 10px; }
@@ -40,10 +40,10 @@ QPushButton#rowLink, QPushButton#backLink {
 QPushButton#rowLink:hover, QPushButton#backLink:hover { color: {text}; text-decoration: underline; }
 QPushButton#rowLink:disabled { color: {muted}; }
 QPushButton#rowChevron {
-    background: transparent; border: none; color: {muted}; font-size: 14pt; padding: 0 4px;
+    background: transparent; border: none; border-radius: 6px; padding: 0;
     min-height: 0; min-width: 0;
 }
-QPushButton#rowChevron:hover { color: {accent_light}; }
+QPushButton#rowChevron:hover { background: {raised}; }
 QFrame#settingRow[found="true"] { background: {accent_wash}; border-radius: 8px; }
 QLineEdit#settingsSearch { padding: 5px 8px; }
 QFrame#footLine { border: none; background: {hairline}; min-height: 1px; max-height: 1px; }
@@ -138,7 +138,7 @@ QPushButton:disabled { color: {muted}; }
 QPushButton#primary { background: {accent}; border-color: {accent}; font-weight: 600; }
 QPushButton#primary:hover { background: #8A63BC; }
 QPushButton#primary:pressed { background: {accent_deep}; }
-/* Not ready yet (Apply before anything is ticked): an ordinary flat button, so grey text
+/* Not ready yet (Apply before anything is ticked): an ordinary flat button, so gray text
    never sits on the purple fill. */
 QPushButton#primary:disabled { background: {raised}; border-color: {border}; color: {muted}; }
 /* Buttons that delete or remove something: red, so they never pass for an ordinary one. */
@@ -175,11 +175,13 @@ QPushButton#chip {
     border-radius: 12px; padding: 3px 12px; background: {surface};
 }
 QPushButton#chip:checked { background: {accent_tint}; border-color: {accent}; color: {text}; }
+/* Hold to Talk: a round-ended pill, the page's one main action. Green while held. */
 QPushButton#talk {
-    background: {accent_deep}; border: 1px solid {accent}; border-radius: 10px;
-    padding: 0 18px; font-size: 11pt; font-weight: 600; color: #FFFFFF;
+    background: {accent}; border: 1px solid {accent}; border-radius: 16px;
+    padding: 0 20px 0 16px; font-weight: 600; color: #FFFFFF;
 }
-QPushButton#talk:pressed { background: {success}; color: {background}; }
+QPushButton#talk:hover { background: #8A63BC; border-color: {accent_light}; }
+QPushButton#talk:pressed { background: {success}; border-color: {success}; color: {background}; }
 
 QCheckBox::indicator, QRadioButton::indicator {
     width: 16px; height: 16px; border: 1px solid {border}; background: {raised};
@@ -255,9 +257,9 @@ QPushButton#navAction, QPushButton#navMute {
     background: transparent; border: 1px solid transparent; border-radius: 6px;
     padding: 0 12px; color: {muted};
 }
-/* Tabs fill the bar's height; the text sits in the middle and the current tab's
-   underline on the bar's bottom edge. The same 2 px edge is always there, so the text
-   never moves when a tab is picked. */
+/* Tabs are 34 px, centered in the bar; the current tab's underline sits just under its
+   word. The same 2 px edge is always there, so the text never moves when a tab is
+   picked. */
 QPushButton#navTab {
     font-family: "{title_font}"; font-size: 11pt; color: {muted};
     background: transparent; border: none; border-radius: 0;
@@ -409,10 +411,7 @@ QLabel#tipText {
     color: {text}; background: {raised}; border-left: 3px solid {accent}; border-radius: 0;
     padding: 8px 10px;
 }
-QFrame#callout {
-    background: {raised}; border: 1px solid {accent}; border-left: 4px solid {accent_light};
-    border-radius: 10px;
-}
+QFrame#callout { background: {raised}; border: 1px solid {accent}; border-radius: 10px; }
 QLabel#calloutTitle {
     font-family: "{title_font}"; font-size: 11pt; font-weight: 600; color: {text};
     background: transparent; border: none;
@@ -436,7 +435,7 @@ QPushButton#statusLink {
     color: {muted}; padding: 1px 8px; min-height: 0;
 }
 QPushButton#statusLink:hover { color: {accent_light}; border-color: {border}; background: {raised}; }
-/* Donate: just the coins, centred in a square the height of the referral link */
+/* Donate: just the coins, centered in a square the height of the referral link */
 QPushButton#statusIcon {
     background: transparent; border: 1px solid transparent; border-radius: 6px;
     padding: 0; min-height: 0; min-width: 0;
@@ -465,8 +464,7 @@ QFrame#paneFoot { background: transparent; border: none; border-top: 1px solid {
 /* A name you can click to change: reads as a title until hovered or focused */
 QLineEdit#titleEdit {
     font-family: "{title_font}"; font-size: 14pt; font-weight: 600; color: {text};
-    background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 0 4px;
-    margin-left: -7px;
+    background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 0 6px;
 }
 QLineEdit#titleEdit:hover { border-color: {field_border}; }
 QLineEdit#titleEdit:focus { border-color: {accent}; background: {raised}; }

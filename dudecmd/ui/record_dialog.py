@@ -119,7 +119,7 @@ class RecordDialog(QDialog):
         self.note.setVisible(False)
         lay.addWidget(self.note)
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
-        self.set_all = QPushButton("Set All Timings…")
+        self.set_all = QPushButton("Set All Timings")
         set_icon(self.set_all, "timings")
         self.set_all.setToolTip("Change the hold and wait times of every step at once.")
         self.set_all.setEnabled(False)
@@ -347,7 +347,7 @@ class RecordDialog(QDialog):
                     it.setText(2, "" if i == last else _seconds(r.delay_after_ms))
                 combo = self._pick_box(r, picks.get(i, 0))
                 self.list.setItemWidget(it, 3, combo)
-                if not r.usable:  # left out: greyed, so the steps that stay stand out
+                if not r.usable:  # left out: grayed, so the steps that stay stand out
                     for col in range(3):
                         it.setForeground(col, _color(muted))
                 # Tall enough for its boxes, so bigger text never clips them.

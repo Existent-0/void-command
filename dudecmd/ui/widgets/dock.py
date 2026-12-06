@@ -32,7 +32,7 @@ PULL_PX = 12  # drag this far away from a strip and its panel glides back out
 
 class VerticalTab(QAbstractButton):
     """The slim strip a hidden panel leaves behind: an arrow and a sideways label,
-    both centred in the strip. The whole strip is the button."""
+    both centered in the strip. The whole strip is the button."""
 
     WIDTH = 30
     ARROW_H = 34
@@ -75,7 +75,7 @@ class VerticalTab(QAbstractButton):
             QRect(0, 4, self.width(), self.ARROW_H - 4), Qt.AlignmentFlag.AlignCenter, self.arrow
         )
         # Turned a quarter clockwise, the text's ascent runs to the right of its baseline,
-        # so the baseline sits left of centre by half the glyph height.
+        # so the baseline sits left of center by half the glyph height.
         p.setFont(f)
         fm = QFontMetrics(f)
         box = self.label_rect()

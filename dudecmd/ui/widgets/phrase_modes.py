@@ -1,7 +1,7 @@
 """Strict or relaxed matching for one phrase: right-click a phrase in a phrase list.
 
 Strict: the phrase has to be heard almost exactly (good for risky commands).
-Relaxed: a rougher match is enough (good for words the recogniser often gets wrong).
+Relaxed: a rougher match is enough (good for words the recognizer often gets wrong).
 """
 
 from __future__ import annotations

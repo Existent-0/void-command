@@ -124,6 +124,6 @@ class BoxGrip(QWidget):
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(c)
         cx, cy = self.width() // 2, self.height() // 2
-        for dx in (-8, 0, 8):  # three small dots, centred
+        for dx in (-8, 0, 8):  # three small dots, centered
             p.drawEllipse(QPoint(cx + dx, cy), 1.5, 1.5)
         p.end()

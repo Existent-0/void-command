@@ -1,6 +1,6 @@
 """Add Message / Edit Message: the pop-up for a sequence's message step.
 
-Text, an icon, a colour and which overlay shows it, with a preview of how it will look.
+Text, an icon, a color and which overlay shows it, with a preview of how it will look.
 The same settings stay editable in the sequence editor under the step list.
 """
 
@@ -30,9 +30,9 @@ from dudecmd.store.commands import (
 )
 from dudecmd.ui.widgets.common import PALETTE, FlowLayout, label
 
-# Colours a message can take ("" = the overlay's own text colour).
+# Colors a message can take ("" = the overlay's own text color).
 MESSAGE_COLORS = {
-    "": "Overlay Colour",
+    "": "Overlay Color",
     "#B497E0": "Purple",
     "#3FB68B": "Green",
     "#E0A23A": "Amber",
@@ -44,7 +44,7 @@ CUSTOM = "custom"
 
 
 def swatch(color: str) -> QIcon:
-    """A small rounded square of the colour, for colour choices."""
+    """A small rounded square of the color, for color choices."""
     pm = QPixmap(16, 16)
     pm.fill(Qt.GlobalColor.transparent)
     p = QPainter(pm)
@@ -57,7 +57,7 @@ def swatch(color: str) -> QIcon:
 
 
 class MessagePreview(QWidget):
-    """Roughly how the overlay will show it: coloured edge, sequence name, the line."""
+    """Roughly how the overlay will show it: colored edge, sequence name, the line."""
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -150,7 +150,7 @@ class MessageDialog(QDialog):
         self.icon_buttons.get(step.icon, self.icon_buttons[""]).setChecked(True)
         lay.addLayout(flow)
 
-        lay.addWidget(label("Colour", "section"))
+        lay.addWidget(label("Color", "section"))
         self.colors = QButtonGroup(self)
         flow = FlowLayout()
         self.color_buttons: dict[str, QPushButton] = {}
@@ -160,7 +160,7 @@ class MessageDialog(QDialog):
                 b.setIcon(swatch(color))
             b.clicked.connect(self._changed)
             self.color_buttons[color] = b
-        self.custom = _chip("Custom…", self.colors, flow, "Pick any colour")
+        self.custom = _chip("Custom", self.colors, flow, "Pick any color")
         self.custom.clicked.connect(self._pick_custom)
         self.custom_color = ""
         lay.addLayout(flow)
@@ -218,13 +218,13 @@ class MessageDialog(QDialog):
 
     def _set_custom(self, color: str) -> None:
         self.custom_color = color
-        self.custom.setText(f"Custom {color.upper()}" if color else "Custom…")
+        self.custom.setText(f"Custom {color.upper()}" if color else "Custom")
         self.custom.setIcon(swatch(color) if color else QIcon())
         if color:
             self.custom.setChecked(True)
 
     def _pick_custom(self) -> None:
-        c = QColorDialog.getColor(QColor(self.custom_color or "#FFFFFF"), self, "Message Colour")
+        c = QColorDialog.getColor(QColor(self.custom_color or "#FFFFFF"), self, "Message Color")
         if c.isValid():
             self._set_custom(c.name().upper())
         elif not self.custom_color:

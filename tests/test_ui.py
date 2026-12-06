@@ -437,7 +437,7 @@ def test_action_columns_hide_and_every_divider_drags(service, qapp):
     tab.columns_btn.actions_[2].setChecked(True)
     assert not h.isSectionHidden(2) and service.config["ui"]["hidden_columns"] == []
 
-    # Every divider stays under the mouse, and only its two neighbours change.
+    # Every divider stays under the mouse, and only its two neighbors change.
     def mouse(kind, x):
         btn = Qt.MouseButton.LeftButton
         buttons = Qt.MouseButton.NoButton if kind == QMouseEvent.Type.MouseButtonRelease else btn
@@ -1039,8 +1039,8 @@ def test_status_message_sits_in_the_middle(service, qapp):
     bg = img.pixelColor(0, 0)  # whatever the theme, the text is what differs from this
     xs = [x for x in range(img.width()) for y in range(img.height()) if img.pixelColor(x, y) != bg]
     assert xs, "the message was drawn"
-    centre = m.mapTo(w.statusBar(), m.rect().topLeft()).x() + (min(xs) + max(xs)) / 2
-    assert abs(centre - w.statusBar().width() / 2) < 12
+    center = m.mapTo(w.statusBar(), m.rect().topLeft()).x() + (min(xs) + max(xs)) / 2
+    assert abs(center - w.statusBar().width() / 2) < 12
     w.close()
 
 
@@ -1205,7 +1205,7 @@ def test_banner_updates_the_appimage_then_restarts(service, qapp, monkeypatch, t
 
 
 def test_disabled_and_selected_text_stay_readable():
-    """A greyed-out purple button turns flat (grey text on the purple fill was barely
+    """A grayed-out purple button turns flat (gray text on the purple fill was barely
     legible), and selected text is white on deep purple, in both normal and high contrast."""
     from dudecmd.ui.access import HIGH_CONTRAST
     from dudecmd.ui.theme import contrast_ratio, load_theme
@@ -1274,7 +1274,8 @@ def test_main_window_chrome_lines_up(service, qapp):
     w.show()
     qapp.processEvents()
     w._state("Idle")
-    assert w.state_label.text() == "Ready, hold" and w.live.key.text() == "Caps Lock"
+    # Before the first command it says how to talk; no key drawn, no gap.
+    assert w.state_label.text() == "Ready · hold Caps Lock to talk"
     assert not w.live.last_label.isVisible()
 
     class E:
@@ -1282,8 +1283,8 @@ def test_main_window_chrome_lines_up(service, qapp):
 
     w._entry(E())
     qapp.processEvents()
-    assert w.last_label.text() == "Last: “landing gear” → Landing Gear (Toggle)"
-    assert w.live.last_label.isVisible()
+    assert w.last_label.text() == "“landing gear” → Landing Gear (Toggle)"
+    assert w.live.last_label.isVisible() and w.state_label.text() == "Ready"
     sb = w.statusBar()
 
     def middle(widget):
@@ -1292,10 +1293,12 @@ def test_main_window_chrome_lines_up(service, qapp):
     mids = {middle(x) for x in (w.referral, w.donate_btn, w.channel_label, w.set_label)}
     assert max(mids) - min(mids) <= 1
     assert w.set_label.text() == f"Command set: {service.commands.name}"
-    # The tabs fill the bar, so the current one's underline sits on its bottom edge.
+    # The current tab's underline sits close under its word, not on the bar's edge.
     tab = w.nav_buttons["Commands"]
     bar = tab.parentWidget()
-    assert tab.mapTo(bar, tab.rect().bottomLeft()).y() >= bar.contentsRect().bottom() - 1
+    assert tab.height() <= bar.height() / 2
+    middle = tab.mapTo(bar, tab.rect().center()).y()
+    assert abs(middle - bar.height() / 2) <= 2
     w.close()
 
 

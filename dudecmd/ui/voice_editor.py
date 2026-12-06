@@ -64,7 +64,7 @@ class SlotBox(QFrame):
         body.addWidget(self.list, 1)
         side = QVBoxLayout()
         side.setSpacing(6)
-        add = QPushButton("Add Sounds…")
+        add = QPushButton("Add Sounds")
         add.clicked.connect(self.pick)
         rm = QPushButton("Remove")
         rm.clicked.connect(self.remove)

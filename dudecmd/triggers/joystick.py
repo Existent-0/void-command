@@ -127,7 +127,7 @@ class JoystickHub:
     app exits (``shutdown``).
 
     It must not be stopped and started again: after SDL's joystick subsystem is shut down
-    and re-initialised in the same process, SDL (2.32, Windows) reports no devices at all,
+    and re-initialized in the same process, SDL (2.32, Windows) reports no devices at all,
     so every joystick button would go dead after the first capture dialog closed.
     """
 

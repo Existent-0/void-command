@@ -236,7 +236,7 @@ def test_talking_page_modes_and_override_key(service, qapp):  # noqa: F811
     row = d.pages["Voice"]
     modes = d.mode_cards
     assert modes["ptt"].isChecked() and not d.open_mic.isChecked()
-    # A group the mode doesn't use is greyed out, never hidden.
+    # A group the mode doesn't use is grayed out, never hidden.
     assert not d.ptt_group.is_dim() and d.open_group.is_dim()
     assert d.open_group.isVisible() and not d.om_change.isEnabled()
     modes["open"].click()
@@ -248,7 +248,7 @@ def test_talking_page_modes_and_override_key(service, qapp):  # noqa: F811
     assert d.open_mic.isChecked() and d.wake_on.isChecked()
     assert not d.ptt_group.is_dim() and not d.open_group.is_dim()
     assert d.wake_row.isVisible() and d.wake.isEnabled() and d.om_change.isEnabled()
-    d.om_ptt.setChecked(False)  # no skipping: the skip key is greyed out
+    d.om_ptt.setChecked(False)  # no skipping: the skip key is grayed out
     assert not d.override_row.isEnabled()
     d.om_ptt.setChecked(True)
     assert d.override_row.isEnabled()
@@ -269,7 +269,7 @@ def test_talking_page_modes_and_override_key(service, qapp):  # noqa: F811
         d.triggers.texts() == ["f10"]
         and d.result_config()["push_to_talk"]["open_mic_triggers"] is None
     )
-    # Cancelled: nothing changes.
+    # Canceled: nothing changes.
     d.set_open_mic_key("f11", choice="")
     assert d.triggers.texts() == ["f10"] and d._om_keys is None
     d.om_ptt.setChecked(False)

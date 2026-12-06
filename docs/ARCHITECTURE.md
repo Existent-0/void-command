@@ -47,7 +47,7 @@ dudecmd/
   update/          update check, download, signature check, swap
   ui/              the windows, pages and widgets
 assets/            user guide, icon, bundled voice packs
-themes/void/       the stylesheet, colours and fonts
+themes/void/       the stylesheet, colors and fonts
 tools/             release builds, model download, voice pack tools
 tests/             the test suite
 ```

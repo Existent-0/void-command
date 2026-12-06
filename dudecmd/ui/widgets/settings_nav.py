@@ -1,8 +1,9 @@
 """The Settings sidebar: the pages, and under a page, its sections.
 
-Click a page to open it. The small arrow on the right slides its sections open or closed
-underneath; clicking the page's name never does. Open sections stay open until the
-player closes them. Click a section to jump straight to it. As you scroll a page, the
+Click a page to open it: its sections show underneath, small and muted, so you get the
+gist of what's on it, and fold away again when you move to another page. The small arrow
+on the right opens or closes any page's sections; a page opened with its arrow stays
+open until its arrow closes it. Click a section to jump straight to it. As you scroll a page, the
 section you're in lights up. Rows are counted by page, like a plain list (item(row),
 currentRow(), currentRowChanged), so callers don't need to know about the sections.
 """
@@ -20,7 +21,7 @@ from PySide6.QtCore import (
     QVariantAnimation,
     Signal,
 )
-from PySide6.QtGui import QColor, QFont, QPainter, QPen
+from PySide6.QtGui import QColor, QFont, QPainter, QPalette, QPen
 from PySide6.QtWidgets import (
     QLabel,
     QScrollArea,
@@ -37,6 +38,7 @@ from dudecmd.ui.widgets.rows import SelectionEdge, _c, style_tree
 SECTION_GAP = 8  # a jumped-to section sits this far below the top of the page
 SLIDE_MS = 180  # how long sections take to slide open or closed
 ARROW_W = 26  # the clickable strip on the right of a page with sections
+SECTION_INDENT = 22  # a section's text starts under its page's name, past the icon
 
 
 class _Item(QTreeWidgetItem):
@@ -68,10 +70,24 @@ class _NavDelegate(SelectionEdge):
                 o.rect = QRect(option.rect)
                 o.rect.setTop(option.rect.bottom() + 1 - full)
                 option = o
+            # Sections are quieter than pages: muted until picked, and lined up with the
+            # page names after their icons.
+            o = QStyleOptionViewItem(option)
+            o.rect = QRect(option.rect).adjusted(SECTION_INDENT, 0, 0, 0)
+            picked = bool(o.state & QStyle.StateFlag.State_Selected)
+            for role in (QPalette.ColorRole.Text, QPalette.ColorRole.HighlightedText):
+                o.palette.setColor(role, QColor(_c("text" if picked else "muted", "#9D96AE")))
+            option = o
         super().paint(painter, option, index)
         painter.restore()
         if item is not None and item.parent() is None and self.nav.has_sections(item):
             self._arrow(painter, option, self.nav.openness(self.nav.indexOfTopLevelItem(item)))
+
+    def sizeHint(self, option, index) -> QSize:  # noqa: N802
+        s = super().sizeHint(option, index)
+        if index.parent().isValid():  # a section: a little shorter than a page
+            return QSize(s.width(), option.fontMetrics.height() + 10)
+        return s
 
     @staticmethod
     def _arrow(painter, option, turn: float) -> None:
@@ -93,9 +109,9 @@ class _NavDelegate(SelectionEdge):
 
 
 def _card_of(title: QLabel) -> QWidget:
-    """The boxed card a title belongs to."""
+    """The group (or older boxed card) a heading belongs to."""
     w = title.parentWidget()
-    while w is not None and w.objectName() != "card":
+    while w is not None and w.objectName() not in ("card", "settingsGroupBox"):
         w = w.parentWidget()
     return w or title.parentWidget()
 
@@ -115,7 +131,8 @@ class SettingsNav(QTreeWidget):
         self.setMouseTracking(True)
         style_tree(self)
         self.setItemDelegateForColumn(0, _NavDelegate(self))
-        self.auto_open = False  # True: a page's sections open when the page does
+        self.auto_open = True  # a page's sections open when the page does
+        self._kept: set[int] = set()  # pages opened with their arrow: they stay open
         self.slide_ms = SLIDE_MS  # 0: no sliding (reduce motion)
         self._row = -1
         self._quiet = False  # changing the highlight ourselves: don't jump
@@ -162,7 +179,11 @@ class SettingsNav(QTreeWidget):
         small.setPointSizeF(max(7.0, small.pointSizeF() - 1))
         area = stack.widget(row)
         page = area.widget() if isinstance(area, QScrollArea) else area
-        titles = [lb for lb in page.findChildren(QLabel) if lb.objectName() == "cardTitle"]
+        titles = [
+            lb
+            for lb in page.findChildren(QLabel)
+            if lb.objectName() in ("cardTitle", "groupTitle") and lb.text().strip()
+        ]
         parent = self.topLevelItem(row)
         if len(titles) < 2 or parent is None or parent.childCount():
             return  # one box: nothing to pick between
@@ -221,9 +242,11 @@ class SettingsNav(QTreeWidget):
             closing = self.is_open(row)
         if closing:
             self._shut.add(row)
+            self._kept.discard(row)
             self._slide(opening=[], closing=[row])
         else:
             self._shut.discard(row)
+            self._kept.add(row)
             self._hide_missing(row)
             self._slide(opening=[row], closing=[])
 
@@ -263,14 +286,22 @@ class SettingsNav(QTreeWidget):
         if row != self._row:
             if self.prepare is not None:
                 self.prepare(row)
-            self._row = row
+            before, self._row = self._row, row
             self._hide_missing(row)
-            # Open pages stay open until the player closes them; a page they closed stays
-            # closed until they open it again (picking one of its sections does that).
+            # The page you're on shows its sections; the one you left folds them away,
+            # unless you opened it with its arrow. A page whose sections you closed stays
+            # closed until you open it again (picking one of its sections does that).
             want = (self.auto_open and row not in self._shut) or parent is not None
-            if want and not self.is_open(row):
+            opening = [row] if want and not self.is_open(row) else []
+            if want:
                 self._shut.discard(row)
-                self._slide(opening=[row], closing=[])
+            closing = (
+                [before]
+                if before >= 0 and before not in self._kept and (self.is_open(before))
+                else []
+            )
+            if opening or closing:
+                self._slide(opening=opening, closing=closing)
             self.currentRowChanged.emit(row)
         elif parent is not None and not self.is_open(row):
             self._shut.discard(row)

@@ -26,7 +26,7 @@ FONTS = {"title": ""}  # the theme's title font, for widgets that paint their ow
 
 
 def set_palette(palette: dict[str, str]) -> None:
-    """The theme's colours, plus the shades the stylesheet derives from them (hairline,
+    """The theme's colors, plus the shades the stylesheet derives from them (hairline,
     faint, field_border...), so painted widgets use the same ones."""
     PALETTE.update(palette)
     PALETTE.update({k: v for k, v in derived_colors(palette).items() if k not in palette})

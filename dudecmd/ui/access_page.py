@@ -87,7 +87,7 @@ class AccessPage:
         self.text_size = _combo(TEXT_SIZES, a["text_size"])
         g.row("Text size", "", _w(self.text_size, NUMBER_W), keywords="font bigger")
         self.high_contrast = _combo(AUTO_MODES, _auto_value(a["high_contrast"]))
-        self.high_contrast.setToolTip("Black and white with bright, clear colours.")
+        self.high_contrast.setToolTip("Black and white with bright, clear colors.")
         g.row("High contrast", "", _w(self.high_contrast, 160))
         self.reduce_motion = _combo(AUTO_MODES, _auto_value(a["reduce_motion"]))
         self.reduce_motion.setToolTip("No spinning splash, no pulsing or fading overlay.")
@@ -99,9 +99,9 @@ class AccessPage:
         self.symbols = Switch("Status symbols", bool(a["status_symbols"]))
         g.row(
             "Status symbols",
-            "✓ ⚠ ✕ beside colours, so you don't need to tell green from red.",
+            "✓ ⚠ ✕ beside colors, so you don't need to tell green from red.",
             self.symbols,
-            keywords="colour blind color",
+            keywords="color blind colour",
         )
         if not system.IS_WINDOWS:
             g.note(
@@ -208,7 +208,7 @@ class AccessPage:
             "A misheard command can't set them off: they wait 10 seconds for the "
             "confirmation phrase, and anything else cancels."
         )
-        edit = LinkButton("Edit…", "Pick the commands that need confirming")
+        edit = LinkButton("Edit", "Pick the commands that need confirming")
         edit.clicked.connect(lambda: self.dlg.open_sub("Risky Commands"))
         self.risky_row = g.row(
             "Confirm risky commands",
@@ -246,7 +246,7 @@ class AccessPage:
             "can't set them off.",
             back=("Commands", lambda: self.dlg.nav_to("Commands")),
         )
-        add = QPushButton("Add…")
+        add = QPushButton("Add")
         add.clicked.connect(self._pick_confirm)
         rm = QPushButton("Remove")
         rm.clicked.connect(self._remove_confirm)

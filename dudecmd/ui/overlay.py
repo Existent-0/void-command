@@ -2,11 +2,11 @@
 
 Normally the box is see-through to the mouse and never takes focus, so the game keeps
 getting your keys. It appears while you hold push-to-talk (if wanted), shows the result
-with a coloured edge, then fades away.
+with a colored edge, then fades away.
 
 The Arrange Overlay hotkey (or Settings › Overlay › Arrange) turns on arrange mode: the
 box takes the mouse, shows drag handles on every edge and corner, and a small toolbar
-underneath sets the text size, text colour and background. Done, Esc or the hotkey again
+underneath sets the text size, text color and background. Done, Esc or the hotkey again
 saves it.
 
 A sequence's message step ("🚀 Reload missiles") shows on this overlay, or on a second
@@ -108,7 +108,7 @@ def status_color(status: str) -> str:
 
 
 def default_geometry(below: int = 0) -> QRect:
-    """Top centre of the main screen; `below` moves it down (the message overlay sits
+    """Top center of the main screen; `below` moves it down (the message overlay sits
     under the main one, so both can show at once)."""
     screen = QGuiApplication.primaryScreen()
     area = screen.availableGeometry() if screen else QRect(0, 0, 1920, 1080)
@@ -125,7 +125,7 @@ def fit_on_screen(r: QRect, below: int = 0) -> QRect:
 
 
 class ColorButton(QPushButton):
-    """A swatch that opens a colour picker."""
+    """A swatch that opens a color picker."""
 
     changed = Signal(str)
 
@@ -133,7 +133,7 @@ class ColorButton(QPushButton):
         super().__init__(parent)
         self.setObjectName("swatch")
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setToolTip("Text colour")
+        self.setToolTip("Text color")
         self.setFixedSize(46, 26)
         self.clicked.connect(self.pick)
         self.set_color(color)
@@ -147,7 +147,7 @@ class ColorButton(QPushButton):
         )
 
     def pick(self) -> None:
-        c = QColorDialog.getColor(QColor(self.color), self.window(), "Overlay Text Colour")
+        c = QColorDialog.getColor(QColor(self.color), self.window(), "Overlay Text Color")
         if c.isValid():
             self.set_color(c.name())
             self.changed.emit(self.color)
@@ -596,7 +596,7 @@ class Overlay(QWidget):
             # A slow breathing pulse while it listens.
             phase = (time.monotonic() - self._pulse_t0) * (2.2 if self.status == "working" else 1.4)
             accent.setAlphaF(0.45 + 0.55 * (0.5 + 0.5 * math.sin(phase * math.pi)))
-        # Coloured edge on the left: the result at a glance.
+        # Colored edge on the left: the result at a glance.
         shape = QPainterPath()
         shape.addRoundedRect(r, RADIUS, RADIUS)
         p.save()
@@ -630,7 +630,7 @@ class Overlay(QWidget):
 
         show = cfg.get("show", "both")
         lines: list[tuple[str, QFont, QColor]] = []
-        if message:  # one big line in the message's own colour
+        if message:  # one big line in the message's own color
             f = QFont(title_font, size)
             f.setWeight(QFont.Weight.DemiBold)
             lines.append((command, f, QColor(accent if not self.arranging else text_color)))

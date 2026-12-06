@@ -309,7 +309,8 @@ class CommandEditor(FitScroll):
         self.new_phrase.returnPressed.connect(self._add_typed)
         self.lay.addWidget(self.new_phrase, 0, Qt.AlignmentFlag.AlignLeft)
         self.hint = label(
-            "Say any of these to press it. Right-click one to change how closely it has to match.",
+            "Say any of these to execute this keybind. Right-click one to change how closely it "
+            "has to match.",
             "rowHint",
             wrap=True,
         )

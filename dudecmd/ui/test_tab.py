@@ -284,7 +284,10 @@ class TestTab(QWidget):
         self.talk.setToolTip("Works just like your push-to-talk key.")
         self.talk.pressed.connect(self._talk_down)
         self.talk.released.connect(self._talk_up)
-        self.talk.setMinimumHeight(40)
+        self.talk.setFixedHeight(36)
+        self.talk.setMinimumWidth(
+            self.talk.fontMetrics().horizontalAdvance("Listening…") + 64
+        )  # as wide while held as before, so nothing moves
         sl.addWidget(self.talk, 0, Qt.AlignmentFlag.AlignVCenter)
         meter_box = QVBoxLayout()
         meter_box.setSpacing(6)
@@ -440,9 +443,11 @@ class TestTab(QWidget):
         if self.service.pipeline is None:
             self.hint.setText("The speech model is still loading…")
             return
+        self.talk.setText("Listening…")
         self.service._ptt_down()
 
     def _talk_up(self) -> None:
+        self.talk.setText("Hold to Talk")
         if self.service.pipeline is not None:
             self.service._ptt_up()
 

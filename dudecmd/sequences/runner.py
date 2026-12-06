@@ -8,7 +8,7 @@ Timing rules:
 * A sequence runs once. Over ``MAX_RUNTIME_MS`` (planned) it doesn't start at all, and a
   wall-clock deadline stops it if something makes it run long anyway.
 * Abort stops it at once; the player releases any key it is holding.
-* If the guard fails (Star Citizen lost focus), the rest of the sequence is cancelled.
+* If the guard fails (Star Citizen lost focus), the rest of the sequence is canceled.
 * A message step shows its line on the overlay and takes no time; it presses nothing.
 * A mouse step (Click At, Slide) goes to the fixed points it was made with; see mouse.py.
 * A "hold down" step keeps its key down while the next steps run, until a "let go" step

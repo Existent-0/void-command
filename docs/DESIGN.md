@@ -4,10 +4,10 @@ The rules every screen follows. Read this before adding or changing anything you
 The measurable parts are checked by `tests/test_design.py`; the rest is checked by eye in a
 screenshot sweep (section 10) before a change is committed.
 
-## 1. Colour
+## 1. Color
 
-All colours come from the theme palette (`themes/void/theme.json`) or the shades derived
-from it (`derived_colors` in `dudecmd/ui/theme.py`). Never write a hex colour into a widget
+All colors come from the theme palette (`themes/void/theme.json`) or the shades derived
+from it (`derived_colors` in `dudecmd/ui/theme.py`). Never write a hex color into a widget
 or the stylesheet unless it's one of the few fixed ones listed here (white selected text,
 the delete button's dark reds).
 
@@ -34,10 +34,10 @@ the delete button's dark reds).
 | What | Minimum |
 | --- | --- |
 | Body text, captions, placeholder and muted text on its background | 4.5:1 |
-| Text on a coloured button (primary, danger) | 4.5:1 |
+| Text on a colored button (primary, danger) | 4.5:1 |
 | Selected text (white on `accent_deep`) | 7:1 |
 | The edge of a text box, number box or drop-down against the page **and** its own fill | 3:1 against the page |
-| Disabled text | 4.5:1 is still the aim; never grey text on a coloured fill |
+| Disabled text | 4.5:1 is still the aim; never gray text on a colored fill |
 
 These hold in the normal theme **and** in High Contrast (`HIGH_CONTRAST` in
 `dudecmd/ui/access.py`).
@@ -59,7 +59,7 @@ Every control has a look for each state. A new kind of control needs all of them
 
 Rules that came from real bugs:
 
-- A disabled primary button turns flat. Grey text on the purple fill measured 1.6:1.
+- A disabled primary button turns flat. Gray text on the purple fill measured 1.6:1.
 - Text boxes always show their edge (`field_border`). With `hairline` the edge matched the
   fill (1:1) and boxes melted into the page.
 - Selected text is white on `accent_deep`, never on `accent`.
@@ -72,9 +72,9 @@ Rules that came from real bugs:
   their size or clips their label.
 - Tables draw their rows with `TableRow` (`widgets/rows.py`). The style's own selection
   painted a solid magenta bar instead of the `accent_tint` every list uses.
-- Widgets that paint themselves read colours from `PALETTE`, which includes the derived
+- Widgets that paint themselves read colors from `PALETTE`, which includes the derived
   shades (`hairline`, `faint`, `field_border`...). Never look one up in the theme's raw
-  palette: it only has the base colours, and a missing one crashed the window.
+  palette: it only has the base colors, and a missing one crashed the window.
 
 ## 4. Type
 
@@ -103,7 +103,7 @@ Text sizes are in points so Settings › Accessibility › Text size scales them
   setting's name, an optional one-line hint under it, and its control on the right. On/off
   settings are a `Switch`, never a tick box. A list or tip goes full width under the row
   (`below=`). Anything bigger gets its own page, opened from a row with › (`opens=`).
-  A group the current choice doesn't use is greyed out (`set_dim`), never hidden.
+  A group the current choice doesn't use is grayed out (`set_dim`), never hidden.
 - **Keep your place.** A list that is cleared and filled again while someone is using it
   (removing a step, Set All Timings, a pick that changes a row) keeps its scroll position
   and selection: wrap the refill in `keep_scroll(list)` from `widgets/common.py`. After a
@@ -122,13 +122,13 @@ Everything in the main window sits on a 4 px grid. The numbers live in
 
 | Thing | Size |
 | --- | --- |
-| Top bar | 72 px: the 64 px logo tile, centred |
-| Tabs | The full bar height; the current one has a 2 px `accent_light` underline at the bottom edge |
+| Top bar | 72 px: the 64 px logo tile, centered |
+| Tabs | 34 px, centered like the buttons; the current one has a 2 px `accent_light` underline just under its word |
 | Panel heading (`dockTitle`) | 48 px tall, `hairline` below; the same height in every column so the lines meet |
-| Toolbar under or beside a heading | 48 px, controls 28 px tall, centred |
+| Toolbar under or beside a heading | 48 px, controls 28 px tall, centered |
 | Buttons, text boxes, drop-downs, chips in a toolbar | 28 px |
 | List rows | 28 px; group headings 32 px |
-| Status bar | 28 px; every item centred on the same middle line, icons included |
+| Status bar | 28 px; every item centered on the same middle line, icons included |
 | Padding | 16 px from a panel's edge to its content, 8 px between controls |
 
 - **Flat panels.** Panels sit edge to edge, split by a 1 px `border` line (the splitter
@@ -164,6 +164,10 @@ Pop-ups look like Export Sequences and Add Message:
 The full rules for wording are in `docs/WRITING.md`. The short version:
 
 - Title Case for headings, buttons, tabs and menu items. Sentence case for everything else.
+- US spelling: "color", never "colour".
+- No "…" at the end of a button. A button says what it does ("Add Action", "Record").
+  The … belongs in text boxes and placeholders ("Add a command…") and menu items that
+  open a window.
 - Casual and clear, like a helpful crewmate. Say what happens, not how it's built.
 - "Sequences", never "macros". "Commands" are phrases you say.
 - No privacy reassurance outside the Privacy section of the guide.

@@ -19,7 +19,7 @@ TEXT_SIZES = {"normal": 1.0, "large": 1.15, "larger": 1.3}
 TOOLTIP_DELAYS = {"quick": 300, "normal": 700, "slow": 1600}
 TOOLTIP_STAY_MS = 60_000
 
-# Plain black, white and bright colours with strong contrast against each other.
+# Plain black, white and bright colors with strong contrast against each other.
 HIGH_CONTRAST = {
     "background": "#000000",
     "surface": "#0A0A0A",
@@ -85,7 +85,7 @@ def simple_mode(config: dict) -> bool:
 
 
 def with_symbol(status: str, text: str, config: dict) -> str:
-    """ "Ran" becomes "✓ Ran" when status symbols are on, so colour isn't the only clue."""
+    """ "Ran" becomes "✓ Ran" when status symbols are on, so color isn't the only clue."""
     sym = SYMBOLS.get(status)
     return f"{sym} {text}" if sym and symbols_on(config) else text
 
@@ -131,7 +131,7 @@ QLabel#muted, QLabel#subtitle, QLabel#statCaption { color: {text}; }
 
 
 def theme_for(theme, config: dict):
-    """The theme with the high contrast colours swapped in, if that's on."""
+    """The theme with the high contrast colors swapped in, if that's on."""
     if theme is None or not high_contrast(config):
         return theme
     return dataclasses.replace(theme, palette={**theme.palette, **HIGH_CONTRAST})
@@ -183,14 +183,23 @@ def apply_appearance(app, theme, config: dict) -> None:
     factor = TEXT_SIZES.get(access(config).get("text_size", "normal"), 1.0)
     f = QFont(app.font())
     f.setPointSizeF(t.font_size * factor)
-    app.setFont(f)
+    app.setFont(f)  # (this clears the per-class fonts, so the header's comes after)
+    # Table and list headings: small bold capitals with a little spacing. A font for the
+    # class costs nothing while painting (a Python style hook ran for every row drawn and
+    # made resizing the window stutter).
+    hf = QFont(f)
+    hf.setPointSizeF(max(7.0, f.pointSizeF() - 1.5))
+    hf.setBold(True)
+    hf.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 0.7)
+    hf.setCapitalization(QFont.Capitalization.AllUppercase)
+    app.setFont(hf, "QHeaderView")
     app.setStyleSheet(stylesheet(theme, config))
 
 
 def qt_palette(colors: dict[str, str]):
-    """The theme's colours as Qt's own palette, for everything the stylesheet doesn't
+    """The theme's colors as Qt's own palette, for everything the stylesheet doesn't
     reach: selected text (also once the box loses focus), disabled controls, and the
-    parts Windows draws itself. Without it those fall back to Windows' light colours."""
+    parts Windows draws itself. Without it those fall back to Windows' light colors."""
     from PySide6.QtGui import QColor, QPalette
 
     R, G = QPalette.ColorRole, QPalette.ColorGroup
@@ -238,37 +247,16 @@ def qt_palette(colors: dict[str, str]):
 
 def install_tooltips(app, config: dict) -> None:
     """The app's look on every system (Qt's Fusion style, so Windows 11 doesn't add its
-    own spacing to lists), small uppercase table headers, and the tooltip settings:
+    own spacing to lists), and the tooltip settings:
     slower tooltips, and tooltips that stay until the mouse moves away."""
     from PySide6.QtCore import QEvent, QObject
-    from PySide6.QtGui import QFont
-    from PySide6.QtWidgets import QProxyStyle, QStyle, QStyleOptionHeader, QToolTip
+    from PySide6.QtWidgets import QStyleFactory, QToolTip
 
     a = access(config)
     delay = TOOLTIP_DELAYS.get(a.get("tooltip_delay", "normal"), 700)
     stay = bool(a.get("tooltips_stay"))
     state = getattr(app, "_access_tooltips", None)
     if state is None:
-        header_label = QStyle.ControlElement.CE_HeaderLabel
-
-        class Style(QProxyStyle):
-            # Only drawControl is overridden: every override here is a Python call from Qt,
-            # and the tooltip delay goes through the app's style hints instead.
-            def drawControl(self, element, option, painter, widget=None):  # noqa: N802
-                if element == header_label and isinstance(option, QStyleOptionHeader):
-                    option = QStyleOptionHeader(option)
-                    option.text = option.text.upper()
-                    f = QFont(painter.font())
-                    f.setPointSizeF(max(7.0, f.pointSizeF() - 1.5))
-                    f.setBold(True)
-                    f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 0.7)
-                    painter.save()
-                    painter.setFont(f)
-                    super().drawControl(element, option, painter, widget)
-                    painter.restore()
-                    return
-                super().drawControl(element, option, painter, widget)
-
         tooltip = QEvent.Type.ToolTip
 
         class Filter(QObject):
@@ -281,7 +269,8 @@ def install_tooltips(app, config: dict) -> None:
                         return True
                 return False
 
-        style = Style("Fusion")
+        # Fusion as it is: a Python style subclass would be called for everything drawn.
+        style = QStyleFactory.create("Fusion")
         app.setStyle(style)
         state = app._access_tooltips = [style, Filter(app), False]
     style, filt, installed = state

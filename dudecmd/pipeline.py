@@ -349,7 +349,7 @@ class Job:
 
 @dataclass
 class Probe:
-    """A one-off "Try it" recording: recognise and match, never execute."""
+    """A one-off "Try it" recording: recognize and match, never execute."""
 
     audio: object
     callback: Callable[[object, MatchResult], None]
@@ -636,7 +636,7 @@ class VoicePipeline:
                 self._sleep()
             return self._app(match, pending, t_release, transcript, recognized_ms)
         if pending is not None:  # anything but "confirm" cancels the risky command
-            self._log_app(match, pending[0].decision.label, "cancelled: not confirmed", **info)
+            self._log_app(match, pending[0].decision.label, "canceled: not confirmed", **info)
         modes = self.index.activation_modes
         decision = decide(match, self.commands, self.actions, modes, self.timing)
         if self.combine_word:
@@ -791,7 +791,7 @@ class VoicePipeline:
             self.on_state(IDLE)
             return d
         if pending is not None:
-            self._log_app(match, pending[0].decision.label, "cancelled: not confirmed", **info)
+            self._log_app(match, pending[0].decision.label, "canceled: not confirmed", **info)
         if app_id == "app:abort":
             # Same as the Abort key, which plays its own "aborted" line.
             if self.abort():

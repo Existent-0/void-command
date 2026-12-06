@@ -125,7 +125,7 @@ class TriggerList(QWidget):
         texts: list[str],
         height: int = 160,
         parent=None,
-        add_text: str = "Add…",
+        add_text: str = "Add",
     ) -> None:
         super().__init__(parent)
         self.service = service
@@ -225,7 +225,7 @@ class HotkeyField(QWidget):
         h.setContentsMargins(0, 0, 0, 0)
         h.setSpacing(10)
         self.text = label("", "keyBox")
-        self.set_btn = QPushButton("Set…")
+        self.set_btn = QPushButton("Set")
         self.set_btn.clicked.connect(self.pick)
         self.clear_btn = QPushButton("Clear")
         self.clear_btn.clicked.connect(lambda: self.set_value(None))

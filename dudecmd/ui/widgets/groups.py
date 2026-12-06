@@ -1,5 +1,5 @@
 """A list grouped under headings that fold away: each heading has a [−]/[+] box, its name
-in the title font, and "N of M voiced" on the right. The heading of the group you're
+in small bold capitals, and "N of M voiced" on the right. The heading of the group you're
 scrolling through stays pinned to the top of the list. Used by the Commands page."""
 
 from __future__ import annotations
@@ -39,9 +39,25 @@ def paint_count(
     *,
     words: str = "",
     align=Qt.AlignmentFlag.AlignRight,
+    plain: bool = False,
 ) -> float:
     """ "34 / 55" (or "34 of 55 voiced" with words): the voiced number bold in the accent
-    colour when there are any, the rest faint. Returns the width drawn."""
+    color when there are any, the rest faint. plain: all of it muted, nothing picked out.
+    Returns the width drawn."""
+    if plain:
+        text = f"{voiced} of {total} {words}" if words else f"{voiced} / {total}"
+        w = QFontMetrics(font).horizontalAdvance(text)
+        x = rect.right() - w if align & Qt.AlignmentFlag.AlignRight else rect.left()
+        painter.save()
+        painter.setFont(font)
+        painter.setPen(_c("muted", "#9D96AE"))
+        painter.drawText(
+            QRectF(x, rect.top(), w + 1, rect.height()),
+            Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+            text,
+        )
+        painter.restore()
+        return w
     bold = QFont(font)
     bold.setBold(True)
     first = str(voiced)
@@ -79,13 +95,15 @@ def paint_group(
     hover: bool,
     font: QFont,
     depth: int = 0,
+    left: int | None = None,
 ) -> None:
-    """One group heading, filling rect."""
+    """One group heading, filling rect. left: where the column's text starts (the box
+    lines up with it); 16 px in by default."""
     painter.save()
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     painter.fillRect(rect, _c("surface" if hover else "background", "#0E0C14"))
     painter.fillRect(QRect(rect.left(), rect.bottom(), rect.width(), 1), _c("hairline", "#221D2E"))
-    x = rect.left() + metrics.PAD + depth * metrics.PAD
+    x = (rect.left() + metrics.PAD if left is None else left) + depth * metrics.PAD
     cy = rect.top() + rect.height() / 2
     box = QRectF(x + 0.5, cy - metrics.FOLD / 2 + 0.5, metrics.FOLD - 1, metrics.FOLD - 1)
     edge = _c("accent_light" if hover else "field_border", "#665F77")
@@ -100,14 +118,16 @@ def paint_group(
     if folded:
         painter.drawLine(QPointF(c.x(), c.y() - 3.5), QPointF(c.x(), c.y() + 3.5))
     x += metrics.FOLD + 10
-    tf = title_font(font)
+    # The body font, bold, in capitals with a little even spacing. (The condensed title
+    # font in capitals spaced its letters unevenly: "EVA", "FLIGHT".)
+    tf = QFont(font)
+    tf.setWeight(QFont.Weight.Bold)
     if depth == 0:
+        tf.setPointSizeF(max(7.0, font.pointSizeF() - 1))
         tf.setCapitalization(QFont.Capitalization.AllUppercase)
-        tf.setLetterSpacing(QFont.SpacingType.PercentageSpacing, 108)
-        tf.setWeight(QFont.Weight.DemiBold)
+        tf.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 0.6)
         color = _c("muted" if folded else "accent_light", "#B497E0")
     else:
-        tf.setWeight(QFont.Weight.DemiBold)
         color = _c("muted" if folded else "text", "#ECE8F4")
     right = rect.right() - metrics.PAD
     count_w = 0.0
@@ -121,6 +141,7 @@ def paint_group(
             counts[1],
             small,
             words="voiced",
+            plain=True,
         )
     painter.setFont(tf)
     painter.setPen(color)
@@ -155,6 +176,7 @@ class GroupRowDelegate(SelectionEdge):
             hover,
             option.font,
             tree.depth(item),
+            tree.text_left(),
         )
 
     def sizeHint(self, option, index) -> QSize:  # noqa: N802
@@ -183,6 +205,11 @@ class GroupTree(QTreeWidget):
         self._pin_rect = QRect()
         self._pin_hover = False
         self.itemClicked.connect(self._clicked)
+
+    def text_left(self) -> int:
+        """Where the first column's text starts in the viewport (it moves when the list
+        scrolls sideways), so a heading's box stays in line with the rows' text."""
+        return self.header().sectionViewportPosition(0) + metrics.PAD
 
     @staticmethod
     def depth(item: QTreeWidgetItem) -> int:
@@ -247,6 +274,8 @@ class GroupTree(QTreeWidget):
             not group.isExpanded(),
             self._pin_hover,
             self.font(),
+            0,
+            self.text_left(),
         )
         p.end()
 
@@ -276,7 +305,7 @@ class GroupTree(QTreeWidget):
 
 
 class CountDelegate(QStyledItemDelegate):
-    """A "voiced / total" column: the voiced number bold in the accent colour when there
+    """A "voiced / total" column: the voiced number bold in the accent color when there
     are any, the total faint. The item's COUNT_ROLE holds (voiced, total)."""
 
     def paint(self, painter, option, index) -> None:

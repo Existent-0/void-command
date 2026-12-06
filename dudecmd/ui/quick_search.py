@@ -26,13 +26,13 @@ SETTINGS_PAGES = {
     "overlapping commands, chain commands, joining word, "
     "risky commands, confirm, confirmation phrase, self destruct, default timings, hold "
     "time, wait, pause",
-    "Overlay": "on-screen overlay, transcription, text size, colour, background, display "
+    "Overlay": "on-screen overlay, transcription, text size, color, background, display "
     "time, position, arrange, large and clear, arrange overlay key, command overlay, "
     "custom messages, message overlay",
     "Accessibility": "accessibility, "
     "patient listening, stutter, repeated words, voice control, repeat that, release, "
     "let go, scale, zoom, text size, high contrast, bigger buttons, "
-    "focus outline, symbols, colour blind, reduce motion, animation, visual only, deaf, "
+    "focus outline, symbols, color blind, reduce motion, animation, visual only, deaf, "
     "captions, subtitles, simple mode, tooltips, screen reader, narrator, keyboard",
 }
 LIMIT = 60

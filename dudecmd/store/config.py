@@ -19,6 +19,7 @@ DEFAULTS: dict = {
         "open_mic_ptt": True,  # Voice Activated: an override key skips the wake phrase
         "open_mic_triggers": None,  # its own override key; None = the push-to-talk key
         "open_mic_history": False,  # list what Open Mic heard on the Diagnostics page (memory only)
+        "open_mic_history_keep": "session",  # "session": off again at the next start; "always"
         "wake_enabled": False,  # with open_mic: Voice Activated, the wake phrase comes first
         "wake_phrases": [],  # Open Mic only acts on what follows one ("computer, landing gear")
         "wake_grace_s": 6.0,  # after the wake phrase or a miss, say a command without it
@@ -76,7 +77,7 @@ DEFAULTS: dict = {
         "high_contrast": "auto",  # auto (follow Windows / the desktop) | on | off
         "big_targets": False,
         "focus_outline": False,  # always show which control has keyboard focus
-        "status_symbols": False,  # ✓ ⚠ ✕ next to status colours
+        "status_symbols": False,  # ✓ ⚠ ✕ next to status colors
         "reduce_motion": "auto",  # auto (follow Windows / the desktop) | on | off
         "visual_only": False,  # no spoken replies; the overlay shows everything
         "captions": False,  # the overlay shows what the voice said
@@ -93,7 +94,7 @@ DEFAULTS: dict = {
         "linger_s": 4,  # how long a result stays before it fades
         "show": "both",  # both | heard | command
         "show_listening": True,  # appear while you hold push-to-talk
-        "geometry": None,  # [x, y, w, h] on the desktop; None = top centre
+        "geometry": None,  # [x, y, w, h] on the desktop; None = top center
     },
     # The second overlay a sequence's message step can choose instead of the one above.
     "message_overlay": {
@@ -101,7 +102,7 @@ DEFAULTS: dict = {
         "color": "#ECE8F4",
         "opacity": 0.85,
         "linger_s": 4,
-        "geometry": None,  # None = a little below the top centre
+        "geometry": None,  # None = a little below the top center
     },
     # One GET to GitHub Releases on start; nothing is sent about the user.
     "updates": {"check_on_start": True, "skipped": None},

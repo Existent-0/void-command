@@ -125,12 +125,12 @@ class MutedOverlay(QWidget):
 
 
 class CenteredMessage(QLabel):
-    """Bottom-bar message: centred on the whole bar when there's room, otherwise as close
-    to the middle as fits between its neighbours, with "…" if it's longer than that."""
+    """Bottom-bar message: centered on the whole bar when there's room, otherwise as close
+    to the middle as fits between its neighbors, with "…" if it's longer than that."""
 
     def __init__(self) -> None:
         super().__init__("")
-        # The bar decides the width; the text never pushes the neighbours around.
+        # The bar decides the width; the text never pushes the neighbors around.
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
 
     def paintEvent(self, _event) -> None:  # noqa: N802 - Qt override
@@ -348,12 +348,12 @@ class MainWindow(QMainWindow):
             b.setObjectName("navTab")
             b.setCheckable(True)
             b.setCursor(Qt.CursorShape.PointingHandCursor)
-            # The full height of the bar, so the text sits in its middle and the
-            # underline on the bar's edge.
-            b.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
+            # Just taller than the text, so the current tab's underline sits close
+            # under its word, in the middle of the bar like the buttons on the right.
+            b.setFixedHeight(NAV_HEIGHT)
             self.nav.addButton(b, i)
             self.nav_buttons[title] = b
-            h.addWidget(b)
+            h.addWidget(b, 0, Qt.AlignmentFlag.AlignVCenter)
         self.nav.idClicked.connect(self.tabs.setCurrentIndex)
         self.tabs.currentChanged.connect(lambda i: self.nav.button(i).setChecked(True))
         self.nav.button(0).setChecked(True)
@@ -365,7 +365,7 @@ class MainWindow(QMainWindow):
         self.last_label, self.latency_label = self.live.last_label, self.live.latency_label
         h.addSpacing(16)
         h.addStretch(1)
-        h.addWidget(self.live, 100, Qt.AlignmentFlag.AlignVCenter)
+        h.addWidget(self.live, 0, Qt.AlignmentFlag.AlignVCenter)  # as wide as what it says
         h.addStretch(1)
         h.addSpacing(16)
 
@@ -470,21 +470,25 @@ class MainWindow(QMainWindow):
 
         keys = [trigger_label(t) for t in talk_triggers(self.service.config)]
         mode = talk_mode(self.service.config)
-        key = ""
+        how = ""  # how to talk, until the first command shows how it's done
+        if mode == "ptt" and keys:
+            how = f"Hold {keys[0]} to talk"
+        elif mode != "ptt":
+            how = TALK_MODES[mode]
         if s == "Idle":
-            if mode == "ptt" and keys:
-                text, key = "Ready, hold", keys[0]
-            elif mode == "ptt":
+            if mode == "ptt" and not keys:
                 text = "Ready: set a push-to-talk key in Settings"
+            elif self.live.has_last() or not how:
+                text = "Ready"
+            elif mode == "ptt":
+                text = f"Ready · hold {keys[0]} to talk"
             else:
-                text = f"Ready · {TALK_MODES[mode]}"
+                text = f"Ready · {how}"
         else:
             text = {"Listening": "Listening…", "Processing": "Working it out…"}.get(s, s)
         self.state_label.setText(text)
-        self.live.key.set_text(key)
-        self.live.key.setVisible(bool(key))
-        self.live.key.setToolTip("Push-to-talk: " + ", ".join(keys) if keys else "")
-        self.live.bars.set_live(s == "Listening")
+        self.live.setToolTip(how + (" · Push-to-talk: " + ", ".join(keys) if len(keys) > 1 else ""))
+        self.live.set_live(s == "Listening")
         color = {
             "Idle": PALETTE["success"],
             "Listening": PALETTE["success"],
@@ -497,6 +501,7 @@ class MainWindow(QMainWindow):
         heard = e.transcript or "(nothing)"
         took = fmt_ms(e.latency_ms) if e.latency_ms is not None else ""
         self.live.set_last(heard, e.command, took)
+        self._state(self.service.state)  # "Ready" alone, now the last command is shown
 
     def populate(self) -> None:
         """Fill the lists (the slow part of building the window)."""
@@ -671,17 +676,21 @@ class MainWindow(QMainWindow):
             return
         self._message(f"Exported a copy to {path}. You're still working in your own file.")
 
-    def open_settings(self, page: str | None = None) -> None:
+    def open_settings(self, page: str | None = None, draft: dict | None = None) -> None:
         from dudecmd.store.config import TALK_MODES, talk_mode, talk_triggers
 
         old_ptt = talk_triggers(self.service.config)
         old_mode = talk_mode(self.service.config)
         old_look = copy.deepcopy(self.service.config.get("access"))
-        dlg = SettingsDialog(self.service, self, page)
-        accepted = dlg.exec() == SettingsDialog.DialogCode.Accepted
+        dlg = SettingsDialog(self.service, self, page, draft)
+        code = dlg.exec()
+        accepted = code == SettingsDialog.DialogCode.Accepted
         # Free the dialog now: a closed one left alive keeps its timers running, and every
         # later restyle has to walk through it too.
         dlg.deleteLater()
+        if code == SettingsDialog.ARRANGE:
+            self._arrange_then_settings(dlg.arrange_target, dlg.draft or {})
+            return
         if accepted:
             self.test_tab.refresh_hint()
             self._state(self.service.state)
@@ -702,12 +711,24 @@ class MainWindow(QMainWindow):
             else:
                 self._reload_pages()
             self.overlay.settings_changed()
-            if dlg.arrange_overlay:
-                QTimer.singleShot(150, self.overlay.arrange)
-            elif dlg.arrange_message_overlay:
-                QTimer.singleShot(150, self.message_overlay.arrange)
             if dlg.access_page.restart_now:
                 self.restart()
+
+    def _arrange_then_settings(self, key: str, draft: dict) -> None:
+        """An Arrange button in Settings: show that overlay to move, then open Settings
+        again on the Overlay page, with the changes you hadn't saved still there."""
+        box = self.message_overlay if key == "message_overlay" else self.overlay
+
+        def back() -> None:
+            box.arranged.disconnect(back)
+            for k in ("overlay", "message_overlay"):  # the new position, and the look
+                if k in self.service.config:
+                    draft[k] = copy.deepcopy(self.service.config[k])
+            QTimer.singleShot(0, lambda: self.open_settings("Overlay", draft))
+
+        box.arranged.connect(back)
+        self.overlay.settings_changed()
+        QTimer.singleShot(150, box.arrange)
 
     def _seq_message(self, payload) -> None:
         """A sequence's message step ran: show it on the overlay the step picked."""

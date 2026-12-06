@@ -46,7 +46,9 @@ The app already sounds the way it should in most places. Copy that voice:
 ## 3. Shapes
 
 - **Titles, buttons, tabs, menu items:** Title Case, a verb or a noun. "Add Sequence",
-  "Set All Timings…". Add "…" when it opens a window that asks for more.
+  "Set All Timings". Buttons and links never end in "…". Only a right-click or drop-down
+  menu item that opens a window ends in "…", and text boxes may use it in their
+  placeholder ("Add a command…").
 - **Section and card titles:** a noun, Title Case. "Key Presses", "Overlapping Commands".
 - **Setting names:** two to four words that say what the setting controls, so the name
   works without its hint. "Allow overlapping commands", not "Run at the same time" (what
@@ -71,8 +73,9 @@ The app already sounds the way it should in most places. Copy that voice:
 - "Sequences", never "macros". "Commands" are phrases you say.
 - "Push-to-talk", "Open Mic", "wake phrase", "Abort", "overlay", "keybind".
 - "Star Citizen" or "the game". Not "SC" in the app.
-- British spelling where the app already uses it: "colour", "recognise" in prose
-  (match what's already on screen in that area).
+- US spelling everywhere: "color", "center", "gray", "recognize", "canceled". (Search
+  keywords may also list the British spelling, so either one finds the setting.) Voice
+  pack lines are what the voice actually says and stay as recorded.
 - No privacy reassurance outside the Privacy section of the guide.
 - Never suggest F13–F24. Push-to-talk starts on Caps Lock.
 - Never mention GPU, local text-to-speech engines, or the hidden timing variance.

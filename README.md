@@ -65,7 +65,7 @@ Change a bind in the game and Void Command picks it up on its own. Commands are 
 - An **in-game overlay** shows what was heard and whether it worked, without taking focus from the game.
 - The **Diagnostics** page shows what it heard, which command it matched, how sure it was and how long each step took.
 - A **phrase coach** flags commands that are easy to mix up, with ideas for better ones.
-- **Test Mode** lets you practise without sending anything to the game.
+- **Test Mode** lets you practice without sending anything to the game.
 
 **Easy to live with**
 - A guided setup and tour, a full user guide on **F1**, and Quick Search (**Ctrl+K**) for any action, command or setting.

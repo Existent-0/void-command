@@ -811,3 +811,26 @@ def test_record_steps_offers_generic_key_for_any_key(qapp, service):
     combo = dlg.list.itemWidget(dlg.list.topLevelItem(0), 3)
     assert combo.currentData() == GENERIC_PICK
     dlg.done(0)
+
+
+def test_sequences_can_be_dragged_into_your_own_order(service, qapp):
+    """Each row has a grip; dropping a sequence somewhere else keeps that order (saved),
+    and dragging never selects a run of rows. Not while searching."""
+    from PySide6.QtWidgets import QAbstractItemView
+
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.sequences_tab import ROLE, SequencesTab
+
+    tab = SequencesTab(service, Bridge(service))
+    for name in ("Alpha", "Bravo", "Charlie"):
+        service.commands.add_sequence(name)
+    tab.refresh()
+    lst = tab.list
+    assert lst.dragDropMode() == QAbstractItemView.DragDropMode.InternalMove
+    assert lst.can_drag()
+    ids = [lst.topLevelItem(i).data(0, ROLE) for i in range(3)]
+    tab._moved([ids[2], ids[0], ids[1]])
+    assert [s.name for s in service.commands.sequences] == ["Charlie", "Alpha", "Bravo"]
+    assert [lst.topLevelItem(i).text(0) for i in range(3)] == ["Charlie", "Alpha", "Bravo"]
+    tab.search.setText("alp")
+    assert not lst.can_drag()

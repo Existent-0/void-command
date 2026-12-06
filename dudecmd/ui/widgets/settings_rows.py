@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from dudecmd.ui.widgets.common import PALETTE, label
+from dudecmd.ui.widgets.rows import set_icon
 
 ROW_MARGINS = (14, 9, 14, 9)
 DIM = 0.55  # a group the current choice doesn't use
@@ -144,8 +145,11 @@ class SettingRow(QFrame):
         for c in controls:
             line.addWidget(c, 0, Qt.AlignmentFlag.AlignVCenter)
         if opens is not None:
-            self.chevron = QPushButton("›", self)
+            self.chevron = QPushButton("", self)
             self.chevron.setObjectName("rowChevron")
+            set_icon(self.chevron, "chevron-right")
+            self.chevron.setIconSize(QSize(16, 16))
+            self.chevron.setFixedSize(28, 28)
             self.chevron.setAccessibleName(f"Open {name}")
             self.chevron.setCursor(Qt.CursorShape.PointingHandCursor)
             self.chevron.clicked.connect(opens)
@@ -222,7 +226,7 @@ class SettingsGroup(QWidget):
         return widget
 
     def set_dim(self, dim: bool) -> None:
-        """Greyed out and switched off: the current choice doesn't use these."""
+        """Grayed out and switched off: the current choice doesn't use these."""
         self.box.setEnabled(not dim)
         if dim:
             if not isinstance(self.graphicsEffect(), QGraphicsOpacityEffect):
@@ -238,7 +242,7 @@ class SettingsGroup(QWidget):
 
 
 class LinkButton(QPushButton):
-    """A word in the link colour that does something: Edit…, Change, Reset This Page."""
+    """A word in the link color that does something: Edit…, Change, Reset This Page."""
 
     def __init__(self, text: str, tip: str = "") -> None:
         super().__init__(text)

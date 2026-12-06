@@ -198,7 +198,7 @@ def download(
                 got = start
                 while True:
                     if cancelled():
-                        raise UpdateError("Download cancelled.")
+                        raise UpdateError("Download canceled.")
                     chunk = resp.read(CHUNK)
                     if not chunk:
                         break
@@ -371,7 +371,7 @@ def update_appimage(
     with resp, open(part, mode) as f:
         while True:
             if cancelled():
-                raise UpdateError("Download cancelled.")
+                raise UpdateError("Download canceled.")
             chunk = resp.read(CHUNK)
             if not chunk:
                 break

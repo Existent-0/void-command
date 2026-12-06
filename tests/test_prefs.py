@@ -175,9 +175,10 @@ def test_settings_pages_hold_the_right_settings(service, qapp):  # noqa: F811
         "Confirmation phrase",
         "Hold time",
     } <= names("Commands")
-    assert groups("Overlay") == {"Command Overlay", "", "Custom Messages"}
-    assert "Arrange Custom Messages…" in {
-        b.text() for r, _w in d._rows["Overlay"] for b in r.findChildren(QPushButton)
+    assert groups("Overlay") == {"Command Overlay", "", "Position on Screen"}
+    # Both overlays are arranged from rows side by side.
+    assert {"Arrange Command Overlay", "Arrange Custom Messages"} <= {
+        b.accessibleName() for r, _w in d._rows["Overlay"] for b in r.findChildren(QPushButton)
     }
     assert "Confirm risky commands" not in names("Accessibility")
     # Push-to-talk keys are only on the Voice page now.
@@ -267,3 +268,40 @@ def test_export_button_writes_a_file_that_imports(service, qapp, tmp_path, monke
     tab.import_btn.click()
     assert [s.name for s in service.commands.sequences] == ["Bravo"]
     assert service.commands.sequences[0].phrases == ["bravo mode"]
+
+
+def test_arrange_keeps_settings_open_and_saves_nothing_else(service, qapp):  # noqa: F811
+    """Arrange steps aside (a draft of every change is kept for when Settings opens again)
+    instead of saving and closing, so a problem on another page can't send you there."""
+    from dudecmd.ui.settings import SettingsDialog
+
+    service.config.setdefault("message_overlay", {})
+    before = service.config["push_to_talk"].get("wake_grace_s")
+    d = SettingsDialog(service, None, "Overlay")
+    d.ensure_all()
+    d.wake_grace.setValue(9)  # an unsaved change on another page
+    d.ov_size.setValue(21)
+    codes = []
+    d.finished.connect(codes.append)
+    d._arrange("overlay")
+    assert codes == [SettingsDialog.ARRANGE]
+    assert d.draft["push_to_talk"]["wake_grace_s"] == 9
+    assert service.config["push_to_talk"].get("wake_grace_s") == before  # not saved yet
+    assert service.config["overlay"]["font_size"] == 21  # the overlay shows its new look
+    again = SettingsDialog(service, None, "Overlay", d.draft)
+    again.ensure_all()
+    assert again.wake_grace.value() == 9  # still there when Settings comes back
+
+
+def test_open_mic_history_can_last_this_session_or_always(qapp, tmp_path, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("DUDECMD_HOME", str(tmp_path))
+    from dudecmd.service import VoiceService
+    from dudecmd.store.config import load_config
+
+    cfg = load_config()
+    cfg["push_to_talk"]["open_mic_history"] = True
+    cfg["push_to_talk"]["open_mic_history_keep"] = "session"
+    assert VoiceService(cfg).config["push_to_talk"]["open_mic_history"] is False
+    cfg["push_to_talk"]["open_mic_history"] = True
+    cfg["push_to_talk"]["open_mic_history_keep"] = "always"
+    assert VoiceService(cfg).config["push_to_talk"]["open_mic_history"] is True

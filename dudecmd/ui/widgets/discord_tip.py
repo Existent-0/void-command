@@ -31,7 +31,7 @@ STEPS = (
 
 
 class HeadsetIcon(QWidget):
-    """A headset on a soft accent circle. Drawn in the theme's colours."""
+    """A headset on a soft accent circle. Drawn in the theme's colors."""
 
     def __init__(self, size: int = 34, parent=None) -> None:
         super().__init__(parent)

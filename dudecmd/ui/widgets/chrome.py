@@ -78,36 +78,6 @@ class ElidedLabel(QLabel):
         QLabel.setText(self, shown)
 
 
-class KeyCap(QWidget):
-    """A key drawn as a keycap ("Caps Lock"), the same look as in the lists."""
-
-    def __init__(self, text: str = "", parent=None) -> None:
-        super().__init__(parent)
-        self._text = text
-        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-
-    def set_text(self, text: str) -> None:
-        self._text = text
-        self.updateGeometry()
-        self.update()
-
-    def text(self) -> str:
-        return self._text
-
-    def sizeHint(self) -> QSize:  # noqa: N802
-        from dudecmd.ui.widgets.rows import keys_width
-
-        w = round(keys_width(self._text, self.font(), plain=True)) if self._text else 0
-        return QSize(w + 2, 22)
-
-    def paintEvent(self, _event) -> None:  # noqa: N802
-        from dudecmd.ui.widgets.rows import paint_keys
-
-        p = QPainter(self)
-        paint_keys(p, QRectF(0, 0, self.width(), self.height()), self._text, self.font(), True)
-        p.end()
-
-
 class MicBars(QWidget):
     """Four small bars that follow the microphone while it's listening, and lie flat
     otherwise. Only polls while live, so it costs nothing at rest."""
@@ -161,22 +131,23 @@ class MicBars(QWidget):
 
 
 class LivePill(QFrame):
-    """The middle of the top bar: what the app is doing now, the push-to-talk key, the
-    microphone, and the last command it heard."""
+    """The middle of the top bar: what the app is doing now, the microphone while it's
+    listening, and the last command it heard. "● Ready | “landing gear” → Landing Gear"."""
 
     def __init__(self, level: Callable[[], float], parent=None) -> None:
         super().__init__(parent)
         self.setObjectName("livePill")
         self.setFixedHeight(32)
-        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        # As wide as its words, never wider (no gap in the middle); narrower with "…".
+        self.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
         h = QHBoxLayout(self)
         h.setContentsMargins(12, 0, 14, 0)
         h.setSpacing(metrics.GAP)
         self.dot = Dot(PALETTE["muted"], 7)
         self.state_label = QLabel("Idle")
         self.state_label.setObjectName("liveState")
-        self.key = KeyCap()
         self.bars = MicBars(level)
+        self.bars.setVisible(False)  # only while listening
         self.divider = QFrame()
         self.divider.setObjectName("liveDivider")
         self.divider.setFixedSize(1, 14)
@@ -184,12 +155,20 @@ class LivePill(QFrame):
         self.last_label.setObjectName("liveLast")
         self.latency_label = QLabel("")
         self.latency_label.setObjectName("liveLatency")
-        for w in (self.dot, self.state_label, self.key, self.bars, self.divider):
+        for w in (self.dot, self.state_label, self.bars, self.divider):
             h.addWidget(w, 0, Qt.AlignmentFlag.AlignVCenter)
-        h.addWidget(self.last_label, 0, Qt.AlignmentFlag.AlignVCenter)
-        h.addWidget(self.latency_label, 0, Qt.AlignmentFlag.AlignVCenter)
+        last = QHBoxLayout()
+        last.setSpacing(5)  # "→ Landing Gear · 410 ms" reads as one line
+        last.addWidget(self.last_label, 0, Qt.AlignmentFlag.AlignVCenter)
+        last.addWidget(self.latency_label, 0, Qt.AlignmentFlag.AlignVCenter)
+        h.addLayout(last)
         self._has_last = False
         self.show_last(False)
+
+    def set_live(self, on: bool) -> None:
+        """Listening: the bars follow the microphone."""
+        self.bars.set_live(on)
+        self.bars.setVisible(on)
 
     def show_last(self, on: bool) -> None:
         self._has_last = on
@@ -198,9 +177,12 @@ class LivePill(QFrame):
         self.latency_label.setVisible(on and bool(self.latency_label.text()))
 
     def set_last(self, heard: str, command: str, latency: str = "") -> None:
-        self.last_label.setText(f"Last: “{heard}” → {command}")
+        self.last_label.setText(f"“{heard}” → {command}")
         self.latency_label.setText(f"· {latency}" if latency else "")
         self.show_last(True)
+
+    def has_last(self) -> bool:
+        return self._has_last
 
     def sizeHint(self) -> QSize:  # noqa: N802
         s = super().sizeHint()

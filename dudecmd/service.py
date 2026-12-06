@@ -108,6 +108,9 @@ def is_game_focused() -> bool | None:
 class VoiceService:
     def __init__(self, config: dict) -> None:
         self.config = config
+        p = config.setdefault("push_to_talk", {})
+        if p.get("open_mic_history_keep") != "always":
+            p["open_mic_history"] = False  # "This Session Only": off again at every start
         self.change_hooks: list = []  # called after every edit to the command set (Undo)
         self.index: ActionIndex = empty_index()
         self.index_error: str | None = None
@@ -405,7 +408,7 @@ class VoiceService:
         if audio is None:
             return
         if not self._open_mic_may_listen():
-            return  # not even recognised while another app is in front
+            return  # not even recognized while another app is in front
         self.pipeline.heard(audio)
 
     def start_triggers(self) -> None:

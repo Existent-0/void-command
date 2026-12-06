@@ -81,7 +81,7 @@ class SelectionEdge(QStyledItemDelegate):
 class TableRow(QStyledItemDelegate):
     """Rows of a table drawn like the app's lists: a selected row gets the purple tint
     (and, in the first column, the bright left edge) instead of the style's own solid
-    highlight; a row under the mouse gets the raised colour."""
+    highlight; a row under the mouse gets the raised color."""
 
     def __init__(self, parent=None, *, edge: bool = False) -> None:
         super().__init__(parent)
@@ -314,7 +314,7 @@ class KeycapLabel(QWidget):
 
 class StatusDelegate(QStyledItemDelegate):
     """Status as a small dot: green and quiet when all is well, a hollow dot for unbound,
-    and colour only for what needs a look."""
+    and color only for what needs a look."""
 
     def __init__(self, ok=("Ready",), off=("Unbound",), parent=None) -> None:
         super().__init__(parent)

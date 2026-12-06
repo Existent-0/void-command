@@ -40,7 +40,7 @@ LINE_HEIGHT = 140  # percent
 
 def style_guide(doc, *, title_font: str = "", accent: str = "", muted: str = "") -> None:
     """Give the rendered Markdown room to breathe: clear space above each section,
-    headings in the title font and accent colour, and looser paragraphs and lists."""
+    headings in the title font and accent color, and looser paragraphs and lists."""
     cursor = QTextCursor(doc)
     block = doc.begin()
     while block.isValid():

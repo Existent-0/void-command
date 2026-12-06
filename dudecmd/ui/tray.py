@@ -1,4 +1,4 @@
-"""Tray icon: color shows the state (grey idle, blue listening, amber processing, red muted
+"""Tray icon: color shows the state (gray idle, blue listening, amber processing, red muted
 or error). Menu: Mute Voice Commands, Refresh Binds, Open, Quit."""
 
 from __future__ import annotations

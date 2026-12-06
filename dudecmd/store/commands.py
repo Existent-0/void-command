@@ -39,7 +39,7 @@ class Command:
 
 # -- sequences ------------------------------------------------------------------------------
 # A sequence is a short procedure ("attack mode": weapons, engines and shields to max).
-# It runs exactly once per recognised phrase. There is deliberately no loop, repeat count,
+# It runs exactly once per recognized phrase. There is deliberately no loop, repeat count,
 # timer or "run another sequence" step, and the limits below are enforced on load.
 # (Add Sequence in the editor copies another sequence's steps in; nothing links to it.)
 
@@ -62,7 +62,7 @@ MIN_MOUSE_GAP_MS = 150  # the shortest wait after a mouse step
 SCREEN_LIMIT = 32_000  # pixels either way: room for any row of monitors
 MAX_MESSAGE_LEN = 80
 MAIN_OVERLAY, OWN_OVERLAY = "main", "own"
-# The icons a message can carry: emoji, so they draw in colour on any desktop.
+# The icons a message can carry: emoji, so they draw in color on any desktop.
 MESSAGE_ICONS = {
     "": "No Icon",
     "⚠️": "Warning",
@@ -111,7 +111,7 @@ class SequenceStep:
     delay_after_ms: int = DEFAULT_DELAY_MS
     wait_ms: int = 0
     enabled: bool = True
-    # Message steps: the text, an icon from MESSAGE_ICONS, a colour ("" = the overlay's
+    # Message steps: the text, an icon from MESSAGE_ICONS, a color ("" = the overlay's
     # own) and which overlay shows it.
     message: str = ""
     icon: str = ""

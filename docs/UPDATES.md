@@ -77,7 +77,7 @@ The update check is the app's only network call, and it can be turned off.
 The AppImage is the whole app in one file, so a Linux update swaps the whole file instead of components. `update.json` carries the new AppImage's address, size and SHA-256 under `linux.appimage`, covered by the same signature.
 
 1. The AppImage runtime sets `APPIMAGE` to the running file's path, wherever the player keeps it. Without it (run from source), Linux only checks and the banner offers **Get the new version**.
-2. On **Update**, the app downloads the new AppImage into a hidden `.part` file beside the running one, so the final rename stays on one disk. A cancelled download resumes next time.
+2. On **Update**, the app downloads the new AppImage into a hidden `.part` file beside the running one, so the final rename stays on one disk. A canceled download resumes next time.
 3. It checks the SHA-256 against the signed manifest. A mismatch deletes the download and leaves the running AppImage untouched.
 4. It makes the file runnable and renames it over the old one. Linux keeps the running copy going until it closes, so this is safe while the app is open.
 5. **Restart** starts a small shell that waits for this process to exit (only one copy may run) and then starts the new AppImage, with the old bundle's library paths taken out of its environment.

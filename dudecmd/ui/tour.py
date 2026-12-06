@@ -24,7 +24,7 @@ PAD = 6
 class Stop:
     title: str
     text: str
-    target: str | None  # attribute path on the main window, or None for the centre
+    target: str | None  # attribute path on the main window, or None for the center
     page: str | None = None  # "commands" | "sequences" | "diagnostics"
     settings: str | None = None  # a Settings page name: the stop opens Settings there
 
@@ -93,7 +93,7 @@ STOPS = (
     ),
     Stop(
         "Diagnostics",
-        "Practise your phrases here and see exactly what was heard and how quickly it "
+        "Practice your phrases here and see exactly what was heard and how quickly it "
         "reached the game. The Phrase Coach suggests fixes when something keeps missing, "
         "and Test Mode keeps keys from reaching the game while you experiment.",
         "nav_buttons.Diagnostics",

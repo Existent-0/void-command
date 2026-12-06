@@ -283,11 +283,11 @@ class SequenceEditor(FitScroll):
         self.steps.currentRowChanged.connect(self._show_step)
         bl.addWidget(self.steps)
         bl.addWidget(BoxGrip(self.steps, "sequence_steps", service.config, 260))
-        self.add_action = QPushButton("Add Action…")
+        self.add_action = QPushButton("Add Action")
         self.add_action.setObjectName("primary")
         set_icon(self.add_action, "plus")
         self.add_action.clicked.connect(self._add_actions)
-        self.add_seq = QPushButton("Add Sequence…")
+        self.add_seq = QPushButton("Add Sequence")
         set_icon(self.add_seq, "layers")
         self.add_seq.setToolTip(ADD_SEQUENCE_TIP)
         self.add_seq.clicked.connect(self._add_sequences)
@@ -298,11 +298,11 @@ class SequenceEditor(FitScroll):
         set_icon(self.add_msg, "message")
         self.add_msg.setToolTip("Show a line on the overlay, like “Reload missiles”.")
         self.add_msg.clicked.connect(self._add_message)
-        self.record = QPushButton("Record…")
+        self.record = QPushButton("Record")
         set_icon(self.record, "record")
         self.record.setToolTip("Press keys the way you would in the game and turn them into steps.")
         self.record.clicked.connect(self._record)
-        self.set_all = QPushButton("Set All Timings…")
+        self.set_all = QPushButton("Set All Timings")
         self.set_all.setObjectName("rowLink")
         self.set_all.setCursor(Qt.CursorShape.PointingHandCursor)
         self.set_all.setToolTip("Change the hold and wait times of every step at once.")
@@ -443,7 +443,7 @@ class SequenceEditor(FitScroll):
         for text, w in (
             ("Message", self.msg_text),
             ("Icon", self.msg_icon),
-            ("Colour", self.msg_color),
+            ("Color", self.msg_color),
             ("Show on", self.msg_where),
         ):
             h = QHBoxLayout()
@@ -458,7 +458,7 @@ class SequenceEditor(FitScroll):
                 wrap=True,
             )
         )
-        self.edit_msg = QPushButton("Edit Message…")
+        self.edit_msg = QPushButton("Edit Message")
         set_icon(self.edit_msg, "message")
         self.edit_msg.setToolTip("Change it in the message window, with a preview")
         self.edit_msg.clicked.connect(self._edit_message)
@@ -1023,7 +1023,7 @@ class SequenceEditor(FitScroll):
 
     def _show_color(self, color: str) -> None:
         i = self.msg_color.findData(color)
-        if i < 0:  # a custom colour: show it as its own entry before "Custom…"
+        if i < 0:  # a custom color: show it as its own entry before "Custom…"
             for j in range(self.msg_color.count() - 1, -1, -1):
                 if str(self.msg_color.itemData(j)).startswith("#") and (
                     self.msg_color.itemData(j) not in MESSAGE_COLORS
@@ -1042,7 +1042,7 @@ class SequenceEditor(FitScroll):
         if color == "custom":
             from PySide6.QtWidgets import QColorDialog
 
-            c = QColorDialog.getColor(QColor(st.color or "#FFFFFF"), self, "Message Colour")
+            c = QColorDialog.getColor(QColor(st.color or "#FFFFFF"), self, "Message Color")
             if not c.isValid():
                 self._show_color(st.color)
                 return
@@ -1149,10 +1149,30 @@ ON_ROLE = Qt.ItemDataRole.UserRole + 52
 
 
 class SequenceRow(QStyledItemDelegate):
-    """A sequence in the list: its name in the title font, how many steps, an on/off
-    switch, and its commands underneath."""
+    """A sequence in the list: a grip to drag it by, its name in the title font, how many
+    steps, an on/off switch, and its commands underneath."""
 
     SW_W, SW_H = 30, 18
+    GRIP_W = 14  # the strip on the left you drag a sequence by
+
+    @classmethod
+    def grip_rect(cls, r) -> QRect:
+        return QRect(r.left(), r.top(), cls.GRIP_W, r.height())
+
+    @staticmethod
+    def paint_grip(p: QPainter, r: QRect, level: int) -> None:
+        """Six dots, two by three: "you can drag this". level 0 resting, 1 the row is
+        under the mouse or picked, 2 the grip itself is."""
+        p.save()
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(Qt.PenStyle.NoPen)
+        key = ("faint", "muted", "accent_light")[level]
+        p.setBrush(QColor(PALETTE.get(key, PALETTE["muted"])))
+        cx, cy = r.left() + 7.5, r.center().y() + 0.5
+        for dx in (-2.5, 2.5):
+            for dy in (-5, 0, 5):
+                p.drawEllipse(QRectF(cx + dx - 1.2, cy + dy - 1.2, 2.4, 2.4))
+        p.restore()
 
     @classmethod
     def switch_rect(cls, r) -> QRect:
@@ -1223,7 +1243,71 @@ class SequenceRow(QStyledItemDelegate):
         x = track.right() - 4 - d if on else track.left() + 4
         p.drawEllipse(QRectF(x, track.center().y() - d / 2, d, d))
         p.restore()
+        view = option.widget
+        if getattr(view, "can_drag", lambda: False)():
+            hover = bool(option.state & QStyle.StateFlag.State_MouseOver)
+            level = 2 if hover and view.grip_hover else 1 if hover or selected else 0
+            self.paint_grip(p, self.grip_rect(r), level)
         _edge(p, option)
+
+
+class SequenceList(QTreeWidget):
+    """The sequences, in your order. Drag one (by its grip, or anywhere on it) to move it
+    up or down; Ctrl or Shift and click picks several. Dragging never selects a run of
+    rows."""
+
+    moved = Signal(list)  # the sequence ids in their new order
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.grip_hover = False
+        self.setDragEnabled(True)
+        self.setAcceptDrops(True)
+        self.setDropIndicatorShown(True)
+        self.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
+        self.setDefaultDropAction(Qt.DropAction.MoveAction)
+        self.invisibleRootItem().setFlags(
+            self.invisibleRootItem().flags() | Qt.ItemFlag.ItemIsDropEnabled
+        )
+
+    def can_drag(self) -> bool:
+        """Not while searching: with rows hidden, "between these two" isn't clear."""
+        n = self.topLevelItemCount()
+        return n > 1 and not any(self.topLevelItem(i).isHidden() for i in range(n))
+
+    def add(self, it: QTreeWidgetItem) -> None:
+        # A row can be dragged, but nothing drops *onto* it (that would nest it).
+        it.setFlags((it.flags() | Qt.ItemFlag.ItemIsDragEnabled) & ~Qt.ItemFlag.ItemIsDropEnabled)
+        self.addTopLevelItem(it)
+
+    def startDrag(self, actions) -> None:  # noqa: N802
+        if self.can_drag():
+            super().startDrag(actions)
+
+    def dropEvent(self, event) -> None:  # noqa: N802
+        if event.source() is not self or not self.can_drag():
+            event.ignore()
+            return
+        super().dropEvent(event)
+        ids = [self.topLevelItem(i).data(0, ROLE) for i in range(self.topLevelItemCount())]
+        self.moved.emit(ids)
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802
+        pos = event.position().toPoint()
+        it = self.itemAt(pos)
+        on = (
+            it is not None
+            and self.can_drag()
+            and SequenceRow.grip_rect(self.visualItemRect(it)).contains(pos)
+        )
+        if on != self.grip_hover:
+            self.grip_hover = on
+            if on:
+                self.viewport().setCursor(Qt.CursorShape.OpenHandCursor)
+            else:
+                self.viewport().unsetCursor()
+            self.viewport().update()
+        super().mouseMoveEvent(event)
 
 
 class SequencesTab(QWidget):
@@ -1255,7 +1339,8 @@ class SequencesTab(QWidget):
         self.search.textChanged.connect(self._filter)
         sbl.addWidget(self.search)
         ll.addWidget(search_bar)
-        self.list = QTreeWidget()
+        self.list = SequenceList()
+        self.list.moved.connect(self._moved)
         self.list.setObjectName("sequenceList")
         self.list.setProperty("flat", True)
         self.list.setHeaderHidden(True)
@@ -1373,7 +1458,7 @@ class SequencesTab(QWidget):
             it.setData(0, STEPS_ROLE, len(s.steps))
             it.setData(0, ON_ROLE, s.enabled)
             it.setToolTip(0, f"{s.name}\nCommands: {', '.join(s.phrases) or 'none yet'}")
-            self.list.addTopLevelItem(it)
+            self.list.add(it)
             if s.id == cur:
                 pick = it
         self.list.blockSignals(False)
@@ -1386,6 +1471,18 @@ class SequencesTab(QWidget):
             self.list.setCurrentItem(pick)
         elif cur is not None and self.service.commands.sequence(cur) is None:
             self.editor.show_sequence(None)
+
+    def _moved(self, ids: list[str]) -> None:
+        """A sequence was dragged to a new place: keep that order."""
+        commands = self.service.commands
+        by_id = {s.id: s for s in commands.sequences}
+        order = [by_id[i] for i in ids if i in by_id]
+        order += [s for s in commands.sequences if s not in order]
+        if order == commands.sequences:
+            return
+        commands.sequences[:] = order
+        self.service.commands_changed()
+        self.refresh()
 
     def _filter(self, *_args) -> None:
         words = self.search.text().lower().split()

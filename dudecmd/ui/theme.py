@@ -80,7 +80,7 @@ class Theme:
 
 
 def _mix(a: str, b: str, t: float) -> str:
-    """The colour t of the way from a to b (hex)."""
+    """The color t of the way from a to b (hex)."""
     ca = [int(a[i : i + 2], 16) for i in (1, 3, 5)]
     cb = [int(b[i : i + 2], 16) for i in (1, 3, 5)]
     return "#" + "".join(f"{round(x + (y - x) * t):02X}" for x, y in zip(ca, cb, strict=True))

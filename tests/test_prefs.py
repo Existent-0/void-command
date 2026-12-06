@@ -121,23 +121,22 @@ def test_double_bound_actions_use_the_preferred_device():
     assert choose_bind(a, "keyboard:f", "mouse").device == "keyboard"  # picked by hand wins
 
 
-def test_coach_tips_close_from_a_corner_menu(service, qapp):  # noqa: F811
+def test_coach_tips_close_in_one_click(service, qapp):  # noqa: F811
     from test_extras import _entry
 
     from dudecmd.ui.bridge import Bridge
     from dudecmd.ui.test_tab import TestTab
 
     tab = TestTab(service, Bridge(service))
-    tab.entries = [_entry("", None, 0.0), _entry("", None, 0.0)]
+    tab.entries = [_entry("", None, 0.0)] * 3
     tab._coach()
     from PySide6.QtWidgets import QPushButton
 
     closes = [b for b in tab.findChildren(QPushButton) if b.objectName() == "tipClose"]
     assert closes
-    texts = [a.text() for a in closes[0].menu_.actions()]
-    assert texts == ["Dismiss", "Don't Show Again"]
-    closes[0].menu_.actions()[1].trigger()
-    assert service.config["ui"]["coach_dismissed"]
+    closes[0].click()  # hidden for good; Show Hidden Tips brings it back
+    assert service.config["ui"]["coach_dismissed"] == ["silent"]
+    assert tab.coach.restore_btn.text() == "Show 1 Hidden Tip"
 
 
 def test_settings_pages_hold_the_right_settings(service, qapp):  # noqa: F811

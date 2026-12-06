@@ -816,26 +816,47 @@ def test_record_steps_offers_generic_key_for_any_key(qapp, service):
 
 
 def test_sequences_can_be_dragged_into_your_own_order(service, qapp):
-    """Each row has a grip; dropping a sequence somewhere else keeps that order (saved),
-    and dragging never selects a run of rows. Not while searching."""
-    from PySide6.QtWidgets import QAbstractItemView
+    """Each row has a grip; dragging a sequence by it and letting go somewhere else keeps
+    that order (saved). Our own drag, not Qt's drag and drop (that stuttered), and the
+    order change doesn't reload the speech phrases. Not while searching."""
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
 
     from dudecmd.ui.bridge import Bridge
-    from dudecmd.ui.sequences_tab import ROLE, SequencesTab
+    from dudecmd.ui.sequences_tab import SequenceRow, SequencesTab
 
     tab = SequencesTab(service, Bridge(service))
     for name in ("Alpha", "Bravo", "Charlie"):
         service.commands.add_sequence(name)
     tab.refresh()
+    tab.resize(800, 500)
+    tab.show()
+    qapp.processEvents()
     lst = tab.list
-    assert lst.dragDropMode() == QAbstractItemView.DragDropMode.InternalMove
-    assert lst.can_drag()
-    ids = [lst.topLevelItem(i).data(0, ROLE) for i in range(3)]
-    tab._moved([ids[2], ids[0], ids[1]])
+    assert lst.can_drag() and not lst.dragEnabled()
+    reloads = []
+    service.pipeline.reload_phrases = lambda *a, **k: reloads.append(1)
+    vp = lst.viewport()
+    left, none = Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton
+
+    def send(kind, pos, button, buttons):
+        p = QPointF(pos)
+        ev = QMouseEvent(
+            kind, p, vp.mapToGlobal(p), button, buttons, Qt.KeyboardModifier.NoModifier
+        )
+        qapp.sendEvent(vp, ev)
+
+    grip = SequenceRow.grip_rect(lst.visualItemRect(lst.topLevelItem(2))).center()
+    top = lst.visualItemRect(lst.topLevelItem(0)).top() + 2
+    send(QEvent.Type.MouseButtonPress, grip, left, left)
+    send(QEvent.Type.MouseMove, grip.__class__(grip.x(), top), none, left)
+    send(QEvent.Type.MouseButtonRelease, grip.__class__(grip.x(), top), left, none)
     assert [s.name for s in service.commands.sequences] == ["Charlie", "Alpha", "Bravo"]
     assert [lst.topLevelItem(i).text(0) for i in range(3)] == ["Charlie", "Alpha", "Bravo"]
+    assert len(lst.selectedItems()) <= 1 and not reloads
     tab.search.setText("alp")
     assert not lst.can_drag()
+    tab.close()
 
 
 def test_record_tick_steps_then_delete_them_all_at_once(qapp, service):

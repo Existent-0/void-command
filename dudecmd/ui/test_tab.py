@@ -194,8 +194,8 @@ class CoachPanel(QFrame):
                 w.deleteLater()
         if not have_attempts:
             self.intro.setText(
-                "Say a few commands and the coach will point out phrases that are hard to "
-                "recognize, commands that sound alike, and quick ways to fix them."
+                "Say a few commands. When one keeps missing, or two sound alike, the coach "
+                "suggests a fix here. It stays quiet otherwise."
             )
         elif not tips:
             self.intro.setText("Everything sounds good so far, and there's nothing to fix.")
@@ -231,23 +231,15 @@ class CoachPanel(QFrame):
             self.box.addWidget(w)
 
     def _close_button(self, key: str) -> QPushButton:
-        """The × in a tip's corner: a small menu to hide it for now or for good."""
-        from PySide6.QtWidgets import QMenu
-
+        """The × in a tip's corner hides it for good, in one click. "Show Hidden Tips" at
+        the bottom brings them back."""
         b = QPushButton("✕")
         b.setObjectName("tipClose")
         b.setFixedSize(24, 24)
         b.setCursor(Qt.CursorShape.PointingHandCursor)
         b.setToolTip("Hide this tip")
-        menu = QMenu(b)
-        later = menu.addAction("Dismiss")
-        later.setToolTip("Hide this tip until you next open Void Command")
-        later.triggered.connect(lambda _=False, k=key: self.dismiss.emit(k, False))
-        never = menu.addAction("Don't Show Again")
-        never.setToolTip("Hide this tip for good. You can bring it back below.")
-        never.triggered.connect(lambda _=False, k=key: self.dismiss.emit(k, True))
-        b.clicked.connect(lambda: menu.exec(b.mapToGlobal(b.rect().bottomRight())))
-        b.menu_ = menu  # keep it reachable (tests, and so it isn't collected)
+        b.setAccessibleName("Hide this tip")
+        b.clicked.connect(lambda _=False, k=key: self.dismiss.emit(k, True))
         return b
 
 
@@ -513,8 +505,8 @@ class TestTab(QWidget):
             rate = 100 * heard / n
             color = (
                 PALETTE["success"]
-                if rate >= 95
-                else (PALETTE["warning"] if rate >= 80 else PALETTE["error"])
+                if rate >= 80
+                else (PALETTE["warning"] if rate >= 50 else PALETTE["error"])
             )
             self.s_rate.set(f"{rate:.0f}%", color)
         else:
@@ -541,6 +533,7 @@ class TestTab(QWidget):
             self.service.target_label,
             tuple(self.service.config["recognition"]["fillers"]),
             dismissed=self.dismissed_now | set(forever),
+            light=self.service.config["recognition"].get("tier") == "light",
         )
         self.coach.show_tips(tips, bool(self.entries), len(forever))
 

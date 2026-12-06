@@ -16,15 +16,19 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QPushButton, QVBoxLayout, QWi
 
 from dudecmd.ui.widgets.common import PALETTE, label
 
-CARD_W = 400
-PAD = 6
+CARD_W = 340
+PAD = 6  # room around what a stop lights up
+EDGE = 3  # the lit box stays this far inside the window, so its whole edge shows
+GAP = 14  # between the lit box and the card
 
 
 @dataclass(frozen=True)
 class Stop:
     title: str
     text: str
-    target: str | None  # attribute path on the main window, or None for the center
+    # What to light up: attribute paths on the main window, all lit as one box. None or
+    # () shows the card in the middle.
+    target: tuple[str, ...] | None
     page: str | None = None  # "commands" | "sequences" | "diagnostics"
     settings: str | None = None  # a Settings page name: the stop opens Settings there
 
@@ -32,127 +36,108 @@ class Stop:
 STOPS = (
     Stop(
         "Welcome to Void Command",
-        "Void Command lets you fly with your voice. Hold your push-to-talk key, say a "
-        "phrase, and it presses the matching Star Citizen keybind for you. This quick tour "
-        "shows you around. It only takes a minute.",
+        "Hold your push-to-talk key, say a phrase, and Void Command presses the matching "
+        "Star Citizen keybind for you. This tour shows you around in about a minute.",
         None,
-    ),
-    Stop(
-        "Commands",
-        "Every action from your Star Citizen keybinds lives here. Give an action a phrase "
-        "and it becomes a voice command.",
-        "nav_buttons.Commands",
         "commands",
     ),
     Stop(
         "Categories",
-        "Categorized View groups actions by what they're for, in alphabetical order. "
-        "In-Game View lists them the same way as the in-game keybind menu. The numbers "
-        "show how many actions in each category already have phrases.",
-        "commands_tab.categories",
+        "Every action from your keybinds, sorted into groups. Categorized View sorts them by "
+        "what they're for; In-Game View matches the game's keybind menu. The numbers show "
+        "how many in each group already have commands.",
+        ("commands_tab.cat_dock",),
         "commands",
     ),
     Stop(
-        "Search and Filters",
-        "Type to find an action or a phrase you've already saved. The filters below narrow "
-        "the list, and you can drag them into whatever order suits you.",
-        "commands_tab.search",
+        "Search and Mapping",
+        "Find any action or command by typing. The drop-down picks what's listed: only "
+        "the actions you've given commands, everything you have a keybind for, or every "
+        "action in the game. Your commands are kept whichever you pick.",
+        ("commands_tab.search", "commands_tab.add_btn"),
         "commands",
     ),
     Stop(
-        "The Action List",
-        "Pick any action to edit it. Status tells you whether it's bound in the game: "
-        "Ready actions work by voice straight away. Unbound and Needs Key ones start "
-        "working as soon as you give them a keyboard bind in Star Citizen.",
-        "commands_tab.actions",
+        "Your Actions",
+        "Pick an action to give it commands. Ready ones work by voice straight away. "
+        "Unbound and Needs Key ones start working once they have a keyboard bind in the "
+        "game. The filters narrow the list, and you can drag them into your own order.",
+        ("commands_tab.actions",),
         "commands",
     ),
     Stop(
         "Command Editor",
-        "Add phrases for the selected action here. Short phrases of two or three words work "
-        "best. Hold to Test lets you say a phrase and check it's understood without sending "
-        "anything to the game. The arrow at the top tucks the editor away when you need room.",
-        "commands_tab.dock",
-        "commands",
-    ),
-    Stop(
-        "Mapping Mode",
-        "Choose how much of the game you see: only the commands you've added, everything "
-        "you have a keybind for, or every action in the game. Your phrases are kept "
-        "whichever you pick.",
-        "commands_tab.mode_pick",
+        "Type the phrases you want to say for the selected action. Two or three words work "
+        "best. Hold to Test checks a phrase is understood without pressing anything in "
+        "the game.",
+        ("commands_tab.dock",),
         "commands",
     ),
     Stop(
         "Sequences",
-        "A sequence presses several actions in a row from one phrase, like “attack mode” "
-        "setting weapons, engines and shields to maximum. You can share sequences with "
+        "One phrase, several actions in a row: “combat ready” could raise shields, power "
+        "weapons and arm missiles. Record one from your keyboard, or share them with "
         "friends using Import and Export.",
-        "nav_buttons.Sequences",
+        ("nav_buttons.Sequences",),
         "sequences",
     ),
     Stop(
         "Diagnostics",
-        "Practice your phrases here and see exactly what was heard and how quickly it "
-        "reached the game. The Phrase Coach suggests fixes when something keeps missing, "
-        "and Test Mode keeps keys from reaching the game while you experiment.",
-        "nav_buttons.Diagnostics",
+        "Practice your phrases and see what was heard and how fast it reached the game. "
+        "When a phrase keeps missing, the Phrase Coach suggests a fix. Test Mode keeps keys "
+        "away from the game while you try things.",
+        ("nav_buttons.Diagnostics",),
         "diagnostics",
     ),
     Stop(
-        "Refresh Binds",
-        "Changed your keybinds in Star Citizen? Void Command usually notices on its own, but "
-        "this reads them again straight away.",
-        "reload_btn",
+        "Status",
+        "What Void Command is doing right now, and the last thing it heard. Glance here when "
+        "a command didn't do what you expected.",
+        ("live",),
+        "commands",
     ),
     Stop(
-        "Mute",
-        "Switches voice commands off until you press it again, handy for when you're "
-        "chatting with friends. You can also give it a hotkey in Settings.",
-        "mute_btn",
-    ),
-    Stop(
-        "Settings",
-        "Your keys, microphone, voice and overlay all live in Settings. Here are the pages "
-        "you'll use most.",
-        "settings_btn",
+        "Refresh, Mute and Settings",
+        "Refresh Binds reads your Star Citizen keybinds again (it usually notices on its "
+        "own). Mute switches voice commands off until you press it again. Settings has "
+        "everything else.",
+        ("reload_btn", "settings_btn"),
+        "commands",
     ),
     Stop(
         "Voice",
-        "Choose how you talk. Push-to-Talk listens while you hold a key (Caps Lock to start "
-        "with), Open Mic listens all the time, and Voice Activated waits for a wake phrase "
-        "like “computer”. Hotkeys for Mute, Abort and the overlay are on the General page.",
+        "How you talk to it. Push-to-Talk listens while you hold a key (Caps Lock to start "
+        "with), Open Mic listens all the time, and Voice Activated waits for a wake phrase.",
         None,
         settings="Voice",
     ),
     Stop(
         "Sound",
         "Your microphone and speakers, and the voice that answers you: how loud it is and "
-        "when it speaks. You can also make your own voice from recordings.",
+        "when it speaks.",
         None,
         settings="Sound",
     ),
     Stop(
         "Overlay",
-        "An optional on-screen box that shows when you're talking and what was heard, right "
-        "over the game. Turn it on here, then drag and resize it with its hotkey.",
+        "A small box over the game that shows when you're talking and what was heard. Turn "
+        "it on here and place it with Arrange.",
         None,
         settings="Overlay",
     ),
     Stop(
         "Accessibility",
-        "Help for when talking, reading small text or hearing the voice is hard. Turn on "
-        "patient listening, work the app by voice, or use bigger text, high contrast and "
-        "captions.",
+        "Bigger text, high contrast, captions, and more patient listening if talking is "
+        "hard. You can even run the app by voice.",
         None,
         settings="Accessibility",
     ),
     Stop(
         "The Menu",
-        "Click the logo for the menu, where you open, save and share command sets. Quick "
-        "Search (Ctrl+K) jumps to anything in the app, and the User Guide (F1) explains every "
-        "feature in more detail. That's the tour. Enjoy the flight!",
-        "file_btn",
+        "Click the logo to open, save and share command sets. Quick Search (Ctrl+K) jumps to "
+        "anything, and the User Guide (F1) explains every feature. That's the tour. "
+        "Enjoy the flight!",
+        ("file_btn",),
     ),
 )
 
@@ -244,10 +229,10 @@ class Tour(QWidget):
         }
         if stop.page:
             self.window_.tabs.setCurrentWidget(pages[stop.page])
-            if stop.page == "commands":
+            if stop.page == "commands" and stop.target:
                 self.window_.commands_tab.dock.set_shown(True)
                 self.window_.commands_tab.cat_dock.set_shown(True)
-        self.count.setText(f"{self.index + 1} of {len(STOPS)}")
+        self.count.setText(f"Step {self.index + 1} of {len(STOPS)}")
         self.title.setText(stop.title)
         self.text.setText(stop.text)
         self.back.setVisible(self.index > 0)
@@ -301,19 +286,28 @@ class Tour(QWidget):
         page = QRect(dlg.stack.mapTo(dlg, QPoint(0, 0)), dlg.stack.size())
         return tab.adjusted(-2, -2, 2, 2), page.adjusted(-2, -2, 2, 2)
 
+    def _target_rect(self, stop: Stop) -> QRect:
+        """The box around everything the stop lights up, kept inside the window so its
+        edge always shows."""
+        box = QRect()
+        for path in stop.target or ():
+            w = _resolve(self.window_, path)
+            if w is not None and w.isVisible():
+                box = box.united(QRect(w.mapTo(self.window_, QPoint(0, 0)), w.size()))
+        if box.isNull():
+            return box
+        inside = self.rect().adjusted(EDGE, EDGE, -EDGE, -EDGE)
+        return box.adjusted(-PAD, -PAD, PAD, PAD).intersected(inside)
+
     def _place(self) -> None:
         stop = STOPS[self.index]
         self.holes: list[QRect] = []
+        self.hole = QRect()
         if stop.settings and self.dialog is not None:
-            self.holes = list(self._settings_holes())
-            self.hole = QRect()
+            inside = self.rect().adjusted(EDGE, EDGE, -EDGE, -EDGE)
+            self.holes = [h.intersected(inside) for h in self._settings_holes()]
         else:
-            target = _resolve(self.window_, stop.target) if stop.target else None
-            if target is not None and target.isVisible():
-                top_left = target.mapTo(self.window_, QPoint(0, 0))
-                self.hole = QRect(top_left, target.size()).adjusted(-PAD, -PAD, PAD, PAD)
-            else:
-                self.hole = QRect()
+            self.hole = self._target_rect(stop)
         # Wrapped labels need their height worked out for the card's fixed width;
         # adjustSize() alone sizes them for one line and the text gets cut off.
         lay = self.card.layout()
@@ -322,24 +316,27 @@ class Tour(QWidget):
         self.card.setFixedHeight(ch)
         cw = CARD_W
         W, H = self.width(), self.height()
+
+        def fit(x: int, y: int) -> QRect:
+            return QRect(max(12, min(W - cw - 12, x)), max(12, min(H - ch - 12, y)), cw, ch)
+
         if self.holes:  # Settings: bottom left, over the empty end of the page list
-            x, y = 12, H - ch - 12
+            spot = fit(12, H - ch - 12)
         elif self.hole.isNull():
-            x, y = (W - cw) // 2, (H - ch) // 2
+            spot = fit((W - cw) // 2, (H - ch) // 2)
         else:
-            # Below the target if there's room, otherwise beside it, otherwise above.
-            gap = 14
-            if self.hole.bottom() + gap + ch < H:
-                x, y = self.hole.center().x() - cw // 2, self.hole.bottom() + gap
-            elif self.hole.right() + gap + cw < W:
-                x, y = self.hole.right() + gap, self.hole.center().y() - ch // 2
-            elif self.hole.left() - gap - cw > 0:
-                x, y = self.hole.left() - gap - cw, self.hole.center().y() - ch // 2
-            else:
-                x, y = self.hole.center().x() - cw // 2, self.hole.top() - gap - ch
-        x = max(12, min(W - cw - 12, x))
-        y = max(12, min(H - ch - 12, y))
-        self.card.move(x, y)
+            # Below the box, beside it or above it: the first spot that doesn't cover it.
+            h, gap = self.hole, GAP
+            tries = [
+                fit(h.center().x() - cw // 2, h.bottom() + gap),
+                fit(h.right() + gap, h.top()),
+                fit(h.left() - gap - cw, h.top()),
+                fit(h.center().x() - cw // 2, h.top() - gap - ch),
+            ]
+            spot = next((r for r in tries if not r.intersects(h)), None)
+            if spot is None:  # nearly the whole window: sit inside it, bottom right
+                spot = fit(h.right() - cw - 24, h.bottom() - ch - 24)
+        self.card.move(spot.topLeft())
         self.update()
 
     def paintEvent(self, _event) -> None:  # noqa: N802 - Qt override

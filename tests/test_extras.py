@@ -43,23 +43,42 @@ def test_short_single_words_get_a_warning():
 def test_coach_offers_to_add_a_near_miss_and_spots_lookalikes():
     phrases = {"c1": ["landing gear"], "c2": ["lights on"], "c3": ["lights off"]}
     labels = {"c1": "Landing Gear", "c2": "Lights On", "c3": "Lights Off"}
-    entries = [
-        _entry("landing gears down", "c1", 72.0),
-        _entry("lights on", "c2", 100.0, accepted=True, ok=True, runner="c3", runner_score=95.0),
-    ]
-    tips = coach(entries, phrases, labels.get)
+    miss = _entry("landing gears down", "c1", 72.0)
+    ran = _entry("landing gear", "c1", 100.0, accepted=True, ok=True)
+    alike = _entry("lights on", "c2", 100.0, accepted=True, ok=True, runner="c3", runner_score=95.0)
+    # One miss on its own is just a miss, and one close call isn't a pattern: no tips.
+    assert coach([miss, alike], phrases, labels.get) == []
+    # Missed, then the same command ran on the next try: offer what was said first.
+    tips = coach([miss, ran], phrases, labels.get)
     fix = next(t for t in tips if t.fix)
     assert fix.fix == ("add_phrase", "c1", "landing gears down")
-    assert "Landing Gear" in fix.fix_label
-    assert any("sound alike" in t.text for t in tips)
+    assert "Landing Gear" in fix.fix_label and "said it again" in fix.text
+    # Or the same miss twice.
+    assert any(t.fix for t in coach([miss, miss], phrases, labels.get))
     # Already a phrase somewhere: nothing to add.
-    assert not [t for t in coach(entries[:1], {"c1": ["landing gears down"]}, labels.get) if t.fix]
+    assert not [t for t in coach([miss, ran], {"c1": ["landing gears down"]}, labels.get) if t.fix]
+    # Two close calls between the same pair: they sound alike.
+    assert any("sounding alike" in t.text for t in coach([alike, alike], phrases, labels.get))
 
 
-def test_coach_mentions_silence_and_short_phrases():
-    tips = coach([_entry("", None, 0.0), _entry("", None, 0.0)], {"c1": ["gear"]}, str)
-    text = " ".join(t.text for t in tips)
-    assert "didn't pick up any words" in text and "short, single word" in text
+def test_coach_mentions_silence_and_short_phrases_only_when_they_matter():
+    silent = [_entry("", None, 0.0)] * 3
+    assert not coach(silent[:2], {"c1": ["gear"]}, str)  # two empty tries: not yet
+    tips = coach(silent, {"c1": ["gear"]}, str)
+    assert "didn't pick up any words" in " ".join(t.text for t in tips)
+    # A short phrase is only mentioned once that command has had trouble.
+    assert not any("short word" in t.text for t in tips)
+    tips = coach([_entry("gears", "c1", 40.0)], {"c1": ["gear"]}, str)
+    assert any("short word" in t.text for t in tips)
+
+
+def test_coach_slow_tip_needs_several_and_not_on_light():
+    slow = [_entry("gear up", "c1", 100.0, accepted=True, ok=True) for _ in range(5)]
+    for e in slow:
+        e.latency_ms = 1400.0
+    assert any(t.key == "slow" for t in coach(slow, {"c1": ["gear up"]}, str))
+    assert not any(t.key == "slow" for t in coach(slow[:4], {"c1": ["gear up"]}, str))
+    assert not any(t.key == "slow" for t in coach(slow, {"c1": ["gear up"]}, str, light=True))
 
 
 def test_sequences_share_actions_not_keys():
@@ -145,8 +164,8 @@ def test_tour_walks_every_stop_and_remembers(service, qapp):  # noqa: F811
     w.resize(1360, 820)
     w.show()
     for stop in STOPS:
-        if stop.target:
-            assert _resolve(w, stop.target) is not None, stop.target
+        for path in stop.target or ():
+            assert _resolve(w, path) is not None, path
     t = Tour(w)
     t.start()
     for i in range(len(STOPS)):
@@ -155,6 +174,18 @@ def test_tour_walks_every_stop_and_remembers(service, qapp):  # noqa: F811
         assert t.title.text() == stop.title
         assert t.card.geometry().right() <= t.host.width()
         assert t.card.geometry().bottom() <= t.host.height()
+        # The lit box stays inside the window, and the card never covers it.
+        for hole in [t.hole, *t.holes]:
+            if not hole.isNull():
+                assert t.rect().contains(hole), (stop.title, hole)
+        if stop.target:
+            assert not t.hole.isNull(), stop.title
+            card, W, H = t.card.geometry(), t.width(), t.height()
+            room = (
+                t.hole.width() < W - card.width() - 40 or t.hole.height() < H - card.height() - 40
+            )
+            if room:  # (a box filling the window gets the card inside it)
+                assert not card.intersects(t.hole), stop.title
         # The whole paragraph fits: nothing is cut off at the bottom of the card.
         need = t.text.heightForWidth(t.text.width())
         assert t.text.height() >= need, (stop.title, t.text.height(), need)
@@ -191,7 +222,7 @@ def test_key_names_read_naturally():
 
 
 def test_coach_tips_can_be_dismissed_for_now_or_for_good(service, qapp):  # noqa: F811
-    entries = [_entry("", None, 0.0), _entry("", None, 0.0)]
+    entries = [_entry("", None, 0.0)] * 3 + [_entry("gears", "c1", 40.0)]
     tips = coach(entries, {"c1": ["gear"]}, str)
     keys = {t.key for t in tips}
     assert "silent" in keys and "short:c1:gear" in keys

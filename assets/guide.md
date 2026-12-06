@@ -140,14 +140,15 @@ This is the place to practice and fine-tune.
 
 ### Phrase Coach
 
-The coach watches your attempts and points out things worth fixing:
+The coach watches your attempts and only speaks up when it sees a pattern, never after one bad try:
 
-- A phrase you keep saying that comes close to a command but doesn't quite run it. One click adds what you said as another phrase.
-- Two commands that sound alike, so one of them can be reworded.
-- Attempts where no words were picked up, which usually means the mic level is low or push-to-talk was released too early.
+- A command that missed twice, or that missed and then ran when you said it again. One click adds what you said first as another phrase.
+- Two commands that keep sounding alike, so one of them can be reworded.
+- Several attempts where no words were picked up, which usually means the mic level is low or push-to-talk was released too early.
 - Commands that are taking a while, and how to speed them up.
+- A one-word phrase, if that command has been missing.
 
-If a tip doesn't apply to you, click the **✕** in its corner. **Dismiss** hides it until you next open Void Command, and **Don't Show Again** hides it for good. Hidden tips can be brought back with the link at the bottom of the coach.
+If a tip doesn't apply to you, click the **✕** in its corner to hide it. Hidden tips can be brought back with the link at the bottom of the coach.
 
 ## Settings
 

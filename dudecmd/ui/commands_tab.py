@@ -894,7 +894,7 @@ class CommandsTab(QWidget):
         ch.setStretchLastSection(False)
         # Names take the room left over; the counts are always shown in full.
         ch.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        ch.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        ch.setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)  # set in _fit_categories
         self.categories.itemSelectionChanged.connect(self.refresh)
         self.categories.setRootIsDecorated(False)
         self.categories.setIndentation(12)
@@ -991,9 +991,9 @@ class CommandsTab(QWidget):
         for i, w in enumerate(widths[:4]):
             if i:
                 lo, hi = limits[i]
-                # Never narrower than its heading (the last one has 16 px to the edge).
+                # Never narrower than its heading, with its padding and the divider.
                 title = self.actions.headerItem().text(i).upper()
-                lo = max(lo, hfm.horizontalAdvance(title) + (30 if i == 2 else 20))
+                lo = max(lo, hfm.horizontalAdvance(title) + 40)
                 if i == 2:  # the longest status, after its dot
                     lo = max(lo, self.actions.fontMetrics().horizontalAdvance("! Needs Key") + 34)
                 self.actions.setColumnWidth(i, max(lo, min(hi, int(w))))
@@ -1245,6 +1245,13 @@ class CommandsTab(QWidget):
                     counts, fb.horizontalAdvance(str(n[0])) + fm.horizontalAdvance(f" / {n[1]}")
                 )
             it += 1
+        # The headings are small capitals in their own font, and can be the wider ones.
+        hf = QFontMetrics(t.header().font())
+        head = t.headerItem()
+        names = max(names, hf.horizontalAdvance(head.text(0).upper()) + 4)
+        counts = max(counts, hf.horizontalAdvance(head.text(1).upper()) + 4)
+        # The counts column is exactly as wide as its widest line plus the gap before it.
+        t.header().resizeSection(1, counts + 2 * metrics.PAD)
         # 16 px in from the edge, 16 px between the columns, 16 px out to the edge, and
         # room for the scroll bar.
         need = metrics.PAD + names + 2 * metrics.PAD + counts + metrics.PAD + 10

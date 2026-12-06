@@ -1153,7 +1153,7 @@ class SequenceRow(QStyledItemDelegate):
     steps, an on/off switch, and its commands underneath."""
 
     SW_W, SW_H = 30, 18
-    GRIP_W = 14  # the strip on the left you drag a sequence by
+    GRIP_W = 13  # the strip on the left you drag a sequence by
 
     @classmethod
     def grip_rect(cls, r) -> QRect:
@@ -1168,10 +1168,10 @@ class SequenceRow(QStyledItemDelegate):
         p.setPen(Qt.PenStyle.NoPen)
         key = ("faint", "muted", "accent_light")[level]
         p.setBrush(QColor(PALETTE.get(key, PALETTE["muted"])))
-        cx, cy = r.left() + 7.5, r.center().y() + 0.5
-        for dx in (-2.5, 2.5):
-            for dy in (-5, 0, 5):
-                p.drawEllipse(QRectF(cx + dx - 1.2, cy + dy - 1.2, 2.4, 2.4))
+        cx, cy = r.left() + 7, r.center().y() + 0.5
+        for dx in (-1.75, 1.75):
+            for dy in (-3.5, 0, 3.5):
+                p.drawEllipse(QRectF(cx + dx - 0.9, cy + dy - 0.9, 1.8, 1.8))
         p.restore()
 
     @classmethod
@@ -1244,7 +1244,7 @@ class SequenceRow(QStyledItemDelegate):
         p.drawEllipse(QRectF(x, track.center().y() - d / 2, d, d))
         p.restore()
         view = option.widget
-        if getattr(view, "can_drag", lambda: False)():
+        if getattr(view, "_draggable", False):
             hover = bool(option.state & QStyle.StateFlag.State_MouseOver)
             level = 2 if hover and view.grip_hover else 1 if hover or selected else 0
             self.paint_grip(p, self.grip_rect(r), level)
@@ -1252,23 +1252,23 @@ class SequenceRow(QStyledItemDelegate):
 
 
 class SequenceList(QTreeWidget):
-    """The sequences, in your order. Drag one (by its grip, or anywhere on it) to move it
-    up or down; Ctrl or Shift and click picks several. Dragging never selects a run of
-    rows."""
+    """The sequences, in your order. Drag one by its grip to move it up or down; Ctrl or
+    Shift and click picks several. Pressing and dragging anywhere else never selects a
+    run of rows.
+
+    The drag is our own: a line shows where it will land, and nothing else is redrawn.
+    (Qt's drag and drop runs the system's drag loop and repainted the whole list on every
+    move, which stuttered.)"""
 
     moved = Signal(list)  # the sequence ids in their new order
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self.grip_hover = False
-        self.setDragEnabled(True)
-        self.setAcceptDrops(True)
-        self.setDropIndicatorShown(True)
-        self.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
-        self.setDefaultDropAction(Qt.DropAction.MoveAction)
-        self.invisibleRootItem().setFlags(
-            self.invisibleRootItem().flags() | Qt.ItemFlag.ItemIsDropEnabled
-        )
+        self._draggable = False  # cached: can_drag() for the rows painted right now
+        self._dragging: QTreeWidgetItem | None = None
+        self._drop_at = -1  # the row the dragged one will go before (count: at the end)
+        self._line_y = -1
 
     def can_drag(self) -> bool:
         """Not while searching: with rows hidden, "between these two" isn't clear."""
@@ -1276,38 +1276,94 @@ class SequenceList(QTreeWidget):
         return n > 1 and not any(self.topLevelItem(i).isHidden() for i in range(n))
 
     def add(self, it: QTreeWidgetItem) -> None:
-        # A row can be dragged, but nothing drops *onto* it (that would nest it).
-        it.setFlags((it.flags() | Qt.ItemFlag.ItemIsDragEnabled) & ~Qt.ItemFlag.ItemIsDropEnabled)
         self.addTopLevelItem(it)
 
-    def startDrag(self, actions) -> None:  # noqa: N802
-        if self.can_drag():
-            super().startDrag(actions)
+    def paintEvent(self, event) -> None:  # noqa: N802
+        self._draggable = self.can_drag()  # once per paint, not once per row
+        super().paintEvent(event)
+        if self._dragging is not None and self._line_y >= 0:
+            p = QPainter(self.viewport())
+            p.fillRect(QRect(4, self._line_y - 1, self.viewport().width() - 8, 2),
+                       QColor(PALETTE["accent_light"]))  # fmt: skip
+            p.end()
 
-    def dropEvent(self, event) -> None:  # noqa: N802
-        if event.source() is not self or not self.can_drag():
-            event.ignore()
+    def _on_grip(self, pos) -> QTreeWidgetItem | None:
+        it = self.itemAt(pos)
+        if it is not None and self.can_drag():
+            if SequenceRow.grip_rect(self.visualItemRect(it)).contains(pos):
+                return it
+        return None
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802
+        pos = event.position().toPoint()
+        it = self._on_grip(pos) if event.button() == Qt.MouseButton.LeftButton else None
+        if it is not None:
+            self._dragging = it
+            self.setCurrentItem(it)
+            self.viewport().setCursor(Qt.CursorShape.ClosedHandCursor)
+            event.accept()
             return
-        super().dropEvent(event)
-        ids = [self.topLevelItem(i).data(0, ROLE) for i in range(self.topLevelItemCount())]
-        self.moved.emit(ids)
+        super().mousePressEvent(event)
+
+    def _drop_spot(self, y: int) -> tuple[int, int]:
+        """(row the dragged one goes before, where to draw the line)."""
+        n = self.topLevelItemCount()
+        for i in range(n):
+            r = self.visualItemRect(self.topLevelItem(i))
+            if y < r.center().y():
+                return i, r.top()
+        last = self.visualItemRect(self.topLevelItem(n - 1)) if n else QRect()
+        return n, last.bottom() + 1
 
     def mouseMoveEvent(self, event) -> None:  # noqa: N802
         pos = event.position().toPoint()
-        it = self.itemAt(pos)
-        on = (
-            it is not None
-            and self.can_drag()
-            and SequenceRow.grip_rect(self.visualItemRect(it)).contains(pos)
-        )
+        if self._dragging is not None:
+            at, y = self._drop_spot(pos.y())
+            if (at, y) != (self._drop_at, self._line_y):
+                old = self._line_y
+                self._drop_at, self._line_y = at, y
+                w = self.viewport().width()
+                for line in (old, y):  # only the two thin strips change
+                    if line >= 0:
+                        self.viewport().update(QRect(0, line - 2, w, 4))
+            # Near the top or bottom edge: scroll a little.
+            h = self.viewport().height()
+            bar = self.verticalScrollBar()
+            if pos.y() < 20:
+                bar.setValue(bar.value() - 8)
+            elif pos.y() > h - 20:
+                bar.setValue(bar.value() + 8)
+            return
+        if event.buttons() & Qt.MouseButton.LeftButton:
+            return  # pressing and dragging doesn't select a run of rows
+        on = self._on_grip(pos) is not None
         if on != self.grip_hover:
             self.grip_hover = on
             if on:
                 self.viewport().setCursor(Qt.CursorShape.OpenHandCursor)
             else:
                 self.viewport().unsetCursor()
-            self.viewport().update()
+            it = self.itemAt(pos)
+            if it is not None:
+                self.viewport().update(self.visualItemRect(it))
         super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802
+        if self._dragging is None:
+            super().mouseReleaseEvent(event)
+            return
+        item, at = self._dragging, self._drop_at
+        self._dragging, self._drop_at, self._line_y = None, -1, -1
+        self.viewport().unsetCursor()
+        self.grip_hover = False
+        self.viewport().update()
+        ids = [self.topLevelItem(i).data(0, ROLE) for i in range(self.topLevelItemCount())]
+        frm = self.indexOfTopLevelItem(item)
+        if at < 0 or at in (frm, frm + 1):
+            return  # dropped where it was
+        moving = ids.pop(frm)
+        ids.insert(at - 1 if at > frm else at, moving)
+        self.moved.emit(ids)
 
 
 class SequencesTab(QWidget):
@@ -1481,7 +1537,11 @@ class SequencesTab(QWidget):
         if order == commands.sequences:
             return
         commands.sequences[:] = order
-        self.service.commands_changed()
+        # Only the order changed: save it and keep Undo, but the speech matcher doesn't
+        # need its phrases again (that made a drop hitch).
+        self.service.save()
+        for hook in self.service.change_hooks:
+            hook()
         self.refresh()
 
     def _filter(self, *_args) -> None:

@@ -17,6 +17,12 @@ from dudecmd.ui.widgets.common import label, row
 
 INDEX_ROLE = Qt.ItemDataRole.UserRole
 SEARCH_ROLE = Qt.ItemDataRole.UserRole + 1
+TEXT_ROLE = Qt.ItemDataRole.UserRole + 2
+
+
+def ordinal(n: int) -> str:
+    suffix = "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+    return f"{n}{suffix}"
 
 
 class SequenceChooser(QDialog):
@@ -33,8 +39,13 @@ class SequenceChooser(QDialog):
         ok_text: str,
         checked: set[int] | None = None,
         details: list[str] | None = None,
+        ordered: bool = False,
     ) -> None:
+        """ordered: chosen() lists them in the order they were ticked, and each row says
+        where it comes (Add Sequence copies them in that order)."""
         super().__init__(parent)
+        self.ordered = ordered
+        self.order: list[int] = []  # ticked positions, first ticked first
         self.setWindowTitle(title)
         self.resize(500, 540)
         lay = QVBoxLayout(self)
@@ -53,6 +64,7 @@ class SequenceChooser(QDialog):
             extra = details[i] if details and i < len(details) else ""
             it = QListWidgetItem(f"{name}\n{extra}" if extra else name)
             it.setData(INDEX_ROLE, i)
+            it.setData(TEXT_ROLE, it.text())
             it.setData(SEARCH_ROLE, f"{name} {extra}".lower())
             it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             on = checked is None or i in checked
@@ -99,14 +111,41 @@ class SequenceChooser(QDialog):
                 it.setCheckState(state)
 
     def chosen(self) -> list[int]:
-        """Positions of the ticked sequences, hidden by the search or not."""
+        """Positions of the ticked sequences, hidden by the search or not. In the order
+        they were ticked when the chooser is ordered."""
+        if self.ordered:
+            return list(self.order)
         return [
             self.list.item(i).data(INDEX_ROLE)
             for i in range(self.list.count())
             if self.list.item(i).checkState() == Qt.CheckState.Checked
         ]
 
+    def _sync_order(self) -> None:
+        ticked = {
+            self.list.item(i).data(INDEX_ROLE)
+            for i in range(self.list.count())
+            if self.list.item(i).checkState() == Qt.CheckState.Checked
+        }
+        self.order = [i for i in self.order if i in ticked]
+        # Newly ticked go last; ones ticked together (Select All) go in list order.
+        self.order += sorted(ticked - set(self.order))
+        self.list.blockSignals(True)
+        for r in range(self.list.count()):
+            it = self.list.item(r)
+            idx = it.data(INDEX_ROLE)
+            text = it.data(TEXT_ROLE)
+            if idx in self.order:
+                name, _, rest = text.partition("\n")
+                text = f"{name}   · added {ordinal(self.order.index(idx) + 1)}" + (
+                    f"\n{rest}" if rest else ""
+                )
+            it.setText(text)
+        self.list.blockSignals(False)
+
     def _update(self) -> None:
+        if self.ordered:
+            self._sync_order()
         n = len(self.chosen())
         shown = sum(not self.list.item(i).isHidden() for i in range(self.list.count()))
         total = self.list.count()

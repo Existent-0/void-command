@@ -104,6 +104,19 @@ def _smooth_stutter(words: list[str]) -> list[str]:
     return out
 
 
+def collapse_repeats(norm: str) -> str:
+    """Speech recognition sometimes hears a command twice: "stealth stealth", "landing gear
+    landing gear". Keep one copy of a phrase said over again, and of any doubled word."""
+    words = norm.split()
+    n = len(words)
+    for size in range(1, n // 2 + 1):
+        if n % size == 0 and words == words[:size] * (n // size):
+            words = words[:size]
+            break
+    out = [w for i, w in enumerate(words) if i == 0 or w != words[i - 1]]
+    return " ".join(out)
+
+
 def normalize(
     text: str, fillers: tuple[str, ...] | list[str] = DEFAULT_FILLERS, stutter: bool = False
 ) -> str:

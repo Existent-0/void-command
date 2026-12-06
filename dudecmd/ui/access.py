@@ -25,7 +25,7 @@ HIGH_CONTRAST = {
     "surface": "#0A0A0A",
     "raised": "#161616",
     "border": "#CFCFCF",
-    "accent": "#8F5BFF",
+    "accent": "#7E4AEE",  # white on it reads at 5:1 (primary buttons)
     "accent_deep": "#5B2DB8",
     "accent_light": "#E0D0FF",
     "text": "#FFFFFF",

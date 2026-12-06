@@ -93,9 +93,9 @@ Some game controls are toggles: the same key turns something on and then off aga
 A sequence presses several actions in order from one command. For example, "attack mode" could set weapons, engines and shields to maximum in one go.
 
 - Click **New Sequence**, give it a name and a command, then use **Add Action** to add steps, or **Record** to press the keys yourself.
-- **Add Sequence** can be used to combine multiple sequences into a new sequence. Tick the ones you want and their steps are copied in, in order. It's a copy: changing the original later doesn't change this one.
+- **Add Sequence** can be used to combine multiple sequences into a new sequence. Tick the ones you want and their steps are copied in, added in the order selected. Each ticked row shows where it goes ("added 1st"). It's a copy: changing the original later doesn't change this one.
 - **Add Wait** adds a pause between steps.
-- **Add Message** shows a line on the overlay when the sequence reaches it, like "Reload missiles". Pick an icon and a colour, and whether it shows on the main overlay or on a message overlay of its own (see **Overlay** below). A message presses nothing and takes no time.
+- **Add Message** shows a line on the overlay when the sequence reaches it, like "Reload missiles". A window opens to write it and pick an icon and a colour, with a preview, and choose whether it shows on the main overlay or on a message overlay of its own (see **Overlay** below). A message presses nothing and takes no time. To change one later, double-click it, click **Edit Message…**, or change it right under the step list.
 - Click a step to see its settings, with **Move Up**, **Move Down**, **Duplicate** and **Remove** right above them. Right-clicking a step gives you the same. You can also drag steps to reorder them.
 - **Set All Timings** changes every step at once: how long each key is held, the wait after each one, and how long Wait steps last. Only what you tick changes.
 - Select a step to change how long its key is held and how long Void Command waits before the next step. Any step can hold its key for up to 30 seconds, even one that's normally a quick tap, so you can hold forward to fly for a while. New steps start with the times from **Settings › Preferences**.

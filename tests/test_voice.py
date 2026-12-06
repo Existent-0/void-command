@@ -741,3 +741,24 @@ def test_voice_gallery_groups_and_sorts_voices():
     g.changed.connect(got.append)
     g.set_current("Radio")
     assert g.current() == "Radio" and got == ["Radio"]
+
+
+@pytest.mark.parametrize(
+    "heard",
+    [
+        "Stealth, stealth.",
+        "stealth stealth stealth",
+        "Landing gear, landing gear.",
+        "landing landing gear",
+    ],
+)
+def test_a_command_heard_twice_still_matches(heard):
+    from dudecmd.matching.normalize import collapse_repeats
+
+    m = Matcher()
+    m.set_phrases({"c_01": ["stealth"], "c_02": ["landing gear"], "c_03": ["fire fire"]})
+    r = m.match(heard)
+    assert r.accepted and r.command_id in ("c_01", "c_02")
+    # A phrase saved with a doubled word still matches as saved.
+    assert m.match("fire fire").command_id == "c_03"
+    assert collapse_repeats("power on power on") == "power on"

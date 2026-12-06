@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 
 from rapidfuzz import fuzz
 
-from dudecmd.matching.normalize import DEFAULT_FILLERS, normalize
+from dudecmd.matching.normalize import DEFAULT_FILLERS, collapse_repeats, normalize
 
 PRESETS = {"strict": 90.0, "normal": 85.0, "loose": 78.0}
 DEFAULT_MARGIN = 8.0
@@ -92,6 +92,18 @@ class Matcher:
 
     def match(self, transcript: str) -> MatchResult:
         norm = normalize(transcript, self.fillers, self.stutter)
+        result = self._match(transcript, norm)
+        if not result.accepted:
+            # Heard twice ("stealth, stealth")? Try it once, unless it's saved that way.
+            once = collapse_repeats(norm)
+            if once and once != norm:
+                again = self._match(transcript, once)
+                if again.accepted:
+                    again.reason += ", heard twice"
+                    return again
+        return result
+
+    def _match(self, transcript: str, norm: str) -> MatchResult:
         if not norm:
             return MatchResult(transcript, norm, False, reason="empty transcript")
         if not self.entries:

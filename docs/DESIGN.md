@@ -1,0 +1,122 @@
+# Void Command Design Specification
+
+The rules every screen follows. Read this before adding or changing anything you can see.
+The measurable parts are checked by `tests/test_design.py`; the rest is checked by eye in a
+screenshot sweep (section 9) before a change is committed.
+
+## 1. Colour
+
+All colours come from the theme palette (`themes/void/theme.json`) or the shades derived
+from it (`derived_colors` in `dudecmd/ui/theme.py`). Never write a hex colour into a widget
+or the stylesheet unless it's one of the few fixed ones listed here (white selected text,
+the delete button's dark reds).
+
+| Role | Used for |
+| --- | --- |
+| `background` | Window and dialog backgrounds |
+| `surface` | Panels, cards, lists |
+| `raised` | Buttons, text boxes, drop-downs; a hovered row |
+| `border` | Edges of panels and buttons |
+| `field_border` | Edges of text boxes, number boxes and drop-downs |
+| `hairline` | Dividers inside a panel only, never the edge of a control |
+| `accent` | Primary buttons, focus edge, ticks |
+| `accent_deep` | Selected text background, pressed buttons |
+| `accent_light` | Section headings, links, the selected row's edge |
+| `accent_tint` | A selected row or chip (with `text` on it) |
+| `text` | Body text |
+| `muted` | Explanations, captions, placeholders, disabled text |
+| `faint` | Decoration only (never text someone needs to read) |
+| `success` / `warning` / `error` | Status: ran, didn't catch it, couldn't run |
+| `danger_text` | The text on a delete or remove button |
+
+## 2. Contrast (WCAG 2.1 AA, and a bit more)
+
+| What | Minimum |
+| --- | --- |
+| Body text, captions, placeholder and muted text on its background | 4.5:1 |
+| Text on a coloured button (primary, danger) | 4.5:1 |
+| Selected text (white on `accent_deep`) | 7:1 |
+| The edge of a text box, number box or drop-down against the page **and** its own fill | 3:1 against the page |
+| Disabled text | 4.5:1 is still the aim; never grey text on a coloured fill |
+
+These hold in the normal theme **and** in High Contrast (`HIGH_CONTRAST` in
+`dudecmd/ui/access.py`).
+
+## 3. Controls and their states
+
+Every control has a look for each state. A new kind of control needs all of them.
+
+| Control | Normal | Hover | Focus | Pressed / checked | Disabled |
+| --- | --- | --- | --- | --- | --- |
+| Button | `raised`, `border` edge | `accent` edge | outline (focus setting) | `accent_deep` | `muted` text |
+| Primary button (`#primary`) | `accent` fill | lighter fill | outline | `accent_deep` | **flat:** `raised` fill, `border` edge, `muted` text |
+| Delete button (`#danger`) | `danger_text` on dark red | white on red | outline | darker red | flat like any disabled button |
+| Text box / number / drop-down | `raised`, `field_border` edge | `muted` edge | `accent` edge | — | `surface` fill, `border` edge, `muted` text |
+| Chip (`#chip`), segment (`#segment`) | quiet | `raised` | outline | `accent_tint` + `accent` edge, `text` | `muted` |
+| List row | — | `raised` | — | `accent_tint`, white text, `accent_light` left edge | `muted` |
+
+Rules that came from real bugs:
+
+- A disabled primary button turns flat. Grey text on the purple fill measured 1.6:1.
+- Text boxes always show their edge (`field_border`). With `hairline` the edge matched the
+  fill (1:1) and boxes melted into the page.
+- Selected text is white on `accent_deep`, never on `accent`.
+- Segments have no height of their own: give them `setMinimumHeight(30)` in a dialog.
+- Focus outlines add a border; tick boxes keep a transparent one so focusing never changes
+  their size or clips their label.
+
+## 4. Type
+
+| Style | Object name | Font |
+| --- | --- | --- |
+| Page or dialog title | `title` | Title font, 15 pt, semi-bold |
+| Explanation under a title | `subtitle` | Body, `muted` |
+| Section heading | `section` | Title font, 11 pt, `accent_light` |
+| Card title | `cardTitle` | Title font, 11 pt, `text` |
+| Small print | `muted` | Body, `muted` |
+| Warning line | `warnText` | Body, `warning`, starts with ⚠ |
+
+Text sizes are in points so Settings › Accessibility › Text size scales them all.
+
+## 5. Layout
+
+- Text wraps (`label(..., wrap=True)`); it never widens a panel or runs past its box.
+- A row of more than three buttons uses `FlowLayout`, so it wraps on a narrow window.
+- Lists and rows with boxes in them grow to fit those boxes at every text size.
+- Panels shrink to their minimum and stop; they only dock with their own button.
+- Spare height in a dialog goes at the bottom (`addStretch`), never between sections.
+
+## 6. Dialogs
+
+Pop-ups look like Export Sequences and Add Message:
+
+1. A `title` label, then a `subtitle` that says what it's for in one or two sentences.
+2. `section` headings over each group of choices.
+3. Choices as chips or segments where there are a handful; a drop-down only for long lists.
+4. A preview when the result is something you'll see (overlay messages).
+5. Buttons bottom right: the primary action (`#primary`, a verb: Add, Save, Export, Apply)
+   then Cancel. The primary button is disabled until there's something to do.
+6. Margins 20, 18, 20, 14; spacing 10.
+
+## 7. Words
+
+- Title Case for headings, buttons, tabs and menu items. Sentence case for everything else.
+- Casual and clear, like a helpful crewmate. Say what happens, not how it's built.
+- "Sequences", never "macros". "Commands" are phrases you say.
+- No privacy reassurance outside the Privacy section of the guide.
+- Never suggest F13–F24. Push-to-talk starts on Caps Lock.
+- Warnings say the risk plainly and what to do about it.
+
+## 8. Icons
+
+Line icons in `themes/void/images/icons`, 24 × 24, stroke `#C9C2D9`, width 2, round caps.
+Red variants end in `-red`. Buttons get an icon with `set_icon(button, name)`.
+
+## 9. Checking a change
+
+1. `pytest`: includes `tests/test_design.py` (contrast and state rules above).
+2. A screenshot sweep of every screen touched, in the normal theme and in High Contrast with
+   larger text. Look for clipped text, edges you can't see, text on a fill it doesn't belong
+   on, and gaps that grew.
+3. Any new rule learned from a bug goes into section 3 and, if it can be measured, into
+   `tests/test_design.py`.

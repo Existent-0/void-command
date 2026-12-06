@@ -53,6 +53,7 @@ from dudecmd.store.commands import (
     SequenceStep,
 )
 from dudecmd.ui.commands_tab import ActionPicker
+from dudecmd.ui.message_dialog import MESSAGE_COLORS, MessageDialog, swatch
 from dudecmd.ui.timings import HOLD_LIMIT_TEXT, HoldTime
 from dudecmd.ui.widgets.common import (
     EDITOR_NUMBER_W,
@@ -71,16 +72,6 @@ from dudecmd.ui.widgets.rows import set_icon, style_tree
 
 ROLE = Qt.ItemDataRole.UserRole
 ADD_SEQUENCE_TIP = "Can be used to combine multiple sequences into a new sequence."
-# Colours a message can take ("" = the overlay's own text colour).
-MESSAGE_COLORS = {
-    "": "Overlay Colour",
-    "#B497E0": "Purple",
-    "#3FB68B": "Green",
-    "#E0A23A": "Amber",
-    "#E05561": "Red",
-    "#5AA9E6": "Blue",
-    "#FFFFFF": "White",
-}
 SHARE_FILTER = "Void Command sequences (*.json)"
 INTRO = (
     "A sequence presses several actions in order when you say one command. For example, "
@@ -105,21 +96,6 @@ def minimum_text(game_ms: int, minimum_ms: int) -> str:
 
 def _seconds(ms: int) -> str:
     return f"{ms} ms" if ms < 1000 else f"{ms / 1000:g} s"
-
-
-def _swatch(color: str):
-    """A small rounded square of the colour, for the Colour list."""
-    from PySide6.QtGui import QIcon, QPainter, QPixmap
-
-    pm = QPixmap(16, 16)
-    pm.fill(Qt.GlobalColor.transparent)
-    p = QPainter(pm)
-    p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    p.setPen(QColor(PALETTE["border"]))
-    p.setBrush(QColor(color))
-    p.drawRoundedRect(1, 1, 14, 14, 3, 3)
-    p.end()
-    return QIcon(pm)
 
 
 def step_text(ps: PlannedStep | None, step: SequenceStep, number: int, label_: str) -> str:
@@ -431,7 +407,7 @@ class SequenceEditor(FitScroll):
         for color, name in MESSAGE_COLORS.items():
             self.msg_color.addItem(name, color)
             if color:
-                self.msg_color.setItemIcon(self.msg_color.count() - 1, _swatch(color))
+                self.msg_color.setItemIcon(self.msg_color.count() - 1, swatch(color))
         self.msg_color.addItem("Custom…", "custom")
         self.msg_color.activated.connect(self._color_picked)
         self.msg_where = QComboBox()
@@ -463,7 +439,13 @@ class SequenceEditor(FitScroll):
                 wrap=True,
             )
         )
+        self.edit_msg = QPushButton("Edit Message…")
+        set_icon(self.edit_msg, "message")
+        self.edit_msg.setToolTip("Change it in the message window, with a preview")
+        self.edit_msg.clicked.connect(self._edit_message)
+        ml.addLayout(row(self.edit_msg))
         sl.addWidget(self.msg_box)
+        self.steps.itemDoubleClicked.connect(self._step_double_clicked)
         self.step_on = QCheckBox("Step turned on")
         self.step_on.toggled.connect(self._step_on_changed)
         sl.addWidget(self.step_on)
@@ -887,20 +869,35 @@ class SequenceEditor(FitScroll):
         dlg = SequenceChooser(
             self,
             "Add Sequence",
-            f"{ADD_SEQUENCE_TIP} Tick the ones to add; their steps are copied in, in order.",
+            f"{ADD_SEQUENCE_TIP} Their steps are copied in, added in the order selected.",
             [s.name for s in others],
             "Add",
             checked=set(),
             details=[_seq_detail(s) for s in others],
+            ordered=True,
         )
         if dlg.exec() == QDialog.DialogCode.Accepted:
             steps = [copy.deepcopy(st) for i in dlg.chosen() for st in others[i].steps]
             self._insert(steps, defaults=False)  # copies keep their timings
 
     def _add_message(self) -> None:
-        self._insert([SequenceStep(MESSAGE_STEP, message="Reload missiles")])
-        self.msg_text.setFocus()
-        self.msg_text.selectAll()
+        dlg = MessageDialog(self)
+        if dlg.exec() == QDialog.DialogCode.Accepted:
+            self._insert([dlg.step()])
+
+    def _edit_message(self) -> None:
+        st = self._current_step()
+        if st is None or st.type != MESSAGE_STEP:
+            return
+        dlg = MessageDialog(self, st)
+        if dlg.exec() == QDialog.DialogCode.Accepted:
+            dlg.apply_to(st)
+            self._save()
+
+    def _step_double_clicked(self, it) -> None:
+        st = it.data(ROLE)
+        if st is not None and st.type == MESSAGE_STEP:
+            self._edit_message()
 
     def _show_color(self, color: str) -> None:
         i = self.msg_color.findData(color)
@@ -912,7 +909,7 @@ class SequenceEditor(FitScroll):
                     self.msg_color.removeItem(j)
             i = self.msg_color.count() - 1
             self.msg_color.insertItem(i, color.upper(), color)
-            self.msg_color.setItemIcon(i, _swatch(color))
+            self.msg_color.setItemIcon(i, swatch(color))
         self.msg_color.setCurrentIndex(i)
 
     def _color_picked(self, index: int) -> None:

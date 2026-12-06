@@ -51,16 +51,19 @@ QLabel#warnText { color: {warning}; }
 /* Inputs */
 QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox {
     background: {raised};
-    border: 1px solid {hairline};
+    border: 1px solid {field_border};
     border-radius: 6px;
     padding: 4px 8px;
     selection-background-color: {accent_deep};
     selection-color: #FFFFFF;
 }
-QLineEdit:focus, QComboBox:focus, QSpinBox:focus { border: 1px solid {accent}; }
+QLineEdit:hover, QComboBox:hover, QSpinBox:hover, QDoubleSpinBox:hover { border-color: {muted}; }
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus {
+    border: 1px solid {accent};
+}
 /* Switched off (like an unticked Set All Timings row): flatter and dimmer. */
 QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled {
-    background: {surface}; color: {muted};
+    background: {surface}; color: {muted}; border-color: {border};
 }
 QComboBox { padding-right: 28px; }
 QComboBox::drop-down {
@@ -117,7 +120,7 @@ QPushButton#primary:pressed { background: {accent_deep}; }
    never sits on the purple fill. */
 QPushButton#primary:disabled { background: {raised}; border-color: {border}; color: {muted}; }
 /* Buttons that delete or remove something: red, so they never pass for an ordinary one. */
-QPushButton#danger { color: {error}; border-color: #6B2A34; background: #2A1820; }
+QPushButton#danger { color: {danger_text}; border-color: #6B2A34; background: #2A1820; }
 QPushButton#danger:hover { color: #FFFFFF; border-color: {error}; background: #5A1E28; }
 QPushButton#danger:pressed { background: #74222F; }
 QPushButton#danger:disabled { color: {muted}; border-color: {border}; background: {raised}; }

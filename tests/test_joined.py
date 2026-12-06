@@ -188,3 +188,40 @@ def test_message_overlay_shows_messages_only(index, tmp_path, monkeypatch, qapp)
     assert main.status == MESSAGE
     own.hide()
     main.hide()
+
+
+def test_add_sequence_lists_picks_in_the_order_ticked(qapp):
+    from PySide6.QtCore import Qt
+
+    from dudecmd.ui.sequence_chooser import SequenceChooser
+
+    d = SequenceChooser(None, "Add Sequence", "", ["A", "B", "C"], "Add", set(), ordered=True)
+    d.list.item(2).setCheckState(Qt.CheckState.Checked)
+    d.list.item(0).setCheckState(Qt.CheckState.Checked)
+    assert d.chosen() == [2, 0]
+    assert d.list.item(2).text() == "C   · added 1st"
+    assert d.list.item(0).text() == "A   · added 2nd"
+    d.list.item(2).setCheckState(Qt.CheckState.Unchecked)
+    assert d.chosen() == [0] and d.list.item(2).text() == "C"
+
+
+def test_add_message_opens_a_window(qapp, monkeypatch):
+    from dudecmd.ui.message_dialog import MessageDialog
+
+    d = MessageDialog()
+    assert not d.ok.isEnabled()  # nothing to show yet
+    d.text.setText("Reload missiles")
+    d.icon_buttons["🚀"].click()
+    d.color_buttons["#E05561"].click()
+    d.where_buttons[OWN_OVERLAY].click()
+    st = d.step()
+    assert (st.message, st.icon, st.color, st.overlay) == (
+        "Reload missiles",
+        "🚀",
+        "#E05561",
+        OWN_OVERLAY,
+    )
+    assert d.preview.text == "Reload missiles" and d.preview.color == "#E05561"
+    # Editing starts from the step's own settings.
+    e = MessageDialog(None, st)
+    assert e.windowTitle() == "Edit Message" and e.icon() == "🚀" and e.overlay() == OWN_OVERLAY

@@ -96,6 +96,10 @@ def derived_colors(p: dict[str, str]) -> dict[str, str]:
         "accent_wash": f"rgba({r}, {g}, {b}, 0.12)",  # a picked choice card
         "hairline": _mix(p.get("surface", "#17141F"), p.get("border", "#2F2840"), 0.45),
         "faint": _mix(p.get("muted", "#9D96AE"), p.get("surface", "#17141F"), 0.35),
+        # A text box's edge: at least 3:1 against the page, so a box never melts into it.
+        "field_border": _mix(p.get("border", "#2F2840"), p.get("muted", "#9D96AE"), 0.5),
+        # Red text on a delete button's dark red: comfortably over 4.5:1.
+        "danger_text": _mix(p.get("error", "#E05561"), "#FFFFFF", 0.25),
     }
 
 

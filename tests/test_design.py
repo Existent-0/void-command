@@ -59,3 +59,10 @@ def test_stylesheet_follows_the_state_rules():
     assert "selection-background-color: {accent_deep}" in inputs.group(1)
     # Delete buttons use the lighter red.
     assert re.search(r"QPushButton#danger \{[^}]*color: \{danger_text\}", qss)
+
+
+def test_dialogs_never_get_panel_boxes_behind_their_labels():
+    # A rule that reaches through a panel ("X > QWidget > QWidget") also hits any dialog
+    # opened from that panel, giving every label a square box.
+    qss = load_theme("void").qss
+    assert not re.search(r">\s*QWidget\s*>\s*QWidget\s*\{", qss)

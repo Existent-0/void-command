@@ -51,6 +51,9 @@ MESSAGE_STEP = "message"  # shows a line on the overlay; presses nothing
 CLICK_STEP = "click"  # a left click at (x, y)
 SLIDE_STEP = "slide"  # left button down at (x, y), along X then Y to (x2, y2), up
 MOUSE_STEPS = (CLICK_STEP, SLIDE_STEP)
+# An action step can also press its key and keep it down while the next steps run, then a
+# later step lets go: holding F to interact while clicking, say.
+HOLD_DOWN, LET_GO = "down", "up"
 MAX_MOUSE_STEPS = 10  # per sequence
 MIN_MOUSE_GAP_MS = 150  # the shortest wait after a mouse step
 SCREEN_LIMIT = 32_000  # pixels either way: room for any row of monitors
@@ -111,6 +114,9 @@ class SequenceStep:
     icon: str = ""
     color: str = ""
     overlay: str = MAIN_OVERLAY
+    # Action steps: "" presses and lets go; HOLD_DOWN keeps the key down for the steps
+    # after it; LET_GO lets go of a key an earlier HOLD_DOWN step kept down.
+    held: str = ""
     # Mouse steps: screen pixels. A click uses (x, y); a slide goes from (x, y) to (x2, y2).
     x: int = 0
     y: int = 0
@@ -139,6 +145,8 @@ class SequenceStep:
                 d["bind_choice"] = self.bind_choice
             if self.hold_ms is not None:
                 d["hold_ms"] = self.hold_ms
+            if self.held:
+                d["held"] = self.held
             d["delay_after_ms"] = self.delay_after_ms
         if not self.enabled:
             d["enabled"] = False
@@ -185,6 +193,7 @@ class SequenceStep:
                 min(_ms(hold), MAX_HOLD_MS) if hold is not None else None,
                 _ms(d.get("delay_after_ms", DEFAULT_DELAY_MS), DEFAULT_DELAY_MS),
                 enabled=enabled,
+                held=d.get("held") if d.get("held") in (HOLD_DOWN, LET_GO) else "",
             )
         return None
 

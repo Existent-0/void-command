@@ -1441,16 +1441,20 @@ class SettingsDialog(QDialog):
         self.focus_only = QCheckBox("Only press keys while Star Citizen is the active window")
         self.focus_only.setChecked(self.cfg["behavior"]["only_when_game_focused"])
         bl.addWidget(self.focus_only)
-        bl.addWidget(
-            label(
-                "Leave this on so a misheard command never types into another window."
-                if system.focus_check_available()
-                else "Your desktop doesn't let apps see which window is in front (Wayland), "
-                "so keys are pressed wherever you are. Mute Void Command when you're not playing.",
+        if system.focus_check_available():
+            note = label(
+                "Leave this on so a misheard command never types into another window.",
                 "muted",
                 wrap=True,
             )
-        )
+        else:
+            note = label(
+                "⚠ Your desktop doesn't let apps see which window is in front (Wayland), so "
+                "keys are pressed wherever you are. Mute Void Command when you're not playing.",
+                "warnText",
+                wrap=True,
+            )
+        bl.addWidget(note)
         if not system.focus_check_available():
             self.focus_only.setEnabled(False)
         self.tap = QSpinBox()

@@ -20,7 +20,9 @@ QScrollArea#editorScroll {
     border: 1px solid {hairline};
     border-radius: 10px;
 }
-QScrollArea#editorScroll > QWidget > QWidget { background: {surface}; }
+/* Only the editor's own page: a dialog opened from the editor is a child too, and must
+   keep the dialog background (labels drew square panel-coloured boxes). */
+QScrollArea#editorScroll > QWidget#qt_scrollarea_viewport > QWidget { background: {surface}; }
 
 QFrame#card { background: {surface}; border: 1px solid {hairline}; border-radius: 10px; }
 QLabel#cardTitle { font-family: "{title_font}"; font-size: 11pt; font-weight: 600; color: {text}; }

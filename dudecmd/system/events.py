@@ -21,6 +21,9 @@ class HookEvent:
     wheel: int = 0  # +1 / -1 notches
     injected: bool = False
     ours: bool = False  # sent by Void Command itself
+    # Mouse buttons: where the pointer was, in screen pixels (None if the system can't say).
+    x: int | None = None
+    y: int | None = None
 
 
 class SystemProblem(Exception):

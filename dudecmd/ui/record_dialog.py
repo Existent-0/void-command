@@ -3,6 +3,9 @@
 Each press becomes a step for the action bound to that key, held as long as you held it,
 with the pause before your next press. Where one key does several things in Star Citizen,
 pick which one you meant. Timings can be fine-tuned in the editor afterwards.
+
+Left clicks and drags are kept at the spot you made them (Click At and Slide steps), and a
+key held while other things happen becomes a Hold Down step and a Let Go step.
 """
 
 from __future__ import annotations
@@ -11,6 +14,7 @@ import time
 
 from PySide6.QtCore import QObject, QSize, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -21,8 +25,11 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from dudecmd import system
 from dudecmd.sequences import recorder
+from dudecmd.sequences.mouse import describe
 from dudecmd.service import VoiceService
+from dudecmd.store.commands import CLICK_STEP, HOLD_DOWN, LET_GO, MIN_MOUSE_GAP_MS
 from dudecmd.system.events import HookEvent, SystemProblem
 from dudecmd.ui.timings import SetAllDialog, hold_box, pause_box
 from dudecmd.ui.widgets.common import PALETTE, label, row
@@ -30,9 +37,19 @@ from dudecmd.ui.widgets.rows import set_icon, style_tree
 
 INTRO = (
     "Hit Start and press your keys like you would in the game. You can switch over to Star "
-    "Citizen while it records. Come back and hit Stop when you're done."
+    "Citizen while it records. Come back and hit Stop when you're done. Hold a key, like F "
+    "to interact, while you click or press others and it stays held for those steps."
 )
-AFTER = "Change any time below, or right-click a key you didn't mean to press."
+SPOTS_TIP = (
+    "Left clicks become Click At steps and drags become Slide steps, at the spot on screen "
+    "where you made them. Off: a left click records as the game action on your left mouse "
+    "button, like firing."
+)
+LINUX_MOUSE_NOTE = (
+    "⚠ On Linux, clicks and drags only keep their spot on an X11 desktop, and this hasn't "
+    "had much testing there. It may not work."
+)
+AFTER = "Change any time below, or right-click a row you didn't mean to record."
 OVERLAP_NOTE = (
     "Keys you held down together will be pressed one after the other, since steps run in order."
 )
@@ -61,6 +78,13 @@ class RecordDialog(QDialog):
         self.resize(760, 520)
         lay = QVBoxLayout(self)
         lay.addWidget(label(INTRO, wrap=True))
+        self.spots = QCheckBox("Record left clicks and drags at their spot on screen")
+        self.spots.setToolTip(SPOTS_TIP)
+        self.spots.setChecked(bool(service.config["behavior"].get("record_mouse_spots", True)))
+        self.spots.toggled.connect(self._spots_toggled)
+        lay.addWidget(self.spots)
+        if not system.IS_WINDOWS:
+            lay.addWidget(label(LINUX_MOUSE_NOTE, "warnText", wrap=True))
         self.toggle = QPushButton("Start Recording")
         self.toggle.setObjectName("primary")
         self.toggle.clicked.connect(self._toggle)
@@ -107,6 +131,40 @@ class RecordDialog(QDialog):
         self._clock = QTimer(self)
         self._clock.setInterval(250)
         self._clock.timeout.connect(self._tick)
+
+    def _spots_toggled(self, on: bool) -> None:
+        from dudecmd.store.config import save_config
+
+        self.service.config["behavior"]["record_mouse_spots"] = on
+        save_config(self.service.config)
+        if self.hooks is None and self.events:  # already recorded: show it the new way
+            end = max(e.t for e in self.events)
+            self.show_presses(recorder.drop_stop_click(recorder.presses(self.events, end)))
+
+    def _build(self, found):
+        return recorder.build(
+            found, self.service.index.actions, self._rank, mouse_spots=self.spots.isChecked()
+        )
+
+    @staticmethod
+    def _key_text(r: recorder.Recorded) -> str:
+        if r.is_mouse:
+            return "Left Click" if r.kind == CLICK_STEP else "Left Drag"
+        return r.press.name
+
+    @staticmethod
+    def _action_text(r: recorder.Recorded) -> str:
+        if r.is_mouse:
+            return describe(r.mouse_step())
+        if r.kind == LET_GO and r.partner is not None and r.partner.choices:
+            return f"Let go of {r.partner.choices[0][0].label}"
+        return r.choices[0][0].label if r.usable else "Not bound in Star Citizen"
+
+    def _let_go_text(self, down: recorder.Recorded, action: str) -> None:
+        if down.partner in self.recorded:
+            it = self.list.topLevelItem(self.recorded.index(down.partner))
+            if it is not None:
+                it.setText(3, f"Let go of {action}")
 
     # -- recording --
     def _toggle(self) -> None:
@@ -166,21 +224,29 @@ class RecordDialog(QDialog):
         found = recorder.presses(self.events, now)
         n = len(found)
         self.status.setText(
-            f"Recording… {now - self._started:.0f} s, {n} key press{'es' if n != 1 else ''}"
+            f"Recording… {now - self._started:.0f} s, {n} press{'es' if n != 1 else ''}"
         )
-        recorded = recorder.build(found, self.service.index.actions, self._rank)
+        recorded = self._build(found)
         self.list.setUpdatesEnabled(False)
         self.list.clear()
         muted = _color(PALETTE["muted"])
         for i, r in enumerate(recorded):
             down = r.press.up_t >= now
             last = i == len(recorded) - 1
+            if r.kind == HOLD_DOWN:
+                hold = "holds down"
+            elif r.kind == LET_GO:
+                hold = "lets go"
+            elif r.is_mouse:
+                hold = ""
+            else:
+                hold = "holding…" if down else (_seconds(r.hold_ms) if r.hold_ms else "tap")
             it = QTreeWidgetItem(
                 [
-                    r.press.name,
-                    "holding…" if down else (_seconds(r.hold_ms) if r.hold_ms else "tap"),
+                    self._key_text(r),
+                    hold,
                     "" if last else _seconds(r.delay_after_ms),
-                    r.choices[0][0].label if r.usable else "Not bound in Star Citizen",
+                    self._action_text(r),
                 ]
             )
             if not r.usable:
@@ -198,7 +264,7 @@ class RecordDialog(QDialog):
         return (not has_command, bind.source != "user", action.label)
 
     def show_presses(self, found: list[recorder.Press]) -> None:
-        self.recorded = recorder.build(found, self.service.index.actions, self._rank)
+        self.recorded = self._build(found)
         self._fill_review({})
 
     def _fill_review(self, picks: dict[int, int]) -> None:
@@ -207,16 +273,28 @@ class RecordDialog(QDialog):
         muted = PALETTE["muted"]
         last = len(self.recorded) - 1
         for i, r in enumerate(self.recorded):
-            it = QTreeWidgetItem([r.press.name, "", "", ""])
+            it = QTreeWidgetItem([self._key_text(r), "", "", ""])
             self.list.addTopLevelItem(it)
-            if r.usable:
-                hold = hold_box(r.hold_ms)
-                hold.valueChanged.connect(lambda v, r=r: setattr(r, "hold_ms", v or None))
-                self.list.setItemWidget(it, 1, hold)
-                if i < last:  # nothing comes after the last one
-                    pause = pause_box(r.delay_after_ms)
-                    pause.valueChanged.connect(lambda v, r=r: setattr(r, "delay_after_ms", v))
-                    self.list.setItemWidget(it, 2, pause)
+            pause = None
+            if r.usable and i < last:  # nothing comes after the last one
+                pause = pause_box(r.delay_after_ms)
+                if r.is_mouse:
+                    pause.setMinimum(MIN_MOUSE_GAP_MS)
+                pause.valueChanged.connect(lambda v, r=r: setattr(r, "delay_after_ms", v))
+                self.list.setItemWidget(it, 2, pause)
+            if r.usable and (r.is_mouse or r.kind == LET_GO):
+                it.setText(1, "lets go" if r.kind == LET_GO else "")
+                it.setText(3, self._action_text(r))
+                if pause is not None:
+                    it.setSizeHint(1, QSize(0, pause.sizeHint().height() + 8))
+            elif r.usable:
+                if r.kind == HOLD_DOWN:
+                    it.setText(1, "holds down")
+                    hold = None
+                else:
+                    hold = hold_box(r.hold_ms)
+                    hold.valueChanged.connect(lambda v, r=r: setattr(r, "hold_ms", v or None))
+                    self.list.setItemWidget(it, 1, hold)
                 combo = QComboBox()
                 for action, _bind in r.choices:
                     combo.addItem(action.label, action.id)
@@ -225,8 +303,11 @@ class RecordDialog(QDialog):
                     )
                 combo.setCurrentIndex(min(picks.get(i, 0), combo.count() - 1))
                 self.list.setItemWidget(it, 3, combo)
+                if r.kind == HOLD_DOWN:  # its Let Go row names the same action
+                    combo.currentTextChanged.connect(lambda text, r=r: self._let_go_text(r, text))
                 # Tall enough for its boxes, so bigger text never clips them.
-                tall = max(hold.sizeHint().height(), combo.sizeHint().height()) + 8
+                boxes = [w for w in (hold, pause, combo) if w is not None]
+                tall = max(w.sizeHint().height() for w in boxes) + 8
                 it.setSizeHint(1, QSize(0, tall))
             else:
                 it.setText(1, _seconds(r.press.held_ms) if r.hold_ms else "tap")
@@ -234,12 +315,17 @@ class RecordDialog(QDialog):
                 it.setText(3, "Not bound in Star Citizen, so it's left out")
                 for col in range(4):
                     it.setForeground(col, _color(muted))
+        for r in self.recorded:
+            if r.kind == HOLD_DOWN and r.partner is not None:
+                combo = self.list.itemWidget(self.list.topLevelItem(self.recorded.index(r)), 3)
+                if isinstance(combo, QComboBox):
+                    self._let_go_text(r, combo.currentText())
         usable = sum(r.usable for r in self.recorded)
         notes = []
         if not self.recorded:
             self.status.setText("Nothing was recorded. Hit Start and try again.")
         else:
-            self.status.setText(f"{usable} of {len(self.recorded)} keys can become steps. {AFTER}")
+            self.status.setText(f"{usable} of {len(self.recorded)} can become steps. {AFTER}")
         if any(r.overlapped for r in self.recorded):
             notes.append(OVERLAP_NOTE)
         if usable > self.room:

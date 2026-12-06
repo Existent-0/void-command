@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
     QHeaderView,
+    QLabel,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
@@ -33,6 +34,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from dudecmd import system
 from dudecmd.input.activation import CONTINUOUS, HOLD, TAP, TimingSettings
 from dudecmd.matching.conflicts import check_phrases, short_word_warning
 from dudecmd.pipeline import bind_key
@@ -58,6 +60,7 @@ from dudecmd.store.commands import (
 )
 from dudecmd.ui.commands_tab import ActionPicker
 from dudecmd.ui.message_dialog import MESSAGE_COLORS, MessageDialog, swatch
+from dudecmd.ui.record_dialog import LINUX_MOUSE_NOTE
 from dudecmd.ui.timings import HOLD_LIMIT_TEXT, HoldTime
 from dudecmd.ui.widgets.common import (
     EDITOR_NUMBER_W,
@@ -296,12 +299,6 @@ class SequenceEditor(FitScroll):
         set_icon(self.add_msg, "message")
         self.add_msg.setToolTip("Show a line on the overlay, like “Reload missiles”.")
         self.add_msg.clicked.connect(self._add_message)
-        self.add_mouse = QPushButton("Add Mouse Step…")
-        set_icon(self.add_mouse, "mouse")
-        self.add_mouse.setToolTip(
-            "A left click, or a slide, at a fixed spot on your screen that you point at."
-        )
-        self.add_mouse.clicked.connect(self._add_mouse)
         self.record = QPushButton("Record…")
         set_icon(self.record, "record")
         self.record.setToolTip("Press keys the way you would in the game and turn them into steps.")
@@ -317,7 +314,6 @@ class SequenceEditor(FitScroll):
             self.record,
             self.add_wait,
             self.add_msg,
-            self.add_mouse,
             self.set_all,
         ):
             add_row.addWidget(b)
@@ -465,13 +461,34 @@ class SequenceEditor(FitScroll):
         self.mouse_box = QWidget()
         mb = QVBoxLayout(self.mouse_box)
         mb.setContentsMargins(0, 0, 0, 0)
+        from PySide6.QtWidgets import QGridLayout
+
+        from dudecmd.store.commands import SCREEN_LIMIT
+
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(8)
+        self.mouse_rows: list[QLabel] = []
+        self.mouse_spins: list[QSpinBox] = []
+        for r, name in enumerate(("Point", "End")):
+            lbl = field_label(name)
+            self.mouse_rows.append(lbl)
+            grid.addWidget(lbl, r, 0)
+            for c, axis in enumerate(("X", "Y")):
+                spin = QSpinBox()
+                spin.setRange(-SCREEN_LIMIT, SCREEN_LIMIT)
+                spin.setPrefix(f"{axis}  ")
+                spin.setSuffix(" px")
+                spin.setMinimumWidth(120)
+                spin.valueChanged.connect(self._mouse_changed)
+                grid.addWidget(spin, r, 1 + c)
+                self.mouse_spins.append(spin)
+        grid.setColumnStretch(3, 1)
+        mb.addLayout(grid)
         self.mouse_info = label("", "muted", wrap=True)
         mb.addWidget(self.mouse_info)
-        self.edit_mouse = QPushButton("Edit Mouse Step…")
-        set_icon(self.edit_mouse, "mouse")
-        self.edit_mouse.setToolTip("Mark the spot again, or switch between Click At and Slide")
-        self.edit_mouse.clicked.connect(self._edit_mouse)
-        mb.addLayout(row(self.edit_mouse))
+        self.mouse_linux = label(LINUX_MOUSE_NOTE, "warnText", wrap=True)
+        self.mouse_linux.setVisible(not system.IS_WINDOWS)
+        mb.addWidget(self.mouse_linux)
         sl.addWidget(self.mouse_box)
         self.steps.itemDoubleClicked.connect(self._step_double_clicked)
         self.step_on = QCheckBox("Step turned on")
@@ -576,7 +593,6 @@ class SequenceEditor(FitScroll):
         self.record.setEnabled(not full and n < MAX_ACTIONS)
         self.add_wait.setEnabled(not full)
         self.add_msg.setEnabled(not full)
-        self.add_mouse.setEnabled(not full and self.seq.mouse_count < MAX_MOUSE_STEPS)
         others = [s for s in self.service.commands.sequences if s is not self.seq and s.steps]
         self.add_seq.setEnabled(not full and bool(others))
         self.dup.setEnabled(not full and self.steps.currentRow() >= 0)
@@ -625,16 +641,16 @@ class SequenceEditor(FitScroll):
             self._loading = False
             return
         if is_mouse:
-            from dudecmd.sequences.mouse import describe
-
-            self.step_title.setText("Click At" if st.type == CLICK_STEP else "Slide")
+            slide = st.type != CLICK_STEP
+            self.step_title.setText("Slide" if slide else "Click At")
             self.delay_row.setVisible(not self.simple)
             self.delay.setValue(st.delay_after_ms)
-            self.mouse_info.setText(
-                describe(st)
-                + ". It goes to the same spot every time, so keep the game's window and "
-                f"resolution the same. At least {MIN_MOUSE_GAP_MS} ms before the next step."
-            )
+            self.mouse_rows[0].setText("Start" if slide else "Point")
+            for w in (self.mouse_rows[1], *self.mouse_spins[2:]):
+                w.setVisible(slide)
+            for spin, v in zip(self.mouse_spins, (st.x, st.y, st.x2, st.y2), strict=True):
+                spin.setValue(v)
+            self._mouse_info(st)
             self._loading = False
             return
         if not is_action:
@@ -952,37 +968,32 @@ class SequenceEditor(FitScroll):
         st = it.data(ROLE)
         if st is not None and st.type == MESSAGE_STEP:
             self._edit_message()
-        elif st is not None and st.type in MOUSE_STEPS:
-            self._edit_mouse()
 
-    def _mouse_dialog(self, step=None):
-        from dudecmd.ui.mouse_dialog import DEFAULT_MARK_KEY, MouseStepDialog
+    def _mouse_info(self, st: SequenceStep) -> None:
+        from dudecmd.sequences.mouse import describe
 
-        b = self.service.config["behavior"]
-        dlg = MouseStepDialog(self, step, b.get("mouse_mark_key", DEFAULT_MARK_KEY))
-        ok = dlg.exec() == QDialog.DialogCode.Accepted
-        if ok and dlg.mark_key() != b.get("mouse_mark_key"):
-            b["mouse_mark_key"] = dlg.mark_key()
-            from dudecmd.store.config import save_config
+        how = (
+            " Holds the left button, moves along X, then along Y, and lets go."
+            if st.type != CLICK_STEP
+            else ""
+        )
+        self.mouse_info.setText(
+            f"{describe(st)}.{how} It goes to the same spot every time, so keep the game's "
+            "window and resolution the same. Record again to put it somewhere new."
+        )
 
-            save_config(self.service.config)
-        return dlg if ok else None
-
-    def _add_mouse(self) -> None:
-        dlg = self._mouse_dialog()
-        if dlg is not None:
-            st = dlg.step()
-            st.delay_after_ms = max(MIN_MOUSE_GAP_MS, self._pref("after_press_ms"))
-            self._insert([st], defaults=False)
-
-    def _edit_mouse(self) -> None:
+    def _mouse_changed(self, *_args) -> None:
         st = self._current_step()
-        if st is None or st.type not in MOUSE_STEPS:
+        if self._loading or st is None or st.type not in MOUSE_STEPS:
             return
-        dlg = self._mouse_dialog(st)
-        if dlg is not None:
-            dlg.apply_to(st)
-            self._save()
+        st.x, st.y, st.x2, st.y2 = (s.value() for s in self.mouse_spins)
+        if st.type == CLICK_STEP:
+            st.x2 = st.y2 = 0
+        self._save(refill=False)  # refilling would move the cursor while you type
+        self._mouse_info(st)
+        it = self.steps.currentItem()
+        if it is not None:
+            it.setText(step_text(None, st, self.steps.currentRow() + 1, ""))
 
     def _show_color(self, color: str) -> None:
         i = self.msg_color.findData(color)

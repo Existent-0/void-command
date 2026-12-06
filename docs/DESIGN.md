@@ -2,7 +2,7 @@
 
 The rules every screen follows. Read this before adding or changing anything you can see.
 The measurable parts are checked by `tests/test_design.py`; the rest is checked by eye in a
-screenshot sweep (section 9) before a change is committed.
+screenshot sweep (section 10) before a change is committed.
 
 ## 1. Colour
 
@@ -62,6 +62,10 @@ Rules that came from real bugs:
   fill (1:1) and boxes melted into the page.
 - Selected text is white on `accent_deep`, never on `accent`.
 - Segments have no height of their own: give them `setMinimumHeight(30)` in a dialog.
+- A dialog opened from a panel is that panel's child, so a stylesheet rule that reaches
+  through a panel (`A > QWidget > QWidget`) paints the dialog's labels too. Name the exact
+  widget (`QWidget#qt_scrollarea_viewport`) instead. Every label in a dialog sits straight on
+  the dialog background, never in a box.
 - Focus outlines add a border; tick boxes keep a transparent one so focusing never changes
   their size or clips their label.
 
@@ -100,6 +104,8 @@ Pop-ups look like Export Sequences and Add Message:
 
 ## 7. Words
 
+The full rules for wording are in `docs/WRITING.md`. The short version:
+
 - Title Case for headings, buttons, tabs and menu items. Sentence case for everything else.
 - Casual and clear, like a helpful crewmate. Say what happens, not how it's built.
 - "Sequences", never "macros". "Commands" are phrases you say.
@@ -107,12 +113,20 @@ Pop-ups look like Export Sequences and Add Message:
 - Never suggest F13–F24. Push-to-talk starts on Caps Lock.
 - Warnings say the risk plainly and what to do about it.
 
-## 8. Icons
+## 8. Linux
+
+Anything that may not work on Linux, or only works on some Linux desktops (X11 but not
+Wayland, GNOME but not others), says so where it's used: a `warnText` line starting with ⚠,
+shown only on Linux (`not system.IS_WINDOWS`), naming what won't work and what to do
+instead. Current ones: mouse steps and click recording (X11 only), the active-window check
+(not on Wayland), Match My Desktop (GNOME only).
+
+## 9. Icons
 
 Line icons in `themes/void/images/icons`, 24 × 24, stroke `#C9C2D9`, width 2, round caps.
 Red variants end in `-red`. Buttons get an icon with `set_icon(button, name)`.
 
-## 9. Checking a change
+## 10. Checking a change
 
 1. `pytest`: includes `tests/test_design.py` (contrast and state rules above).
 2. A screenshot sweep of every screen touched, in the normal theme and in High Contrast with

@@ -1,0 +1,84 @@
+# Void Command Writing Standards
+
+How every word in the app, the guide and the release notes should read. Read this before
+writing or changing any text someone will see. It sits beside `docs/DESIGN.md`, which covers
+how things look.
+
+The app already sounds the way it should in most places. Copy that voice:
+
+> Leave this on so a misheard command never types into another window.
+
+> Stops a running sequence or hold straight away and lets go of any keys it's holding.
+
+> How long a result stays on screen before it fades
+
+## 1. The voice
+
+- **A crewmate who knows the ship.** Plain, calm, a little warm. Never a salesperson, a
+  manual or a chatbot.
+- **Say what happens.** "Saves your settings and restarts Void Command." Not how it's built,
+  not why it's great.
+- **Short.** One sentence where one will do; two at most for a setting. If it needs a third,
+  it belongs in the guide.
+- **Concrete.** Use a real example from the game: "landing gear", "Reload missiles",
+  "Engines Set to Max (Hold)". An example beats an explanation.
+- **Second person, active.** "You can change any step later." Void Command is "Void Command"
+  or "it", never "we" and never "I".
+
+## 2. Never write
+
+| Don't | Do |
+| --- | --- |
+| "Seamlessly", "effortlessly", "powerful", "robust", "elevate", "unlock", "leverage" | Say what it does |
+| "Simply…", "Just…", "Easily…" | Drop the word |
+| "This feature allows you to…" / "Can be used to…" | Start with the verb: "Combines…" |
+| "Please note that…", "It's important to…", "Keep in mind…" | State the fact |
+| "Whether you're X or Y…" | Pick the case that matters |
+| Rule of three for rhythm ("fast, simple and reliable") | Only list things that are really there |
+| Em-dash asides — like this — in UI text | A comma, a full stop, or brackets |
+| Exclamation marks, emoji in sentences | Neither (emoji only as message icons) |
+| Repeating the label in its description ("Tap length: the length of a tap") | Say what changing it does |
+| Explaining the obvious ("Click OK to save") | Leave it out |
+| Hedging piles ("may possibly", "might potentially") | One honest "may", once |
+| Internal names: thread, queue, arbiter, hook, regex, JSON | What the player sees: "waits", "runs", "listens" |
+| Numbers the player can't use ("variance", "Levenshtein score") | Leave them out |
+
+## 3. Shapes
+
+- **Titles, buttons, tabs, menu items:** Title Case, a verb or a noun. "Add Sequence",
+  "Set All Timings…". Add "…" when it opens a window that asks for more.
+- **Section and card titles:** a noun, Title Case. "Key Presses", "Running at the Same Time".
+- **Descriptions under a title:** sentence case, one or two sentences, ends with a full stop.
+  Says what it's for, not that it exists.
+- **Tooltips:** a short phrase, no full stop unless it's two sentences. Says what clicking
+  does: "Read your keybinds from Star Citizen again (F5)".
+- **Check boxes:** say the "on" state as a short phrase. "Only press keys while Star Citizen
+  is the active window". The box itself means "yes".
+- **Warnings** (`warnText`): start with ⚠, say the risk in plain words, then what to do or
+  what Void Command does about it. One warning per card.
+- **Errors:** what went wrong, then the fix, in words the player can act on. "Run Void
+  Command as administrator to match the game." Never a code or a stack trace.
+- **Status and counts:** "2 of 6 picked", "Runs in about 1.5 s". Numbers as digits.
+
+## 4. Fixed words
+
+- "Sequences", never "macros". "Commands" are phrases you say.
+- "Push-to-talk", "Open Mic", "wake phrase", "Abort", "overlay", "keybind".
+- "Star Citizen" or "the game". Not "SC" in the app.
+- British spelling where the app already uses it: "colour", "recognise" in prose
+  (match what's already on screen in that area).
+- No privacy reassurance outside the Privacy section of the guide.
+- Never suggest F13–F24. Push-to-talk starts on Caps Lock.
+- Never mention GPU, local text-to-speech engines, or the hidden timing variance.
+- Never anyone's personal details. The only personal link is the Ko-fi link.
+- Wording the owner wrote stays exactly as written, even where it breaks a rule here.
+
+## 5. Before you commit text
+
+Read it out loud as if you were telling a friend in voice chat. Then:
+
+1. Can a word go? Take it out.
+2. Does it say what happens, in the player's words?
+3. Would the player know what to do next?
+4. Does it match the words already on screen around it?
+5. Does anything in section 2 appear? Rewrite it.

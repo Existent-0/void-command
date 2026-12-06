@@ -72,6 +72,8 @@ user32.GetMessageW.argtypes = (ctypes.POINTER(wintypes.MSG), wintypes.HWND, wint
 user32.PostThreadMessageW.argtypes = (wintypes.DWORD, wintypes.UINT, wintypes.WPARAM,
                                       wintypes.LPARAM)  # fmt: skip
 kernel32.GetModuleHandleW.restype = wintypes.HMODULE
+user32.SetThreadDpiAwarenessContext.argtypes = (ctypes.c_void_p,)
+user32.SetThreadDpiAwarenessContext.restype = ctypes.c_void_p
 
 
 __all__ = ["HookEvent", "LowLevelHooks"]
@@ -126,8 +128,8 @@ class LowLevelHooks:
                     button, down = _MOUSE_MSGS[wparam]
                     if button is None:
                         button = 3 + hi  # XBUTTON1 -> 4, XBUTTON2 -> 5
-                    self.callback(HookEvent("mouse", down, time.perf_counter(),
-                                            button=button, **common))  # fmt: skip
+                    self.callback(HookEvent("mouse", down, time.perf_counter(), button=button,
+                                            x=m.pt.x, y=m.pt.y, **common))  # fmt: skip
                 elif wparam == WM_MOUSEWHEEL:
                     delta = hi - 0x10000 if hi & 0x8000 else hi
                     self.callback(HookEvent("wheel", True, time.perf_counter(),
@@ -142,6 +144,8 @@ class LowLevelHooks:
         # The process runs below normal priority; Windows silently drops hooks that
         # answer too slowly, so this thread gets top priority.
         raise_current_thread_priority()
+        # Pointer positions in real screen pixels, the same ones mouse steps play back to.
+        user32.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))
         self._thread_id = kernel32.GetCurrentThreadId()
         module = kernel32.GetModuleHandleW(None)
         if self.keyboard:

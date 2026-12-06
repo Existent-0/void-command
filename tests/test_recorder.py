@@ -4,10 +4,18 @@ from __future__ import annotations
 
 from dudecmd.importer.model import Action, Bind
 from dudecmd.sequences import recorder
-from dudecmd.store.commands import ACTION_STEP, MAX_HOLD_MS
+from dudecmd.store.commands import (
+    ACTION_STEP,
+    CLICK_STEP,
+    HOLD_DOWN,
+    LET_GO,
+    MAX_HOLD_MS,
+    MIN_MOUSE_GAP_MS,
+    SLIDE_STEP,
+)
 from dudecmd.system.events import HookEvent
 
-SCAN = {"w": 0x11, "q": 0x10, "lalt": 0x38, "lshift": 0x2A, "space": 0x39}
+SCAN = {"w": 0x11, "q": 0x10, "lalt": 0x38, "lshift": 0x2A, "space": 0x39, "f": 0x21}
 
 
 def key(name: str, down: bool, t: float) -> HookEvent:
@@ -97,12 +105,47 @@ def test_presses_become_steps_with_recorded_timings():
     assert steps[0].delay_after_ms == 250 + 50 + 750
 
 
-def test_overlapping_keys_are_flagged():
+def test_a_key_held_through_others_becomes_hold_down_and_let_go():
     found = recorder.presses(
         [key("w", True, 0.0), key("q", True, 0.5), key("w", False, 1.0), key("q", False, 1.2)]
     )
     rec = recorder.build(found, [action("forward", "w"), action("q", "q")])
-    assert rec[0].overlapped and rec[0].delay_after_ms == 0
+    assert [r.kind for r in rec] == [HOLD_DOWN, "press", LET_GO]
+    assert rec[0].delay_after_ms == 500 and rec[2].partner is rec[0]
+    steps = recorder.to_steps(rec)
+    assert [(s.action_id, s.held) for s in steps] == [
+        ("forward", HOLD_DOWN),
+        ("q", ""),
+        ("forward", LET_GO),
+    ]
+    # Taking out one half takes out the other.
+    assert [r.kind for r in recorder.remove(rec, {2})] == ["press"]
+
+
+def mouse(down: bool, t: float, x: int, y: int) -> HookEvent:
+    return HookEvent("mouse", down, t, button=1, x=x, y=y)
+
+
+def test_left_clicks_and_drags_record_their_spots_while_f_is_held():
+    events = [
+        key("f", True, 0.0),
+        mouse(True, 0.2, 100, 200),
+        mouse(False, 0.25, 101, 200),  # a click (moved 1 px)
+        mouse(True, 0.6, 300, 400),
+        mouse(False, 1.0, 500, 380),  # a drag
+        key("f", False, 1.3),
+    ]
+    rec = recorder.build(recorder.presses(events), [action("interact", "f")])
+    assert [r.kind for r in rec] == [HOLD_DOWN, CLICK_STEP, SLIDE_STEP, LET_GO]
+    steps = recorder.to_steps(rec)
+    assert (steps[1].x, steps[1].y) == (100, 200)
+    assert (steps[2].x, steps[2].y, steps[2].x2, steps[2].y2) == (300, 400, 500, 380)
+    assert steps[1].delay_after_ms >= MIN_MOUSE_GAP_MS and steps[0].held == HOLD_DOWN
+    # Mouse spots off: the left button is the game action bound to it again.
+    rec = recorder.build(
+        recorder.presses(events[1:3]), [action("fire", "mouse1")], mouse_spots=False
+    )
+    assert rec[0].kind == "press" and rec[0].choices[0][0].id == "fire"
 
 
 def test_combos_with_several_modifiers_and_sloppy_timing():

@@ -11,6 +11,8 @@ Timing rules:
 * If the guard fails (Star Citizen lost focus), the rest of the sequence is cancelled.
 * A message step shows its line on the overlay and takes no time; it presses nothing.
 * A mouse step (Click At, Slide) goes to the fixed points it was made with; see mouse.py.
+* A "hold down" step keeps its key down while the next steps run, until a "let go" step
+  for the same action, or the end of the sequence (or an abort), lets go.
 """
 
 from __future__ import annotations
@@ -27,6 +29,8 @@ from dudecmd.input.base import InputSender
 from dudecmd.input.player import ABORTED, GUARD_FAILED, OK, play, precise_sleep
 from dudecmd.store.commands import (
     ACTION_STEP,
+    HOLD_DOWN,
+    LET_GO,
     MAX_RUNTIME_MS,
     MESSAGE_STEP,
     MOUSE_STEPS,
@@ -67,6 +71,8 @@ class PlannedStep:
             return duration_ms(self.step) + self.step.delay_after_ms
         if self.step.type == MESSAGE_STEP or self.plan is None:
             return 0
+        if self.step.held:  # the key goes down (or up) and the sequence carries on
+            return self.step.delay_after_ms
         return self.plan.duration_ms + self.step.delay_after_ms
 
 
@@ -133,7 +139,12 @@ def plan_sequence(
         except UnsupportedBind as exc:
             out.append(PlannedStep(i, step, action.label, problem=str(exc)))
             continue
-        out.append(PlannedStep(i, step, action.label, plan))
+        label = action.label
+        if step.held == HOLD_DOWN:
+            label = f"Hold Down: {label}"
+        elif step.held == LET_GO:
+            label = f"Let Go: {label}"
+        out.append(PlannedStep(i, step, label, plan))
     return SequencePlan(seq, out)
 
 
@@ -179,6 +190,34 @@ def run_sequence(
         return result
     deadline = clock() + MAX_RUNTIME_MS / 1000 + 1.0  # planned time plus slack
     held: set[str] = set()
+    kept: dict[str, list] = {}  # action id -> keys a "hold down" step left down
+    try:
+        _run_steps(
+            sp,
+            sender,
+            result,
+            held,
+            kept,
+            guard,
+            abort,
+            sleep,
+            clock,
+            deadline,
+            on_step,
+            rng,
+            on_message,
+        )
+    finally:
+        for keys in reversed(list(kept.values())):  # never leave a key down
+            for k in reversed(keys):
+                sender.release(k)
+    result.skipped_held = sorted(held)
+    return result
+
+
+def _run_steps(
+    sp, sender, result, held, kept, guard, abort, sleep, clock, deadline, on_step, rng, on_message
+) -> None:
     for ps in sp.steps:
         if not ps.runnable:
             continue
@@ -203,6 +242,18 @@ def run_sequence(
             from dudecmd.sequences.mouse import run_mouse_step
 
             status, reason = run_mouse_step(ps.step, sender, guard=guard, abort=abort, sleep=sleep)
+        elif ps.step.held == HOLD_DOWN:
+            from dudecmd.input.player import press_and_keep
+
+            r, keys = press_and_keep(ps.plan, sender, guard=guard, abort=abort)
+            if keys:
+                kept.setdefault(ps.step.action_id or "", []).extend(keys)
+            held.update(r.skipped_held)
+            status, reason = r.status, r.reason
+        elif ps.step.held == LET_GO:
+            for k in reversed(kept.pop(ps.step.action_id or "", [])):
+                sender.release(k)
+            status, reason = OK, ""
         else:
             r = play(ps.plan, sender, guard=guard, abort=abort, sleep=sleep)
             held.update(r.skipped_held)
@@ -218,5 +269,3 @@ def run_sequence(
         if ps.step.delay_after_ms and not sleep(_gap(ps.step.delay_after_ms, rng), abort):
             result.status, result.reason = ABORTED, "Aborted."
             break
-    result.skipped_held = sorted(held)
-    return result

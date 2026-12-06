@@ -205,6 +205,16 @@ class UInputSender(InputSender):
             self._destroy(fd)
 
 
+def _pointer() -> tuple[int, int] | None:
+    """Where the pointer is (X11 only; Wayland keeps it private)."""
+    try:
+        from dudecmd.system.linux import cursor_position
+
+        return cursor_position()
+    except Exception:
+        return None
+
+
 def focus_guard(game_focused: Callable[[], bool | None]):
     """Guard for player.play: None when it's fine to press keys."""
 
@@ -344,7 +354,8 @@ class EvdevHooks:
             else:
                 PHYSICAL_DOWN.discard(code)
             if code in BUTTON_OF:
-                return HookEvent("mouse", down, now, button=BUTTON_OF[code])
+                x, y = _pointer() or (None, None)
+                return HookEvent("mouse", down, now, button=BUTTON_OF[code], x=x, y=y)
             key = scan_of(code)
             if key is None:
                 return None

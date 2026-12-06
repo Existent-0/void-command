@@ -122,33 +122,31 @@ def test_a_move_waits_while_another_run_slides():
     assert a.waited_s >= 0.04
 
 
-def test_the_mark_key_marks_where_the_pointer_is(qapp, monkeypatch):  # noqa: F811
-    from dudecmd import system
-    from dudecmd.system.events import HookEvent
-    from dudecmd.ui import mouse_dialog
+def test_hold_down_stays_held_until_let_go(index):  # noqa: F811
+    from dudecmd.store.commands import HOLD_DOWN, LET_GO
 
-    class NoHooks:
-        def start(self):
-            pass
+    seq = Sequence(
+        "s",
+        "S",
+        steps=[
+            act(GEAR, held=HOLD_DOWN, delay_after_ms=0),
+            click(5, 5, delay_after_ms=150),
+            act(GEAR, held=LET_GO, delay_after_ms=0),
+        ],
+    )
+    sp = plan_sequence(seq, actions(index), index.activation_modes)
+    assert sp.steps[0].label.startswith("Hold Down:") and sp.steps[2].label.startswith("Let Go:")
+    s = RecordingSender(Clock())
+    assert run_sequence(sp, s, sleep=lambda t, a: True).ok
+    ops = s.sequence()
+    assert ops.index("down g") < ops.index("down mouse1") < ops.index("up g")
 
-        def stop(self):
-            pass
 
-    monkeypatch.setattr(system, "input_hooks", lambda cb: NoHooks())
-    spots = iter([(10, 20), (300, 20), (300, 90)])
-    monkeypatch.setattr(system, "cursor_position", lambda: next(spots))
-    rctrl = HookEvent("key", True, 0.0, scan=29, extended=True)
-    d = mouse_dialog.MouseStepDialog()
-    assert not d.ok.isEnabled()  # nothing marked yet
-    d._on_event(HookEvent("key", True, 0.0, scan=30))  # A: not the mark key
-    assert not d.ok.isEnabled()
-    d._on_event(rctrl)
-    st = d.step()
-    assert d.ok.isEnabled() and (st.type, st.x, st.y) == (CLICK_STEP, 10, 20)
-    d.kind_buttons[SLIDE_STEP].click()
-    d._on_event(rctrl)  # start
-    d._on_event(rctrl)  # end
-    st = d.step()
-    assert (st.type, st.x, st.y, st.x2, st.y2) == (SLIDE_STEP, 300, 20, 300, 90)
-    assert "70 px down" in d.summary.text()
-    d.reject()
+def test_a_hold_with_no_let_go_is_let_go_at_the_end(index):  # noqa: F811
+    from dudecmd.store.commands import HOLD_DOWN
+
+    seq = Sequence("s", "S", steps=[act(GEAR, held=HOLD_DOWN, delay_after_ms=0), click()])
+    sp = plan_sequence(seq, actions(index), index.activation_modes)
+    s = RecordingSender(Clock())
+    run_sequence(sp, s, sleep=lambda t, a: True)
+    assert s.sequence()[-2:] == ["up g", "up lalt"]

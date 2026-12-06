@@ -148,6 +148,15 @@ class AccessPage:
         self.reduce_motion.setToolTip("No spinning splash, no pulsing or fading overlay.")
         form.addRow("Reduce motion", self.reduce_motion)
         bl.addLayout(form)
+        if not system.IS_WINDOWS:
+            bl.addWidget(
+                label(
+                    "⚠ On Linux, Match My Desktop only reads GNOME's settings. On other "
+                    "desktops it may not follow yours; pick On or Off instead.",
+                    "warnText",
+                    wrap=True,
+                )
+            )
         self.big_targets = QCheckBox("Bigger buttons and tick boxes")
         self.big_targets.setChecked(bool(a["big_targets"]))
         self.focus_outline = QCheckBox("Bold outline on whatever has keyboard focus")

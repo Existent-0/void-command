@@ -11,25 +11,23 @@ from PySide6.QtWidgets import QDialog, QLineEdit, QListWidget, QListWidgetItem, 
 from dudecmd.ui.widgets.common import label
 
 SETTINGS_PAGES = {
-    "General": "tray, start with Windows, start when I log in, updates, files",
-    "Dictation": "push-to-talk, open mic, voice activated, voice activation, hands free, "
-    "wake phrase, hotword, override key, skip the wake phrase, always listening, discord, "
-    "push to mute, toggle to talk, press to talk, press once, "
-    "stop after silence, dictation method, speech recognition, speech model, light, "
-    "standard, accurate, sensitivity, loose, strict, ignore words, speed test",
-    "Audio": "microphone, mic, input level, headset, output, speakers, play through, "
-    "audio device, sound",
-    "Keybinds": "hotkeys, push-to-talk key, abort, mute, overlay key, arrange overlay",
-    "Preferences": "default hold time, default wait time, wait after hold, wait after press, "
-    "timing, reset to defaults, key presses, tap length, only when the game is in front, "
-    "focus, confirm, "
-    "risky commands, self destruct",
-    "Game": "game folder, LIVE, PTU, refresh binds",
-    "Vocal Feedback": "voice, volume, samples, when to speak, recognized, aborted, "
-    "not understood, no keybind, custom "
-    "voices, your own voices, make a voice",
-    "Overlay": "on-screen overlay, transcription, text size, colour, position, arrange, "
-    "large and clear",
+    "General": "tray, start with Windows, start when I log in, updates, what's new, game "
+    "folder, LIVE, PTU, refresh binds, keybinds, hotkeys, abort key, mute key, arrange "
+    "overlay key, files, folders, logs",
+    "Voice": "push-to-talk, open mic, voice activated, voice activation, hands free, "
+    "wake phrase, hotword, skip key, skip the wake phrase, always listening, discord, "
+    "push to mute, toggle to talk, press to talk, press once, stop on silence, "
+    "speech model, light, standard, accurate, match strictness, sensitivity, loose, "
+    "strict, filler words, ignore words, speed test, voice abort, abort phrases",
+    "Sound": "microphone, mic, input level, headset, audio output, speakers, play through, "
+    "audio device, reply voice, volume, miss volume, samples, when to speak, recognized, "
+    "aborted, not understood, no keybind, custom voices, your own voices, make a voice",
+    "Commands": "only execute commands while game is in focus, focus, tap length, "
+    "overlapping commands, chain commands, joining word, "
+    "risky commands, confirm, confirmation phrase, self destruct, default timings, hold "
+    "time, wait, pause",
+    "Overlay": "on-screen overlay, transcription, text size, colour, background, display "
+    "time, position, arrange, large and clear, message overlay",
     "Accessibility": "accessibility, "
     "patient listening, stutter, repeated words, voice control, repeat that, release, "
     "let go, scale, zoom, text size, high contrast, bigger buttons, "

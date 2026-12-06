@@ -1,4 +1,10 @@
-"""Settings dialog. Works on a copy of the config; OK applies it through the service."""
+"""Settings dialog. Works on a copy of the config; Save applies it through the service.
+
+Six pages (General, Voice, Sound, Commands, Overlay, Accessibility), each a few quiet
+groups of rows: a setting's name, an optional one-line hint, and its control on the right.
+A row with › opens a smaller page of its own (Game Folders, Custom Voices, Default Timings,
+Risky Commands). The search box above the pages finds any setting.
+"""
 
 from __future__ import annotations
 
@@ -7,19 +13,18 @@ import os
 import random
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
-    QButtonGroup,
     QCheckBox,
     QComboBox,
     QDialog,
-    QDialogButtonBox,
     QFileDialog,
     QFormLayout,
     QFrame,
     QHBoxLayout,
     QLineEdit,
     QListWidget,
+    QListWidgetItem,
     QMessageBox,
     QPushButton,
     QScrollArea,
@@ -37,17 +42,23 @@ from dudecmd.store.files import data_root, user_files_root
 from dudecmd.triggers.joystick import trigger_label
 from dudecmd.ui.sets import sets_dir
 from dudecmd.ui.widgets.common import (
-    PALETTE,
     FitScroll,
     LevelMeter,
     QtCall,
+    empty_hint,
     label,
-    note,
-    row,
     run_in_thread,
 )
-from dudecmd.ui.widgets.rows import set_icon
+from dudecmd.ui.widgets.rows import set_icon, theme_icon
 from dudecmd.ui.widgets.settings_nav import SettingsNav
+from dudecmd.ui.widgets.settings_rows import (
+    LinkButton,
+    Segments,
+    SettingRow,
+    SettingsGroup,
+    Switch,
+    back_link,
+)
 from dudecmd.ui.widgets.triggers import (
     SIDE_BUTTON_WIDTH,
     HotkeyField,
@@ -86,15 +97,124 @@ SENS_TEXT = {
     "loose": "Loose – recommended, accepts relaxed speech",
 }
 
+# The pages, in the order they're listed, with their icons.
+PAGES = (
+    ("General", "settings"),
+    ("Voice", "mic"),
+    ("Sound", "volume"),
+    ("Commands", "keyboard"),
+    ("Overlay", "overlay"),
+    ("Accessibility", "accessibility"),
+)
+# Older page names (the tour, Quick Search, other windows) open the page that has them now.
+OLD_NAMES = {
+    "Dictation": "Voice",
+    "Audio": "Sound",
+    "Vocal Feedback": "Sound",
+    "Keybinds": "General",
+    "Game": "General",
+    "Preferences": "Commands",
+}
+# What Reset This Page puts back, per page (section, key) in the config.
+RESET = {
+    "General": [
+        ("ui", "minimize_to_tray"),
+        ("ui", "start_with_windows"),
+        ("ui", "whats_new"),
+        ("updates", "check_on_start"),
+        ("behavior", "abort_hotkeys"),
+        ("behavior", "mute_hotkey"),
+        ("behavior", "overlay_hotkey"),
+    ],
+    "Voice": [
+        ("push_to_talk", "triggers"),
+        ("push_to_talk", "open_mic"),
+        ("push_to_talk", "open_mic_ptt"),
+        ("push_to_talk", "open_mic_triggers"),
+        ("push_to_talk", "open_mic_history"),
+        ("push_to_talk", "wake_enabled"),
+        ("push_to_talk", "wake_phrases"),
+        ("push_to_talk", "wake_grace_s"),
+        ("access", "talk_mode"),
+        ("access", "auto_stop_s"),
+        ("recognition", "tier"),
+        ("recognition", "sensitivity"),
+        ("recognition", "fillers"),
+        ("behavior", "voice_abort"),
+        ("behavior", "abort_phrases"),
+    ],
+    "Sound": [
+        ("audio", "input_device"),
+        ("audio", "output_device"),
+        ("feedback", "pack"),
+        ("feedback", "volume"),
+        ("feedback", "repeat_volume"),
+        ("feedback", "confirmed_on"),
+        ("feedback", "aborted_on"),
+        ("feedback", "repeat_on"),
+        ("feedback", "unavailable_on"),
+    ],
+    "Commands": [
+        ("behavior", "only_when_game_focused"),
+        ("behavior", "tap_ms"),
+        ("behavior", "concurrent"),
+        ("behavior", "combine"),
+        ("behavior", "combine_word"),
+        ("preferences", "hold_ms"),
+        ("preferences", "wait_ms"),
+        ("preferences", "after_press_ms"),
+        ("preferences", "after_hold_ms"),
+        ("access", "confirm_risky"),
+        ("access", "confirm_actions"),
+        ("access", "confirm_phrase"),
+    ],
+    "Overlay": [
+        ("overlay", k)
+        for k in ("enabled", "show_listening", "show", "font_size", "color", "opacity", "linger_s")
+    ],
+    "Accessibility": [
+        ("access", k)
+        for k in (
+            "patient",
+            "stutter",
+            "voice_control",
+            "scale",
+            "text_size",
+            "high_contrast",
+            "big_targets",
+            "focus_outline",
+            "status_symbols",
+            "reduce_motion",
+            "visual_only",
+            "captions",
+            "simple_mode",
+            "tooltip_delay",
+            "tooltips_stay",
+        )
+    ],
+}
 
-def page(title: str, subtitle: str = "") -> tuple[QWidget, QVBoxLayout]:
+KEY_LIST_HEIGHT = 70
+FIELD_W = 200  # text boxes and drop-downs on the right of a row
+NUMBER_W = 130  # number boxes
+SLIDER_W = 180
+
+
+def page(title: str, subtitle: str = "", back: tuple[str, object] | None = None):
+    """A settings page: (back link), title, a line under it, then its groups."""
     w = QWidget()
     lay = QVBoxLayout(w)
-    lay.setContentsMargins(20, 14, 20, 16)
-    lay.setSpacing(10)
-    lay.addWidget(label(title, "title"))
+    lay.setContentsMargins(22, 14, 22, 16)
+    lay.setSpacing(14)
+    head = QVBoxLayout()
+    head.setSpacing(2)
+    if back is not None:
+        link = back_link(*back)
+        head.addWidget(link, 0, Qt.AlignmentFlag.AlignLeft)
+    head.addWidget(label(title, "title"))
     if subtitle:
-        lay.addWidget(label(subtitle, "subtitle", wrap=True))
+        head.addWidget(label(subtitle, "subtitle", wrap=True))
+    lay.addLayout(head)
     return w, lay
 
 
@@ -113,25 +233,14 @@ def fit_devices(box: QComboBox) -> None:
     """A device list sized for a normal name, not the longest one, so a long device name
     can't make Settings wider. The open list is still wide enough to read every name."""
     box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-    box.setMinimumContentsLength(28)
+    box.setMinimumContentsLength(22)
     box.view().setMinimumWidth(box.view().sizeHintForColumn(0) + 24)
     box.setToolTip(box.currentText())
     box.currentTextChanged.connect(box.setToolTip)
 
 
-KEY_LIST_HEIGHT = 70
-# The longest section name in the sidebar, so it's wide enough before every page is built
-# (and doesn't widen as they arrive).
-WIDEST_SECTION = "Reading and Getting Around"
-
-
-LABEL_W = 170  # one label column on every Settings page, so all the fields line up
-NUMBER_W = 240  # number boxes are this wide everywhere
-
-
 class Form(QFormLayout):
-    """Label on the left, control on the right: the same label width, spacing and
-    vertical centring on every page. Number boxes get one fixed width."""
+    """Label on the left, control on the right (still used by a few dialogs)."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -140,28 +249,13 @@ class Form(QFormLayout):
         self.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         self.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
 
-    def addRow(self, text, field=None):  # noqa: N802 - Qt name
-        if not isinstance(text, str) or field is None:
-            return super().addRow(text, field) if field is not None else super().addRow(text)
-        from PySide6.QtWidgets import QAbstractSpinBox
-
-        if isinstance(field, QAbstractSpinBox) and field.maximumWidth() > NUMBER_W:
-            field.setFixedWidth(NUMBER_W)
-        name = label(text)
-        name.setFixedWidth(LABEL_W)
-        h = field.sizeHint().height()
-        name.setMinimumHeight(max(h, name.sizeHint().height()))
-        name.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        return super().addRow(name, field)
-
 
 def form_layout() -> Form:
-    """Label on the left, control on the right, the same spacing on every page."""
     return Form()
 
 
 def side_buttons(main: QWidget, *buttons: QPushButton) -> QHBoxLayout:
-    """A list or box with its buttons stacked on the right, all the same width."""
+    """A list with its buttons stacked on the right, all the same width."""
     h = QHBoxLayout()
     h.setSpacing(10)
     h.addWidget(main, 1)
@@ -175,87 +269,46 @@ def side_buttons(main: QWidget, *buttons: QPushButton) -> QHBoxLayout:
     return h
 
 
-def card(title: str, text: str = "") -> tuple[QFrame, QVBoxLayout]:
-    """A boxed group on a settings page: bold title, short explanation, then controls."""
-    box = QFrame()
-    box.setObjectName("card")
-    lay = QVBoxLayout(box)
-    lay.setContentsMargins(16, 12, 16, 14)
-    lay.setSpacing(8)
-    lay.addWidget(label(title, "cardTitle"))
-    if text:
-        lay.addWidget(label(text, "muted", wrap=True))
-    return box, lay
+def _width(w: QWidget, px: int) -> QWidget:
+    w.setFixedWidth(px)
+    return w
 
 
-def fold_card(title: str, text: str = "") -> tuple[QFrame, QVBoxLayout]:
-    """A card that folds down to its title when the current mode doesn't use it.
+class VoicePicker(QComboBox):
+    """The reply voice, as a drop-down. Each voice's description is its tooltip."""
 
-    The title row holds a short note saying when it's used and a button to look inside
-    anyway. Everything else lives in the body, which is what folds away."""
-    from PySide6.QtWidgets import QToolButton
+    changed = Signal(str)
 
-    box = QFrame()
-    box.setObjectName("card")
-    outer = QVBoxLayout(box)
-    outer.setContentsMargins(16, 12, 16, 12)
-    outer.setSpacing(8)
-    head = QHBoxLayout()
-    head.setSpacing(10)
-    head.addWidget(label(title, "cardTitle"))
-    note = label("", "cardUnused")
-    note.setVisible(False)
-    head.addWidget(note)
-    head.addStretch(1)
-    more = QToolButton()
-    more.setObjectName("cardMore")
-    more.setCheckable(True)
-    more.setText("Show")
-    more.setVisible(False)
-    head.addWidget(more)
-    outer.addLayout(head)
-    body = QWidget()
-    body.setObjectName("cardBody")
-    lay = QVBoxLayout(body)
-    lay.setContentsMargins(0, 0, 0, 0)
-    lay.setSpacing(8)
-    if text:
-        lay.addWidget(label(text, "muted", wrap=True))
-    outer.addWidget(body)
+    def __init__(self) -> None:
+        super().__init__()
+        self.currentIndexChanged.connect(lambda _i: self.changed.emit(self.current() or ""))
 
-    def peek(on: bool) -> None:
-        body.setVisible(on)
-        more.setText("Hide" if on else "Show")
+    def set_voices(self, packs: list, is_custom) -> None:
+        keep = self.current()
+        self.blockSignals(True)
+        self.clear()
+        mine = sorted((p for p in packs if is_custom(p)), key=lambda p: p.name.casefold())
+        rest = sorted((p for p in packs if not is_custom(p)), key=lambda p: p.name.casefold())
+        for pk in rest + mine:
+            if pk is (mine[0] if mine else None) and rest:
+                self.insertSeparator(self.count())
+            self.addItem(pk.name, pk.name)
+            if pk.description:
+                self.setItemData(self.count() - 1, pk.description, Qt.ItemDataRole.ToolTipRole)
+        self.blockSignals(False)
+        if keep:
+            self.set_current(keep, quiet=True)
 
-    more.toggled.connect(peek)
-    box._fold = (note, more, body)  # type: ignore[attr-defined]
-    return box, lay
+    def current(self) -> str | None:
+        return self.currentData()
 
-
-def set_in_use(box: QFrame, on: bool, why: str) -> None:
-    """Fold a card the current mode doesn't use down to its title, with a note saying
-    when it is used. Show opens it up again to read (still dimmed, and switched off)."""
-    from PySide6.QtWidgets import QGraphicsOpacityEffect
-
-    note, more, body = box._fold  # type: ignore[attr-defined]
-    was = box.property("inUse")
-    note.setText(why)
-    note.setVisible(not on)
-    more.setVisible(not on)
-    body.setEnabled(on)
-    if on:
-        more.setChecked(False)
-        body.setVisible(True)
-        box.setGraphicsEffect(None)
-    else:
-        if was is not False:  # just stopped being used: fold it
-            more.setChecked(False)
-            body.setVisible(False)
-        if not isinstance(box.graphicsEffect(), QGraphicsOpacityEffect):
-            fade = QGraphicsOpacityEffect(box)
-            fade.setOpacity(0.6)
-            box.setGraphicsEffect(fade)
-    box.setProperty("inUse", on)
+    def set_current(self, name: str | None, quiet: bool = False) -> None:
+        i = self.findData(name) if name else -1
+        if i < 0:
+            i = 0 if self.count() else -1
+        self.blockSignals(quiet)
+        self.setCurrentIndex(i)
+        self.blockSignals(False)
 
 
 class SettingsDialog(QDialog):
@@ -268,58 +321,102 @@ class SettingsDialog(QDialog):
         self._rng = random.SystemRandom()  # sample buttons: OS randomness
         self._player = None
         self.setWindowTitle("Settings")
-        # Wide enough for every page from the start, since the pages that aren't open yet
-        # are built later and would otherwise widen the window as they arrive. Bigger text
-        # needs more room.
         from dudecmd.ui.access import TEXT_SIZES, access
 
         factor = TEXT_SIZES.get(access(self.cfg).get("text_size", "normal"), 1.0)
-        width = round(920 + (factor - 1.0) * 400)
+        width = round(880 + (factor - 1.0) * 400)
         screen = (parent.screen() if parent is not None else None) or self.screen()
         if screen is not None:
             width = min(width, screen.availableGeometry().width() - 40)
         self.resize(width, 680)
+
         outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
         body = QHBoxLayout()
+        body.setSpacing(0)
+        side = QWidget()
+        side.setObjectName("settingsSide")
+        sl = QVBoxLayout(side)
+        sl.setContentsMargins(10, 12, 6, 10)
+        sl.setSpacing(8)
+        self.search = QLineEdit()
+        self.search.setObjectName("settingsSearch")
+        self.search.setPlaceholderText("Search settings")
+        self.search.setClearButtonEnabled(True)
+        self.search.addAction(theme_icon("search"), QLineEdit.ActionPosition.LeadingPosition)
+        self.search.textChanged.connect(self._search)
+        sl.addWidget(self.search)
         self.nav = SettingsNav()
-        self.nav.setFixedWidth(180)
+        sl.addWidget(self.nav, 1)
         self.stack = QStackedWidget()
-        body.addWidget(self.nav)
+        body.addWidget(side)
         body.addWidget(self.stack, 1)
         outer.addLayout(body, 1)
-        buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+
+        foot = QHBoxLayout()
+        foot.setContentsMargins(22, 10, 22, 14)
+        foot.setSpacing(8)
+        self.reset_btn = LinkButton(
+            "Reset This Page",
+            "Puts this page back the way it started. Nothing changes until you press Save.",
         )
-        buttons.button(QDialogButtonBox.StandardButton.Ok).setObjectName("primary")
-        buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
-        outer.addWidget(buttons)
-        self.pages: dict[str, int] = {}
+        self.reset_btn.clicked.connect(self.reset_page)
+        foot.addWidget(self.reset_btn)
+        foot.addStretch(1)
+        self.save_btn = QPushButton("Save")
+        self.save_btn.setObjectName("primary")
+        self.save_btn.setDefault(True)
+        self.save_btn.clicked.connect(self.accept)
+        cancel = QPushButton("Cancel")
+        cancel.clicked.connect(self.reject)
+        foot.addWidget(self.save_btn)
+        foot.addWidget(cancel)
+        line = QFrame()
+        line.setFrameShape(QFrame.Shape.HLine)
+        line.setObjectName("footLine")
+        outer.addWidget(line)
+        outer.addLayout(foot)
+
         from dudecmd.ui.access_page import AccessPage
 
         self.access_page = AccessPage(self)
+        builders = {
+            "General": self._general,
+            "Voice": self._voice,
+            "Sound": self._sound,
+            "Commands": self._commands,
+            "Overlay": self._overlay,
+            "Accessibility": self.access_page.build,
+        }
         # Only the page you open is built straight away; the rest follow one at a time
-        # once the window is up, or the moment you click one. (Styling every widget of
-        # every page up front made Settings slow to open.)
-        self._builders = [
-            ("General", self._general),
-            ("Dictation", self._dictation),
-            ("Audio", self._audio),
-            ("Keybinds", self._keybinds),
-            ("Preferences", self._preferences),
-            ("Game", self._game),
-            ("Vocal Feedback", self._feedback),
-            ("Overlay", self._overlay),
-            ("Accessibility", self.access_page.build),
-        ]
+        # once the window is up, or the moment you click one.
+        self._builders = [(name, builders[name]) for name, _icon in PAGES]
+        self.pages: dict[str, int] = {}
+        self.subs: dict[str, QWidget] = {}  # sub-page name -> its scroll area
+        self._sub_parent: dict[str, str] = {}
+        self._rows: dict[str, list[tuple[SettingRow, str]]] = {}  # page -> (row, where)
         self._built: set[int] = set()
-        for i, (name, _build) in enumerate(self._builders):
+        for i, (name, icon) in enumerate(PAGES):
             self.pages[name] = i
             self.stack.addWidget(QWidget())  # a stand-in until the page is built
-            self.nav.addItem(name)
-        # Wide enough for the longest page name at any text size, never a sideways bar.
+            self.nav.addItem(name).setIcon(0, theme_icon(icon))
+        for old, new in OLD_NAMES.items():
+            self.pages[old] = self.pages[new]
+        self.results = QListWidget()
+        self.results.setObjectName("searchResults")
+        self.results.itemActivated.connect(self._go_to_result)
+        self.results.itemClicked.connect(self._go_to_result)
+        res_page, rl = page("Results")
+        self.results_count = label("", "subtitle")
+        rl.addWidget(self.results_count)
+        rl.addWidget(self.results, 1)
+        self.results_page = res_page
+        self.stack.addWidget(res_page)
         self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.nav.ensurePolished()
+        self.nav.setIndentation(0)
+        fm = self.nav.fontMetrics()
+        side.setFixedWidth(max(170, max(fm.horizontalAdvance(n) for n, _ in PAGES) + 90))
         from dudecmd.ui.access import reduce_motion
 
         if reduce_motion(self.cfg):
@@ -333,8 +430,7 @@ class SettingsDialog(QDialog):
         self._fill.setInterval(10)
         self._fill.timeout.connect(self._build_next)
         # Windows shows a new window as a blank white box until its first frame is drawn,
-        # and styling the first page takes a moment. So the window stays see-through until
-        # that frame is ready, then fades in.
+        # so the window stays see-through until that frame is ready, then fades in.
         self._shown = False
         self._fade = None
         self.setWindowOpacity(0.0)
@@ -349,6 +445,8 @@ class SettingsDialog(QDialog):
     def _reveal(self) -> None:
         from PySide6.QtCore import QEasingCurve, QPropertyAnimation
 
+        self.nav.setFocus()  # not the search box: typing there hides the page
+
         from dudecmd.ui.access import reduce_motion
 
         self.repaint()  # the first frame, drawn now while nobody can see it
@@ -360,11 +458,9 @@ class SettingsDialog(QDialog):
             self._fade.setStartValue(0.0)
             self._fade.setEndValue(1.0)
             self._fade.setEasingCurve(QEasingCurve.Type.OutCubic)
-            # The other pages are built once the fade is done, so it never stutters.
             self._fade.finished.connect(self._fill.start)
             self._fade.start()
-            # Never left invisible, whatever happens to the fade.
-            QTimer.singleShot(400, self, self._opaque)
+            QTimer.singleShot(400, self, self._opaque)  # never left invisible
             return
         self._fill.start()
 
@@ -375,21 +471,52 @@ class SettingsDialog(QDialog):
 
     # -- pages, built as they're needed --
     def build_page(self, row: int) -> None:
-        if row in self._built:
+        if row in self._built or not 0 <= row < len(self._builders):
             return
         self._built.add(row)
         name, build = self._builders[row]
-        if name == "Keybinds":
-            self.build_page(self.pages["Dictation"])  # shares the push-to-talk keys
+        self._building = name
         area = scrolled(build())
         old = self.stack.widget(row)
         self.stack.insertWidget(row, area)
         self.stack.removeWidget(old)
         old.deleteLater()
-        self.nav.add_page_sections(self.stack, row)
-        if name == "Dictation":
-            self._show_mode()  # the sidebar now has its sections to tidy
-        self._fit_nav()
+        self._collect_rows(name, area.widget(), name)
+        if name == "Voice":
+            self._show_mode()
+
+    def _collect_rows(self, page_name: str, w: QWidget, where: str) -> None:
+        rows = self._rows.setdefault(page_name, [])
+        for r in w.findChildren(SettingRow):
+            if r.name:
+                rows.append((r, where))
+
+    def _sub(self, name: str, widget: QWidget) -> None:
+        """A page of its own, opened from a row with › on page `self._building`."""
+        parent = self._building
+        area = scrolled(widget)
+        old = self.subs.get(name)
+        if old is not None:
+            i = self.stack.indexOf(old)
+            self.stack.insertWidget(i, area)
+            self.stack.removeWidget(old)
+            old.deleteLater()
+        else:
+            self.stack.addWidget(area)
+        self.subs[name] = area
+        self._sub_parent[name] = parent
+        self._collect_rows(parent, widget, f"{parent} › {name}")
+
+    def open_sub(self, name: str) -> None:
+        parent = OLD_NAMES.get(name, name)
+        self.build_page(self.pages.get(self._sub_parent.get(name, parent), 0))
+        area = self.subs.get(name)
+        if area is None:
+            return
+        if self.nav.currentRow() != self.pages[self._sub_parent[name]]:
+            self.nav.setCurrentRow(self.pages[self._sub_parent[name]])
+        self.stack.setCurrentWidget(area)
+        area.verticalScrollBar().setValue(0)
 
     def ensure_all(self) -> None:
         """Build every page (before reading the settings back, for example)."""
@@ -407,27 +534,15 @@ class SettingsDialog(QDialog):
 
     def _open_page(self, row: int) -> None:
         self.build_page(row)
+        if self.search.text():
+            self.search.blockSignals(True)
+            self.search.clear()
+            self.search.blockSignals(False)
         self.stack.setCurrentIndex(row)
+        self.reset_btn.setVisible(True)
 
-    def _fit_nav(self) -> None:
-        from dudecmd.ui.widgets.settings_nav import ARROW_W
-
-        fm = self.nav.fontMetrics()
-        longest = max(
-            [
-                fm.horizontalAdvance(self.nav.item(i).text())
-                + (ARROW_W if self.nav.sections(i) else 0)
-                for i in range(self.nav.count())
-            ]
-            + [
-                fm.horizontalAdvance(t) + self.nav.indentation()
-                for i in range(self.nav.count())
-                for t in [*self.nav.sections(i), WIDEST_SECTION]
-            ]
-        )
-        width = max(200, longest + 40)
-        if width > self.nav.maximumWidth():  # only ever widens, never jumps back
-            self.nav.setFixedWidth(width)
+    def current_page(self) -> str:
+        return self._builders[max(0, self.nav.currentRow())][0]
 
     def __getattr__(self, name: str):
         # A setting on a page that isn't built yet: build the rest, then look again.
@@ -437,31 +552,139 @@ class SettingsDialog(QDialog):
         self.ensure_all()
         return getattr(self, name)
 
-    # -- Game --
-    def _game(self) -> QWidget:
-        w, lay = page(
-            "Game",
-            "Add your Star Citizen LIVE folder (the one with Data.p4k), and PTU too if you play "
-            "it. Keybinds refresh on their own when you change them in the game.",
+    def _group(self, lay: QVBoxLayout, title: str) -> SettingsGroup:
+        g = SettingsGroup(title)
+        lay.addWidget(g)
+        return g
+
+    # -- search --
+    def _search(self, text: str) -> None:
+        words = text.lower().split()
+        if not words:
+            self.stack.setCurrentIndex(max(0, self.nav.currentRow()))
+            self.reset_btn.setVisible(True)
+            return
+        self.ensure_all()
+        self.results.clear()
+        hits = []
+        for page_name, _icon in PAGES:
+            for r, where in self._rows.get(page_name, []):
+                group = getattr(r, "group", None)
+                gt = group.title if group is not None else ""
+                hay = " ".join((r.name, r.hint(), r.keywords, gt, where)).lower()
+                if not all(w in hay for w in words):
+                    continue
+                # Best first: the words in the setting's name, then in what it's about,
+                # then only in the page or group it sits in.
+                name = r.name.lower()
+                about = f"{name} {r.hint()} {r.keywords}".lower()
+                rank = (
+                    0
+                    if all(w in name for w in words)
+                    else 1
+                    if all(w in about for w in words)
+                    else 2
+                )
+                hits.append((rank, len(hits), r, where, gt))
+        for _rank, _i, r, where, gt in sorted(hits, key=lambda h: h[:2]):
+            place = f"{where} › {gt}" if gt else where
+            it = QListWidgetItem(f"{r.name}\n{place}")
+            it.setData(Qt.ItemDataRole.UserRole, r)
+            self.results.addItem(it)
+        n = self.results.count()
+        self.results_count.setText(
+            f"{n} setting{'' if n == 1 else 's'} for “{text.strip()}”"
+            if n
+            else "Nothing matches. Try another word."
         )
-        box, bl = card("Game Folders")
+        self.stack.setCurrentWidget(self.results_page)
+        self.reset_btn.setVisible(False)
+
+    def _go_to_result(self, item: QListWidgetItem) -> None:
+        r: SettingRow = item.data(Qt.ItemDataRole.UserRole)
+        self.search.blockSignals(True)
+        self.search.clear()
+        self.search.blockSignals(False)
+        self.reset_btn.setVisible(True)
+        self.show_row(r)
+
+    def show_row(self, r: SettingRow) -> None:
+        """Open the page a row is on, scroll to it and light it up for a moment."""
+        for sub, area in self.subs.items():
+            if area.widget().isAncestorOf(r):
+                self.open_sub(sub)
+                break
+        else:
+            for i in range(len(PAGES)):
+                area = self.stack.widget(i)
+                if isinstance(area, QScrollArea) and area.widget().isAncestorOf(r):
+                    if self.nav.currentRow() != i:
+                        self.nav.setCurrentRow(i)
+                    self.stack.setCurrentIndex(i)
+                    break
+        area = self.stack.currentWidget()
+        if isinstance(area, QScrollArea):
+            area.ensureWidgetVisible(r, 0, 60)
+
+        def light(on: bool) -> None:
+            r.setProperty("found", on)
+            r.style().unpolish(r)
+            r.style().polish(r)
+
+        light(True)
+        QTimer.singleShot(1600, r, lambda: light(False))
+
+    # -- Reset This Page --
+    def reset_page(self) -> None:
+        """Put the page on show back to how Void Command starts out. Nothing is saved
+        until Save."""
+        from dudecmd.store.config import DEFAULTS
+
+        name = self.current_page()
+        c = self.result_config()
+        for section, key in RESET.get(name, []):
+            if key in DEFAULTS.get(section, {}):
+                c.setdefault(section, {})[key] = copy.deepcopy(DEFAULTS[section][key])
+        self.cfg = c
+        row = self.pages[name]
+        for sub, parent in list(self._sub_parent.items()):
+            if parent == name:
+                self._sub_parent.pop(sub)
+        self._rows.pop(name, None)
+        self._built.discard(row)
+        self.build_page(row)
+        self.stack.setCurrentIndex(row)
+
+    # -- General --
+    def _general(self) -> QWidget:
+        w, lay = page("General", "How Void Command starts, updates and finds your game.")
+        ui = self.cfg["ui"]
+        b = self.cfg["behavior"]
+
+        g = self._group(lay, "Application")
+        self.tray = Switch("Keep running when closed", ui.get("minimize_to_tray", True))
+        g.row("Keep running when closed", "", self.tray, keywords="tray minimise minimize")
+        self.startup = Switch(system.START_AT_LOGIN_LABEL, ui.get("start_with_windows", False))
+        g.row(system.START_AT_LOGIN_LABEL, "", self.startup, keywords="startup log in")
+
+        self._updates_group(lay)
+
+        g = self._group(lay, "Star Citizen")
         self.channels = QListWidget()
-        self.channels.setMaximumHeight(110)
+        self.channels.setObjectName("keyList")
+        self.channels.setMinimumHeight(110)
         for ch in self.cfg["channels"]:
             self.channels.addItem(ch)
-        add = QPushButton("Add Folder…")
-        add.clicked.connect(self._add_channel)
-        rm = QPushButton("Remove")
-        rm.clicked.connect(self._remove_channel)
-        bl.addLayout(side_buttons(self.channels, add, rm))
         self.active = QComboBox()
-        self._fill_active()
-        form = form_layout()
-        form.addRow("Active folder", self.active)
-        bl.addLayout(form)
-        lay.addWidget(box)
-
-        box, bl = card("Keybinds")
+        self.active.setMinimumWidth(FIELD_W)
+        self.active_row = g.row("Active install", "", self.active, keywords="live ptu channel")
+        self.active.currentIndexChanged.connect(lambda _i: self._active_changed())
+        self.folders_row = g.row(
+            "Game folders",
+            "",
+            opens=lambda: self.open_sub("Game Folders"),
+            keywords="live ptu add folder data.p4k",
+        )
         idx = self.service.index
         info = (
             f"{len(idx.actions)} actions loaded from {idx.channel}."
@@ -470,25 +693,106 @@ class SettingsDialog(QDialog):
         )
         if self.service.index_error:
             info = f"Couldn't read your keybinds: {self.service.index_error}"
-        self.game_info = label(info, "muted", wrap=True)
         for wmsg in idx.warnings:
-            self.game_info.setText(self.game_info.text() + f"\n⚠ {wmsg}")
-        bl.addWidget(self.game_info)
-        reload = QPushButton("Refresh Binds Now")
+            info += f"\n⚠ {wmsg}"
+        reload = QPushButton("Refresh Binds")
         reload.clicked.connect(self._reload)
-        bl.addLayout(row(reload))
-        lay.addWidget(box)
+        row = g.row("Keybinds", info, reload, keywords="refresh reload binds")
+        self.game_info = row.hint_label
+        self._fill_active()
+
+        g = self._group(lay, "Hotkeys")
+        self.abort_keys = TriggerList(
+            self.service, b.get("abort_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add…"
+        )
+        g.row(
+            "Abort keys",
+            "Stops a running sequence or hold and lets go of its keys.",
+            below=self.abort_keys,
+            keywords="abort sequence stop",
+        )
+        self.mute_key = HotkeyField(
+            self.service,
+            b.get("mute_hotkey"),
+            "Press the key or button that switches voice commands off and on.",
+        )
+        g.row("Mute key", "Switches voice commands off and on.", _width(self.mute_key, 300))
+        self.overlay_key = HotkeyField(
+            self.service,
+            b.get("overlay_hotkey"),
+            "Press the key or button that lets you arrange the overlay.",
+        )
+        g.row(
+            "Arrange overlay key",
+            "Move and resize the overlay in the game.",
+            _width(self.overlay_key, 300),
+        )
+        self.hotkey_warn = g.note(label("", "errorText", wrap=True))
+        self.hotkey_warn.setVisible(False)
+
+        g = self._group(lay, "Your Files")
+        links = []
+        for text, path, tip in (
+            ("Command Sets", sets_dir, str(user_files_root())),
+            ("Settings", data_root, str(data_root())),
+            ("Logs", lambda: data_root() / "logs", str(data_root() / "logs")),
+        ):
+            b_ = LinkButton(text, tip)
+            b_.clicked.connect(lambda _=False, p=path: os.startfile(str(p())))  # noqa: S606
+            links.append(b_)
+        g.row("Open folder", f"Command sets are saved in {user_files_root()}.", *links)
         lay.addStretch(1)
+
+        # Game Folders, a page of its own.
+        sw, sl = page(
+            "Game Folders",
+            "Add your Star Citizen LIVE folder (the one with Data.p4k), and PTU too if you "
+            "play it. Keybinds refresh on their own when you change them in the game.",
+            back=("General", lambda: self.nav_to("General")),
+        )
+        add = QPushButton("Add Folder…")
+        add.clicked.connect(self._add_channel)
+        rm = QPushButton("Remove")
+        rm.clicked.connect(self._remove_channel)
+        holder = QWidget()
+        holder.setLayout(side_buttons(self.channels, add, rm))
+        sl.addWidget(holder)
+        self.folder_info = label("", "warnText", wrap=True)
+        self.folder_info.setVisible(False)
+        sl.addWidget(self.folder_info)
+        sl.addStretch(1)
+        self._sub("Game Folders", sw)
         return w
 
+    def nav_to(self, name: str) -> None:
+        row = self.pages[name]
+        if self.nav.currentRow() == row:
+            self.stack.setCurrentIndex(row)
+        else:
+            self.nav.setCurrentRow(row)
+
     def _fill_active(self) -> None:
+        want = self.active.currentData() or self.cfg.get("active_channel")
+        self.active.blockSignals(True)
         self.active.clear()
         for i in range(self.channels.count()):
-            self.active.addItem(self.channels.item(i).text())
-        if self.cfg.get("active_channel"):
-            i = self.active.findText(self.cfg["active_channel"])
-            if i >= 0:
-                self.active.setCurrentIndex(i)
+            path = self.channels.item(i).text()
+            self.active.addItem(Path(path).name or path, path)
+        i = self.active.findData(want) if want else -1
+        if i < 0 and want:
+            i = next(
+                (j for j in range(self.active.count()) if str(want) in self.active.itemData(j)),
+                -1,
+            )
+        if i >= 0:
+            self.active.setCurrentIndex(i)
+        self.active.blockSignals(False)
+        self._active_changed()
+        names = [self.active.itemText(j) for j in range(self.active.count())]
+        self.folders_row.set_hint(", ".join(names) or "None yet. Add your LIVE folder.")
+
+    def _active_changed(self) -> None:
+        self.active_row.set_hint(self.active.currentData() or "")
 
     def _add_channel(self) -> None:
         from dudecmd.importer.channel import LIVE_HINT, resolve_channel, validate_channel
@@ -501,13 +805,15 @@ class SettingsDialog(QDialog):
         folder = resolve_channel(Path(folder))
         v = validate_channel(folder)
         if not v.ok:
-            self.game_info.setText(v.errors[0] + " " + LIVE_HINT)
+            self.folder_info.setText("⚠ " + v.errors[0] + " " + LIVE_HINT)
+            self.folder_info.setVisible(True)
             return
+        self.folder_info.setVisible(False)
         folder = str(Path(folder))
         if not self.channels.findItems(folder, Qt.MatchFlag.MatchExactly):
             self.channels.addItem(folder)
         self._fill_active()
-        self.active.setCurrentText(folder)
+        self.active.setCurrentIndex(self.active.findData(folder))
 
     def _remove_channel(self) -> None:
         for it in self.channels.selectedItems():
@@ -516,7 +822,7 @@ class SettingsDialog(QDialog):
 
     def _reload(self) -> None:
         self.game_info.setText("Refreshing your keybinds…")
-        ch = self.active.currentText() or None
+        ch = self.active.currentData() or None
 
         def done(index, err):
             if err:
@@ -525,6 +831,74 @@ class SettingsDialog(QDialog):
                 self.game_info.setText(f"{len(index.actions)} actions loaded from {index.channel}.")
 
         run_in_thread(lambda: self.service.import_index(ch), done)
+
+    def _updates_group(self, lay: QVBoxLayout) -> None:
+        from dudecmd import __version__
+        from dudecmd.update import client
+
+        g = self._group(lay, "Updates")
+        self.check_updates = Switch(
+            "Check for updates", self.cfg.get("updates", {}).get("check_on_start", True)
+        )
+        self.check_updates.setToolTip(
+            "Checks GitHub when Void Command starts. Nothing downloads until you click Update, "
+            "and your commands and settings are kept."
+        )
+        check = QPushButton("Check Now")
+        check.clicked.connect(self._check_now)
+        buttons = [check]
+        back = client.rollback_version() if client.install_root() else None
+        if back:
+            undo = QPushButton(f"Roll Back to {back}")
+            undo.clicked.connect(self._roll_back)
+            buttons.append(undo)
+        row = g.row(
+            "Check for updates",
+            f"You have version {__version__}.",
+            *buttons,
+            self.check_updates,
+            keywords="version github roll back",
+        )
+        self.update_info = row.hint_label
+        self.show_whats_new = Switch(
+            "Show what's new", self.cfg.get("ui", {}).get("whats_new", True)
+        )
+        g.row("Show what's new", "After each update.", self.show_whats_new)
+
+    def _check_now(self) -> None:
+        from dudecmd.update import client
+
+        banner = getattr(self.parent(), "update_banner", None)
+        if client.install_root() is None or banner is None:
+            self.update_info.setText("Updates only work in the installed app.")
+            return
+        self.update_info.setText("Checking for updates…")
+        banner.check(silent=False, report=self.update_info.setText)
+
+    def _roll_back(self) -> None:
+        from dudecmd.update import client
+
+        back = client.rollback_version()
+        root = client.install_root()
+        if not back or root is None:
+            return
+        ok = QMessageBox.question(
+            self,
+            "Roll Back",
+            f"Go back to version {back}? Void Command will restart, and your commands "
+            "and settings stay as they are.",
+        )
+        if ok != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            client.launch_updater(client.prepare_rollback(root), root)
+        except Exception as exc:
+            self.update_info.setText(f"Couldn't roll back: {exc}")
+            return
+        self.reject()
+        win = self.parent()
+        if win is not None and hasattr(win, "quit_app"):
+            win.quit_app()
 
     @staticmethod
     def _select(combo: QComboBox, value) -> None:
@@ -542,410 +916,58 @@ class SettingsDialog(QDialog):
             i = combo.count() - 1
         combo.setCurrentIndex(i)
 
-    def _bench(self) -> None:
-        from dudecmd.speech.benchmark import SLOW_MS, load_wav, sample_path
-
-        if self.service.pipeline is None:
-            self.bench_result.setText("The speech model is still loading.")
-            return
-        audio = load_wav(sample_path())
-        self.bench_result.setText("Testing, this takes a few seconds…")
-        times: list[float] = []
-
-        self._qt = QtCall()
-
-        def got(t, _m):
-            times.append(t.decode_ms)
-            if len(times) < 3:
-                self.service.pipeline.probe(audio, got)
-                return
-            best = min(times)
-            ok = best <= SLOW_MS
-            tier = self.service.engine.tier
-            msg = f"The {tier.title()} model takes about {best:.0f} ms per command. " + (
-                "That's nice and quick."
-                if ok
-                else "That's on the slow side, so the Light model may feel better."
-            )
-            self._qt.call(lambda: self.bench_result.setText(msg))
-
-        self.service.pipeline.probe(audio, got)
-
-    # -- Vocal Feedback --
-    def _feedback(self) -> QWidget:
-        from dudecmd.feedback.custom import is_custom
-        from dudecmd.feedback.packs import discover_packs
-        from dudecmd.ui.widgets.voice_gallery import VoiceGallery
-
-        w, lay = page(
-            "Vocal Feedback",
-            "Void Command can answer out loud, so you know a command landed without looking away"
-            " from the game.",
-        )
-        fb = self.cfg["feedback"]
-        box, bl = card(
-            "Voice",
-            "Pick the voice that answers you. The play button on each one lets you hear it first.",
-        )
-        self.pack = VoiceGallery()
-        self._packs = {pk.name: pk for pk in discover_packs()}
-        self.pack.set_voices(list(self._packs.values()), is_custom)
-        self.pack.set_current(fb["pack"], quiet=True)
-        self.pack.play.connect(lambda name: self._sample("confirmed", name))
-        bl.addWidget(self.pack)
-        form = form_layout()
-        self.volume = QSlider(Qt.Orientation.Horizontal)
-        self.volume.setRange(0, 100)
-        self.volume.setValue(int(fb["volume"] * 100))
-        form.addRow("Volume", self.volume)
-        # Hear the voice right here, next to where you pick it.
-        buttons = []
-        for clip, text in SAMPLE_CLIPS:
-            b = QPushButton(text)
-            b.setProperty("small", True)
-            set_icon(b, "play")
-            b.setToolTip("Plays one of this voice's lines for that moment, picked at random.")
-            b.clicked.connect(lambda _=False, c=clip: self._sample(c))
-            buttons.append(b)
-        form.addRow("Listen", row(*buttons, spacing=6))
-        # "Didn't catch that" at its own volume (Accessibility): louder or quieter.
-        self.repeat_volume = QSlider(Qt.Orientation.Horizontal)
-        self.repeat_volume.setRange(0, 100)
-        rv = fb.get("repeat_volume")
-        self.repeat_same = QCheckBox("Same as Volume")
-        self.repeat_same.setChecked(rv is None)
-        self.repeat_volume.setValue(int((fb["volume"] if rv is None else rv) * 100))
-        self.repeat_volume.setEnabled(rv is not None)
-        self.repeat_same.toggled.connect(lambda on: self.repeat_volume.setEnabled(not on))
-        self.repeat_volume.setToolTip(
-            "How loud “didn't catch that” and “no keybind” are, so a miss stands out."
-        )
-        rv_row = QHBoxLayout()
-        rv_row.setSpacing(12)
-        rv_row.addWidget(self.repeat_volume, 1)
-        rv_row.addWidget(self.repeat_same)
-        form.addRow("“Say again” volume", rv_row)
-        bl.addLayout(form)
-        self.pack_info = note()
-        bl.addWidget(self.pack_info)
-        self.sample_info = label("", "muted")
-        self.sample_info.setVisible(False)
-        bl.addWidget(self.sample_info)
-        lay.addWidget(box)
-
-        box, bl = card(
-            "Custom Voices",
-            "Make a voice from your own recordings or sound clips. It shows up with the voices"
-            " above and in the Command Editor.",
-        )
-        self.make_voice = QPushButton("Make a Voice…")
-        self.make_voice.setObjectName("primary")
-        self.make_voice.clicked.connect(lambda: self._edit_voice(None))
-        self.edit_voice = QPushButton("Edit…")
-        self.edit_voice.clicked.connect(
-            lambda: self._edit_voice(self._packs.get(self.pack.current() or ""))
-        )
-        self.delete_voice = QPushButton("Delete")
-        self.delete_voice.setObjectName("danger")
-        self.delete_voice.clicked.connect(self._delete_voice)
-        for b in (self.make_voice, self.edit_voice, self.delete_voice):
-            b.setProperty("small", True)
-        bl.addLayout(row(self.make_voice, self.edit_voice, self.delete_voice, spacing=6))
-        self.own_hint = label(
-            "Pick one of your voices above to edit or delete it.", "muted", wrap=True
-        )
-        bl.addWidget(self.own_hint)
-        lay.addWidget(box)
-
-        box, bl = card("When to Speak", "Turn each reply on or off on its own.")
-        self.confirmed_on = QCheckBox("When a command is recognized")
-        self.confirmed_on.setChecked(fb["confirmed_on"])
-        self.aborted_on = QCheckBox("When a sequence or hold is aborted")
-        self.aborted_on.setChecked(fb["aborted_on"])
-        self.repeat_on = QCheckBox("When a command isn't understood")
-        self.repeat_on.setChecked(fb["repeat_on"])
-        self.unavailable_on = QCheckBox("When a command has no keybind")
-        self.unavailable_on.setChecked(fb["unavailable_on"])
-        for box_ in (self.confirmed_on, self.aborted_on, self.repeat_on, self.unavailable_on):
-            bl.addWidget(box_)
-        lay.addWidget(box)
-        lay.addStretch(1)
-        self.pack.changed.connect(self._pack_changed)
-        self._pack_changed()
-        return w
-
-    def _reload_packs(self, select: str | None = None) -> None:
-        from dudecmd.feedback.custom import is_custom
-        from dudecmd.feedback.packs import discover_packs
-
-        keep = select or self.pack.current()
-        self._packs = {pk.name: pk for pk in discover_packs()}
-        self.pack.set_voices(list(self._packs.values()), is_custom)
-        self.pack.set_current(keep, quiet=True)
-        self._pack_changed()
-
-    def _edit_voice(self, pack) -> None:
-        from dudecmd.ui.voice_editor import VoiceEditor
-
-        dlg = VoiceEditor(self, pack)
-        if dlg.exec() and dlg.saved_name:
-            self._reload_packs(dlg.saved_name)
-
-    def _delete_voice(self) -> None:
-        from dudecmd.feedback.custom import VoiceError, delete_voice
-
-        pk = self._packs.get(self.pack.current() or "")
-        if pk is None:
-            return
-        sure = QMessageBox.question(
-            self,
-            "Delete Voice",
-            f"Delete the “{pk.name}” voice? Its sounds are removed for good, and commands "
-            "set to use it go back to your main voice.",
-        )
-        if sure != QMessageBox.StandardButton.Yes:
-            return
-        try:
-            delete_voice(pk)
-        except (VoiceError, OSError) as exc:
-            QMessageBox.warning(self, "Delete Voice", str(exc))
-            return
-        self._reload_packs()
-
-    def _pack_changed(self, *_args) -> None:
-        from dudecmd.feedback.custom import is_custom
-
-        pk = self._packs.get(self.pack.current() or "")
-        mine = pk is not None and is_custom(pk)
-        self.edit_voice.setEnabled(mine)
-        self.delete_voice.setEnabled(mine)
-        self.own_hint.setVisible(not mine)
-        if pk is None:
-            self.pack_info.setText("")
-            return
-        n = sum(len(v) for v in pk.clips.values())
-        what = "lines" if pk.captions else "sounds"
-        self.pack_info.setText(
-            f"{pk.name} has {n} {what}, and a different one plays each time. The Listen "
-            "buttons play one for each moment."
-        )
-        self.sample_info.setText("")
-        self.sample_info.setVisible(False)
-
-    def _sample(self, clip: str, voice: str | None = None) -> None:
-        """Play a random line from one group, of the picked voice or `voice`. Uses the OS
-        random source, and never the line that just played (unless the group has only one)."""
-        from dudecmd.feedback.player import FeedbackPlayer, FeedbackSettings
-
-        pk = self._packs.get(voice or self.pack.current() or "")
-        if pk is None:
-            return
-        files = pk.clips.get(clip) or []
-        if not files:
-            self.sample_info.setText("This voice doesn't have a line for that moment.")
-            self.sample_info.setVisible(True)
-            return
-        path = pk.pick(clip, self._rng)
-        if self._player is None:
-            self._player = FeedbackPlayer(FeedbackSettings(None))
-        self._player.settings.output_device = self.speaker.currentData()
-        self._player.settings.volume = self.volume.value() / 100
-        self._player.play_file(path)
-        text = dict(SAMPLE_CLIPS)[clip]
-        who = f"{pk.name}: " if voice else ""
-        self.sample_info.setText(f"{who}{text}, line {files.index(path) + 1} of {len(files)}")
-        self.sample_info.setVisible(True)
-
-    # -- Audio --
-    def _audio(self) -> QWidget:
-        from dudecmd.feedback.player import list_output_devices
-        from dudecmd.speech.capture import list_input_devices
-
-        w, lay = page("Audio", "Where Void Command listens, and where its voice plays.")
-        box, bl = card("Input")
-        form = form_layout()
-        self.mic = QComboBox()
-        self.mic.addItem(DEFAULT, None)
-        for d in list_input_devices():
-            self.mic.addItem(d.name, d.name)
-        self._select(self.mic, self.cfg["audio"]["input_device"])
-        fit_devices(self.mic)
-        form.addRow("Microphone", self.mic)
-        self.meter = LevelMeter(lambda: self.service.mic.buffer.level if self.service.mic else 0)
-        form.addRow("Input level", self.meter)
-        bl.addLayout(form)
-        cur = self.service.mic.opened_name if self.service.mic else ""
-        now = f"Void Command is using {cur} right now. " if cur else ""
-        bl.addWidget(
-            label(f"{now}A new choice takes effect when you press OK.", "muted", wrap=True)
-        )
-        lay.addWidget(box)
-
-        box, bl = card("Output")
-        form = form_layout()
-        self.speaker = QComboBox()
-        self.speaker.addItem(DEFAULT, None)
-        for _i, n in list_output_devices():
-            self.speaker.addItem(n, n)
-        self._select(self.speaker, self.cfg["audio"]["output_device"])
-        fit_devices(self.speaker)
-        form.addRow("Play through", self.speaker)
-        bl.addLayout(form)
-        bl.addWidget(label("Void Command's voice and sounds play here.", "muted", wrap=True))
-        lay.addWidget(box)
-        lay.addStretch(1)
-        return w
-
-    # -- Keybinds --
-    def _keybinds(self) -> QWidget:
-        w, lay = page(
-            "Keybinds",
-            "Hotkeys for Void Command itself. Keys, mouse buttons and joystick buttons all work,"
-            " and they still reach the game.",
-        )
-        b = self.cfg["behavior"]
-        box, bl = card("Push-to-Talk", "The same keys as on the Dictation page.")
-        self.kb_triggers = TriggerList(self.service, self.triggers.texts(), KEY_LIST_HEIGHT)
-        bl.addWidget(self.kb_triggers)
-        lay.addWidget(box)
-
-        def sync(src: TriggerList, dst: TriggerList) -> None:
-            if dst.texts() != src.texts():
-                dst.set_texts(src.texts())
-
-        self.kb_triggers.changed.connect(lambda: sync(self.kb_triggers, self.triggers))
-        self.triggers.changed.connect(lambda: sync(self.triggers, self.kb_triggers))
-
-        box, bl = card(
-            "Abort Sequence",
-            "Stops a running sequence or hold straight away and lets go of any keys it's holding."
-            " Voice Abort, on the Dictation page, lets you say “abort” instead.",
-        )
-        self.abort_keys = TriggerList(
-            self.service, b.get("abort_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add…"
-        )
-        bl.addWidget(self.abort_keys)
-        lay.addWidget(box)
-
-        box, bl = card(
-            "Mute",
-            "Switches voice commands off until you press it again.",
-        )
-        self.mute_key = HotkeyField(
-            self.service,
-            b.get("mute_hotkey"),
-            "Press the key or button that switches voice commands off and on.",
-        )
-        bl.addWidget(self.mute_key)
-        lay.addWidget(box)
-
-        box, bl = card(
-            "Arrange Overlay",
-            "Shows the overlay so you can move it, resize it and change how it looks. Press it "
-            "again when you're done.",
-        )
-        self.overlay_key = HotkeyField(
-            self.service,
-            b.get("overlay_hotkey"),
-            "Press the key or button that lets you arrange the overlay.",
-        )
-        bl.addWidget(self.overlay_key)
-        lay.addWidget(box)
-        self.hotkey_warn = label("", wrap=True)
-        self.hotkey_warn.setStyleSheet(f"color: {PALETTE['error']};")
-        self.hotkey_warn.setVisible(False)
-        lay.addWidget(self.hotkey_warn)
-
-        lay.addStretch(1)
-        return w
-
-    # -- Dictation --
+    # -- Voice --
     def _talk_keys(self) -> list[str]:
         return [trigger_label(t) for t in self.triggers.texts()]
 
-    def _dictation(self) -> QWidget:
+    def _voice(self) -> QWidget:
         from dudecmd.speech.engine import available_tiers
         from dudecmd.ui.widgets.discord_tip import DiscordTip, Keycap
-        from dudecmd.ui.widgets.mode_card import ModeCard
 
-        w, lay = page(
-            "Dictation",
-            "How you talk to Void Command, and how it hears you.",
-        )
+        w, lay = page("Voice", "How you give commands and how closely Void Command listens.")
         p = self.cfg["push_to_talk"]
 
-        # How you talk: three ways, one picked.
-        box, bl = card("Dictation Method", "Your commands work the same in all three.")
-        self.mode_cards = {
-            PTT: ModeCard("Push-to-Talk", PTT_TEXT),
-            OPEN: ModeCard("Open Mic", OPEN_TEXT),
-            VOICE: ModeCard("Voice Activated", VOICE_TEXT),
-        }
-        self.mode_group = QButtonGroup(self)
-        self.mode_group.setExclusive(True)
-        for m in self.mode_cards.values():
-            self.mode_group.addButton(m)
-            m.toggled.connect(lambda on: on and self._show_mode())
-            bl.addWidget(m)
-        lay.addWidget(box)
-        # Voice Activated's own switch, on its card: push-to-talk as an override.
-        self.om_ptt = QCheckBox("Enable push-to-talk override")
-        self.om_ptt.setToolTip(
-            "Hold your push-to-talk key to give a command without the wake phrase."
+        g = self._group(lay, "How You Talk")
+        self.mode_seg = Segments(
+            [(PTT, "Push-to-Talk"), (OPEN, "Open Mic"), (VOICE, "Voice Activated")]
         )
-        self.om_ptt.setChecked(bool(p.get("open_mic_ptt", True)))
-        self.mode_cards[VOICE].add_extra(self.om_ptt)
+        self.mode_cards = self.mode_seg.buttons
+        holder = QWidget()
+        hl = QVBoxLayout(holder)
+        hl.setContentsMargins(0, 0, 0, 0)
+        hl.setSpacing(8)
+        hl.addWidget(self.mode_seg)
+        self.mode_hint = label("", "rowHint", wrap=True)
+        hl.addWidget(self.mode_hint)
+        g.add(SettingRow("", below=holder))
+        self.mode_seg.picked.connect(lambda _k: self._show_mode())
 
-        # Push-to-Talk.
-        self.ptt_card, bl = fold_card(
-            "Push-to-Talk",
-            "Hold one of these while you speak. Joystick buttons work while the game has focus.",
+        # Push-to-Talk: used with Push-to-Talk, and with Voice Activated to skip the wake
+        # phrase.
+        self.ptt_group = g = self._group(lay, "Push-to-Talk")
+        self.triggers = TriggerList(self.service, p["triggers"], KEY_LIST_HEIGHT)
+        g.row(
+            "Push-to-talk keys",
+            "Keys, mouse buttons or joystick buttons.",
+            below=self.triggers,
+            keywords="caps lock hotkey trigger",
         )
-        self.triggers = TriggerList(
-            self.service, self.cfg["push_to_talk"]["triggers"], KEY_LIST_HEIGHT
-        )
-        bl.addWidget(self.triggers)
-        bl.addLayout(self.access_page.talk_form())
+        for r in self.access_page.talk_rows():
+            g.add(r)
         self.discord_tip = DiscordTip(self._talk_keys())
         self.triggers.changed.connect(lambda: self.discord_tip.set_keys(self._talk_keys()))
-        bl.addWidget(self.discord_tip)
-        lay.addWidget(self.ptt_card)
+        g.add(SettingRow("", below=self.discord_tip))
 
-        # Works however you talk, so it's never dimmed.
-        box, bl = card(
-            "Voice Abort",
-            "Say one of these to stop a running sequence or hold, just like your Abort key. "
-            "Use commas for more.",
+        # Open Mic: also Voice Activated, which adds the wake phrase.
+        self.open_group = g = self._group(lay, "Open Mic")
+        self.wake = _width(QLineEdit(", ".join(p.get("wake_phrases") or [])), FIELD_W)
+        self.wake.setPlaceholderText("computer, hey ship")
+        self.wake_row = g.row(
+            "Wake phrases",
+            "Say one first: “computer, landing gear”.",
+            self.wake,
+            keywords="hotword voice activated",
         )
-        self.voice_abort = QCheckBox("Abort with your voice")
-        self.voice_abort.setChecked(bool(self.cfg["behavior"].get("voice_abort", True)))
-        bl.addWidget(self.voice_abort)
-        form = form_layout()
-        self.abort_phrases = QLineEdit(", ".join(self.cfg["behavior"].get("abort_phrases") or []))
-        self.abort_phrases.setPlaceholderText("For example: cancel, abort, abort sequence")
-        form.addRow("Abort phrases", self.abort_phrases)
-        self.voice_abort.toggled.connect(self.abort_phrases.setEnabled)
-        self.abort_phrases.setEnabled(self.voice_abort.isChecked())
-        bl.addLayout(form)
-        lay.addWidget(box)
-
-        # Open Mic and Voice Activated both listen all the time.
-        self.open_card, bl = fold_card("Always Listening")
-        self.open_mic_history = QCheckBox(
-            "Show everything it hears on the Diagnostics page, for this session only"
-        )
-        self.open_mic_history.setChecked(bool(p.get("open_mic_history")))
-        bl.addWidget(self.open_mic_history)
-        lay.addWidget(self.open_card)
-
-        # Voice Activated: the wake phrase.
-        self.wake_card, bl = fold_card(
-            "Wake Phrase", "Say one first, like “computer, landing gear”. Use commas for more."
-        )
-        form = form_layout()
-        self.wake = QLineEdit(", ".join(p.get("wake_phrases") or []))
-        self.wake.setPlaceholderText("For example: computer, hey ship")
-        form.addRow("Wake phrases", self.wake)
         self.wake_grace = QSpinBox()
         self.wake_grace.setRange(2, 30)
         self.wake_grace.setSuffix(" s")
@@ -954,92 +976,94 @@ class SettingsDialog(QDialog):
             "After the wake phrase, or a command it didn't catch, you have this long to say "
             "the command without the wake phrase."
         )
-        form.addRow("Time to try again", self.wake_grace)
-        bl.addLayout(form)
-        self.wake_warn = label("", wrap=True)
-        self.wake_warn.setStyleSheet(f"color: {PALETTE['warning']};")
-        self.wake_warn.setVisible(False)
-        bl.addWidget(self.wake_warn)
-        self.wake.textChanged.connect(self._check_wake)
-        self._check_wake()
-        lay.addWidget(self.wake_card)
-
-        # Voice Activated: the override key, which skips the wake phrase.
-        self.override_card, bl = fold_card(
-            "Push-to-Talk Override",
-            "Hold this key to skip the wake phrase and give a command directly, or tap it once "
-            "and say the command after the tone.",
+        self.grace_row = g.row("Listen after wake phrase", "", _width(self.wake_grace, NUMBER_W))
+        self.om_ptt = Switch("Push-to-talk skips wake phrase", bool(p.get("open_mic_ptt", True)))
+        self.om_ptt.setToolTip(
+            "Hold your push-to-talk key to give a command without the wake phrase, or tap it "
+            "once and say the command after the tone."
         )
+        self.om_ptt_row = g.row("Push-to-talk skips wake phrase", "", self.om_ptt)
         own = p.get("open_mic_triggers")
         self._om_keys: list[str] | None = list(own) if own else None
-        self.om_row = QWidget()
-        orl = QHBoxLayout(self.om_row)
-        orl.setContentsMargins(0, 0, 0, 0)
-        orl.setSpacing(10)
         self.om_key = Keycap()
-        orl.addWidget(self.om_key)
-        self.om_change = QPushButton("Change…")
+        self.om_change = LinkButton("Change…")
         self.om_change.clicked.connect(self._om_pick)
-        self.om_same = QPushButton("Use My Push-to-Talk Key")
-        self.om_same.setToolTip("Go back to using your push-to-talk key as the override key.")
+        self.om_same = LinkButton(
+            "Use Push-to-Talk Key", "Go back to using your push-to-talk key here."
+        )
         self.om_same.clicked.connect(self._om_use_main)
-        orl.addWidget(self.om_change)
-        orl.addWidget(self.om_same)
-        orl.addStretch(1)
-        om_form = form_layout()
-        om_form.addRow("Key", self.om_row)
-        bl.addLayout(om_form)
-        self.om_note = label("", "muted", wrap=True)
-        bl.addWidget(self.om_note)
-        self.om_ptt.toggled.connect(lambda _on: (self._om_refresh(), self._show_mode()))
+        self.override_row = g.row(
+            "Skip key", "", self.om_key, self.om_change, self.om_same, keywords="override"
+        )
+        self.om_note = self.override_row.hint_label
+        self.om_row = self.override_row
+        self.open_mic_history = Switch("Log everything heard", bool(p.get("open_mic_history")))
+        g.row(
+            "Log everything heard", "In Diagnostics, for this session only.", self.open_mic_history
+        )
+        self.wake_warn = g.note(label("", "warnText", wrap=True))
+        self.wake_warn.setVisible(False)
+        self.wake.textChanged.connect(self._check_wake)
+        self._check_wake()
+        self.om_ptt.toggled.connect(lambda _on: self._om_refresh())
         self.triggers.changed.connect(self._om_refresh)
         self._om_refresh()
-        lay.addWidget(self.override_card)
 
-        # How your words become a command.
-        box, bl = card(
-            "Speech Recognition",
-            "Light and Loose suit most people.",
-        )
-        form = form_layout()
+        g = self._group(lay, "Recognition")
         self.tier = QComboBox()
         for t in available_tiers() or ["standard"]:
-            self.tier.addItem(TIER_TEXT.get(t, t), t)
+            self.tier.addItem(TIER_TEXT.get(t, t).split(" – ")[0], t)
+            self.tier.setItemData(
+                self.tier.count() - 1, TIER_TEXT.get(t, t), Qt.ItemDataRole.ToolTipRole
+            )
         self._select(self.tier, self.cfg["recognition"]["tier"])
         self.tier.setToolTip(
             "Light is quickest and handles short phrases well. Standard and Accurate catch a "
             "little more but take longer."
         )
-        form.addRow("Model", self.tier)
+        bench = LinkButton("Speed Test", "See how quickly your PC turns speech into text")
+        bench.clicked.connect(self._bench)
+        row = g.row(
+            "Speech model",
+            "Light is fastest and suits most people.",
+            bench,
+            _width(self.tier, 140),
+            keywords="light standard accurate tier",
+        )
+        self.bench_result = row.hint_label
         self.sens = QComboBox()
         for k, v in SENS_TEXT.items():
-            self.sens.addItem(v, k)
+            self.sens.addItem(v.split(" – ")[0], k)
+            self.sens.setItemData(self.sens.count() - 1, v, Qt.ItemDataRole.ToolTipRole)
         self._select(self.sens, self.cfg["recognition"]["sensitivity"])
         self.sens.setToolTip(
             "How close your words must be to one of your commands. Loose forgives small "
             "slips, and Strict asks you to repeat yourself more often."
         )
-        form.addRow("Sensitivity", self.sens)
-        self.fillers = QLineEdit(", ".join(self.cfg["recognition"]["fillers"]))
-        form.addRow("Ignore words", self.fillers)
-        bl.addLayout(form)
-        bl.addWidget(
-            label(
-                "Ignored words are skipped, so “uh, landing gear please” still works.",
-                "muted",
-                wrap=True,
-            )
+        g.row("Match strictness", "", _width(self.sens, 140), keywords="sensitivity loose strict")
+        self.fillers = _width(QLineEdit(", ".join(self.cfg["recognition"]["fillers"])), FIELD_W)
+        g.row(
+            "Filler words",
+            "Skipped, so “uh, landing gear please” still works.",
+            self.fillers,
+            keywords="ignore words",
         )
-        bench = QPushButton("Run Speed Test")
-        bench.setToolTip("See how quickly your PC turns speech into text with this model.")
-        bench.clicked.connect(self._bench)
-        self.bench_result = note(None)
-        bl.addLayout(row(bench))
-        bl.addWidget(self.bench_result)
-        lay.addWidget(box)
+
+        g = self._group(lay, "Voice Abort")
+        self.voice_abort = Switch(
+            "Voice abort", bool(self.cfg["behavior"].get("voice_abort", True))
+        )
+        g.row("Voice abort", "Say a phrase to stop a running sequence.", self.voice_abort)
+        self.abort_phrases = _width(
+            QLineEdit(", ".join(self.cfg["behavior"].get("abort_phrases") or [])), FIELD_W
+        )
+        self.abort_phrases.setPlaceholderText("cancel, abort, abort sequence")
+        g.row("Abort phrases", "Use commas for more.", self.abort_phrases)
+        self.voice_abort.toggled.connect(self.abort_phrases.setEnabled)
+        self.abort_phrases.setEnabled(self.voice_abort.isChecked())
         lay.addStretch(1)
 
-        # The settings behind the mode cards: Open Mic, and a wake phrase on top of it.
+        # The settings behind the mode buttons: Open Mic, and a wake phrase on top of it.
         self.open_mic = QCheckBox()
         self.open_mic.setVisible(False)
         self.open_mic.setChecked(bool(p.get("open_mic")))
@@ -1059,13 +1083,16 @@ class SettingsDialog(QDialog):
     def set_mode(self, mode: str) -> None:
         self.mode_cards[mode].setChecked(True)
 
+    def _picked(self) -> str:
+        return next((k for k, m in self.mode_cards.items() if m.isChecked()), PTT)
+
     def _sync_mode(self) -> None:
-        """Pick the card that matches the settings, then show that mode's sections."""
+        """Pick the button that matches the settings, then show that mode's groups."""
         self.mode_cards[self.mode()].setChecked(True)
         self._show_mode()
 
     def _show_mode(self) -> None:
-        picked = next(k for k, m in self.mode_cards.items() if m.isChecked())
+        picked = self._picked()
         if picked != self.mode():
             self.open_mic.blockSignals(True)
             self.wake_on.blockSignals(True)
@@ -1073,40 +1100,32 @@ class SettingsDialog(QDialog):
             self.wake_on.setChecked(picked == VOICE)
             self.open_mic.blockSignals(False)
             self.wake_on.blockSignals(False)
-        # Every section stays on the page; the ones this mode doesn't use are dimmed.
-        set_in_use(self.ptt_card, picked != OPEN, "Not used with Open Mic.")
-        set_in_use(self.open_card, picked != PTT, "Only used with Open Mic and Voice Activated.")
-        set_in_use(self.wake_card, picked == VOICE, "Only used with Voice Activated.")
-        self.om_ptt.setVisible(picked == VOICE)
-        set_in_use(
-            self.override_card,
-            picked == VOICE and self.om_ptt.isChecked(),
-            "Only used with Voice Activated."
-            if picked != VOICE
-            else "Tick Enable push-to-talk override above to use it.",
-        )
+        self.mode_hint.setText({PTT: PTT_TEXT, OPEN: OPEN_TEXT, VOICE: VOICE_TEXT}[picked])
+        # Push-to-talk keys work in Push-to-Talk and Voice Activated; Open Mic's group in
+        # Open Mic and Voice Activated. A group the mode doesn't use is greyed out.
+        self.ptt_group.set_dim(picked == OPEN)
+        self.open_group.set_dim(picked == PTT)
+        for r in (self.wake_row, self.grace_row, self.om_ptt_row, self.override_row):
+            r.setVisible(picked != OPEN)
+            r.setEnabled(picked == VOICE)
+        self._om_refresh()
 
     def _om_refresh(self) -> None:
-        """The override key: the push-to-talk key unless it has one of its own."""
+        """The skip key: the push-to-talk key unless it has one of its own."""
         main = self.triggers.texts()
         keys = self._om_keys or main
         self.om_key.set_text(trigger_label(keys[0]) if keys else "")
         self.om_key.setVisible(bool(keys))
-        on = self.om_ptt.isChecked()
-        for wdg in (self.om_row, self.om_note):
-            wdg.setEnabled(on)
+        self.override_row.setEnabled(self.om_ptt.isChecked() and self._picked() == VOICE)
         self.om_same.setVisible(bool(self._om_keys))
         if self._om_keys:
             usual = ", ".join(trigger_label(t) for t in main) or "not set"
-            self.om_note.setText(
-                f"This key is only used in Voice Activated. Your push-to-talk key is still {usual}."
-            )
+            text = f"Only used in Voice Activated. Your push-to-talk key is still {usual}."
         elif main:
-            self.om_note.setText(
-                "This is your push-to-talk key. Click Change… to use a different one here."
-            )
+            text = "Your push-to-talk key. Change it to use another one here."
         else:
-            self.om_note.setText("No key is set yet. Click Change… to pick one.")
+            text = "No key is set yet."
+        self.override_row.set_hint(text)
 
     def _om_use_main(self) -> None:
         self._om_keys = None
@@ -1115,7 +1134,7 @@ class SettingsDialog(QDialog):
     def _om_pick(self) -> None:
         dlg = TriggerDialog(
             self,
-            "Override Key",
+            "Skip Key",
             "Press the key or button you want to hold to skip the wake phrase.",
         )
         if dlg.exec() != QDialog.DialogCode.Accepted or not dlg.result_text:
@@ -1123,7 +1142,7 @@ class SettingsDialog(QDialog):
         self.set_open_mic_key(dlg.result_text)
 
     def set_open_mic_key(self, text: str, choice: str | None = None) -> None:
-        """Use text as the override key. If it isn't the usual push-to-talk key, ask: a
+        """Use text as the skip key. If it isn't the usual push-to-talk key, ask: a
         separate key just for Voice Activated, or the new push-to-talk key everywhere?
         (choice "separate" / "everywhere" skips the question, for tests.)"""
         main = self.triggers.texts()
@@ -1150,13 +1169,12 @@ class SettingsDialog(QDialog):
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Question)
         box.setWindowTitle("Use a Separate Key?")
-        box.setText(f"Use {new} as a separate override key?")
+        box.setText(f"Use {new} as a separate skip key?")
         box.setInformativeText(
             f"Your push-to-talk key is {usual}.\n\n"
-            f"Separate Key: {new} becomes your override key in Voice Activated, and {usual} "
+            f"Separate Key: {new} skips the wake phrase in Voice Activated, and {usual} "
             "stays your push-to-talk key.\n\n"
-            f"Use Everywhere: {new} replaces {usual} as your push-to-talk key and your "
-            "override key."
+            f"Use Everywhere: {new} replaces {usual} as your push-to-talk key."
         )
         sep = box.addButton("Separate Key", QMessageBox.ButtonRole.AcceptRole)
         every = box.addButton("Use Everywhere", QMessageBox.ButtonRole.ActionRole)
@@ -1166,455 +1184,31 @@ class SettingsDialog(QDialog):
         clicked = box.clickedButton()
         return "separate" if clicked is sep else "everywhere" if clicked is every else ""
 
-    def _hotkey_clash(self) -> str:
-        """A hotkey can't also be push-to-talk or the other hotkey."""
-        ptt = set(self.triggers.texts()) | set(self._om_keys or [])
-        aborts, m = self.abort_keys.texts(), self.mute_key.value()
-        o = self.overlay_key.value()
-        for v in aborts:
-            if v in ptt:
-                return f"Abort key {trigger_label(v)} is also a push-to-talk trigger."
-            if v == m:
-                return f"{trigger_label(v)} can't be both an Abort key and the Mute key."
-            if v == o:
-                return f"{trigger_label(v)} can't be both an Abort key and the Overlay key."
-        if m and m in ptt:
-            return f"Mute key {trigger_label(m)} is also a push-to-talk trigger."
-        if o and o in ptt:
-            return f"Overlay key {trigger_label(o)} is also a push-to-talk trigger."
-        if o and o == m:
-            return f"{trigger_label(o)} can't be both the Mute key and the Overlay key."
-        return ""
+    def _bench(self) -> None:
+        from dudecmd.speech.benchmark import SLOW_MS, load_wav, sample_path
 
-    # -- Overlay --
-    def _overlay(self) -> QWidget:
-        from dudecmd.ui.overlay import FONT_RANGE, SHOW_CHOICES, ColorButton
-
-        w, lay = page(
-            "Overlay",
-            "A small box over the game that shows what you said and whether it worked. Clicks "
-            "pass straight through it.",
-        )
-        o = self.cfg["overlay"]
-        box, bl = card("Show the Overlay")
-        self.ov_enabled = QCheckBox("Turn on the on-screen overlay")
-        self.ov_enabled.setChecked(bool(o.get("enabled")))
-        bl.addWidget(self.ov_enabled)
-        self.ov_listening = QCheckBox("Show it while Void Command is listening")
-        self.ov_listening.setChecked(bool(o.get("show_listening", True)))
-        bl.addWidget(self.ov_listening)
-        bl.addWidget(
-            label(
-                "Green means the command ran, amber means it didn't catch you, and red means it "
-                "couldn't run, for example because the action has no keybind.",
-                "muted",
-                wrap=True,
-            )
-        )
-        bl.addWidget(
-            label(
-                "The overlay only shows over Star Citizen in Borderless or Windowed mode.",
-                "muted",
-                wrap=True,
-            )
-        )
-        lay.addWidget(box)
-
-        box, bl = card(
-            "Look and Position",
-            "You can also change these on the overlay itself, which is the easiest way to "
-            "move and resize it.",
-        )
-        form = form_layout()
-        self.ov_show = QComboBox()
-        for key, text in SHOW_CHOICES.items():
-            self.ov_show.addItem(text, key)
-        self.ov_show.setCurrentIndex(max(0, self.ov_show.findData(o.get("show", "both"))))
-        form.addRow("Show", self.ov_show)
-        self.ov_size = QSpinBox()
-        self.ov_size.setRange(*FONT_RANGE)
-        self.ov_size.setSuffix(" pt")
-        self.ov_size.setValue(int(o.get("font_size", 15)))
-        form.addRow("Text size", self.ov_size)
-        self.ov_color = ColorButton(o.get("color", PALETTE["text"]))
-        form.addRow("Text colour", self.ov_color)
-        self.ov_opacity = QSlider(Qt.Orientation.Horizontal)
-        self.ov_opacity.setRange(0, 100)
-        self.ov_opacity.setValue(round(float(o.get("opacity", 0.8)) * 100))
-        self.ov_opacity.setMaximumWidth(240)
-        form.addRow("Background", self.ov_opacity)
-        self.ov_linger = QSpinBox()
-        self.ov_linger.setRange(1, 30)
-        self.ov_linger.setSuffix(" s")
-        self.ov_linger.setValue(int(o.get("linger_s", 4)))
-        form.addRow("Stays up for", self.ov_linger)
-        bl.addLayout(form)
-        bl.addWidget(
-            label(
-                "It appears when you start talking and stays this long after the result.",
-                "muted",
-                wrap=True,
-            )
-        )
-        clear = QPushButton("Large and Clear")
-        clear.setToolTip("Big text, a solid background, and it stays up longer")
-        clear.clicked.connect(self._large_and_clear)
-        arrange = QPushButton("Arrange Overlay…")
-        arrange.setToolTip("Saves your settings, then shows the overlay so you can move it")
-        arrange.clicked.connect(self._arrange_overlay)
-        bl.addLayout(row(arrange, clear, spacing=8))
-        bl.addWidget(
-            label(
-                "Tip: set an Arrange Overlay key in Settings › Keybinds to move it while "
-                "you're in the game.",
-                "muted",
-                wrap=True,
-            )
-        )
-        lay.addWidget(box)
-
-        box, bl = card(
-            "Sequence Messages",
-            "A sequence can show a message, like “Reload missiles”, with an icon and a "
-            "colour. Pick a step’s overlay in the sequence editor: this one, or a second "
-            "overlay of its own.",
-        )
-        arrange_msg = QPushButton("Arrange Message Overlay…")
-        arrange_msg.setToolTip(
-            "Saves your settings, then shows the message overlay so you can move it, resize "
-            "it and set its text size, background and how long it stays"
-        )
-        arrange_msg.clicked.connect(self._arrange_message_overlay)
-        bl.addLayout(row(arrange_msg))
-        lay.addWidget(box)
-        lay.addStretch(1)
-        return w
-
-    def _arrange_message_overlay(self) -> None:
-        self.arrange_message_overlay = True
-        self.accept()
-
-    def _large_and_clear(self) -> None:
-        from dudecmd.ui.overlay import LARGE_AND_CLEAR as L
-
-        self.ov_size.setValue(L["font_size"])
-        self.ov_opacity.setValue(round(L["opacity"] * 100))
-        self.ov_linger.setValue(L["linger_s"])
-        self.ov_show.setCurrentIndex(max(0, self.ov_show.findData(L["show"])))
-        self.ov_enabled.setChecked(True)
-
-    def _arrange_overlay(self) -> None:
-        """Arranging happens outside this window, so save and close first."""
-        self.ov_enabled.setChecked(True)
-        self.arrange_overlay = True
-        self.accept()
-
-    # -- General --
-    def _general(self) -> QWidget:
-        w, lay = page(
-            "General",
-            "How Void Command starts and closes, where your files live, and updates.",
-        )
-        ui = self.cfg["ui"]
-        box, bl = card("Application")
-        self.tray = QCheckBox("Keep Void Command running in the tray when the window is closed")
-        self.tray.setChecked(ui.get("minimize_to_tray", True))
-        self.startup = QCheckBox(system.START_AT_LOGIN_LABEL)
-        self.startup.setChecked(ui.get("start_with_windows", False))
-        for cb in (self.tray, self.startup):
-            bl.addWidget(cb)
-        lay.addWidget(box)
-
-        box, bl = card(
-            "Your Files",
-            f"Command sets are saved in {user_files_root()}.",
-        )
-        sets = QPushButton("Open Command Sets")
-        sets.setToolTip(str(user_files_root()))
-        sets.clicked.connect(lambda: os.startfile(str(sets_dir())))  # noqa: S606
-        data = QPushButton("Open Settings Folder")
-        data.setToolTip(str(data_root()))
-        data.clicked.connect(lambda: os.startfile(str(data_root())))  # noqa: S606
-        logs = QPushButton("Open Log Folder")
-        logs.clicked.connect(lambda: os.startfile(str(data_root() / "logs")))  # noqa: S606
-        bl.addLayout(row(sets, data, logs, spacing=8))
-        lay.addWidget(box)
-        lay.addWidget(self._updates_card())
-        lay.addStretch(1)
-        return w
-
-    # -- Preferences --
-    def _typical_hold(self) -> int:
-        """The hold most of your hold actions get by default: the game's usual minimum
-        plus the safety margin (350 ms for most players)."""
-        from collections import Counter
-
-        from dudecmd.input.activation import HOLD, TimingSettings, build_plan
-        from dudecmd.pipeline import choose_bind
-
-        margin = TimingSettings().hold_margin_ms
-        seen: Counter = Counter()
-        index = getattr(self.service, "index", None)
-        for a in getattr(index, "actions", []) or []:
-            bind = choose_bind(a, None)
-            if bind is None:
-                continue
-            try:
-                plan = build_plan(bind, index.activation_modes)
-            except Exception:  # noqa: BLE001 - an odd bind shouldn't stop Settings opening
-                continue
-            if plan.family == HOLD and plan.game_hold_ms:
-                seen[plan.game_hold_ms] += 1
-        usual = seen.most_common(1)[0][0] if seen else 250
-        return usual + margin
-
-    def _preferences(self) -> QWidget:
-        from dudecmd.store.config import DEFAULTS
-
-        w, lay = page(
-            "Preferences",
-            "Starting times for commands and sequence steps. Anything you haven't set by hand "
-            "follows these.",
-        )
-        prefs = {**DEFAULTS["preferences"], **self.cfg.get("preferences", {})}
-
-        def spin(value: int, low: int, high: int, step: int) -> QSpinBox:
-            sb = QSpinBox()
-            sb.setRange(low, high)
-            sb.setSingleStep(step)
-            sb.setSuffix(" ms")
-            sb.setValue(int(value))
-            sb.setFixedWidth(240)
-            return sb
-
-        def form_row(form: QFormLayout, text: str, field: QWidget) -> None:
-            form.addRow(text, field)
-
-        box, bl = card(
-            "Holding a Key",
-            "How long keys are held for hold actions, like Engines Set to Max (Hold). Star "
-            "Citizen needs some holds to last a minimum time, so they never go shorter than "
-            "that.",
-        )
-        self.pref_hold = spin(prefs["hold_ms"], 0, 30_000, 50)
-        self.pref_hold.setSpecialValueText(f"Default game time ({self._typical_hold()} ms)")
-        form = form_layout()
-        form_row(form, "Default hold time", self.pref_hold)
-        bl.addLayout(form)
-        bl.addWidget(
-            label(
-                "A few, like Self Destruct, always get the longer hold they need. Actions that "
-                "keep working while held, like throttle, hold for one second when this is left "
-                "at the default.",
-                "muted",
-                wrap=True,
-            )
-        )
-        lay.addWidget(box)
-
-        box, bl = card(
-            "Sequences",
-            "The times a new sequence step starts with. You can still change any step on "
-            "its own in the sequence editor.",
-        )
-        self.pref_wait = spin(prefs["wait_ms"], 0, 60_000, 100)
-        self.pref_after_press = spin(prefs["after_press_ms"], 0, 10_000, 50)
-        self.pref_after_hold = spin(prefs["after_hold_ms"], 0, 10_000, 50)
-        form = form_layout()
-        form_row(form, "Default wait time", self.pref_wait)
-        form_row(form, "Wait after a key press", self.pref_after_press)
-        form_row(form, "Wait after a hold", self.pref_after_hold)
-        bl.addLayout(form)
-        bl.addWidget(
-            label(
-                "Default wait time is used for “+ Add Wait” steps. The other two are the "
-                "pause after each action, before the next step starts. Smaller wait times "
-                "may result in faster execution, but may result in failures under "
-                "sub-optimal performance.",
-                "muted",
-                wrap=True,
-            )
-        )
-        lay.addWidget(box)
-
-        box, bl = card("Key Presses")
-        self.focus_only = QCheckBox("Only press keys while Star Citizen is the active window")
-        self.focus_only.setChecked(self.cfg["behavior"]["only_when_game_focused"])
-        bl.addWidget(self.focus_only)
-        if system.focus_check_available():
-            note = label(
-                "Leave this on so a misheard command never types into another window.",
-                "muted",
-                wrap=True,
-            )
-        else:
-            note = label(
-                "⚠ Your desktop doesn't let apps see which window is in front (Wayland), so "
-                "keys are pressed wherever you are. Mute Void Command when you're not playing.",
-                "warnText",
-                wrap=True,
-            )
-        bl.addWidget(note)
-        if not system.focus_check_available():
-            self.focus_only.setEnabled(False)
-        self.tap = QSpinBox()
-        self.tap.setRange(20, 200)
-        self.tap.setSuffix(" ms")
-        self.tap.setValue(self.cfg["behavior"]["tap_ms"])
-        form = form_layout()
-        form.addRow("Tap length", self.tap)
-        bl.addLayout(form)
-        bl.addWidget(
-            label(
-                "How long each quick key press lasts. If the game sometimes misses a tap, "
-                "raise it a little.",
-                "muted",
-                wrap=True,
-            )
-        )
-        lay.addWidget(box)
-        lay.addWidget(self._together_card())
-        lay.addWidget(self._joined_card())
-        lay.addWidget(self.access_page.risky_card())
-        reset = QPushButton("Reset to Defaults")
-        reset.setToolTip(
-            "Put the hold, wait and tap times and the active-window setting back to how they "
-            "started. Nothing changes until you press OK."
-        )
-        reset.clicked.connect(self.reset_preferences)
-        lay.addLayout(row(reset))
-        lay.addStretch(1)
-        return w
-
-    def _together_card(self) -> QWidget:
-        box, bl = card(
-            "Overlapping Commands",
-            "Start a command while a Sequence is still running, up to three at once. Off: "
-            "each one waits for the last to finish.",
-        )
-        self.concurrent = QCheckBox("Allow overlapping commands")
-        self.concurrent.setChecked(bool(self.cfg["behavior"].get("concurrent", True)))
-        bl.addWidget(self.concurrent)
-        bl.addWidget(
-            label(
-                "⚠ If both need the same key at once, the game may not do what you meant. "
-                "Void Command waits up to three seconds for the key, then presses it anyway.",
-                "warnText",
-                wrap=True,
-            )
-        )
-        return box
-
-    def _joined_card(self) -> QWidget:
-        b = self.cfg["behavior"]
-        box, bl = card(
-            "Joined Commands",
-            "Say two or three commands in one go with a joining word between them, like "
-            "“landing gear and lights on”, and Void Command runs each one in turn.",
-        )
-        self.combine = QCheckBox("Run joined commands")
-        self.combine.setChecked(bool(b.get("combine")))
-        bl.addWidget(self.combine)
-        self.combine_word = QLineEdit(str(b.get("combine_word") or "and"))
-        self.combine_word.setPlaceholderText("and")
-        self.combine_word.setMaxLength(24)
-        self.combine_word.setFixedWidth(240)
-        self.combine_word.setEnabled(self.combine.isChecked())
-        self.combine.toggled.connect(self.combine_word.setEnabled)
-        form = form_layout()
-        form.addRow("Joining word", self.combine_word)
-        bl.addLayout(form)
-        warn = label(
-            "⚠ Use with care. What you say is split at the joining word and each part runs "
-            "on its own, so a misheard word can fire a command you didn’t mean. If a whole "
-            "phrase matches one of your commands better, like “decoys and flares”, that "
-            "command runs instead. Commands that wait for “confirm” never run this way.",
-            "warnText",
-            wrap=True,
-        )
-        bl.addWidget(warn)
-        return box
-
-    def reset_preferences(self) -> None:
-        from dudecmd.store.config import DEFAULTS
-
-        d = DEFAULTS["preferences"]
-        self.pref_hold.setValue(d["hold_ms"])
-        self.pref_wait.setValue(d["wait_ms"])
-        self.pref_after_press.setValue(d["after_press_ms"])
-        self.pref_after_hold.setValue(d["after_hold_ms"])
-        self.tap.setValue(DEFAULTS["behavior"]["tap_ms"])
-        if self.focus_only.isEnabled():
-            self.focus_only.setChecked(DEFAULTS["behavior"]["only_when_game_focused"])
-
-    def _updates_card(self) -> QWidget:
-        from dudecmd import __version__
-        from dudecmd.update import client
-
-        box, bl = card(
-            "Updates",
-            "Void Command can check GitHub for new versions. Nothing downloads until you click "
-            "Update, and your commands and settings are kept."
-            if system.IN_PLACE_UPDATES
-            else "Void Command can check GitHub for new versions. Nothing downloads until you "
-            "click Update, which replaces your AppImage with the new one, wherever you keep "
-            "it. Your commands and settings are kept.",
-        )
-        self.check_updates = QCheckBox("Check for updates when Void Command starts")
-        self.check_updates.setChecked(self.cfg.get("updates", {}).get("check_on_start", True))
-        bl.addWidget(self.check_updates)
-        self.show_whats_new = QCheckBox("Show what's new after an update")
-        self.show_whats_new.setChecked(self.cfg.get("ui", {}).get("whats_new", True))
-        bl.addWidget(self.show_whats_new)
-        check = QPushButton("Check Now")
-        check.clicked.connect(self._check_now)
-        buttons = [check]
-        back = client.rollback_version() if client.install_root() else None
-        if back:
-            undo = QPushButton(f"Roll Back to {back}")
-            undo.clicked.connect(self._roll_back)
-            buttons.append(undo)
-        bl.addLayout(row(label(f"You have version {__version__}"), 12, *buttons, spacing=8))
-        self.update_info = note()
-        bl.addWidget(self.update_info)
-        return box
-
-    def _check_now(self) -> None:
-        from dudecmd.update import client
-
-        banner = getattr(self.parent(), "update_banner", None)
-        if client.install_root() is None or banner is None:
-            self.update_info.setText("Updates only work in the installed app.")
+        if self.service.pipeline is None:
+            self.bench_result.setText("The speech model is still loading.")
             return
-        self.update_info.setText("Checking for updates…")
-        banner.check(silent=False, report=self.update_info.setText)
+        audio = load_wav(sample_path())
+        self.bench_result.setText("Testing, this takes a few seconds…")
+        times: list[float] = []
+        self._qt = QtCall()
 
-    def _roll_back(self) -> None:
-        from PySide6.QtWidgets import QMessageBox
+        def got(t, _m):
+            times.append(t.decode_ms)
+            if len(times) < 3:
+                self.service.pipeline.probe(audio, got)
+                return
+            best = min(times)
+            ok = best <= SLOW_MS
+            tier = self.service.engine.tier
+            msg = f"{tier.title()} takes about {best:.0f} ms per command. " + (
+                "That's nice and quick." if ok else "That's slow, so Light may feel better."
+            )
+            self._qt.call(lambda: self.bench_result.setText(msg))
 
-        from dudecmd.update import client
-
-        back = client.rollback_version()
-        root = client.install_root()
-        if not back or root is None:
-            return
-        ok = QMessageBox.question(
-            self,
-            "Roll back",
-            f"Go back to version {back}? Void Command will restart, and your commands "
-            "and settings stay as they are.",
-        )
-        if ok != QMessageBox.StandardButton.Yes:
-            return
-        try:
-            client.launch_updater(client.prepare_rollback(root), root)
-        except Exception as exc:
-            self.update_info.setText(f"Couldn't roll back: {exc}")
-            return
-        self.reject()
-        win = self.parent()
-        if win is not None and hasattr(win, "quit_app"):
-            win.quit_app()
+        self.service.pipeline.probe(audio, got)
 
     def _check_wake(self, *_args) -> None:
         """Warn when the wake phrase is too short or clashes with a command phrase."""
@@ -1643,12 +1237,490 @@ class SettingsDialog(QDialog):
         self.wake_warn.setText(text)
         self.wake_warn.setVisible(bool(text))
 
+    # -- Sound --
+    def _sound(self) -> QWidget:
+        from dudecmd.feedback.custom import is_custom
+        from dudecmd.feedback.packs import discover_packs
+        from dudecmd.feedback.player import list_output_devices
+        from dudecmd.speech.capture import list_input_devices
+
+        w, lay = page("Sound", "Your microphone, your speakers and what Void Command says back.")
+        fb = self.cfg["feedback"]
+
+        g = self._group(lay, "Devices")
+        self.mic = QComboBox()
+        self.mic.addItem(DEFAULT, None)
+        for d in list_input_devices():
+            self.mic.addItem(d.name, d.name)
+        self._select(self.mic, self.cfg["audio"]["input_device"])
+        fit_devices(self.mic)
+        self.mic.setFixedWidth(FIELD_W + 60)
+        self.meter = LevelMeter(lambda: self.service.mic.buffer.level if self.service.mic else 0)
+        self.meter.setMaximumWidth(SLIDER_W)
+        g.row("Microphone", self.meter, self.mic, keywords="mic input level headset")
+        self.speaker = QComboBox()
+        self.speaker.addItem(DEFAULT, None)
+        for _i, n in list_output_devices():
+            self.speaker.addItem(n, n)
+        self._select(self.speaker, self.cfg["audio"]["output_device"])
+        fit_devices(self.speaker)
+        self.speaker.setFixedWidth(FIELD_W + 60)
+        g.row("Audio Output", "", self.speaker, keywords="speakers headphones play through")
+
+        g = self._group(lay, "Replies")
+        self.pack = VoicePicker()
+        self.pack.setMinimumWidth(FIELD_W)
+        self._packs = {pk.name: pk for pk in discover_packs()}
+        self.pack.set_voices(list(self._packs.values()), is_custom)
+        self.pack.set_current(fb["pack"], quiet=True)
+        play = LinkButton("Play", "Plays one of this voice's lines, picked at random")
+        set_icon(play, "play")
+        play.clicked.connect(lambda: self._sample(None))
+        self.reply_row = g.row("Reply voice", "", play, self.pack, keywords="voice pack samples")
+        self.sample_info = self.pack_info = self.reply_row.hint_label
+        self.volume = QSlider(Qt.Orientation.Horizontal)
+        self.volume.setRange(0, 100)
+        self.volume.setValue(int(fb["volume"] * 100))
+        g.row("Volume", "", _width(self.volume, SLIDER_W))
+        # "Didn't catch that" at its own volume. Until you move it, it follows Volume.
+        self.repeat_volume = QSlider(Qt.Orientation.Horizontal)
+        self.repeat_volume.setRange(0, 100)
+        rv = fb.get("repeat_volume")
+        self.repeat_volume.setValue(int((fb["volume"] if rv is None else rv) * 100))
+        self._repeat_linked = rv is None
+        self.volume.valueChanged.connect(self._volume_moved)
+        self.repeat_volume.sliderMoved.connect(lambda _v: setattr(self, "_repeat_linked", False))
+        g.row(
+            "Miss volume",
+            "“Say again” and “no keybind”.",
+            _width(self.repeat_volume, SLIDER_W),
+            keywords="repeat didn't catch that",
+        )
+        self.voices_row = g.row(
+            "Custom voices",
+            "",
+            opens=lambda: self.open_sub("Custom Voices"),
+            keywords="make a voice recordings your own",
+        )
+
+        g = self._group(lay, "When to Speak")
+        self.confirmed_on = Switch("A command is recognized", fb["confirmed_on"])
+        g.row("A command is recognized", "", self.confirmed_on)
+        self.aborted_on = Switch("A sequence or hold is aborted", fb["aborted_on"])
+        g.row("A sequence or hold is aborted", "", self.aborted_on)
+        self.repeat_on = Switch("A command isn't understood", fb["repeat_on"])
+        g.row("A command isn't understood", "", self.repeat_on)
+        self.unavailable_on = Switch("A command has no keybind", fb["unavailable_on"])
+        g.row("A command has no keybind", "", self.unavailable_on)
+        lay.addStretch(1)
+
+        # Custom Voices, a page of its own.
+        sw, sl = page(
+            "Custom Voices",
+            "Make a voice from your own recordings or sound clips. It shows up with the other "
+            "voices and in the Command Editor.",
+            back=("Sound", lambda: self.nav_to("Sound")),
+        )
+        self.own_voices = QListWidget()
+        self.own_voices.setObjectName("keyList")
+        self.own_voices.setMinimumHeight(140)
+        self.own_hint = empty_hint(self.own_voices, "Click Make a Voice… to start one.")
+        self.make_voice = QPushButton("Make a Voice…")
+        self.make_voice.setObjectName("primary")
+        self.make_voice.clicked.connect(lambda: self._edit_voice(None))
+        self.edit_voice = QPushButton("Edit…")
+        self.edit_voice.clicked.connect(lambda: self._edit_voice(self._own_pick()))
+        self.delete_voice = QPushButton("Delete")
+        self.delete_voice.setObjectName("danger")
+        self.delete_voice.clicked.connect(self._delete_voice)
+        self.own_voices.itemSelectionChanged.connect(self._own_changed)
+        self.own_voices.itemDoubleClicked.connect(lambda _it: self._edit_voice(self._own_pick()))
+        holder = QWidget()
+        holder.setLayout(
+            side_buttons(self.own_voices, self.make_voice, self.edit_voice, self.delete_voice)
+        )
+        sl.addWidget(holder)
+        sl.addStretch(1)
+        self._sub("Custom Voices", sw)
+        self.pack.changed.connect(self._pack_changed)
+        self._fill_own()
+        self._pack_changed()
+        return w
+
+    def _volume_moved(self, v: int) -> None:
+        if self._repeat_linked:
+            self.repeat_volume.setValue(v)
+
+    def _fill_own(self) -> None:
+        from dudecmd.feedback.custom import is_custom
+
+        mine = sorted((pk for pk in self._packs.values() if is_custom(pk)), key=lambda p: p.name)
+        self.own_voices.clear()
+        for pk in mine:
+            n = sum(len(v) for v in pk.clips.values())
+            it = QListWidgetItem(f"{pk.name}  ·  {n} {'line' if n == 1 else 'lines'}")
+            it.setData(Qt.ItemDataRole.UserRole, pk.name)
+            self.own_voices.addItem(it)
+        self.voices_row.set_hint(
+            f"{len(mine)} of your own" if mine else "Make one from your own recordings."
+        )
+        self._own_changed()
+
+    def _own_pick(self):
+        it = self.own_voices.currentItem()
+        return self._packs.get(it.data(Qt.ItemDataRole.UserRole)) if it else None
+
+    def _own_changed(self) -> None:
+        on = self._own_pick() is not None
+        self.edit_voice.setEnabled(on)
+        self.delete_voice.setEnabled(on)
+
+    def _reload_packs(self, select: str | None = None) -> None:
+        from dudecmd.feedback.custom import is_custom
+        from dudecmd.feedback.packs import discover_packs
+
+        keep = select or self.pack.current()
+        self._packs = {pk.name: pk for pk in discover_packs()}
+        self.pack.set_voices(list(self._packs.values()), is_custom)
+        self.pack.set_current(keep, quiet=True)
+        self._fill_own()
+        self._pack_changed()
+
+    def _edit_voice(self, pack) -> None:
+        from dudecmd.ui.voice_editor import VoiceEditor
+
+        dlg = VoiceEditor(self, pack)
+        if dlg.exec() and dlg.saved_name:
+            self._reload_packs(dlg.saved_name)
+
+    def _delete_voice(self) -> None:
+        from dudecmd.feedback.custom import VoiceError, delete_voice
+
+        pk = self._own_pick()
+        if pk is None:
+            return
+        sure = QMessageBox.question(
+            self,
+            "Delete Voice",
+            f"Delete the “{pk.name}” voice? Its sounds are removed for good, and commands "
+            "set to use it go back to your main voice.",
+        )
+        if sure != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            delete_voice(pk)
+        except (VoiceError, OSError) as exc:
+            QMessageBox.warning(self, "Delete Voice", str(exc))
+            return
+        self._reload_packs()
+
+    def _pack_changed(self, *_args) -> None:
+        pk = self._packs.get(self.pack.current() or "")
+        if pk is None:
+            self.reply_row.set_hint("")
+            return
+        n = sum(len(v) for v in pk.clips.values())
+        what = "lines" if pk.captions else "sounds"
+        self.reply_row.set_hint(f"{n} {what}, a different one each time.")
+
+    def _sample(self, clip: str | None, voice: str | None = None) -> None:
+        """Play a random line from one group (any group when clip is None), of the picked
+        voice or `voice`. Uses the OS random source."""
+        from dudecmd.feedback.player import FeedbackPlayer, FeedbackSettings
+
+        pk = self._packs.get(voice or self.pack.current() or "")
+        if pk is None:
+            return
+        if clip is None:
+            have = [c for c, _t in SAMPLE_CLIPS if pk.clips.get(c)]
+            if not have:
+                return
+            clip = self._rng.choice(have)
+        files = pk.clips.get(clip) or []
+        if not files:
+            self.reply_row.set_hint("This voice doesn't have a line for that moment.")
+            return
+        path = pk.pick(clip, self._rng)
+        if self._player is None:
+            self._player = FeedbackPlayer(FeedbackSettings(None))
+        self._player.settings.output_device = self.speaker.currentData()
+        self._player.settings.volume = self.volume.value() / 100
+        self._player.play_file(path)
+        text = dict(SAMPLE_CLIPS)[clip]
+        who = f"{pk.name}: " if voice else ""
+        self.reply_row.set_hint(f"{who}{text}, line {files.index(path) + 1} of {len(files)}")
+
+    # -- Commands --
+    def _typical_hold(self) -> int:
+        """The hold most of your hold actions get by default: the game's usual minimum
+        plus the safety margin (350 ms for most players)."""
+        from collections import Counter
+
+        from dudecmd.input.activation import HOLD, TimingSettings, build_plan
+        from dudecmd.pipeline import choose_bind
+
+        margin = TimingSettings().hold_margin_ms
+        seen: Counter = Counter()
+        index = getattr(self.service, "index", None)
+        for a in getattr(index, "actions", []) or []:
+            bind = choose_bind(a, None)
+            if bind is None:
+                continue
+            try:
+                plan = build_plan(bind, index.activation_modes)
+            except Exception:  # noqa: BLE001 - an odd bind shouldn't stop Settings opening
+                continue
+            if plan.family == HOLD and plan.game_hold_ms:
+                seen[plan.game_hold_ms] += 1
+        usual = seen.most_common(1)[0][0] if seen else 250
+        return usual + margin
+
+    def _commands(self) -> QWidget:
+        from dudecmd.store.config import DEFAULTS
+
+        w, lay = page("Commands", "How keys are pressed when a command or sequence runs.")
+        b = self.cfg["behavior"]
+        prefs = {**DEFAULTS["preferences"], **self.cfg.get("preferences", {})}
+
+        g = self._group(lay, "Pressing Keys")
+        self.focus_only = Switch(
+            "Only execute commands while game is in focus", b["only_when_game_focused"]
+        )
+        self.focus_only.setToolTip(
+            "Leave this on so a misheard command never types into another window."
+        )
+        g.row(
+            "Only execute commands while game is in focus",
+            "",
+            self.focus_only,
+            keywords="active window front focus",
+        )
+        if not system.focus_check_available():
+            self.focus_only.setEnabled(False)
+            g.note(
+                label(
+                    "⚠ Your desktop doesn't let apps see which window is in front (Wayland), so "
+                    "keys are pressed wherever you are. Mute Void Command when you're not "
+                    "playing.",
+                    "warnText",
+                    wrap=True,
+                )
+            )
+        self.tap = QSpinBox()
+        self.tap.setRange(20, 200)
+        self.tap.setSuffix(" ms")
+        self.tap.setValue(b["tap_ms"])
+        g.row("Tap length", "Raise it if the game misses taps.", _width(self.tap, NUMBER_W))
+
+        g = self._group(lay, "Running Commands")
+        self.concurrent = Switch("Allow overlapping commands", bool(b.get("concurrent", True)))
+        self.concurrent.setToolTip(
+            "Up to three at once. Off: each one waits for the last to finish. If two need the "
+            "same key at once, Void Command waits up to three seconds for it, then presses it "
+            "anyway."
+        )
+        g.row(
+            "Allow overlapping commands",
+            "Execute additional commands while a sequence runs",
+            self.concurrent,
+            keywords="same time parallel together",
+        )
+        self.combine = Switch("Chain commands", bool(b.get("combine")))
+        self.combine.setToolTip(
+            "What you say is split at the joining word and each part runs on its own, so a "
+            "misheard word can fire a command you didn't mean. Risky commands never run this "
+            "way."
+        )
+        self.combine_word = _width(QLineEdit(str(b.get("combine_word") or "and")), 90)
+        self.combine_word.setPlaceholderText("and")
+        self.combine_word.setMaxLength(24)
+        self.combine_word.setAccessibleName("Joining word")
+        self.combine_word.setToolTip("The joining word")
+        self.chain_row = g.row(
+            "Chain commands",
+            "",
+            self.combine_word,
+            self.combine,
+            keywords="joined commands joining word and",
+        )
+        self.combine_word.setEnabled(self.combine.isChecked())
+        self.combine.toggled.connect(self.combine_word.setEnabled)
+        self.combine_word.textChanged.connect(self._chain_hint)
+        self._chain_hint()
+        self.access_page.risky_rows(g)
+        g.note(
+            label(
+                "⚠ Overlapping commands that need the same key at once may not do what you meant.",
+                "warnText",
+                wrap=True,
+            )
+        )
+
+        g = self._group(lay, "Timings")
+        g.row(
+            "Default timings",
+            "Holds, waits and pauses.",
+            opens=lambda: self.open_sub("Default Timings"),
+            keywords="hold time wait time pause delay",
+        )
+        lay.addStretch(1)
+
+        # Default Timings, a page of its own.
+        sw, sl = page(
+            "Default Timings",
+            "Used wherever you haven't set a time by hand. Shorter pauses run faster but can "
+            "fail when the game is busy.",
+            back=("Commands", lambda: self.nav_to("Commands")),
+        )
+
+        def spin(value: int, low: int, high: int, step: int) -> QSpinBox:
+            sb = QSpinBox()
+            sb.setRange(low, high)
+            sb.setSingleStep(step)
+            sb.setSuffix(" ms")
+            sb.setValue(int(value))
+            return sb
+
+        g = self._group(sl, "Holding a Key")
+        self.pref_hold = spin(prefs["hold_ms"], 0, 30_000, 50)
+        self.pref_hold.setSpecialValueText(f"Game time ({self._typical_hold()} ms)")
+        self.pref_hold.setToolTip(
+            "For hold actions like Engines Set to Max (Hold). A few, like Self Destruct, "
+            "always get the longer hold they need."
+        )
+        g.row("Hold time", "Never shorter than the game needs.", _width(self.pref_hold, 190))
+        g = self._group(sl, "New Sequence Steps")
+        self.pref_wait = spin(prefs["wait_ms"], 0, 60_000, 100)
+        self.pref_after_press = spin(prefs["after_press_ms"], 0, 10_000, 50)
+        self.pref_after_hold = spin(prefs["after_hold_ms"], 0, 10_000, 50)
+        g.row("Wait step length", "For “+ Add Wait” steps.", _width(self.pref_wait, NUMBER_W))
+        g.row("Pause after a tap", "", _width(self.pref_after_press, NUMBER_W))
+        g.row("Pause after a hold", "", _width(self.pref_after_hold, NUMBER_W))
+        sl.addStretch(1)
+        self._sub("Default Timings", sw)
+
+        sw, sl = self.access_page.risky_page()
+        self._sub("Risky Commands", sw)
+        return w
+
+    def _chain_hint(self, *_args) -> None:
+        from html import escape
+
+        word = " ".join(self.combine_word.text().lower().split()) or "and"
+        self.chain_row.set_hint(f"Gear down <b>{escape(word)}</b> lights on.")
+
+    # -- Overlay --
+    def _overlay(self) -> QWidget:
+        from dudecmd.ui.overlay import FONT_RANGE, SHOW_CHOICES, ColorButton
+
+        w, lay = page("Overlay", "A small box over the game that shows what you said.")
+        o = self.cfg["overlay"]
+
+        g = self._group(lay, "General")
+        self.ov_enabled = Switch("Show overlay", bool(o.get("enabled")))
+        self.ov_enabled.setToolTip(
+            "Green means the command ran, amber means it didn't catch you, and red means it "
+            "couldn't run. Clicks pass straight through it."
+        )
+        g.row("Show overlay", "Over the game in Borderless or Windowed mode.", self.ov_enabled)
+        self.ov_listening = Switch("Show while listening", bool(o.get("show_listening", True)))
+        g.row("Show while listening", "", self.ov_listening)
+        self.ov_show = QComboBox()
+        for key, text in SHOW_CHOICES.items():
+            self.ov_show.addItem(text, key)
+        self.ov_show.setCurrentIndex(max(0, self.ov_show.findData(o.get("show", "both"))))
+        g.row("Results shown", "", self.ov_show)
+
+        g = self._group(lay, "Appearance")
+        self.ov_size = QSpinBox()
+        self.ov_size.setRange(*FONT_RANGE)
+        self.ov_size.setSuffix(" pt")
+        self.ov_size.setValue(int(o.get("font_size", 15)))
+        g.row("Text size", "", _width(self.ov_size, NUMBER_W))
+        from dudecmd.ui.widgets.common import PALETTE
+
+        self.ov_color = ColorButton(o.get("color", PALETTE["text"]))
+        g.row("Text colour", "", self.ov_color, keywords="color")
+        self.ov_opacity = QSlider(Qt.Orientation.Horizontal)
+        self.ov_opacity.setRange(0, 100)
+        self.ov_opacity.setValue(round(float(o.get("opacity", 0.8)) * 100))
+        g.row("Background", "", _width(self.ov_opacity, SLIDER_W), keywords="opacity")
+        self.ov_linger = QSpinBox()
+        self.ov_linger.setRange(1, 30)
+        self.ov_linger.setSuffix(" s")
+        self.ov_linger.setValue(int(o.get("linger_s", 4)))
+        g.row("Display time", "How long a result stays up.", _width(self.ov_linger, NUMBER_W))
+        clear = QPushButton("Large and Clear")
+        clear.setToolTip("Big text, a solid background, and it stays up longer")
+        clear.clicked.connect(self._large_and_clear)
+        arrange = QPushButton("Arrange Overlay…")
+        arrange.setToolTip("Saves your settings, then shows the overlay so you can move it")
+        arrange.clicked.connect(self._arrange_overlay)
+        g.row(
+            "Position and size",
+            "Or set an arrange overlay key in General.",
+            clear,
+            arrange,
+            keywords="move resize",
+        )
+
+        g = self._group(lay, "Sequence Messages")
+        arrange_msg = QPushButton("Arrange Message Overlay…")
+        arrange_msg.setToolTip(
+            "Saves your settings, then shows the message overlay so you can move it, resize "
+            "it and set its text size, background and how long it stays"
+        )
+        arrange_msg.clicked.connect(self._arrange_message_overlay)
+        g.row("Message overlay", "Its own place, size and look.", arrange_msg)
+        lay.addStretch(1)
+        return w
+
+    def _arrange_message_overlay(self) -> None:
+        self.arrange_message_overlay = True
+        self.accept()
+
+    def _large_and_clear(self) -> None:
+        from dudecmd.ui.overlay import LARGE_AND_CLEAR as L
+
+        self.ov_size.setValue(L["font_size"])
+        self.ov_opacity.setValue(round(L["opacity"] * 100))
+        self.ov_linger.setValue(L["linger_s"])
+        self.ov_show.setCurrentIndex(max(0, self.ov_show.findData(L["show"])))
+        self.ov_enabled.setChecked(True)
+
+    def _arrange_overlay(self) -> None:
+        """Arranging happens outside this window, so save and close first."""
+        self.ov_enabled.setChecked(True)
+        self.arrange_overlay = True
+        self.accept()
+
+    # -- checks --
+    def _hotkey_clash(self) -> str:
+        """A hotkey can't also be push-to-talk or the other hotkey."""
+        ptt = set(self.triggers.texts()) | set(self._om_keys or [])
+        aborts, m = self.abort_keys.texts(), self.mute_key.value()
+        o = self.overlay_key.value()
+        for v in aborts:
+            if v in ptt:
+                return f"Abort key {trigger_label(v)} is also a push-to-talk key."
+            if v == m:
+                return f"{trigger_label(v)} can't be both an Abort key and the Mute key."
+            if v == o:
+                return f"{trigger_label(v)} can't be both an Abort key and the Overlay key."
+        if m and m in ptt:
+            return f"Mute key {trigger_label(m)} is also a push-to-talk key."
+        if o and o in ptt:
+            return f"Overlay key {trigger_label(o)} is also a push-to-talk key."
+        if o and o == m:
+            return f"{trigger_label(o)} can't be both the Mute key and the Overlay key."
+        return ""
+
     # -- apply --
     def result_config(self) -> dict:
         self.ensure_all()
         c = copy.deepcopy(self.cfg)
         c["channels"] = [self.channels.item(i).text() for i in range(self.channels.count())]
-        c["active_channel"] = self.active.currentText() or None
+        c["active_channel"] = self.active.currentData() or None
         c["audio"]["input_device"] = self.mic.currentData()
         c["audio"]["output_device"] = self.speaker.currentData()
         c["push_to_talk"]["triggers"] = self.triggers.texts()
@@ -1674,7 +1746,9 @@ class SettingsDialog(QDialog):
         f["aborted_on"] = self.aborted_on.isChecked()
         f["unavailable_on"] = self.unavailable_on.isChecked()
         f["repeat_volume"] = (
-            None if self.repeat_same.isChecked() else self.repeat_volume.value() / 100
+            None
+            if self.repeat_volume.value() == self.volume.value()
+            else self.repeat_volume.value() / 100
         )
         self.access_page.apply(c)
         c["behavior"]["only_when_game_focused"] = self.focus_only.isChecked()
@@ -1705,23 +1779,18 @@ class SettingsDialog(QDialog):
         o["opacity"] = self.ov_opacity.value() / 100
         o["linger_s"] = self.ov_linger.value()
         c.setdefault("updates", {})["check_on_start"] = self.check_updates.isChecked()
-        c.setdefault("ui", {})["whats_new"] = self.show_whats_new.isChecked()
-        ui = c["ui"]
+        ui = c.setdefault("ui", {})
+        ui["whats_new"] = self.show_whats_new.isChecked()
         ui["minimize_to_tray"] = self.tray.isChecked()
+        ui["start_with_windows"] = self.startup.isChecked()
         for gone in ("show_toggle_notice", "backdrops", "open_sections"):  # retired settings
             ui.pop(gone, None)
-        if ui.get("start_with_windows") != self.startup.isChecked():
-            try:
-                system.set_start_at_login(self.startup.isChecked())
-                ui["start_with_windows"] = self.startup.isChecked()
-            except OSError:
-                pass
         return c
 
     def accept(self) -> None:
         self.ensure_all()
         if self.mode() == VOICE and not parse_wake_phrases(self.wake.text()):
-            self.nav.setCurrentRow(self.pages["Dictation"])
+            self.nav_to("Voice")
             self.wake_warn.setText(
                 "⚠ Voice Activated needs a wake phrase. Add one here, or choose another way "
                 "to talk."
@@ -1731,9 +1800,16 @@ class SettingsDialog(QDialog):
             return
         clash = self._hotkey_clash()
         if clash:
-            self.nav.setCurrentRow(self.pages["Keybinds"])
+            self.nav_to("General")
             self.hotkey_warn.setText(clash)
             self.hotkey_warn.setVisible(True)
             return
-        self.service.apply_config(self.result_config())
+        c = self.result_config()
+        before = bool(self.service.config.get("ui", {}).get("start_with_windows"))
+        if c["ui"]["start_with_windows"] != before:
+            try:
+                system.set_start_at_login(c["ui"]["start_with_windows"])
+            except OSError:
+                c["ui"]["start_with_windows"] = before
+        self.service.apply_config(c)
         super().accept()

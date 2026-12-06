@@ -388,6 +388,8 @@ class VoiceService:
             self.pipeline.concurrent = bool(b.get("concurrent", True))
             ids = a.get("confirm_actions") or []
             self.pipeline.confirm_ids = set(ids) if a.get("confirm_risky") else set()
+            phrase = " ".join(str(a.get("confirm_phrase") or "").lower().split())
+            self.pipeline.confirm_phrase = phrase or "confirm"
             self.pipeline.reload_phrases()
 
     def _open_mic_block(self, block) -> None:

@@ -43,7 +43,7 @@ DEFAULTS: dict = {
         "abort_hotkeys": [],  # any of these stops a running sequence, releases held keys
         "voice_abort": True,  # saying one of abort_phrases does the same
         "abort_phrases": ["cancel", "abort", "abort sequence"],
-        # Settings › Preferences › Joined Commands: "landing gear and lights" runs both.
+        # Settings › Commands › Chain commands: "landing gear and lights" runs both.
         "combine": False,
         # Commands and Sequences run at the same time instead of waiting their turn.
         "concurrent": True,
@@ -70,6 +70,7 @@ DEFAULTS: dict = {
         "voice_control": False,  # phrases that control Void Command itself
         "confirm_risky": False,  # ask "say confirm" before the actions below
         "confirm_actions": ["spaceship_general/v_self_destruct", "seat_general/v_eject"],
+        "confirm_phrase": "confirm",  # what you say to run one of them
         "scale": 100,  # percent, whole interface; needs a restart
         "text_size": "normal",  # normal | large | larger
         "high_contrast": "auto",  # auto (follow Windows / the desktop) | on | off

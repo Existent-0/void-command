@@ -109,6 +109,24 @@ def test_risky_commands_wait_for_confirm(index, tmp_path):  # noqa: F811
     assert sender.sequence() == ["down lalt", "down g", "up g", "up lalt"]  # only the gear
 
 
+def test_risky_commands_wait_for_your_own_phrase(index, tmp_path):  # noqa: F811
+    cs = CommandSet([Command("c1", DESTRUCT, ["self destruct"])])
+    p, sender, fb = make_pipeline(index, "", cs, tmp_path)
+    fb.prompt = lambda: None
+    prompts = []
+    p.on_prompt = prompts.append
+    p.confirm_ids = {DESTRUCT}
+    p.confirm_phrase = "make it so"
+    p.reload_phrases()
+    say(p, "self destruct")
+    assert p.pending is not None and "“make it so”" in prompts[0]
+    say(p, "confirm")  # not the phrase any more: cancels
+    assert p.pending is None and p._exec_q.empty()
+    say(p, "self destruct")
+    say(p, "make it so")
+    assert p.pending is None and not p._exec_q.empty()
+
+
 def test_repeat_and_open_mic_never_skip_confirm(index, tmp_path):  # noqa: F811
     cs = CommandSet([Command("c1", DESTRUCT, ["self destruct"])])
     p, sender, fb = make_pipeline(index, "", cs, tmp_path)
@@ -301,7 +319,7 @@ def test_accessibility_page_round_trip(service, qapp):  # noqa: F811
     ap.simple.setChecked(True)
     ap.scale.setCurrentIndex(ap.scale.findData(150))
     assert ap.restart_btn.isVisibleTo(d) or not d.isVisible()
-    d.repeat_same.setChecked(False)
+    d.volume.setValue(70)
     d.repeat_volume.setValue(40)
     c = d.result_config()
     a = c["access"]
@@ -309,6 +327,16 @@ def test_accessibility_page_round_trip(service, qapp):  # noqa: F811
     assert a["voice_control"] and a["simple_mode"] and a["scale"] == 150
     assert "spaceship_general/v_self_destruct" in a["confirm_actions"]
     assert c["feedback"]["repeat_volume"] == 0.4
+    d.repeat_volume.setValue(70)  # the same as Volume: it follows Volume again
+    assert d.result_config()["feedback"]["repeat_volume"] is None
+    # Risky commands wait for a phrase you can change.
+    assert a["confirm_phrase"] == "confirm"
+    ap.confirm.setChecked(True)
+    ap.confirm_phrase.setText("  Do It  Now ")
+    assert "“do it now”" in ap.risky_row.hint()
+    assert d.result_config()["access"]["confirm_phrase"] == "do it now"
+    ap.confirm_phrase.setText("")
+    assert d.result_config()["access"]["confirm_phrase"] == "confirm"
 
 
 def test_sequence_steps_move_by_keyboard_and_chips_shift(service, qapp):  # noqa: F811

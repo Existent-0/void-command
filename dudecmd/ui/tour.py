@@ -118,21 +118,19 @@ STOPS = (
         "settings_btn",
     ),
     Stop(
-        "Dictation",
+        "Voice",
         "Choose how you talk. Push-to-Talk listens while you hold a key (Caps Lock to start "
         "with), Open Mic listens all the time, and Voice Activated waits for a wake phrase "
-        "like “computer”. Your microphone and speakers are on the Audio page, and the hotkeys "
-        "for Mute, Abort Sequence and the overlay are on the Keybinds page.",
+        "like “computer”. Hotkeys for Mute, Abort and the overlay are on the General page.",
         None,
-        settings="Dictation",
+        settings="Voice",
     ),
     Stop(
-        "Vocal Feedback",
-        "Pick the voice that answers you, how loud it is and when it speaks. You can also "
-        "make your own voice from recordings and give single commands a different voice in "
-        "the Command Editor.",
+        "Sound",
+        "Your microphone and speakers, and the voice that answers you: how loud it is and "
+        "when it speaks. You can also make your own voice from recordings.",
         None,
-        settings="Vocal Feedback",
+        settings="Sound",
     ),
     Stop(
         "Overlay",

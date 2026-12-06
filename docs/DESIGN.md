@@ -54,6 +54,8 @@ Every control has a look for each state. A new kind of control needs all of them
 | Text box / number / drop-down | `raised`, `field_border` edge | `muted` edge | `accent` edge | — | `surface` fill, `border` edge, `muted` text |
 | Chip (`#chip`), segment (`#segment`) | quiet | `raised` | outline | `accent_tint` + `accent` edge, `text` | `muted` |
 | List row | — | `raised` | — | `accent_tint`, white text, `accent_light` left edge | `muted` |
+| Switch (`Switch`) | `raised` track, `field_border` edge, `muted` knob | `accent` edge | `accent_light` ring (Tab only) | `accent` track, white knob | 45% opacity |
+| Link (`#rowLink`) | `accent_light` text, no box | `text`, underlined | outline | — | `muted` |
 
 Rules that came from real bugs:
 
@@ -79,6 +81,8 @@ Rules that came from real bugs:
 | Card title | `cardTitle` | Title font, 11 pt, `text` |
 | Small print | `muted` | Body, `muted` |
 | Warning line | `warnText` | Body, `warning`, starts with ⚠ |
+| Settings group heading | `groupTitle` | Body, 9 pt, semi-bold, `accent_light` |
+| Setting name / hint | `rowName` / `rowHint` | Body `text` / 9 pt `muted` |
 
 Text sizes are in points so Settings › Accessibility › Text size scales them all.
 
@@ -89,6 +93,12 @@ Text sizes are in points so Settings › Accessibility › Text size scales them
 - Lists and rows with boxes in them grow to fit those boxes at every text size.
 - Panels shrink to their minimum and stop; they only dock with their own button.
 - Spare height in a dialog goes at the bottom (`addStretch`), never between sections.
+- Settings pages are built from `dudecmd/ui/widgets/settings_rows.py`: a `SettingsGroup`
+  (heading over a `surface` box, `hairline` between rows) of `SettingRow`s. A row is the
+  setting's name, an optional one-line hint under it, and its control on the right. On/off
+  settings are a `Switch`, never a tick box. A list or tip goes full width under the row
+  (`below=`). Anything bigger gets its own page, opened from a row with › (`opens=`).
+  A group the current choice doesn't use is greyed out (`set_dim`), never hidden.
 
 ## 6. Dialogs
 

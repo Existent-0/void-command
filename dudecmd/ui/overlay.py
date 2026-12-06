@@ -415,7 +415,7 @@ class Overlay(QWidget):
         """A risky command is waiting: "Say “confirm” to run Self Destruct"."""
         if self.messages_only or self.arranging:
             return
-        self._show(PROMPT, "⚠ Waiting for “confirm”", "", text)
+        self._show(PROMPT, "⚠ Waiting for you to confirm", "", text)
         self.linger.start(CONFIRM_LINGER_S * 1000)
 
     def _show(

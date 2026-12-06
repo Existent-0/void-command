@@ -46,7 +46,7 @@ APP = "app:"
 DEFAULT_ABORT_PHRASES = ["cancel", "abort", "abort sequence"]
 APP_PHRASES = {
     "app:release": ["release", "let go"],  # sticky holds
-    "app:abort": DEFAULT_ABORT_PHRASES,  # yours replace these (Settings › Dictation)
+    "app:abort": DEFAULT_ABORT_PHRASES,  # yours replace these (Settings › Voice)
     "app:confirm": ["confirm"],  # risky commands
     "app:repeat": ["repeat that", "do that again"],
     "app:mute": ["mute voice commands"],
@@ -367,7 +367,7 @@ class VoicePipeline:
         self._recog_q: queue.Queue = queue.Queue()
         # Jobs waiting for the executor. _submit decides how many may wait or run.
         self._exec_q: queue.Queue = queue.Queue()
-        # Running at the same time (Settings › Preferences): each job on its own thread,
+        # Running at the same time (Settings › Commands): each job on its own thread,
         # sharing the keyboard through the arbiter. Off: one at a time, one waiting.
         self.concurrent = True
         self.arbiter = KeyArbiter()
@@ -378,11 +378,12 @@ class VoicePipeline:
         self.voice_control = False  # the app:* phrases beyond release/confirm/abort
         self.voice_abort = True  # "abort" stops a running Sequence, like the Abort key
         self.abort_phrases = list(DEFAULT_ABORT_PHRASES)
-        # Settings › Preferences › Joined Commands: "gear and lights" runs both ("" = off).
+        # Settings › Commands › Chain commands: "gear and lights" runs both ("" = off).
         self.combine_word = ""
         # A sequence's message step: (step, sequence name), shown on an overlay.
         self.on_message: Callable[[object, str], None] = lambda step, name: None
-        self.confirm_ids: set[str] = set()  # actions that wait for "confirm"
+        self.confirm_ids: set[str] = set()  # actions that wait for the confirmation phrase
+        self.confirm_phrase = "confirm"  # Settings › Commands › Confirmation phrase
         self.on_app: Callable[[str], None] = lambda name: None  # pages, mute, show
         self.on_prompt: Callable[[str], None] = lambda text: None  # "Say confirm…"
         self.held: list[KeyInfo] = []  # sticky holds still down
@@ -418,6 +419,8 @@ class VoicePipeline:
         for app_id, words in APP_PHRASES.items():
             if app_id == "app:abort":
                 words = self.abort_phrases
+            elif app_id == "app:confirm":
+                words = [self.confirm_phrase]
             if self._app_phrase_on(app_id):
                 free = [w for w in words if normalize(w, ()) not in taken]
                 if free:
@@ -731,11 +734,11 @@ class VoicePipeline:
         self.pending = (job, time.monotonic() + CONFIRM_S)
         self.last_transcript = job.transcript
         self.feedback.prompt()
-        self.on_prompt(f"Say “confirm” to run {d.label}")
+        self.on_prompt(f"Say “{self.confirm_phrase}” to run {d.label}")
         self._log(
             d,
             None,
-            "waiting for “confirm”",
+            f"waiting for “{self.confirm_phrase}”",
             kind="confirm",
             transcript=job.transcript,
             recognized_ms=job.recognized_ms,

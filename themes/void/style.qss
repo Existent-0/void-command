@@ -25,9 +25,30 @@ QScrollArea#editorScroll {
 QScrollArea#editorScroll > QWidget#qt_scrollarea_viewport > QWidget { background: {surface}; }
 
 QFrame#card { background: {surface}; border: 1px solid {hairline}; border-radius: 10px; }
+
+/* Settings: a heading over a soft box of rows, hairlines between them. */
+QLabel#groupTitle { color: {accent_light}; font-size: 9pt; font-weight: 600; padding-left: 2px; }
+QFrame#settingsGroup { background: {surface}; border: 1px solid {hairline}; border-radius: 10px; }
+QFrame#settingRow { background: transparent; border: none; }
+QFrame#settingRow[divider="true"] { border-top: 1px solid {hairline}; }
+QLabel#rowName { color: {text}; }
+QLabel#rowHint { color: {muted}; font-size: 9pt; }
+QFrame#settingRow:disabled QLabel#rowName { color: {muted}; }
+QPushButton#rowLink, QPushButton#backLink {
+    background: transparent; border: none; color: {accent_light}; padding: 4px 2px; min-height: 0;
+}
+QPushButton#rowLink:hover, QPushButton#backLink:hover { color: {text}; text-decoration: underline; }
+QPushButton#rowLink:disabled { color: {muted}; }
+QPushButton#rowChevron {
+    background: transparent; border: none; color: {muted}; font-size: 14pt; padding: 0 4px;
+    min-height: 0; min-width: 0;
+}
+QPushButton#rowChevron:hover { color: {accent_light}; }
+QFrame#settingRow[found="true"] { background: {accent_wash}; border-radius: 8px; }
+QLineEdit#settingsSearch { padding: 5px 8px; }
+QFrame#footLine { border: none; background: {hairline}; min-height: 1px; max-height: 1px; }
+QListWidget#searchResults::item { padding: 8px 10px; border-bottom: 1px solid {hairline}; }
 QLabel#cardTitle { font-family: "{title_font}"; font-size: 11pt; font-weight: 600; color: {text}; }
-QLabel#cardUnused { color: {accent_light}; font-style: italic; }
-QToolButton#cardMore { padding: 2px 10px; font-size: 9pt; color: {muted}; }
 QLabel#title { font-family: "{title_font}"; font-size: 15pt; font-weight: 600; }
 QLabel#subtitle { color: {muted}; }
 QLabel#muted { color: {muted}; }
@@ -126,20 +147,7 @@ QPushButton#danger { color: {danger_text}; border-color: #6B2A34; background: #2
 QPushButton#danger:hover { color: #FFFFFF; border-color: {error}; background: #5A1E28; }
 QPushButton#danger:pressed { background: #74222F; }
 QPushButton#danger:disabled { color: {muted}; border-color: {border}; background: {raised}; }
-QPushButton#modeCard {
-    background: {background}; border: 1px solid {border}; border-radius: 10px;
-    padding: 0; text-align: left; min-height: 0;
-}
-QPushButton#modeCard:hover { border-color: {accent}; }
-QPushButton#modeCard:pressed { background: {background}; }
-QPushButton#modeCard:checked { background: {accent_wash}; border: 2px solid {accent_light}; }
-QPushButton#modeCard:checked QLabel#modeText { color: {text}; }
-QLabel#modeTitle {
-    font-family: "{title_font}"; font-size: 11pt; font-weight: 600; color: {text};
-    background: transparent;
-}
-QLabel#modeText { color: {muted}; background: transparent; }
-/* Voice buttons (Settings › Vocal Feedback): small, named, one picked. */
+/* Voice buttons (first-run wizard): small, named, one picked. */
 QPushButton#voiceTile {
     background: {background}; border: 1px solid {border}; border-radius: 7px;
     padding: 0; text-align: left; min-height: 0;
@@ -340,6 +348,7 @@ QPushButton#segment[edge="first"] { border-top-left-radius: 6px; border-bottom-l
 QPushButton#segment[edge="last"] {
     border-top-right-radius: 6px; border-bottom-right-radius: 6px; border-left: none;
 }
+QPushButton#segment[edge="middle"] { border-left: none; }
 QPushButton#segment:hover { color: {text}; background: {raised}; }
 QPushButton#segment:checked { background: {accent_tint}; border-color: {accent}; color: {text}; }
 QToolButton#dockButton {

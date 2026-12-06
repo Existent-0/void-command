@@ -1,5 +1,6 @@
-"""Settings › Accessibility: talking, voice control, seeing, hearing, reading. Also the
-Risky Commands card on the Preferences page (saved with these settings).
+"""Settings › Accessibility: seeing, hearing, speaking, reading. Also the push-to-talk
+style rows on the Voice page and Risky Commands on the Commands page (saved with these
+settings, where they started).
 
 Built by the Settings dialog (`build`), written back by `apply` into the new config.
 """
@@ -7,8 +8,8 @@ Built by the Settings dialog (`build`), written back by `apply` into the new con
 from __future__ import annotations
 
 from PySide6.QtWidgets import (
-    QCheckBox,
     QComboBox,
+    QLineEdit,
     QListWidget,
     QListWidgetItem,
     QPushButton,
@@ -17,7 +18,7 @@ from PySide6.QtWidgets import (
 
 from dudecmd import system
 from dudecmd.ui import access
-from dudecmd.ui.widgets.common import label, row
+from dudecmd.ui.widgets.common import label
 
 TALK_MODES = {
     "hold": "Hold the key while you talk",
@@ -60,96 +61,50 @@ class AccessPage:
         self.restart_now = False
 
     def build(self) -> QWidget:
-        from dudecmd.ui.settings import card, form_layout, page
+        from dudecmd.ui.settings import NUMBER_W, page
+        from dudecmd.ui.widgets.settings_rows import LinkButton, Switch
 
         d = self.dlg
         a = {**_defaults(), **(d.cfg.get("access") or {})}
-        self._start = dict(a)
-        w, lay = page(
-            "Accessibility",
-            "Turn on whatever makes Void Command easier for you to talk to, see, hear and use. "
-            "None of it changes how commands reach the game.",
-        )
-
-        # -- Speaking --
-        box, bl = card("Speaking")
-        bl.addWidget(
-            label(
-                "“Press once to talk” and “Stop listening after silence” are with your "
-                "push-to-talk key on the Dictation page.",
-                "muted",
-                wrap=True,
-            )
-        )
-        self.patient = QCheckBox("Patient listening")
-        self.patient.setChecked(bool(a["patient"]))
-        self.patient.setToolTip(
-            "Waits a little longer for you to finish, keeps listening a moment after you "
-            "let go, and accepts a looser match."
-        )
-        self.stutter = QCheckBox("Ignore repeated words and false starts")
-        self.stutter.setChecked(bool(a["stutter"]))
-        self.stutter.setToolTip(
-            "“Gear, gear down” or “la- landing gear” still count as the phrase."
-        )
-        bl.addWidget(self.patient)
-        bl.addWidget(self.stutter)
-        bl.addWidget(
-            label(
-                "Patient listening helps if you speak slowly or pause mid-phrase, but it makes a"
-                " wrong command a bit more likely, so consider turning on Risky Commands in "
-                "Preferences.",
-                "muted",
-                wrap=True,
-            )
-        )
-        lay.addWidget(box)
-
-        # -- Voice control --
-        box, bl = card(
-            "Voice Control",
-            "Switch pages, open Settings or bring the window to the front by voice.",
-        )
-        self.voice_control = QCheckBox("Control Void Command by voice")
-        self.voice_control.setChecked(bool(a["voice_control"]))
-        bl.addWidget(self.voice_control)
-        bl.addWidget(
-            label(
-                "“repeat that” or “do that again” · “mute voice commands” · “open commands”, "
-                "“open sequences”, “open diagnostics”, “open settings” · “show void command”",
-                "muted",
-                wrap=True,
-            )
-        )
-        bl.addWidget(
-            label(
-                "Commands set to keep holding let go when you say “release” or “let go”, with or"
-                " without this switch.",
-                "muted",
-                wrap=True,
-            )
-        )
-        lay.addWidget(box)
+        if not hasattr(self, "_start"):
+            self._start = dict(a)
+        w, lay = page("Accessibility", "Make Void Command easier to see, hear, speak to and use.")
 
         # -- Seeing --
-        box, bl = card("Seeing")
-        form = form_layout()
+        g = d._group(lay, "Seeing")
         self.scale = QComboBox()
         for s in access.SCALES:
             self.scale.addItem(f"{s}%", s)
         self.scale.setCurrentIndex(max(0, self.scale.findData(int(a["scale"]))))
-        form.addRow("Interface scale", self.scale)
+        self.restart_btn = LinkButton(
+            "Restart Now", "Saves your settings and restarts Void Command"
+        )
+        self.restart_btn.clicked.connect(self._restart)
+        self.scale_row = g.row(
+            "Interface scale", "", self.restart_btn, _w(self.scale, NUMBER_W), keywords="zoom"
+        )
+        self.restart_note = self.scale_row.hint_label
         self.text_size = _combo(TEXT_SIZES, a["text_size"])
-        form.addRow("Text size", self.text_size)
+        g.row("Text size", "", _w(self.text_size, NUMBER_W), keywords="font bigger")
         self.high_contrast = _combo(AUTO_MODES, _auto_value(a["high_contrast"]))
         self.high_contrast.setToolTip("Black and white with bright, clear colours.")
-        form.addRow("High contrast", self.high_contrast)
+        g.row("High contrast", "", _w(self.high_contrast, 160))
         self.reduce_motion = _combo(AUTO_MODES, _auto_value(a["reduce_motion"]))
         self.reduce_motion.setToolTip("No spinning splash, no pulsing or fading overlay.")
-        form.addRow("Reduce motion", self.reduce_motion)
-        bl.addLayout(form)
+        g.row("Reduce motion", "", _w(self.reduce_motion, 160), keywords="animation")
+        self.big_targets = Switch("Bigger buttons", bool(a["big_targets"]))
+        g.row("Bigger buttons", "And bigger tick boxes.", self.big_targets)
+        self.focus_outline = Switch("Bold focus outline", bool(a["focus_outline"]))
+        g.row("Bold focus outline", "On whatever has keyboard focus.", self.focus_outline)
+        self.symbols = Switch("Status symbols", bool(a["status_symbols"]))
+        g.row(
+            "Status symbols",
+            "✓ ⚠ ✕ beside colours, so you don't need to tell green from red.",
+            self.symbols,
+            keywords="colour blind color",
+        )
         if not system.IS_WINDOWS:
-            bl.addWidget(
+            g.note(
                 label(
                     "⚠ On Linux, Match My Desktop only reads GNOME's settings. On other "
                     "desktops it may not follow yours; pick On or Off instead.",
@@ -157,134 +112,167 @@ class AccessPage:
                     wrap=True,
                 )
             )
-        self.big_targets = QCheckBox("Bigger buttons and tick boxes")
-        self.big_targets.setChecked(bool(a["big_targets"]))
-        self.focus_outline = QCheckBox("Bold outline on whatever has keyboard focus")
-        self.focus_outline.setChecked(bool(a["focus_outline"]))
-        self.symbols = QCheckBox("Show symbols with colours (✓ ⚠ ✕)")
-        self.symbols.setChecked(bool(a["status_symbols"]))
-        self.symbols.setToolTip(
-            "Adds a symbol wherever colour shows a result, so you don't need to tell "
-            "green from red."
-        )
-        for cb in (self.big_targets, self.focus_outline, self.symbols):
-            bl.addWidget(cb)
-        self.restart_note = label("", "muted", wrap=True)
-        self.restart_btn = QPushButton("Restart Now")
-        self.restart_btn.setToolTip("Saves your settings and restarts Void Command")
-        self.restart_btn.clicked.connect(self._restart)
-        bl.addLayout(row(self.restart_note, self.restart_btn, spacing=8))
         self.scale.currentIndexChanged.connect(self._scale_changed)
         self._scale_changed()
-        lay.addWidget(box)
 
         # -- Hearing --
-        box, bl = card("Hearing")
-        self.visual_only = QCheckBox("Visual only: no sounds, show everything on screen")
-        self.visual_only.setChecked(bool(a["visual_only"]))
+        g = d._group(lay, "Hearing")
+        self.visual_only = Switch("Visual only", bool(a["visual_only"]))
         self.visual_only.setToolTip(
             "Mutes the voice and turns the overlay and captions on, so every reply is "
             "something you can see."
         )
-        self.captions = QCheckBox("Captions: write out what the voice says on the overlay")
-        self.captions.setChecked(bool(a["captions"]))
-        bl.addWidget(self.visual_only)
-        bl.addWidget(self.captions)
-        bl.addWidget(
-            label(
-                "You can also give “didn't catch that” its own volume in Vocal Feedback.",
-                "muted",
-                wrap=True,
-            )
-        )
-        lay.addWidget(box)
+        g.row("Visual only", "No sounds. Everything shows on screen.", self.visual_only,
+              keywords="deaf")  # fmt: skip
+        self.captions = Switch("Captions", bool(a["captions"]))
+        g.row("Captions", "Replies written on the overlay.", self.captions, keywords="subtitles")
 
-        # -- Reading and navigating --
-        box, bl = card("Reading and Getting Around")
-        self.simple = QCheckBox("Simple mode: hide timing and advanced options")
-        self.simple.setChecked(bool(a["simple_mode"]))
+        # -- Speaking --
+        g = d._group(lay, "Speaking")
+        self.patient = Switch("Patient listening", bool(a["patient"]))
+        self.patient.setToolTip(
+            "Waits a little longer for you to finish, keeps listening a moment after you let "
+            "go, and accepts a looser match. A wrong command gets a bit more likely, so "
+            "consider confirming risky commands."
+        )
+        g.row("Patient listening", "Waits longer, forgives more.", self.patient)
+        self.stutter = Switch("Ignore repeats and false starts", bool(a["stutter"]))
+        g.row(
+            "Ignore repeats and false starts",
+            "“Gear, gear down” still counts.",
+            self.stutter,
+            keywords="stutter repeated words",
+        )
+        self.voice_control = Switch("Voice control", bool(a["voice_control"]))
+        self.voice_control.setToolTip(
+            "“repeat that” or “do that again” · “mute voice commands” · “open commands”, "
+            "“open sequences”, “open diagnostics”, “open settings” · “show void command”"
+        )
+        g.row(
+            "Voice control",
+            "“Open settings”, “repeat that”, “mute voice commands”.",
+            self.voice_control,
+            keywords="release let go",
+        )
+
+        # -- Reading --
+        g = d._group(lay, "Reading")
+        self.simple = Switch("Simple mode", bool(a["simple_mode"]))
         self.simple.setToolTip(
             "Hides the mapping picker, key choice and hold and wait times. Everything keeps "
             "working with your defaults."
         )
-        bl.addWidget(self.simple)
-        form = form_layout()
+        g.row("Simple mode", "Hides timing and advanced options.", self.simple)
         self.tip_delay = _combo(TOOLTIP_DELAYS, a["tooltip_delay"])
-        form.addRow("Tooltips appear", self.tip_delay)
-        bl.addLayout(form)
-        self.tips_stay = QCheckBox("Keep tooltips open until the mouse moves away")
-        self.tips_stay.setChecked(bool(a["tooltips_stay"]))
-        bl.addWidget(self.tips_stay)
-        bl.addWidget(
-            label(
-                "Keyboard: Ctrl+1, 2 and 3 open Commands, Sequences and Diagnostics, Ctrl+4 "
-                "opens Settings, and Ctrl+K searches everything. Alt+Up and Alt+Down move a "
-                "sequence step, and Alt+Left and Alt+Right move a filter chip. Screen readers "
-                "like Narrator and NVDA can read every button.",
-                "muted",
-                wrap=True,
-            )
+        g.row("Tooltips appear", "", _w(self.tip_delay, NUMBER_W))
+        self.tips_stay = Switch("Keep tooltips open", bool(a["tooltips_stay"]))
+        g.row("Keep tooltips open", "Until the mouse moves away.", self.tips_stay)
+        g.row(
+            "Keyboard shortcuts",
+            "Ctrl+1, 2 and 3 open the pages, Ctrl+4 opens Settings, Ctrl+K searches everything.",
+            keywords="screen reader narrator nvda keyboard",
         )
-        lay.addWidget(box)
         lay.addStretch(1)
         return w
 
     # -- helpers --
-    def talk_form(self):
-        """Settings › Dictation › Push-to-Talk: hold or press once, and stop after
-        silence. Saved with the accessibility settings ("access"), where they started."""
-        from dudecmd.ui.settings import form_layout
+    def talk_rows(self) -> list:
+        """Settings › Voice › Push-to-Talk: hold or press once, and stop after silence.
+        Saved with the accessibility settings ("access"), where they started."""
+        from dudecmd.ui.widgets.settings_rows import SettingRow
 
         a = {**_defaults(), **(self.dlg.cfg.get("access") or {})}
-        form = form_layout()
         self.talk_mode = _combo(TALK_MODES, a["talk_mode"])
         self.talk_mode.setToolTip(
             "Press once to start talking and again when you're done, instead of holding "
             "the key the whole time."
         )
-        form.addRow("How to talk", self.talk_mode)
         self.auto_stop = _combo(AUTO_STOP, float(a["auto_stop_s"] or 0.0))
         self.auto_stop.setToolTip(
             "Stops listening on its own once you've gone quiet, so you don't have to let "
             "go or press again."
         )
-        form.addRow("Stop listening", self.auto_stop)
-        return form
+        return [
+            SettingRow("Push-to-talk style", "", self.talk_mode, keywords="toggle press once"),
+            SettingRow("Stop on silence", "", _w(self.auto_stop, 160), keywords="auto stop"),
+        ]
 
-    def risky_card(self) -> QWidget:
-        """Settings › Preferences › Risky Commands. Saved with the accessibility settings
-        ("access"), because it started out there."""
-        from dudecmd.ui.settings import card
+    def risky_rows(self, g) -> None:
+        """Settings › Commands: confirm risky commands, and the phrase that confirms them.
+        Saved with the accessibility settings ("access"), because they started out there."""
+        from dudecmd.ui.widgets.settings_rows import LinkButton, Switch
 
         a = {**_defaults(), **(self.dlg.cfg.get("access") or {})}
-        box, bl = card(
-            "Risky Commands",
-            "These wait for you to say “confirm” before they run, so a misheard command "
-            "can't set them off.",
-        )
-        self.confirm = QCheckBox("Confirm risky commands")
-        self.confirm.setChecked(bool(a["confirm_risky"]))
+        self.confirm = Switch("Confirm risky commands", bool(a["confirm_risky"]))
         self.confirm.setToolTip(
-            "These wait for you to say “confirm” within 10 seconds. Anything else cancels."
+            "A misheard command can't set them off: they wait 10 seconds for the "
+            "confirmation phrase, and anything else cancels."
         )
-        bl.addWidget(self.confirm)
+        edit = LinkButton("Edit…", "Pick the commands that need confirming")
+        edit.clicked.connect(lambda: self.dlg.open_sub("Risky Commands"))
+        self.risky_row = g.row(
+            "Confirm risky commands",
+            "",
+            edit,
+            self.confirm,
+            keywords="self destruct eject confirmation",
+        )
+        self.confirm_phrase = QLineEdit(str(a.get("confirm_phrase") or "confirm"))
+        self.confirm_phrase.setPlaceholderText("confirm")
+        self.confirm_phrase.setMaxLength(40)
+        self.confirm_phrase.setFixedWidth(160)
+        self.phrase_row = g.row(
+            "Confirmation phrase",
+            "Say it within 10 seconds. Anything else cancels.",
+            self.confirm_phrase,
+            keywords="confirm code",
+        )
+        self.confirm_phrase.textChanged.connect(lambda _t: self._risky_hint())
+        self.confirm.toggled.connect(lambda _on: self._risky_hint())
         self.confirm_list = QListWidget()
         self.confirm_list.setObjectName("keyList")
-        self.confirm_list.setMaximumHeight(120)
+        self.confirm_list.setMinimumHeight(160)
         for aid in a["confirm_actions"]:
             self._add_confirm(aid)
-        bl.addWidget(self.confirm_list)
+        self._risky_hint()
+
+    def risky_page(self):
+        """Settings › Commands › Risky Commands: which commands wait for the phrase."""
+        from dudecmd.ui.settings import page, side_buttons
+
+        w, lay = page(
+            "Risky Commands",
+            "These won't run until you say the confirmation phrase, so a misheard command "
+            "can't set them off.",
+            back=("Commands", lambda: self.dlg.nav_to("Commands")),
+        )
         add = QPushButton("Add…")
         add.clicked.connect(self._pick_confirm)
         rm = QPushButton("Remove")
-        rm.clicked.connect(
-            lambda: [
-                self.confirm_list.takeItem(self.confirm_list.row(it))
-                for it in self.confirm_list.selectedItems()
-            ]
-        )
-        bl.addLayout(row(add, rm, spacing=8))
-        return box
+        rm.clicked.connect(self._remove_confirm)
+        holder = QWidget()
+        holder.setLayout(side_buttons(self.confirm_list, add, rm))
+        lay.addWidget(holder)
+        lay.addStretch(1)
+        return w, lay
+
+    def phrase(self) -> str:
+        return " ".join(self.confirm_phrase.text().lower().split()) or "confirm"
+
+    def _risky_hint(self) -> None:
+        names = [self.confirm_list.item(i).text() for i in range(self.confirm_list.count())]
+        shown = ", ".join(names[:2]) + (f" and {len(names) - 2} more" if len(names) > 2 else "")
+        if not names:
+            text = "None picked yet. Click Edit… to pick some."
+        else:
+            text = f"Won't run until you say “{self.phrase()}”: {shown}."
+        self.risky_row.set_hint(text)
+        self.phrase_row.setEnabled(self.confirm.isChecked())
+
+    def _remove_confirm(self) -> None:
+        for it in self.confirm_list.selectedItems():
+            self.confirm_list.takeItem(self.confirm_list.row(it))
+        self._risky_hint()
 
     def _add_confirm(self, aid: str) -> None:
         for i in range(self.confirm_list.count()):
@@ -303,21 +291,19 @@ class AccessPage:
             self.dlg.service,
             self.dlg,
             title="Commands to Confirm",
-            subtitle="Pick actions that should wait for you to say “confirm” before they run.",
+            subtitle="Pick actions that should wait for your confirmation phrase before they run.",
             mark_added=False,
         )
         if dlg.exec() == ActionPicker.DialogCode.Accepted:
             for aid in dlg.chosen():
                 self._add_confirm(aid)
             self.confirm.setChecked(True)
+            self._risky_hint()
 
     def _scale_changed(self, *_args) -> None:
         changed = self.scale.currentData() != int(self._start["scale"])
-        self.restart_note.setText(
-            "Interface scale takes effect after a restart." if changed else ""
-        )
+        self.scale_row.set_hint("Takes effect after a restart." if changed else "")
         self.restart_btn.setVisible(changed)
-        self.restart_note.setVisible(changed)
 
     def _restart(self) -> None:
         self.restart_now = True
@@ -333,6 +319,7 @@ class AccessPage:
                 "stutter": self.stutter.isChecked(),
                 "voice_control": self.voice_control.isChecked(),
                 "confirm_risky": self.confirm.isChecked(),
+                "confirm_phrase": self.phrase(),
                 "confirm_actions": [
                     self.confirm_list.item(i).data(ID_ROLE)
                     for i in range(self.confirm_list.count())
@@ -351,6 +338,11 @@ class AccessPage:
                 "tooltips_stay": self.tips_stay.isChecked(),
             }
         )
+
+
+def _w(widget, px: int):
+    widget.setFixedWidth(px)
+    return widget
 
 
 def _defaults() -> dict:

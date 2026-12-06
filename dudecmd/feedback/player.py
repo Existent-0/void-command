@@ -134,7 +134,7 @@ class FeedbackPlayer:
         s = self.settings
         if s.pack is None:
             return None
-        # One switch per reply in Settings › Vocal Feedback › When to Speak.
+        # One switch per reply in Settings › Sound › When to Speak.
         switch = {
             CONFIRMED: s.confirmed_on,
             ABORTED: s.aborted_on,

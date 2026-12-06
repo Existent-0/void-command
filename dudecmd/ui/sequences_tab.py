@@ -236,7 +236,7 @@ class SequenceEditor(FitScroll):
         self.phrases.setObjectName("phraseList")
         empty_hint(
             self.phrases,
-            "No current commands. Type a command below, then say it to run the Sequence.",
+            "No current commands. Type a command below, then say it to run the sequence.",
         )
         from dudecmd.ui.widgets import phrase_modes
 

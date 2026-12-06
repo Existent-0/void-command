@@ -318,7 +318,7 @@ class VoicePage(_Page):
         b2.clicked.connect(lambda: self.service.feedback.test(REPEAT))
         self.lay.addLayout(row(b1, b2))
         self.lay.addWidget(
-            label("You can change the voice any time in Settings › Vocal Feedback.", "muted")
+            label("You can change the voice any time in Settings › Sound.", "muted")
         )
         self.lay.addStretch(1)
 

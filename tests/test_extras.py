@@ -132,7 +132,7 @@ def test_quick_search_finds_actions_phrases_sequences_and_settings(service):  # 
     hits = search(service, "drop gear")
     assert hits[0].kind == "action" and hits[0].target == GEAR
     assert search(service, "attack")[0].kind == "sequence"
-    assert any(h.kind == "settings" and h.target == "Keybinds" for h in search(service, "mute"))
+    assert any(h.kind == "settings" and h.target == "General" for h in search(service, "mute"))
 
 
 def test_tour_walks_every_stop_and_remembers(service, qapp):  # noqa: F811
@@ -164,7 +164,7 @@ def test_tour_walks_every_stop_and_remembers(service, qapp):  # noqa: F811
             assert len(t.holes) == 2
         else:
             assert t.dialog is None and t.host is w
-    assert {"Dictation", "Vocal Feedback", "Overlay"} <= {s.settings for s in STOPS}
+    assert {"Voice", "Sound", "Overlay"} <= {s.settings for s in STOPS}
     t.go(STOPS.index(next(s for s in STOPS if s.settings)))
     assert t.dialog is not None
     t.go(len(STOPS))  # finishing from inside Settings closes it again

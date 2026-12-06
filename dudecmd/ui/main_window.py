@@ -638,7 +638,7 @@ class MainWindow(QMainWindow):
             if not ptt["triggers"] and not ptt.get("open_mic"):
                 self._message(
                     "No push-to-talk key is set, so voice commands can't start. "
-                    "Add one in Settings › Dictation."
+                    "Add one in Settings › Voice."
                 )
             elif old_mode != talk_mode(self.service.config):
                 self._message(f"You're now using {TALK_MODES[talk_mode(self.service.config)]}.")
@@ -671,7 +671,7 @@ class MainWindow(QMainWindow):
         self._message(text)
 
     def app_command(self, name: str) -> None:
-        """A spoken app command (Settings › Accessibility › Control Void Command by Voice)."""
+        """A spoken app command (Settings › Accessibility › Voice control)."""
         if name == "mute":
             self.set_muted(True)
         elif name == "show":

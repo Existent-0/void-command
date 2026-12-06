@@ -707,17 +707,9 @@ def test_settings_pages_and_random_samples(service, qapp, monkeypatch):
 
     d = SettingsDialog(service)
     names = [d.nav.item(i).text() for i in range(d.nav.count())]
-    assert names == [
-        "General",
-        "Dictation",
-        "Audio",
-        "Keybinds",
-        "Preferences",
-        "Game",
-        "Vocal Feedback",
-        "Overlay",
-        "Accessibility",
-    ]
+    assert names == ["General", "Voice", "Sound", "Commands", "Overlay", "Accessibility"]
+    # Older page names still open the page that has those settings now.
+    assert d.pages["Dictation"] == d.pages["Voice"] and d.pages["Keybinds"] == 0
     assert d.nav.currentRow() == 0
     played = []
     monkeypatch.setattr(FeedbackPlayer, "play_file", lambda self, path: played.append(path))
@@ -932,37 +924,30 @@ def test_referral_and_donate_in_the_corner(service, qapp, monkeypatch):
     w.close()
 
 
-def test_settings_nav_lists_and_jumps_to_sections(service, qapp):
+def test_settings_search_finds_a_setting_and_shows_it(service, qapp):
     from dudecmd.ui.settings import SettingsDialog
 
     d = SettingsDialog(service)
-    d.nav.slide_ms = 0  # the slide itself has its own test
-    d.resize(920, 560)
+    d.resize(880, 560)
     d.show()
-    d.ensure_all()  # the rest of the pages build just after the window opens
     qapp.processEvents()
-    row = d.pages["Accessibility"]
-    assert d.nav.sections(row)[0] == "Speaking" and "Seeing" in d.nav.sections(row)
-    d.nav.setCurrentRow(row)
+    d.search.setText("tap length")
+    assert d.stack.currentWidget() is d.results_page and d.results.count() == 1
+    item = d.results.item(0)
+    assert item.text().startswith("Tap length") and "Commands" in item.text()
+    d.results.itemClicked.emit(item)
     qapp.processEvents()
-    # Showing a page doesn't open its sections; only the arrow does.
-    assert not d.nav.item(row).isExpanded() and not d.nav.item(0).isExpanded()
-    assert d.nav.currentRow() == row and d.stack.currentIndex() == row
-    d.nav.toggle(row)
-    qapp.processEvents()
-    assert d.nav.item(row).isExpanded()
-    # Picking a section scrolls the page to it, and keeps the page selected.
-    area = d.stack.widget(row)
-    bar = area.verticalScrollBar()
-    assert bar.value() == 0
-    d.nav.jump(row, 2)
-    qapp.processEvents()
-    qapp.processEvents()
-    assert bar.value() > 0 and d.nav.currentRow() == row
-    # Scrolling by hand lights up the section in view; back at the top, the page itself.
-    bar.setValue(0)
-    qapp.processEvents()
-    assert d.nav.currentItem() is d.nav.item(row)
+    assert d.nav.currentRow() == d.pages["Commands"] and not d.search.text()
+    row = item.data(0x0100)
+    assert row.property("found") is True  # lit up for a moment
+    # Settings on their own page (›) are found too, and open that page.
+    d.search.setText("hold time")
+    hit = next(d.results.item(i) for i in range(d.results.count()))
+    assert "Default Timings" in hit.text()
+    d.results.itemClicked.emit(hit)
+    assert d.stack.currentWidget() is d.subs["Default Timings"]
+    d.search.setText("zzzz")
+    assert d.results.count() == 0 and "Nothing matches" in d.results_count.text()
     d.reject()
 
 
@@ -982,106 +967,13 @@ def test_settings_opens_with_one_page_and_builds_the_rest(service, qapp):
     assert d.stack.currentIndex() == d.pages["Overlay"]
     d.show()
     _wait(qapp, 600)  # the rest arrive one at a time once the window is up
-    assert len(d._built) == len(d.pages)
-    assert "Push-to-Talk Override" in d.nav.sections(d.pages["Dictation"])
+    assert len(d._built) == 6
     # A setting on a page that isn't built yet is still there when you ask for it.
     e = SettingsDialog(service, None, "General")
     assert e.tap.value() == service.config["behavior"]["tap_ms"]
     assert e.result_config()["behavior"]["tap_ms"] == e.tap.value()
     d.reject()
     e.reject()
-
-
-def test_a_quick_second_click_closes_sections_straight_away(service, qapp):
-    from PySide6.QtCore import QEvent, QPointF, Qt
-    from PySide6.QtGui import QMouseEvent
-    from PySide6.QtWidgets import QApplication
-
-    from dudecmd.ui.settings import SettingsDialog
-
-    service.config["access"]["reduce_motion"] = "off"
-    d = SettingsDialog(service)
-    d.resize(920, 560)
-    d.show()
-    qapp.processEvents()
-    nav, row = d.nav, d.pages["Keybinds"]
-    _wait(qapp, nav.slide_ms + 100)
-    assert not nav.is_open(row)  # not the page on show
-    rect = nav.visualItemRect(nav.item(row))
-    at = QPointF(nav.viewport().width() - 8, rect.center().y())
-
-    def click(kind):
-        e = QMouseEvent(
-            kind,
-            at,
-            at,
-            Qt.MouseButton.LeftButton,
-            Qt.MouseButton.LeftButton,
-            Qt.KeyboardModifier.NoModifier,
-        )
-        QApplication.sendEvent(nav.viewport(), e)
-
-    click(QEvent.Type.MouseButtonPress)  # open...
-    _wait(qapp, 40)
-    assert row in nav._turn
-    click(QEvent.Type.MouseButtonDblClick)  # ...and straight away closed again, mid-slide
-    _wait(qapp, nav.slide_ms + 100)
-    assert not nav.is_open(row)
-    # Clicking a page's name, even the page you're on, never opens its sections.
-    at = QPointF(30, nav.visualItemRect(nav.item(row)).center().y())
-    for _ in range(2):
-        click(QEvent.Type.MouseButtonPress)
-        _wait(qapp, nav.slide_ms + 100)
-        assert nav.currentRow() == row and not nav.is_open(row)
-    d.reject()
-
-
-def test_settings_sections_slide_and_can_stay_closed(service, qapp):
-    from dudecmd.ui.settings import SettingsDialog
-
-    service.config["access"]["reduce_motion"] = "off"
-    d = SettingsDialog(service)
-    d.resize(920, 560)
-    d.show()
-    d.ensure_all()
-    qapp.processEvents()
-    nav, listening = d.nav, d.pages["Dictation"]
-    assert nav.slide_ms > 0 and not nav.is_open(0)
-    nav.toggle(0)
-    _wait(qapp, nav.slide_ms + 150)
-    # The arrow slides a page's sections open; others that are open stay open.
-    nav.setCurrentRow(listening)
-    nav.toggle(listening)
-    _wait(qapp, nav.slide_ms // 2)
-    assert 0 < nav.openness(listening) < 1 and nav.openness(0) == 1
-    half = nav.visualItemRect(nav.item(listening).child(0)).height()
-    _wait(qapp, nav.slide_ms + 150)
-    full = nav.visualItemRect(nav.item(listening).child(0)).height()
-    assert 0 < half < full
-    assert nav.is_open(listening) and nav.is_open(0)
-    # Closed by hand (the arrow), a page stays closed, even when you go back to it.
-    nav.toggle(0)
-    _wait(qapp, nav.slide_ms + 150)
-    assert not nav.is_open(0)
-    nav.setCurrentRow(0)
-    _wait(qapp, nav.slide_ms + 150)
-    assert not nav.is_open(0) and nav.is_open(listening)
-    nav.toggle(0)
-    _wait(qapp, nav.slide_ms + 150)
-    assert nav.is_open(0)
-    d.reject()
-
-
-def test_reduce_motion_opens_sections_at_once(service, qapp):
-    from dudecmd.ui.settings import SettingsDialog
-
-    service.config["access"]["reduce_motion"] = "on"
-    d = SettingsDialog(service)
-    d.show()
-    d.nav.setCurrentRow(d.pages["Dictation"])
-    d.nav.toggle(d.pages["Dictation"])
-    assert d.nav.slide_ms == 0 and d.nav.item(d.pages["Dictation"]).isExpanded()
-    d.reject()
 
 
 def test_page_scroll_never_changes_a_box_under_the_mouse(service, qapp):
@@ -1266,19 +1158,14 @@ def test_empty_list_hint_wraps_inside_its_box(qapp):
     lst.close()
 
 
-def test_voice_abort_switch_sits_under_push_to_talk(service, qapp):
-    from PySide6.QtWidgets import QFrame
-
+def test_voice_abort_has_its_own_group(service, qapp):
     from dudecmd.ui.settings import SettingsDialog
 
     d = SettingsDialog(service)
     d.ensure_all()
     assert d.voice_abort.isChecked()  # on to start with
-    # On the Dictation page, the card right after Push-to-Talk.
-    page = d.ptt_card.parentWidget()
-    cards = [w for w in page.findChildren(QFrame) if w.objectName() == "card"]
-    cards.sort(key=lambda w: w.y())
-    assert d.voice_abort.parentWidget() is cards[cards.index(d.ptt_card) + 1]
+    groups = [r.group.title for r, _w in d._rows["Voice"] if r.name in ("Voice abort",)]
+    assert groups == ["Voice Abort"]
     assert d.abort_phrases.text() == "cancel, abort, abort sequence"
     d.abort_phrases.setText("belay that,  scrub , Scrub")
     d.voice_abort.setChecked(False)

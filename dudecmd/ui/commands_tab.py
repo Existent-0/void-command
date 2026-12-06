@@ -1228,7 +1228,7 @@ class CommandsTab(QWidget):
         self.count_label.setText(f"{shown} of {total}")
         if not self.service.index.actions:
             msg = (
-                "Your keybinds haven't been loaded yet. Open Settings › Game and add "
+                "Your keybinds haven't been loaded yet. Open Settings › General and add "
                 "your Star Citizen LIVE folder (…\\StarCitizen\\LIVE, the one with Data.p4k)."
             )
         elif self.service.commands.mode == SPECIFIC and total == 0:
@@ -1311,7 +1311,7 @@ class CommandsTab(QWidget):
 
     def add_commands(self) -> None:
         if not self.service.index.actions:
-            self.empty.setText("Load your keybinds first in Settings › Game.")
+            self.empty.setText("Load your keybinds first in Settings › General.")
             return
         dlg = ActionPicker(self.service, self, view=self.view)
         if dlg.exec() != QDialog.DialogCode.Accepted:

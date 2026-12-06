@@ -137,55 +137,75 @@ def test_coach_tips_close_from_a_corner_menu(service, qapp):  # noqa: F811
     assert service.config["ui"]["coach_dismissed"]
 
 
-def test_preferences_and_keybinds_layout(service, qapp):  # noqa: F811
-    from PySide6.QtWidgets import QLabel
-
+def test_settings_pages_hold_the_right_settings(service, qapp):  # noqa: F811
     from dudecmd.ui.settings import SettingsDialog
+    from dudecmd.ui.widgets.settings_rows import Switch
 
-    d = SettingsDialog(service, None, "Preferences")
-    assert not hasattr(d, "pref_device")  # keyboard is always preferred; no setting
-    assert d.pref_hold.specialValueText().startswith("Default game time (")
+    d = SettingsDialog(service, None, "Preferences")  # an old name: now Commands
+    assert d.stack.currentIndex() == d.pages["Commands"]
+    assert not hasattr(d, "prefer_device")  # keyboard is always preferred; no setting
+    assert d.pref_hold.specialValueText().startswith("Game time (")
     assert d.pref_hold.specialValueText().endswith(" ms)")
-    texts = [w.text() for w in d.findChildren(QLabel)]
-    assert any("sub-optimal performance" in t for t in texts)
-    cards = [w.text() for w in d.findChildren(QLabel) if w.objectName() == "cardTitle"]
-    assert "User Settings" not in cards  # no card by that name
+    d.ensure_all()
 
-    # Push-to-Talk and Open Mic share the Dictation page; hotkeys stay on Keybinds; how
-    # keys are pressed and Risky Commands are Preferences.
-    def cards(page):
-        return [w.text() for w in d.stack.widget(d.pages[page]).findChildren(QLabel)]
+    def names(page):
+        return {r.name for r, _w in d._rows[page]}
 
-    assert {"Push-to-Talk", "Open Mic", "Speech Recognition"} <= set(cards("Dictation"))
-    assert {"Microphone", "Play through"} <= set(cards("Audio"))
-    assert "Microphone" not in cards("Dictation") and "Play through" not in cards("Vocal Feedback")
-    # Push-to-talk is on Keybinds too, always the same keys (and no Discord tip there).
-    assert {"Abort Sequence", "Push-to-Talk"} <= set(cards("Keybinds"))
-    assert "Using Discord with Friends?" not in cards("Keybinds")
-    d.kb_triggers.add_text("f9")
-    assert d.triggers.texts() == d.kb_triggers.texts() and "f9" in d.triggers.texts()
+    def groups(page):
+        return {r.group.title for r, _w in d._rows[page]}
+
+    assert {"Push-to-Talk", "Open Mic", "Recognition", "Voice Abort"} <= groups("Voice")
+    assert {"Microphone", "Audio Output", "Reply voice", "Miss volume"} <= names("Sound")
+    assert {"Abort keys", "Mute key", "Arrange overlay key", "Game folders"} <= names("General")
+    assert {
+        "Only execute commands while game is in focus",
+        "Allow overlapping commands",
+        "Chain commands",
+        "Confirm risky commands",
+        "Confirmation phrase",
+        "Hold time",
+    } <= names("Commands")
+    assert groups("Overlay") == {"General", "Appearance", "Sequence Messages"}
+    assert "Confirm risky commands" not in names("Accessibility")
+    # Push-to-talk keys are only on the Voice page now.
+    assert "Push-to-talk keys" in names("Voice") and "Push-to-talk keys" not in names("General")
     d.triggers.set_texts(["f10"])
-    assert d.kb_triggers.texts() == ["f10"] == d.result_config()["push_to_talk"]["triggers"]
-    assert {"Key Presses", "Risky Commands"} <= set(cards("Preferences"))
-    assert "Risky Commands" not in cards("Accessibility")
-    # Each "When to Speak" reply has its own switch.
+    assert d.result_config()["push_to_talk"]["triggers"] == ["f10"]
+    # On/off settings are switches that still read like tick boxes.
+    assert isinstance(d.concurrent, Switch) and isinstance(d.aborted_on, Switch)
     d.aborted_on.setChecked(False)
     d.unavailable_on.setChecked(False)
     fb = d.result_config()["feedback"]
     assert fb["confirmed_on"] and fb["repeat_on"]
     assert not fb["aborted_on"] and not fb["unavailable_on"]
-    # The Listen buttons live in the Voice card; there's no separate samples card.
-    assert "Hear Samples" not in texts
+    # Hints say what the user asked for.
+    hints = {r.name: r.hint() for r, _w in d._rows["Commands"]}
+    assert (
+        hints["Allow overlapping commands"] == "Execute additional commands while a sequence runs"
+    )
+    assert hints["Chain commands"] == "Gear down <b>and</b> lights on."
+    d.combine_word.setText("then")
+    assert "<b>then</b>" in d.chain_row.hint()
     assert d.result_config()["preferences"]["prefer_device"] == "keyboard"
-    # Reset to Defaults puts the times back (applied with OK, like everything else).
-    from dudecmd.store.config import DEFAULTS
 
+
+def test_reset_this_page_puts_only_that_page_back(service, qapp):  # noqa: F811
+    from dudecmd.store.config import DEFAULTS
+    from dudecmd.ui.settings import SettingsDialog
+
+    d = SettingsDialog(service, None, "Commands")
     d.pref_wait.setValue(4000)
     d.tap.setValue(120)
-    d.reset_preferences()
+    d.concurrent.setChecked(False)
+    d.ov_size.setValue(30)  # another page: left alone
+    d.reset_page()
     c = d.result_config()
     assert c["preferences"]["wait_ms"] == DEFAULTS["preferences"]["wait_ms"]
     assert c["behavior"]["tap_ms"] == DEFAULTS["behavior"]["tap_ms"]
+    assert c["behavior"]["concurrent"] is True and d.concurrent.isChecked()
+    assert c["overlay"]["font_size"] == 30
+    assert d.stack.currentIndex() == d.pages["Commands"]
+    d.reject()
 
 
 def test_export_button_writes_a_file_that_imports(service, qapp, tmp_path, monkeypatch):  # noqa: F811

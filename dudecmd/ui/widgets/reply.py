@@ -44,7 +44,7 @@ def _packs() -> dict:
 
 
 def main_voice_name(service) -> str | None:
-    """The voice picked in Settings › Vocal Feedback (the one actually playing)."""
+    """The voice picked in Settings › Sound (the one actually playing)."""
     fb = getattr(service, "feedback", None)
     pack = getattr(getattr(fb, "settings", None), "pack", None)
     if pack is not None:
@@ -85,8 +85,8 @@ class ReplyPicker(QWidget):
         top.setSpacing(6)
         self.combo = QComboBox()
         self.combo.setToolTip(
-            "Who answers when this is recognized: your main voice from Settings › Vocal "
-            "Feedback, a different voice just for this one, nothing, or a sound file."
+            "Who answers when this is recognized: your main voice from Settings › Sound, "
+            "a different voice just for this one, nothing, or a sound file."
         )
         self.combo.activated.connect(self._picked)
         # Long names ("Current Main Voice (Vanguard)") don't widen the editor: the box

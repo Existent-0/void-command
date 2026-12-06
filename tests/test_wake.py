@@ -152,7 +152,7 @@ def test_one_saved_wake_phrase_carries_over(tmp_path):
 def test_settings_switch_shows_the_wake_fields(qapp, service):  # noqa: F811
     from dudecmd.ui.settings import SettingsDialog
 
-    d = SettingsDialog(service, None, "Keybinds")
+    d = SettingsDialog(service, None, "Voice")
     d.open_mic.setChecked(True)  # Open Mic: no wake phrase
     assert not d.wake_on.isChecked() and not d.wake.isEnabled()
     d.wake_on.setChecked(True)  # Voice Activated
@@ -228,45 +228,30 @@ def test_talk_triggers_follow_the_mode():
 
 
 def test_talking_page_modes_and_override_key(service, qapp):  # noqa: F811
-    from PySide6.QtWidgets import QLabel
-
     from dudecmd.ui.settings import SettingsDialog
 
     service.config["push_to_talk"]["triggers"] = ["capslock"]
     d = SettingsDialog(service, None, "Dictation")
     d.show()
-    row = d.pages["Dictation"]
-    used = lambda box: box.property("inUse") is not False  # noqa: E731
-    sections = [d.nav.item(row).child(i).text(0) for i in range(d.nav.item(row).childCount())]
+    row = d.pages["Voice"]
     modes = d.mode_cards
-    # Every section is always on the page and in the sidebar; the unused ones are dimmed.
-    assert {"Push-to-Talk", "Always Listening", "Wake Phrase", "Push-to-Talk Override"} <= set(
-        sections
-    )
     assert modes["ptt"].isChecked() and not d.open_mic.isChecked()
-    assert used(d.ptt_card) and not used(d.open_card) and not used(d.wake_card)
-    assert not d.override_card.findChild(QLabel, "cardUnused").isHidden()
-    assert not d.om_change.isEnabled() and d.ptt_card.isVisible() and d.wake_card.isVisible()
-    # Unused cards fold down to their title row, all the same height; Show peeks inside.
-    folded = (d.open_card, d.wake_card, d.override_card)
-    qapp.processEvents()
-    assert all(not box._fold[2].isVisible() for box in folded)
-    assert len({box.sizeHint().height() for box in folded}) == 1
-    assert not d.om_ptt.isVisible()  # Voice Activated's own switch
-    d.wake_card._fold[1].click()
-    assert d.wake_card._fold[2].isVisible() and not d.wake.isEnabled()
+    # A group the mode doesn't use is greyed out, never hidden.
+    assert not d.ptt_group.is_dim() and d.open_group.is_dim()
+    assert d.open_group.isVisible() and not d.om_change.isEnabled()
     modes["open"].click()
     assert d.open_mic.isChecked() and not d.wake_on.isChecked()
-    assert used(d.open_card) and not used(d.ptt_card) and not used(d.wake_card)
+    assert d.ptt_group.is_dim() and not d.open_group.is_dim()
+    assert not d.wake_row.isVisible()  # wake phrases are Voice Activated's
+    # Voice Activated uses both: the wake phrase, and push-to-talk to skip it.
     modes["voice"].click()
     assert d.open_mic.isChecked() and d.wake_on.isChecked()
-    assert used(d.ptt_card) and used(d.open_card) and used(d.wake_card) and used(d.override_card)
-    assert d.override_card.findChild(QLabel, "cardUnused").isHidden() and d.om_change.isEnabled()
-    assert d.om_ptt.isVisible() and d.wake_card._fold[2].isVisible()
-    d.om_ptt.setChecked(False)  # no override: its card folds, with a note saying why
-    assert not used(d.override_card) and "Tick" in d.override_card._fold[0].text()
+    assert not d.ptt_group.is_dim() and not d.open_group.is_dim()
+    assert d.wake_row.isVisible() and d.wake.isEnabled() and d.om_change.isEnabled()
+    d.om_ptt.setChecked(False)  # no skipping: the skip key is greyed out
+    assert not d.override_row.isEnabled()
     d.om_ptt.setChecked(True)
-    assert used(d.override_card)
+    assert d.override_row.isEnabled()
     # The override key is the usual push-to-talk key to start with.
     main = d.triggers.texts()
     assert main and d.om_ptt.isChecked() and d.om_key.text == trigger_label(main[0])

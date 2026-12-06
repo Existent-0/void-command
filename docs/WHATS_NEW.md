@@ -40,7 +40,7 @@ The notes should read like good product documentation: clear, specific, and frie
 - Plain words and full sentences. No hype ("game-changing", "seamless", "powerful"), no filler ("we're excited to"), no emoji.
 - Be exact. Numbers and limits beat adjectives: "up to 30 seconds" rather than "much longer holds".
 - Only claim what's been checked. If something hasn't been tried on real hardware yet, don't say it's tested.
-- Never mention things the app keeps quiet on purpose (such as timing variance in Sequences).
+- Never mention things the app keeps quiet on purpose.
 
 Write the entry while the work is fresh, in the same commit as the feature or at the latest before tagging. A test checks that the version in `dudecmd/__init__.py` has an entry, so a release can't go out without notes.
 

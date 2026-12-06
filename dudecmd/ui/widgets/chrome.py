@@ -5,9 +5,9 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from PySide6.QtCore import QRectF, QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QFontMetrics, QPainter
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QSizePolicy, QWidget
+from PySide6.QtCore import QEasingCurve, QPointF, QRectF, QSize, Qt, QTimer, QVariantAnimation
+from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPen, QPixmap
+from PySide6.QtWidgets import QAbstractButton, QFrame, QHBoxLayout, QLabel, QSizePolicy, QWidget
 
 from dudecmd.ui.widgets import metrics
 from dudecmd.ui.widgets.common import PALETTE, Dot, label
@@ -188,3 +188,128 @@ class LivePill(QFrame):
         s = super().sizeHint()
         fm = QFontMetrics(self.font())
         return QSize(min(s.width(), fm.horizontalAdvance("x") * 90), 32)
+
+
+class NavTray(QFrame):
+    """The page tabs, in one rounded tray. The current page is a raised box behind its
+    word, and picking another page slides the box over to it. The tray paints the box
+    itself, so a slide only repaints the tray."""
+
+    PAD = 4  # tray edge to the tabs
+    SLIDE_MS = 220
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.setObjectName("navTray")
+        self.lay = QHBoxLayout(self)
+        self.lay.setContentsMargins(self.PAD, self.PAD, self.PAD, self.PAD)
+        self.lay.setSpacing(0)
+        self.buttons: list[QAbstractButton] = []
+        self._box = QRectF()  # where the box was last drawn
+        self._anim = QVariantAnimation(self)
+        self._anim.setDuration(self.SLIDE_MS)
+        self._anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._anim.valueChanged.connect(lambda _v: self.update())
+
+    def add(self, b: QAbstractButton) -> None:
+        self.buttons.append(b)
+        self.lay.addWidget(b)
+        b.toggled.connect(lambda on: on and self.update())
+
+    def _target(self) -> QRectF:
+        for b in self.buttons:
+            if b.isChecked():
+                return QRectF(b.geometry())
+        return QRectF()
+
+    def slide_to(self, b: QAbstractButton) -> None:
+        """Slide the box from where it is now to b (call before or after b is checked)."""
+        start = self._anim.currentValue() if self.sliding() else self._box
+        end = QRectF(b.geometry())
+        self._anim.stop()
+        if start is None or start.isNull() or not self.isVisible():
+            self.update()
+            return
+        self._anim.setStartValue(QRectF(start))
+        self._anim.setEndValue(end)
+        self._anim.start()
+
+    def sliding(self) -> bool:
+        return self._anim.state() == QVariantAnimation.State.Running
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        super().paintEvent(event)  # the tray (stylesheet)
+        box = self._anim.currentValue() if self.sliding() else self._target()
+        if box is None or box.isNull():
+            return
+        self._box = QRectF(box)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(QPen(QColor(PALETTE["field_border"]), 1))
+        p.setBrush(QColor(PALETTE["raised"]))
+        p.drawRoundedRect(QRectF(box).adjusted(0.5, 0.5, -0.5, -0.5), 8, 8)
+        p.end()
+
+
+class PageSwap(QWidget):
+    """Changing pages: the old page fades out quickly, then the new one fades in and
+    drifts the last few px into place (never both at once, which looked muddy). Drawn
+    from two pictures taken once, so the pages themselves aren't repainted on every
+    frame. Clicks go straight through to the new page underneath."""
+
+    MS = 200
+    DRIFT = 14
+    OUT = 0.3  # the old page is gone by this far in
+    IN = 0.3  # and only then does the new one start
+
+    def __init__(self, parent: QWidget) -> None:
+        super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
+        self.hide()
+        self.old = self.new = QPixmap()
+        self.way = 1
+        self._anim = QVariantAnimation(self)
+        self._anim.setStartValue(0.0)
+        self._anim.setEndValue(1.0)
+        self._anim.setDuration(self.MS)
+        self._anim.valueChanged.connect(lambda _v: self.update())
+        self._anim.finished.connect(self.stop)
+
+    def run(self, old: QPixmap, new: QPixmap, way: int) -> None:
+        """old and new: pictures of this widget's rectangle, before and after."""
+        self.old, self.new, self.way = old, new, way
+        self.raise_()
+        self.show()
+        self._anim.stop()
+        self._anim.start()
+
+    def stop(self) -> None:
+        self._anim.stop()
+        self.hide()
+        self.old = self.new = QPixmap()  # let the pictures go
+
+    def _ground(self, p: QPainter) -> None:
+        """What's under the pages: the window's background (and its backdrop picture)."""
+        p.fillRect(self.rect(), QColor(PALETTE["background"]))
+        back = self.parentWidget()
+        pic = getattr(back, "_scaled", None)
+        if pic is not None and getattr(back, "enabled", False):
+            p.setOpacity(back.opacity)
+            p.drawPixmap(0, 0, pic, self.x(), self.y(), self.width(), self.height())
+            p.setOpacity(1.0)
+
+    def paintEvent(self, _event) -> None:  # noqa: N802
+        t = self._anim.currentValue()
+        t = 1.0 if t is None else float(t)
+        p = QPainter(self)
+        self._ground(p)
+        if t < self.OUT:
+            p.setOpacity(1.0 - t / self.OUT)
+            p.drawPixmap(0, 0, self.old)
+        if t > self.IN:
+            u = (t - self.IN) / (1.0 - self.IN)
+            e = 1.0 - (1.0 - u) ** 3  # ease out
+            p.setOpacity(e)
+            p.drawPixmap(QPointF(self.way * self.DRIFT * (1.0 - e), 0), self.new)
+        p.end()

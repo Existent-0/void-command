@@ -58,23 +58,28 @@ class Backdrop(QWidget):
         self.setObjectName("central")
         self.opacity = opacity
         self.pixmap = QPixmap(str(image)) if image else None
+        self._scaled: QPixmap | None = None
+        self._scaled_for = QSize()
         self.enabled = True
 
     def paintEvent(self, event) -> None:
         super().paintEvent(event)
         if not self.enabled or self.pixmap is None or self.pixmap.isNull():
             return
+        if self._scaled is None or self._scaled_for != self.size():
+            # Once per size: every page is see-through, so this paints under each repaint.
+            self._scaled_for = self.size()
+            self._scaled = self.pixmap.scaled(
+                self.size(),
+                Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                Qt.TransformationMode.SmoothTransformation,
+            )
         p = QPainter(self)
         p.setOpacity(self.opacity)
-        scaled = self.pixmap.scaled(
-            self.size(),
-            Qt.AspectRatioMode.KeepAspectRatioByExpanding,
-            Qt.TransformationMode.SmoothTransformation,
-        )
-        p.drawPixmap(0, 0, scaled)
+        p.drawPixmap(0, 0, self._scaled)
 
 
-NAV_HEIGHT = 40  # the underline sits 3 px below where a snug tab would put it
+NAV_HEIGHT = 40  # the tab tray and the buttons on the right
 
 
 class MutedOverlay(QWidget):
@@ -204,6 +209,10 @@ class MainWindow(QMainWindow):
         pl.setContentsMargins(0, 0, 0, 0)
         pl.addWidget(self.tabs)
         lay.addWidget(page, 1)  # flat: panels run edge to edge, split by 1 px lines
+        self.page = page
+        from dudecmd.ui.widgets.chrome import PageSwap
+
+        self.page_swap = PageSwap(central)
         title_font = theme.title_font if theme else "Segoe UI"
         self.muted_overlay = MutedOverlay(page, title_font)
         self.test_overlay = MutedOverlay(page, title_font, "TEST MODE", "warning")
@@ -289,6 +298,25 @@ class MainWindow(QMainWindow):
         self.addAction(a)  # shortcuts work even with the menu closed
         return a
 
+    def _go(self, i: int) -> None:
+        """A tab was picked: the tray's box slides to it and the new page fades in. Only
+        here, by hand; pages changed by the app itself just switch."""
+        old_i = self.tabs.currentIndex()
+        if i == old_i:
+            return
+        if self._still() or not self.isVisible():
+            self.tabs.setCurrentIndex(i)
+            return
+        self.nav_tray.slide_to(self.nav.button(i))
+        central, swap = self.centralWidget(), self.page_swap
+        swap.stop()
+        rect = self.page.geometry()
+        old = central.grab(rect)
+        self.tabs.setCurrentIndex(i)
+        new = central.grab(rect)
+        swap.setGeometry(rect)
+        swap.run(old, new, 1 if i > old_i else -1)
+
     def _still(self) -> bool:
         from dudecmd.ui.access import reduce_motion
 
@@ -340,21 +368,24 @@ class MainWindow(QMainWindow):
         h.addWidget(self._divider(), 0, Qt.AlignmentFlag.AlignVCenter)
         h.addSpacing(8)
 
+        from dudecmd.ui.widgets.chrome import NavTray
+
         self.nav = QButtonGroup(self)
         self.nav.setExclusive(True)
         self.nav_buttons: dict[str, QPushButton] = {}
+        self.nav_tray = NavTray()
+        self.nav_tray.setFixedHeight(NAV_HEIGHT)
         for i, title in enumerate(PAGES):
             b = QPushButton(title)
             b.setObjectName("navTab")
             b.setCheckable(True)
             b.setCursor(Qt.CursorShape.PointingHandCursor)
-            # Just taller than the text, so the current tab's underline sits close
-            # under its word, in the middle of the bar like the buttons on the right.
-            b.setFixedHeight(NAV_HEIGHT)
+            b.setFixedHeight(NAV_HEIGHT - 2 * NavTray.PAD)
             self.nav.addButton(b, i)
             self.nav_buttons[title] = b
-            h.addWidget(b, 0, Qt.AlignmentFlag.AlignVCenter)
-        self.nav.idClicked.connect(self.tabs.setCurrentIndex)
+            self.nav_tray.add(b)
+        h.addWidget(self.nav_tray, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.nav.idClicked.connect(self._go)
         self.tabs.currentChanged.connect(lambda i: self.nav.button(i).setChecked(True))
         self.nav.button(0).setChecked(True)
         # The live status, in the middle of the room between the tabs and the buttons.

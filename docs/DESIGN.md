@@ -123,7 +123,7 @@ Everything in the main window sits on a 4 px grid. The numbers live in
 | Thing | Size |
 | --- | --- |
 | Top bar | 72 px: the 64 px logo tile, centered |
-| Tabs | 40 px, centered like the buttons; the current one has a 2 px `accent_light` underline a few px under its word |
+| Tabs | One 40 px tray (`background`, `border` edge, 11 px corners), centered like the buttons; the current tab is a raised box (`raised`, `field_border` edge, 8 px corners) |
 | Panel heading (`dockTitle`) | 48 px tall, `hairline` below; the same height in every column so the lines meet |
 | Toolbar under or beside a heading | 48 px, controls 28 px tall, centered |
 | Buttons, text boxes, drop-downs, chips in a toolbar | 28 px |
@@ -150,6 +150,11 @@ Everything in the main window sits on a 4 px grid. The numbers live in
   the other rows slide out of its way, and a dashed `accent_light` spot shows where it will
   land. Esc puts it back. The list draws all of this itself, not Qt's drag and drop, which
   stuttered.
+- **Changing pages moves a little.** Clicking a tab slides the tray's box to it (220 ms)
+  and the page fades through: the old one out, then the new one in with a 14 px drift
+  (200 ms). It's drawn from two pictures taken at the click, so the pages aren't redrawn
+  every frame. Pages the app opens by itself just switch, and Reduce motion turns it all
+  off.
 - **Headings fit.** A column is never narrower than its heading in the small-capitals
   header font (`header_font`), at every text size.
 - **The tour stays on screen.** Each stop lights up one box, kept inside the window, and

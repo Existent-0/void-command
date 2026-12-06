@@ -268,11 +268,12 @@ QPushButton#navAction, QPushButton#navMute {
 /* Tabs are 34 px, centered in the bar; the current tab's underline sits just under its
    word. The same 2 px edge is always there, so the text never moves when a tab is
    picked. */
+/* The page tabs sit in one tray; the current one's raised box is painted by NavTray. */
+QFrame#navTray { background: {background}; border: 1px solid {border}; border-radius: 11px; }
 QPushButton#navTab {
     font-family: "{title_font}"; font-size: 11pt; color: {muted};
-    background: transparent; border: none; border-radius: 0;
-    border-top: 2px solid transparent; border-bottom: 2px solid transparent;
-    padding: 0 14px; min-height: 0;
+    background: transparent; border: none; border-radius: 8px;
+    padding: 0 16px; min-height: 0;
 }
 QPushButton#navTab:hover { color: {text}; }
 /* The logo is the menu: it lights up on hover, with a small arrow beside it. */
@@ -289,8 +290,7 @@ QToolButton#brandMenu::menu-indicator {
 }
 QPushButton#navAction:hover,
 QPushButton#navMute:hover { color: {text}; background: {raised}; border-color: {border}; }
-/* The current page: an underline, not a filled box. */
-QPushButton#navTab:checked { color: #FFFFFF; border-bottom: 2px solid {accent_light}; }
+QPushButton#navTab:checked { color: #FFFFFF; }
 
 /* The live status pill in the middle of the top bar */
 QFrame#livePill { background: {background}; border: 1px solid {border}; border-radius: 16px; }

@@ -1293,12 +1293,42 @@ def test_main_window_chrome_lines_up(service, qapp):
     mids = {middle(x) for x in (w.referral, w.donate_btn, w.channel_label, w.set_label)}
     assert max(mids) - min(mids) <= 1
     assert w.set_label.text() == f"Command set: {service.commands.name}"
-    # The current tab's underline sits close under its word, not on the bar's edge.
+    # The tabs sit in one tray, centered in the bar like the buttons on the right.
     tab = w.nav_buttons["Commands"]
-    bar = tab.parentWidget()
-    assert tab.height() <= bar.height() * 0.6  # a short gap under the word, not the edge
+    tray = tab.parentWidget()
+    assert tray is w.nav_tray and all(b.parentWidget() is tray for b in w.nav_buttons.values())
+    bar = tray.parentWidget()
     middle = tab.mapTo(bar, tab.rect().center()).y()
     assert abs(middle - bar.height() / 2) <= 2
+    w.close()
+
+
+def test_picking_a_tab_slides_its_box_and_fades_the_page_in(service, qapp):
+    """Clicking a tab slides the tray's box to it and fades the new page in from two
+    pictures; the page underneath is already the new one, so clicks land on it. With
+    reduce motion on, it just switches."""
+    import time
+
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.main_window import MainWindow
+
+    service.config.setdefault("access", {})["reduce_motion"] = "off"
+    w = MainWindow(service, Bridge(service), None)
+    w.resize(1100, 700)
+    w.show()
+    qapp.processEvents()
+    seq = w.nav_buttons["Sequences"]
+    seq.click()
+    assert w.tabs.currentWidget() is w.sequences_tab and seq.isChecked()
+    assert w.page_swap.isVisible() and w.nav_tray.sliding()
+    end = time.monotonic() + 2
+    while (w.page_swap.isVisible() or w.nav_tray.sliding()) and time.monotonic() < end:
+        qapp.processEvents()
+    assert not w.page_swap.isVisible() and w.page_swap.old.isNull()
+    service.config["access"]["reduce_motion"] = "on"
+    w.nav_buttons["Diagnostics"].click()
+    assert w.tabs.currentWidget() is w.test_tab
+    assert not w.page_swap.isVisible() and not w.nav_tray.sliding()
     w.close()
 
 

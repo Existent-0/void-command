@@ -210,7 +210,7 @@ class Timings:
     def apply(self, steps) -> int:
         """Change the steps in place (SequenceSteps, or anything with the same fields).
         Returns how many changed."""
-        from dudecmd.store.commands import ACTION_STEP
+        from dudecmd.store.commands import ACTION_STEP, WAIT_STEP
 
         n = 0
         for st in steps:
@@ -220,7 +220,7 @@ class Timings:
                     st.hold_ms = self.hold_ms or None
                 if self.delay_after_ms is not None:
                     st.delay_after_ms = self.delay_after_ms
-            elif self.wait_ms is not None:
+            elif self.wait_ms is not None and getattr(st, "type", "") == WAIT_STEP:
                 st.wait_ms = self.wait_ms
             n += before != (st.hold_ms, st.delay_after_ms, getattr(st, "wait_ms", 0))
         return n

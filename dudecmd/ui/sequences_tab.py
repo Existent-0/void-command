@@ -40,9 +40,14 @@ from dudecmd.sequences.runner import PlannedStep, plan_sequence
 from dudecmd.service import VoiceService
 from dudecmd.store.commands import (
     ACTION_STEP,
+    MAIN_OVERLAY,
     MAX_ACTIONS,
+    MAX_MESSAGE_LEN,
     MAX_RUNTIME_MS,
     MAX_STEPS,
+    MESSAGE_ICONS,
+    MESSAGE_STEP,
+    OWN_OVERLAY,
     WAIT_STEP,
     Sequence,
     SequenceStep,
@@ -53,6 +58,7 @@ from dudecmd.ui.widgets.common import (
     EDITOR_NUMBER_W,
     PALETTE,
     FitScroll,
+    FlowLayout,
     empty_hint,
     field_label,
     hline,
@@ -64,6 +70,17 @@ from dudecmd.ui.widgets.resize import BoxGrip, rows_height
 from dudecmd.ui.widgets.rows import set_icon, style_tree
 
 ROLE = Qt.ItemDataRole.UserRole
+ADD_SEQUENCE_TIP = "Can be used to combine multiple sequences into a new sequence."
+# Colours a message can take ("" = the overlay's own text colour).
+MESSAGE_COLORS = {
+    "": "Overlay Colour",
+    "#B497E0": "Purple",
+    "#3FB68B": "Green",
+    "#E0A23A": "Amber",
+    "#E05561": "Red",
+    "#5AA9E6": "Blue",
+    "#FFFFFF": "White",
+}
 SHARE_FILTER = "Void Command sequences (*.json)"
 INTRO = (
     "A sequence presses several actions in order when you say one command. For example, "
@@ -90,9 +107,29 @@ def _seconds(ms: int) -> str:
     return f"{ms} ms" if ms < 1000 else f"{ms / 1000:g} s"
 
 
+def _swatch(color: str):
+    """A small rounded square of the colour, for the Colour list."""
+    from PySide6.QtGui import QIcon, QPainter, QPixmap
+
+    pm = QPixmap(16, 16)
+    pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setPen(QColor(PALETTE["border"]))
+    p.setBrush(QColor(color))
+    p.drawRoundedRect(1, 1, 14, 14, 3, 3)
+    p.end()
+    return QIcon(pm)
+
+
 def step_text(ps: PlannedStep | None, step: SequenceStep, number: int, label_: str) -> str:
     if step.type == WAIT_STEP:
         text = f"{number}.  Wait {step.wait_ms} ms"
+    elif step.type == MESSAGE_STEP:
+        shown = f"{step.icon} {step.message}".strip() if step.icon else step.message
+        text = f"{number}.  Message: “{shown or '(empty)'}”"
+        if step.overlay == OWN_OVERLAY:
+            text += "   · message overlay"
     else:
         text = f"{number}.  {label_}"
         if ps is not None and ps.plan is not None:
@@ -262,9 +299,17 @@ class SequenceEditor(FitScroll):
         self.add_action.setObjectName("primary")
         set_icon(self.add_action, "plus")
         self.add_action.clicked.connect(self._add_actions)
+        self.add_seq = QPushButton("Add Sequence…")
+        set_icon(self.add_seq, "layers")
+        self.add_seq.setToolTip(ADD_SEQUENCE_TIP)
+        self.add_seq.clicked.connect(self._add_sequences)
         self.add_wait = QPushButton("Add Wait")
         set_icon(self.add_wait, "clock")
         self.add_wait.clicked.connect(self._add_wait)
+        self.add_msg = QPushButton("Add Message")
+        set_icon(self.add_msg, "message")
+        self.add_msg.setToolTip("Show a line on the overlay, like “Reload missiles”.")
+        self.add_msg.clicked.connect(self._add_message)
         self.record = QPushButton("Record…")
         set_icon(self.record, "record")
         self.record.setToolTip("Press keys the way you would in the game and turn them into steps.")
@@ -273,7 +318,17 @@ class SequenceEditor(FitScroll):
         set_icon(self.set_all, "timings")
         self.set_all.setToolTip("Change the hold and wait times of every step at once.")
         self.set_all.clicked.connect(self._set_all)
-        bl.addLayout(row(self.add_action, self.record, self.add_wait, self.set_all))
+        add_row = FlowLayout()  # wraps when the editor is narrow
+        for b in (
+            self.add_action,
+            self.add_seq,
+            self.record,
+            self.add_wait,
+            self.add_msg,
+            self.set_all,
+        ):
+            add_row.addWidget(b)
+        bl.addLayout(add_row)
         self.total = label("", wrap=True)
         bl.addWidget(self.total)
 
@@ -363,6 +418,52 @@ class SequenceEditor(FitScroll):
         h.addWidget(self.wait)
         h.addStretch(1)
         sl.addWidget(self.wait_row)
+        # message steps
+        self.msg_text = QLineEdit()
+        self.msg_text.setMaxLength(MAX_MESSAGE_LEN)
+        self.msg_text.setPlaceholderText("For example: Reload missiles")
+        self.msg_text.textEdited.connect(self._message_changed)
+        self.msg_icon = QComboBox()
+        for icon, name in MESSAGE_ICONS.items():
+            self.msg_icon.addItem(f"{icon}  {name}" if icon else name, icon)
+        self.msg_icon.currentIndexChanged.connect(self._message_changed)
+        self.msg_color = QComboBox()
+        for color, name in MESSAGE_COLORS.items():
+            self.msg_color.addItem(name, color)
+            if color:
+                self.msg_color.setItemIcon(self.msg_color.count() - 1, _swatch(color))
+        self.msg_color.addItem("Custom…", "custom")
+        self.msg_color.activated.connect(self._color_picked)
+        self.msg_where = QComboBox()
+        self.msg_where.addItem("Main Overlay", MAIN_OVERLAY)
+        self.msg_where.addItem("Message Overlay", OWN_OVERLAY)
+        self.msg_where.setToolTip(
+            "The message overlay is a second box with its own place, size and look. "
+            "Arrange it in Settings › Overlay."
+        )
+        self.msg_where.currentIndexChanged.connect(self._message_changed)
+        self.msg_box = QWidget()
+        ml = QVBoxLayout(self.msg_box)
+        ml.setContentsMargins(0, 0, 0, 0)
+        for text, w in (
+            ("Message", self.msg_text),
+            ("Icon", self.msg_icon),
+            ("Colour", self.msg_color),
+            ("Show on", self.msg_where),
+        ):
+            h = QHBoxLayout()
+            h.addWidget(field_label(text))
+            h.addWidget(w, 1)
+            ml.addLayout(h)
+        ml.addWidget(
+            label(
+                "It shows as the sequence reaches this step and stays as long as that "
+                "overlay is set to. It presses nothing.",
+                "muted",
+                wrap=True,
+            )
+        )
+        sl.addWidget(self.msg_box)
         self.step_on = QCheckBox("Step turned on")
         self.step_on.toggled.connect(self._step_on_changed)
         sl.addWidget(self.step_on)
@@ -462,6 +563,9 @@ class SequenceEditor(FitScroll):
         self.add_action.setEnabled(not full and n < MAX_ACTIONS)
         self.record.setEnabled(not full and n < MAX_ACTIONS)
         self.add_wait.setEnabled(not full)
+        self.add_msg.setEnabled(not full)
+        others = [s for s in self.service.commands.sequences if s is not self.seq and s.steps]
+        self.add_seq.setEnabled(not full and bool(others))
         self.dup.setEnabled(not full and self.steps.currentRow() >= 0)
         self.set_all.setEnabled(bool(self.seq.steps))
 
@@ -485,14 +589,25 @@ class SequenceEditor(FitScroll):
         self.down_btn.setEnabled(i < len(self.seq.steps) - 1)
         self._loading = True
         is_action = st.type == ACTION_STEP
+        is_message = st.type == MESSAGE_STEP
         from dudecmd.ui.access import simple_mode
 
         self.simple = simple_mode(self.service.config)
         for w in (self.bind_row, self.press_info, self.delay_row):
             w.setVisible(is_action and not self.simple)
-        self.wait_row.setVisible(not is_action)
+        self.wait_row.setVisible(st.type == WAIT_STEP)
+        self.msg_box.setVisible(is_message)
         self.hold_row.setVisible(False)
+        self.goto_btn.setVisible(False)
         self.step_on.setChecked(st.enabled)
+        if is_message:
+            self.step_title.setText("Message")
+            self.msg_text.setText(st.message)
+            self.msg_icon.setCurrentIndex(max(0, self.msg_icon.findData(st.icon)))
+            self._show_color(st.color)
+            self.msg_where.setCurrentIndex(max(0, self.msg_where.findData(st.overlay)))
+            self._loading = False
+            return
         if not is_action:
             self.step_title.setText("Wait")
             self.wait.setValue(st.wait_ms)
@@ -760,6 +875,74 @@ class SequenceEditor(FitScroll):
         )
         if dlg.exec() == QDialog.DialogCode.Accepted and dlg.timings().apply(self.seq.steps):
             self._save()
+
+    def _add_sequences(self) -> None:
+        """Copy other sequences' steps in, in the order picked. A copy, not a link: change
+        the original later and this one stays as it is."""
+        from dudecmd.ui.sequence_chooser import SequenceChooser
+
+        others = [s for s in self.service.commands.sequences if s is not self.seq and s.steps]
+        if not others:
+            return
+        dlg = SequenceChooser(
+            self,
+            "Add Sequence",
+            f"{ADD_SEQUENCE_TIP} Tick the ones to add; their steps are copied in, in order.",
+            [s.name for s in others],
+            "Add",
+            checked=set(),
+            details=[_seq_detail(s) for s in others],
+        )
+        if dlg.exec() == QDialog.DialogCode.Accepted:
+            steps = [copy.deepcopy(st) for i in dlg.chosen() for st in others[i].steps]
+            self._insert(steps, defaults=False)  # copies keep their timings
+
+    def _add_message(self) -> None:
+        self._insert([SequenceStep(MESSAGE_STEP, message="Reload missiles")])
+        self.msg_text.setFocus()
+        self.msg_text.selectAll()
+
+    def _show_color(self, color: str) -> None:
+        i = self.msg_color.findData(color)
+        if i < 0:  # a custom colour: show it as its own entry before "Custom…"
+            for j in range(self.msg_color.count() - 1, -1, -1):
+                if str(self.msg_color.itemData(j)).startswith("#") and (
+                    self.msg_color.itemData(j) not in MESSAGE_COLORS
+                ):
+                    self.msg_color.removeItem(j)
+            i = self.msg_color.count() - 1
+            self.msg_color.insertItem(i, color.upper(), color)
+            self.msg_color.setItemIcon(i, _swatch(color))
+        self.msg_color.setCurrentIndex(i)
+
+    def _color_picked(self, index: int) -> None:
+        st = self._current_step()
+        if st is None or st.type != MESSAGE_STEP:
+            return
+        color = self.msg_color.itemData(index)
+        if color == "custom":
+            from PySide6.QtWidgets import QColorDialog
+
+            c = QColorDialog.getColor(QColor(st.color or "#FFFFFF"), self, "Message Colour")
+            if not c.isValid():
+                self._show_color(st.color)
+                return
+            color = c.name().upper()
+            self._show_color(color)
+        st.color = color
+        self._save()
+
+    def _message_changed(self, *_args) -> None:
+        st = self._current_step()
+        if self._loading or st is None or st.type != MESSAGE_STEP:
+            return
+        st.message = self.msg_text.text().strip()[:MAX_MESSAGE_LEN]
+        st.icon = self.msg_icon.currentData() or ""
+        st.overlay = self.msg_where.currentData() or MAIN_OVERLAY
+        self._save(refill=False)  # refilling would move the cursor while you type
+        it = self.steps.currentItem()
+        if it is not None:
+            it.setText(step_text(None, st, self.steps.currentRow() + 1, ""))
 
     def _add_wait(self) -> None:
         self._insert([SequenceStep(WAIT_STEP, wait_ms=self._pref("wait_ms"))])

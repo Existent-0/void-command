@@ -9,6 +9,9 @@ box takes the mouse, shows drag handles on every edge and corner, and a small to
 underneath sets the text size, text colour and background. Done, Esc or the hotkey again
 saves it.
 
+A sequence's message step ("🚀 Reload missiles") shows on this overlay, or on a second
+one of its own (the same class, with its own place, size and look in "message_overlay").
+
 Overlays only show over Star Citizen in Borderless or Windowed mode; exclusive Fullscreen
 draws over everything else.
 """
@@ -69,6 +72,7 @@ FONT_RANGE = (9, 48)
 # What a result looks like: (status, caption)
 OK, MISS, FAIL = "ok", "miss", "fail"
 PROMPT = "prompt"  # a risky command is waiting for "confirm"
+MESSAGE = "message"  # a sequence's message step
 CONFIRM_LINGER_S = 10
 CAPTION_FRESH_S = 4.0  # a voice caption belongs with the result shown around the same time
 
@@ -103,18 +107,21 @@ def status_color(status: str) -> str:
     }.get(status, PALETTE["accent_light"])
 
 
-def default_geometry() -> QRect:
+def default_geometry(below: int = 0) -> QRect:
+    """Top centre of the main screen; `below` moves it down (the message overlay sits
+    under the main one, so both can show at once)."""
     screen = QGuiApplication.primaryScreen()
     area = screen.availableGeometry() if screen else QRect(0, 0, 1920, 1080)
-    return QRect(area.center().x() - DEFAULT_W // 2, area.top() + 80, DEFAULT_W, DEFAULT_H)
+    top = area.top() + 80 + below
+    return QRect(area.center().x() - DEFAULT_W // 2, top, DEFAULT_W, DEFAULT_H)
 
 
-def fit_on_screen(r: QRect) -> QRect:
+def fit_on_screen(r: QRect, below: int = 0) -> QRect:
     """Keep a saved box on a screen that still exists (monitors come and go)."""
     for screen in QGuiApplication.screens():
         if screen.availableGeometry().intersects(r):
             return r
-    return default_geometry()
+    return default_geometry(below)
 
 
 class ColorButton(QPushButton):
@@ -230,9 +237,20 @@ class Overlay(QWidget):
 
     arranged = Signal()  # arrange mode ended and the layout was saved
 
-    def __init__(self, service, save=None, *, title_font: str = "", body_font: str = "") -> None:
+    def __init__(
+        self,
+        service,
+        save=None,
+        *,
+        title_font: str = "",
+        body_font: str = "",
+        key: str = "overlay",
+    ) -> None:
         super().__init__(None)
         self.service = service
+        self.key = key  # "message_overlay": the second box, for sequence messages only
+        self.messages_only = key != "overlay"
+        self.msg_color = ""
         self.title_font = title_font or "Segoe UI"
         self.body_font = body_font or "Segoe UI"
         self.save = save or (lambda: None)  # writes the config to disk
@@ -266,12 +284,22 @@ class Overlay(QWidget):
     # -- settings --
     @property
     def cfg(self) -> dict:
-        return self.service.config["overlay"]
+        if self.key not in self.service.config:
+            from dudecmd.store.config import DEFAULTS
+
+            self.service.config[self.key] = dict(DEFAULTS[self.key])
+        return self.service.config[self.key]
 
     @property
     def enabled(self) -> bool:
+        if self.messages_only:
+            return True  # it only ever shows the messages you put in a sequence
         # Visual Only (Settings › Accessibility) needs the overlay, so it's always on then.
         return bool(self.cfg.get("enabled") or self._access.get("visual_only"))
+
+    @property
+    def _below(self) -> int:
+        return DEFAULT_H + 16 if self.messages_only else 0
 
     @property
     def _access(self) -> dict:
@@ -286,15 +314,15 @@ class Overlay(QWidget):
         g = self.cfg.get("geometry")
         if isinstance(g, (list, tuple)) and len(g) == 4:
             r = QRect(int(g[0]), int(g[1]), max(MIN_W, int(g[2])), max(MIN_H, int(g[3])))
-            return fit_on_screen(r)
-        return default_geometry()
+            return fit_on_screen(r, self._below)
+        return default_geometry(self._below)
 
     def set_style(self, **values) -> None:
         self.cfg.update(values)
         self.update()
 
     def reset_geometry(self) -> None:
-        self.setGeometry(default_geometry())
+        self.setGeometry(default_geometry(self._below))
         if self.bar is not None:
             self.bar.follow(self.geometry())
 
@@ -327,8 +355,10 @@ class Overlay(QWidget):
     # -- what it shows --
     def set_state(self, state: str) -> None:
         """Service state: Listening while push-to-talk is held, Processing after."""
-        if not self.enabled or self.arranging or self.service.muted:
+        if self.messages_only or not self.enabled or self.arranging or self.service.muted:
             return
+        if self._message_up():
+            return  # a sequence's message stays up its full time
         if state == "Listening" and self.cfg.get("show_listening", True):
             self._show("listening", "Listening…", "", "")
         elif state == "Processing" and self.status == "listening":
@@ -336,8 +366,21 @@ class Overlay(QWidget):
         elif state == "Idle" and self.status in ("listening", "working"):
             self.linger.start(600)  # released too early, or Open Mic noise: just go away
 
+    def _message_up(self) -> bool:
+        return self.status == MESSAGE and self.linger.isActive()
+
+    def show_message(self, text: str, icon: str = "", color: str = "", name: str = "") -> None:
+        """A sequence's message step. Shows even with the result overlay switched off: you
+        put it in the sequence to see it."""
+        if self.arranging:
+            return
+        self.msg_color = color or str(self.cfg.get("color") or PALETTE["text"])
+        line = f"{icon} {text}".strip() if icon else text
+        self._show(MESSAGE, name or "Sequence", "", line)
+        self.linger.start(int(float(self.cfg.get("linger_s", 4)) * 1000))
+
     def show_entry(self, e) -> None:
-        if not self.enabled or self.arranging:
+        if self.messages_only or not self.enabled or self.arranging:
             return
         what = describe(e)
         if what is None:
@@ -345,6 +388,8 @@ class Overlay(QWidget):
                 self.linger.start(600)
             return
         status, caption = what
+        if status == OK and self._message_up():
+            return  # the sequence that showed the message finished: keep the message up
         from dudecmd.ui.access import with_symbol
 
         caption = with_symbol(status, caption, self.service.config)
@@ -359,7 +404,7 @@ class Overlay(QWidget):
         """What the voice just said, written out (Settings › Accessibility › Captions)."""
         from dudecmd.ui.access import captions_on
 
-        if not captions_on(self.service.config):
+        if self.messages_only or not captions_on(self.service.config):
             return
         self.reply, self._reply_t = text, time.monotonic()
         if self.isVisible() and self.status not in ("idle", "listening", "working"):
@@ -368,7 +413,7 @@ class Overlay(QWidget):
 
     def show_prompt(self, text: str) -> None:
         """A risky command is waiting: "Say “confirm” to run Self Destruct"."""
-        if self.arranging:
+        if self.messages_only or self.arranging:
             return
         self._show(PROMPT, "⚠ Waiting for “confirm”", "", text)
         self.linger.start(CONFIRM_LINGER_S * 1000)
@@ -540,8 +585,13 @@ class Overlay(QWidget):
         p.setBrush(bg)
         p.drawRoundedRect(r, RADIUS, RADIUS)
 
-        status = self.status if not self.arranging else OK
-        accent = QColor(status_color(status))
+        status = self.status if not self.arranging else (MESSAGE if self.messages_only else OK)
+        message = status == MESSAGE
+        if message:
+            preview = self.arranging and not self.msg_color
+            accent = QColor(PALETTE["accent_light"] if preview else self.msg_color)
+        else:
+            accent = QColor(status_color(status))
         if self.status in ("listening", "working") and not self.arranging and not self._still():
             # A slow breathing pulse while it listens.
             phase = (time.monotonic() - self._pulse_t0) * (2.2 if self.status == "working" else 1.4)
@@ -571,13 +621,20 @@ class Overlay(QWidget):
         width = r.width() - 30
         y = r.top() + 10
 
-        if self.arranging:
+        if self.arranging and self.messages_only:
+            caption, heard, command = "Message preview", "", "🚀 Reload missiles"
+        elif self.arranging:
             caption, heard, command = "Overlay preview", "landing gear", "Landing System (Toggle)"
         else:
             caption, heard, command = self.caption, self.heard, self.command
 
         show = cfg.get("show", "both")
         lines: list[tuple[str, QFont, QColor]] = []
+        if message:  # one big line in the message's own colour
+            f = QFont(title_font, size)
+            f.setWeight(QFont.Weight.DemiBold)
+            lines.append((command, f, QColor(accent if not self.arranging else text_color)))
+            heard = command = ""
         if heard and show in ("both", "heard"):
             f = QFont(body_family, size)
             lines.append((f"“{heard}”", f, text_color))
@@ -612,7 +669,7 @@ class Overlay(QWidget):
         p.setBrush(accent)
         p.drawEllipse(QRectF(left, y + (fm.height() - dot) / 2, dot, dot))
         p.setFont(cap)
-        p.setPen(QColor(status_color(status)))
+        p.setPen(accent if message else QColor(status_color(status)))
         cap_rect = QRectF(left + dot + 8, y, width - dot - 8, fm.height())
         p.drawText(
             cap_rect,

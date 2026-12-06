@@ -223,6 +223,17 @@ class MainWindow(QMainWindow):
             title_font=theme.title_font if theme else "",
             body_font=theme.font if theme else "",
         )
+        self.message_overlay = Overlay(
+            service,
+            save=lambda: save_config(service.config),
+            title_font=theme.title_font if theme else "",
+            body_font=theme.font if theme else "",
+            key="message_overlay",
+        )
+        self.message_overlay.arranged.connect(
+            lambda: self._message("Message overlay position saved.")
+        )
+        bridge.seq_message.connect(self._seq_message)
         bridge.state.connect(self.overlay.set_state)
         bridge.entry.connect(self.overlay.show_entry)
         bridge.overlay_hotkey.connect(self._overlay_hotkey)
@@ -642,8 +653,18 @@ class MainWindow(QMainWindow):
             self.overlay.settings_changed()
             if dlg.arrange_overlay:
                 QTimer.singleShot(150, self.overlay.arrange)
+            elif dlg.arrange_message_overlay:
+                QTimer.singleShot(150, self.message_overlay.arrange)
             if dlg.access_page.restart_now:
                 self.restart()
+
+    def _seq_message(self, payload) -> None:
+        """A sequence's message step ran: show it on the overlay the step picked."""
+        from dudecmd.store.commands import OWN_OVERLAY
+
+        step, name = payload
+        box = self.message_overlay if step.overlay == OWN_OVERLAY else self.overlay
+        box.show_message(step.message, step.icon, step.color, name)
 
     def _prompt(self, text: str) -> None:
         self.overlay.show_prompt(text)
@@ -789,10 +810,11 @@ class MainWindow(QMainWindow):
         if self.service is not None:
             from dudecmd.store.config import save_config
 
-            self.overlay.end_arrange()
-            self.overlay.close()
-            if self.overlay.bar is not None:
-                self.overlay.bar.close()
+            for box in (self.overlay, self.message_overlay):
+                box.end_arrange()
+                box.close()
+                if box.bar is not None:
+                    box.bar.close()
             save_config(self.service.config)
             self.service.shutdown()
             self.tray.hide()

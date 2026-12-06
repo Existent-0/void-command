@@ -264,6 +264,7 @@ class SettingsDialog(QDialog):
         self.service = service
         self.cfg = copy.deepcopy(service.config)
         self.arrange_overlay = False  # the Arrange Overlay button closed the dialog
+        self.arrange_message_overlay = False  # ...or Arrange Message Overlay did
         self._rng = random.SystemRandom()  # sample buttons: OS randomness
         self._player = None
         self.setWindowTitle("Settings")
@@ -1271,8 +1272,27 @@ class SettingsDialog(QDialog):
             )
         )
         lay.addWidget(box)
+
+        box, bl = card(
+            "Sequence Messages",
+            "A sequence can show a message, like “Reload missiles”, with an icon and a "
+            "colour. Pick a step’s overlay in the sequence editor: this one, or a second "
+            "overlay of its own.",
+        )
+        arrange_msg = QPushButton("Arrange Message Overlay…")
+        arrange_msg.setToolTip(
+            "Saves your settings, then shows the message overlay so you can move it, resize "
+            "it and set its text size, background and how long it stays"
+        )
+        arrange_msg.clicked.connect(self._arrange_message_overlay)
+        bl.addLayout(row(arrange_msg))
+        lay.addWidget(box)
         lay.addStretch(1)
         return w
+
+    def _arrange_message_overlay(self) -> None:
+        self.arrange_message_overlay = True
+        self.accept()
 
     def _large_and_clear(self) -> None:
         from dudecmd.ui.overlay import LARGE_AND_CLEAR as L
@@ -1449,6 +1469,7 @@ class SettingsDialog(QDialog):
             )
         )
         lay.addWidget(box)
+        lay.addWidget(self._joined_card())
         lay.addWidget(self.access_page.risky_card())
         reset = QPushButton("Reset to Defaults")
         reset.setToolTip(
@@ -1459,6 +1480,36 @@ class SettingsDialog(QDialog):
         lay.addLayout(row(reset))
         lay.addStretch(1)
         return w
+
+    def _joined_card(self) -> QWidget:
+        b = self.cfg["behavior"]
+        box, bl = card(
+            "Joined Commands",
+            "Say two or three commands in one go with a joining word between them, like "
+            "“landing gear and lights on”, and Void Command runs each one in turn.",
+        )
+        self.combine = QCheckBox("Run joined commands")
+        self.combine.setChecked(bool(b.get("combine")))
+        bl.addWidget(self.combine)
+        self.combine_word = QLineEdit(str(b.get("combine_word") or "and"))
+        self.combine_word.setPlaceholderText("and")
+        self.combine_word.setMaxLength(24)
+        self.combine_word.setFixedWidth(240)
+        self.combine_word.setEnabled(self.combine.isChecked())
+        self.combine.toggled.connect(self.combine_word.setEnabled)
+        form = form_layout()
+        form.addRow("Joining word", self.combine_word)
+        bl.addLayout(form)
+        warn = label(
+            "⚠ Use with care. What you say is split at the joining word and each part runs "
+            "on its own, so a misheard word can fire a command you didn’t mean. If a whole "
+            "phrase matches one of your commands better, like “decoys and flares”, that "
+            "command runs instead. Commands that wait for “confirm” never run this way.",
+            "warnText",
+            wrap=True,
+        )
+        bl.addWidget(warn)
+        return box
 
     def reset_preferences(self) -> None:
         from dudecmd.store.config import DEFAULTS
@@ -1604,6 +1655,9 @@ class SettingsDialog(QDialog):
         self.access_page.apply(c)
         c["behavior"]["only_when_game_focused"] = self.focus_only.isChecked()
         c["behavior"]["tap_ms"] = self.tap.value()
+        c["behavior"]["combine"] = self.combine.isChecked()
+        word = " ".join(self.combine_word.text().lower().split())
+        c["behavior"]["combine_word"] = word or "and"
         c["preferences"] = {
             "hold_ms": self.pref_hold.value(),
             "wait_ms": self.pref_wait.value(),

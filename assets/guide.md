@@ -93,7 +93,9 @@ Some game controls are toggles: the same key turns something on and then off aga
 A sequence presses several actions in order from one command. For example, "attack mode" could set weapons, engines and shields to maximum in one go.
 
 - Click **New Sequence**, give it a name and a command, then use **Add Action** to add steps, or **Record** to press the keys yourself.
+- **Add Sequence** can be used to combine multiple sequences into a new sequence. Tick the ones you want and their steps are copied in, in order. It's a copy: changing the original later doesn't change this one.
 - **Add Wait** adds a pause between steps.
+- **Add Message** shows a line on the overlay when the sequence reaches it, like "Reload missiles". Pick an icon and a colour, and whether it shows on the main overlay or on a message overlay of its own (see **Overlay** below). A message presses nothing and takes no time.
 - Click a step to see its settings, with **Move Up**, **Move Down**, **Duplicate** and **Remove** right above them. Right-clicking a step gives you the same. You can also drag steps to reorder them.
 - **Set All Timings** changes every step at once: how long each key is held, the wait after each one, and how long Wait steps last. Only what you tick changes.
 - Select a step to change how long its key is held and how long Void Command waits before the next step. Any step can hold its key for up to 30 seconds, even one that's normally a quick tap, so you can hold forward to fly for a while. New steps start with the times from **Settings › Preferences**.
@@ -204,6 +206,7 @@ Hotkeys for Void Command itself:
 How keys are pressed, which commands ask first, and your own starting times. **Reset to Defaults** at the bottom puts the times back to how they started.
 
 - **Key Presses:** keeps keys from being pressed unless Star Citizen is the active window, and sets how long a quick tap lasts.
+- **Joined Commands:** off to start with. Turn it on to say two or three commands in one go with a joining word between them, like "landing gear and lights on", and each one runs in turn. The joining word is "and" to start with; you can pick your own. Use it with care: a misheard word can fire a command you didn't mean. If a whole phrase matches one of your commands better, like "decoys and flares", that command runs instead, and commands that wait for "confirm" never run this way.
 - **Risky Commands:** actions on the list (Self Destruct and Eject to start with) wait for you to say "confirm" within ten seconds. You hear a short rising tone and the overlay shows what's waiting. Say anything else and it's cancelled. Use **Add…** and **Remove** to change the list.
 
 Starting times, used wherever a time hasn't been set by hand:
@@ -249,6 +252,8 @@ The overlay is a small box over the game showing what you said and whether it wo
 To move it, press your **Arrange Overlay** key or click **Arrange Overlay…** in Settings. Drag the box to move it, and drag any edge or corner to resize it. The toolbar underneath sets the text size, text colour, background strength and how long it stays up. Press **Done**, Esc or the key again to save.
 
 **Large and Clear** sets big text, a solid background and a longer stay in one click.
+
+A sequence's **Add Message** steps show on this overlay, even with it turned off. Or pick **Message Overlay** for a step to use a second box with its own place, size, text size, background and stay time. Click **Arrange Message Overlay…** in **Settings › Overlay** to set it up. On the main overlay, a message stays up its full time, even when the sequence finishes first.
 
 Star Citizen needs to be in Borderless or Windowed mode for the overlay to show on top. In exclusive Fullscreen the game hides it.
 

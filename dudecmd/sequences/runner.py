@@ -9,6 +9,7 @@ Timing rules:
   wall-clock deadline stops it if something makes it run long anyway.
 * Abort stops it at once; the player releases any key it is holding.
 * If the guard fails (Star Citizen lost focus), the rest of the sequence is cancelled.
+* A message step shows its line on the overlay and takes no time; it presses nothing.
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ from dudecmd.input.player import ABORTED, GUARD_FAILED, OK, play, precise_sleep
 from dudecmd.store.commands import (
     ACTION_STEP,
     MAX_RUNTIME_MS,
+    MESSAGE_STEP,
     WAIT_STEP,
     Sequence,
     SequenceStep,
@@ -50,14 +52,14 @@ class PlannedStep:
 
     @property
     def runnable(self) -> bool:
-        return self.step.type == WAIT_STEP or self.plan is not None
+        return self.step.type in (WAIT_STEP, MESSAGE_STEP) or self.plan is not None
 
     @property
     def duration_ms(self) -> int:
         """Time this step takes, including its delay after."""
         if self.step.type == WAIT_STEP:
             return self.step.wait_ms
-        if self.plan is None:
+        if self.step.type == MESSAGE_STEP or self.plan is None:
             return 0
         return self.plan.duration_ms + self.step.delay_after_ms
 
@@ -99,6 +101,9 @@ def plan_sequence(
             continue
         if step.type == WAIT_STEP:
             out.append(PlannedStep(i, step, f"Wait {step.wait_ms} ms"))
+            continue
+        if step.type == MESSAGE_STEP:
+            out.append(PlannedStep(i, step, f"Message: {step.message}"))
             continue
         action = actions.get(step.action_id or "")
         if action is None:
@@ -147,6 +152,7 @@ def run_sequence(
     clock: Callable[[], float] = time.perf_counter,
     on_step: Callable[[PlannedStep], None] | None = None,
     rng: random.Random | None = None,
+    on_message: Callable[[SequenceStep], None] | None = None,
 ) -> SequenceResult:
     result = SequenceResult(OK)
     result.skipped = [f"{s.number}. {s.label}: {s.problem}" for s in sp.skipped]
@@ -173,6 +179,10 @@ def run_sequence(
             if not sleep(_gap(ps.step.wait_ms, rng), abort):
                 result.status, result.reason = ABORTED, "Aborted."
                 break
+            continue
+        if ps.step.type == MESSAGE_STEP:
+            if on_message is not None:
+                on_message(ps.step)
             continue
         r = play(ps.plan, sender, guard=guard, abort=abort, sleep=sleep)
         held.update(r.skipped_held)

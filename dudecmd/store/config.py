@@ -43,6 +43,9 @@ DEFAULTS: dict = {
         "abort_hotkeys": [],  # any of these stops a running sequence, releases held keys
         "voice_abort": True,  # saying one of abort_phrases does the same
         "abort_phrases": ["cancel", "abort", "abort sequence"],
+        # Settings › Preferences › Joined Commands: "landing gear and lights" runs both.
+        "combine": False,
+        "combine_word": "and",
         "mute_hotkey": None,  # turns voice commands off and on
         "overlay_hotkey": None,  # shows the overlay's drag-and-resize mode
     },
@@ -86,6 +89,14 @@ DEFAULTS: dict = {
         "show": "both",  # both | heard | command
         "show_listening": True,  # appear while you hold push-to-talk
         "geometry": None,  # [x, y, w, h] on the desktop; None = top centre
+    },
+    # The second overlay a sequence's message step can choose instead of the one above.
+    "message_overlay": {
+        "font_size": 22,
+        "color": "#ECE8F4",
+        "opacity": 0.85,
+        "linger_s": 4,
+        "geometry": None,  # None = a little below the top centre
     },
     # One GET to GitHub Releases on start; nothing is sent about the user.
     "updates": {"check_on_start": True, "skipped": None},

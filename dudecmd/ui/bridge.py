@@ -17,6 +17,7 @@ class Bridge(QObject):
     app = Signal(str)  # a spoken app command: commands, settings, show, mute...
     caption = Signal(str)  # what the voice just said
     prompt = Signal(str)  # "Say confirm to run X"
+    seq_message = Signal(object)  # (SequenceStep, sequence name): a message step ran
     _call = Signal(object)
 
     def __init__(self, service: VoiceService) -> None:
@@ -30,6 +31,7 @@ class Bridge(QObject):
         service.on_overlay_hotkey.append(lambda _v: self.overlay_hotkey.emit())
         service.on_app.append(self.app.emit)
         service.on_caption.append(self.caption.emit)
+        service.on_seq_message.append(self.seq_message.emit)
         service.on_prompt.append(self.prompt.emit)
         self._call.connect(self._run)
 

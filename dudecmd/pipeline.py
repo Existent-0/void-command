@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import logging
 import queue
+import re
 import threading
 import time
 from collections import deque
@@ -32,6 +33,7 @@ from dudecmd.store.commands import Command, CommandSet
 log = logging.getLogger(__name__)
 
 OPEN_MIC_MIN_SCORE = 90.0  # Open Mic needs a closer match than push-to-talk
+MAX_JOINED = 3  # "gear and lights and doors": at most this many commands in one breath
 
 IDLE = "Idle"
 LISTENING = "Listening"
@@ -116,6 +118,7 @@ class Decision:
     plan: Plan | None = None
     note: str = ""
     sequence: object = None  # SequencePlan when the phrase belongs to a sequence
+    then: list[Decision] = field(default_factory=list)  # joined commands, run after this
 
     @property
     def label(self) -> str:
@@ -160,6 +163,17 @@ def decide(
     except UnsupportedBind as exc:
         return Decision(NOT_AVAILABLE, match, cmd, action, note=str(exc))
     return Decision(EXECUTE, match, cmd, action, plan, note="; ".join(plan.warnings))
+
+
+def split_joined(text: str, word: str) -> list[str]:
+    """ "landing gear and lights on" -> ["landing gear", "lights on"] for the word "and".
+    The joining word only counts as a whole word; empty pieces are dropped."""
+    words = word.lower().split()
+    if not words:
+        return [text]
+    pattern = r"\b" + r"\s+".join(map(re.escape, words)) + r"\b"
+    parts = (p.strip(" ,.;:!?-") for p in re.split(pattern, text, flags=re.IGNORECASE))
+    return [p for p in parts if p]
 
 
 def _clip_details(t) -> str:
@@ -348,6 +362,10 @@ class VoicePipeline:
         self.voice_control = False  # the app:* phrases beyond release/confirm/abort
         self.voice_abort = True  # "abort" stops a running Sequence, like the Abort key
         self.abort_phrases = list(DEFAULT_ABORT_PHRASES)
+        # Settings › Preferences › Joined Commands: "gear and lights" runs both ("" = off).
+        self.combine_word = ""
+        # A sequence's message step: (step, sequence name), shown on an overlay.
+        self.on_message: Callable[[object, str], None] = lambda step, name: None
         self.confirm_ids: set[str] = set()  # actions that wait for "confirm"
         self.on_app: Callable[[str], None] = lambda name: None  # pages, mute, show
         self.on_prompt: Callable[[str], None] = lambda text: None  # "Say confirm…"
@@ -544,6 +562,10 @@ class VoicePipeline:
             self._log_app(match, pending[0].decision.label, "cancelled: not confirmed", **info)
         modes = self.index.activation_modes
         decision = decide(match, self.commands, self.actions, modes, self.timing)
+        if self.combine_word:
+            joined = self._joined(text, match, strict=open_mic and not addressed)
+            if joined is not None:
+                decision = joined
         if decision.kind == EXECUTE and self.needs_confirm(decision):
             # Open Mic too: a risky command heard by accident is exactly what this is for.
             self._ask_confirm(Job(decision, t_release, transcript, recognized_ms))
@@ -753,6 +775,29 @@ class VoicePipeline:
             )
         )
 
+    def _joined(self, text: str, whole: MatchResult, *, strict: bool) -> Decision | None:
+        """Two or three commands said with the joining word between them, each matched on
+        its own. Only when every part is a clear match that can run, none waits for
+        "confirm", and the whole phrase isn't a better match on its own (so a phrase like
+        "decoys and flares" still runs the one command it belongs to)."""
+        parts = split_joined(text, self.combine_word)
+        if not 2 <= len(parts) <= MAX_JOINED:
+            return None
+        matches = [self.matcher.match(p) for p in parts]
+        floor = OPEN_MIC_MIN_SCORE if strict else 0.0
+        for m in matches:
+            if not m.accepted or m.score < floor or (m.command_id or "").startswith(APP):
+                return None
+        if whole.accepted and whole.score >= min(m.score for m in matches):
+            return None
+        modes = self.index.activation_modes
+        decisions = [decide(m, self.commands, self.actions, modes, self.timing) for m in matches]
+        if any(d.kind != EXECUTE or self.needs_confirm(d) for d in decisions):
+            return None
+        first, *rest = decisions
+        first.then = rest
+        return first
+
     def _executor_loop(self) -> None:
         from dudecmd.system import raise_current_thread_priority
 
@@ -764,21 +809,28 @@ class VoicePipeline:
             self.run_job(job)
 
     def run_job(self, job: Job) -> None:
-        d = job.decision
+        """Run a command, or each of a joined command's parts in turn. If one doesn't run
+        (aborted, game lost focus), the rest are dropped."""
+        self.abort_event.clear()
+        self.busy = True
+        try:
+            for d in [job.decision, *job.decision.then]:
+                if not self._run_decision(job, d):
+                    break
+        finally:
+            self.busy = False
+        self.on_state(IDLE)
+
+    def _run_decision(self, job: Job, d: Decision) -> bool:
         dry = self.dry_run or getattr(self.sender, "dry", False)
         sender = NullSender() if self.dry_run else self.sender
         guard = None if self.dry_run else self.guard
         stamping = _StampingSender(sender, job.t_release)
-        self.abort_event.clear()
-        self.busy = True
-        try:
-            if self.timer_ctx is not None:
-                with self.timer_ctx():
-                    result = self._press(d, stamping, guard)
-            else:
+        if self.timer_ctx is not None:
+            with self.timer_ctx():
                 result = self._press(d, stamping, guard)
-        finally:
-            self.busy = False
+        else:
+            result = self._press(d, stamping, guard)
         latency = (stamping.first - job.t_release) * 1000 if stamping.first else None
         if latency is not None:
             self.last_latency_ms = latency
@@ -811,7 +863,7 @@ class VoicePipeline:
             dry=dry,
             ok=result.ok,
         )
-        self.on_state(IDLE)
+        return result.ok
 
     def queue_sequence(self, seq) -> str | None:
         """Editor "Test" button: run a sequence through the executor (so it never overlaps
@@ -837,7 +889,14 @@ class VoicePipeline:
         if d.sequence is not None:
             from dudecmd.sequences.runner import run_sequence
 
-            return run_sequence(d.sequence, sender, guard=guard, abort=self.abort_event)
+            name = d.sequence.sequence.name
+            return run_sequence(
+                d.sequence,
+                sender,
+                guard=guard,
+                abort=self.abort_event,
+                on_message=lambda step: self.on_message(step, name),
+            )
         if d.command is not None and d.command.sticky and d.plan.family in ("hold", "continuous"):
             from dudecmd.input.player import press_and_keep
 

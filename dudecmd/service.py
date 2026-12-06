@@ -137,6 +137,8 @@ class VoiceService:
         self.on_app: list[Callable[[str], None]] = []  # spoken app commands: pages, show, mute
         self.on_caption: list[Callable[[str], None]] = []  # what the voice just said
         self.on_prompt: list[Callable[[str], None]] = []  # "Say confirm to run X"
+        # A sequence's message step: (step, sequence name)
+        self.on_seq_message: list[Callable[[tuple], None]] = []
         self._silence = SilenceWatch()  # Accessibility › Stop after silence
         self.activity.listeners.append(lambda e: self._emit(self.on_entry, e))
         self._observer = None
@@ -232,6 +234,7 @@ class VoiceService:
         )
         self.pipeline.on_app = lambda name: self._emit(self.on_app, name)
         self.pipeline.on_prompt = lambda text: self._emit(self.on_prompt, text)
+        self.pipeline.on_message = lambda step, name: self._emit(self.on_seq_message, (step, name))
         self.feedback.on_played = lambda text: self._emit(self.on_caption, text)
         self._apply_access()
         self.pipeline.start()
@@ -380,6 +383,8 @@ class VoiceService:
             b = self.config["behavior"]
             self.pipeline.voice_abort = bool(b.get("voice_abort", True))
             self.pipeline.abort_phrases = clean_wake_phrases(b.get("abort_phrases"))
+            word = " ".join(str(b.get("combine_word") or "").lower().split())
+            self.pipeline.combine_word = word if b.get("combine") else ""
             ids = a.get("confirm_actions") or []
             self.pipeline.confirm_ids = set(ids) if a.get("confirm_risky") else set()
             self.pipeline.reload_phrases()

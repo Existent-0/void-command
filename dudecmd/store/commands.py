@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import itertools
 import os
+import re
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -40,9 +41,30 @@ class Command:
 # A sequence is a short procedure ("attack mode": weapons, engines and shields to max).
 # It runs exactly once per recognised phrase. There is deliberately no loop, repeat count,
 # timer or "run another sequence" step, and the limits below are enforced on load.
+# (Add Sequence in the editor copies another sequence's steps in; nothing links to it.)
 
 ACTION_STEP = "action"
 WAIT_STEP = "wait"
+MESSAGE_STEP = "message"  # shows a line on the overlay; presses nothing
+MAX_MESSAGE_LEN = 80
+MAIN_OVERLAY, OWN_OVERLAY = "main", "own"
+# The icons a message can carry: emoji, so they draw in colour on any desktop.
+MESSAGE_ICONS = {
+    "": "No Icon",
+    "⚠️": "Warning",
+    "✅": "Done",
+    "ℹ️": "Info",
+    "🎯": "Target",
+    "🚀": "Missile",
+    "🛡️": "Shield",
+    "⚡": "Power",
+    "🔥": "Heat",
+    "❄️": "Cooling",
+    "⛽": "Fuel",
+    "🔧": "Repair",
+    "📦": "Cargo",
+    "⏱️": "Timer",
+}
 MAX_STEPS = 60  # waits included
 MAX_ACTIONS = 30  # action steps per sequence
 MAX_RUNTIME_MS = 60_000
@@ -68,10 +90,24 @@ class SequenceStep:
     delay_after_ms: int = DEFAULT_DELAY_MS
     wait_ms: int = 0
     enabled: bool = True
+    # Message steps: the text, an icon from MESSAGE_ICONS, a colour ("" = the overlay's
+    # own) and which overlay shows it.
+    message: str = ""
+    icon: str = ""
+    color: str = ""
+    overlay: str = MAIN_OVERLAY
 
     def to_json(self) -> dict:
         if self.type == WAIT_STEP:
             d = {"type": WAIT_STEP, "wait_ms": self.wait_ms}
+        elif self.type == MESSAGE_STEP:
+            d = {"type": MESSAGE_STEP, "message": self.message}
+            if self.icon:
+                d["icon"] = self.icon
+            if self.color:
+                d["color"] = self.color
+            if self.overlay != MAIN_OVERLAY:
+                d["overlay"] = self.overlay
         else:
             d = {"type": ACTION_STEP, "action_id": self.action_id}
             if self.bind_choice:
@@ -91,6 +127,16 @@ class SequenceStep:
         enabled = bool(d.get("enabled", True))
         if d.get("type") == WAIT_STEP:
             return cls(WAIT_STEP, wait_ms=_ms(d.get("wait_ms")), enabled=enabled)
+        if d.get("type") == MESSAGE_STEP:
+            color = str(d.get("color") or "")
+            return cls(
+                MESSAGE_STEP,
+                enabled=enabled,
+                message=str(d.get("message") or "")[:MAX_MESSAGE_LEN],
+                icon=d.get("icon") if d.get("icon") in MESSAGE_ICONS else "",
+                color=color if re.fullmatch(r"#[0-9A-Fa-f]{6}", color) else "",
+                overlay=OWN_OVERLAY if d.get("overlay") == OWN_OVERLAY else MAIN_OVERLAY,
+            )
         if d.get("type") == ACTION_STEP and d.get("action_id"):
             hold = d.get("hold_ms")
             return cls(

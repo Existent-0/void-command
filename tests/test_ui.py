@@ -1328,3 +1328,20 @@ def test_disabled_and_selected_text_stay_readable():
     for p in (theme.palette, {**theme.palette, **HIGH_CONTRAST}):
         assert contrast_ratio(p["muted"], p["raised"]) >= 4.5  # the disabled button
         assert contrast_ratio("#FFFFFF", p["accent_deep"]) >= 7  # selected text
+
+
+def test_joined_commands_are_opt_in_with_your_own_word(service, qapp):
+    from dudecmd.ui.settings import SettingsDialog
+
+    d = SettingsDialog(service)
+    d.ensure_all()
+    assert not d.combine.isChecked() and not d.combine_word.isEnabled()
+    assert d.combine_word.text() == "and"
+    d.combine.setChecked(True)
+    d.combine_word.setText("  And  Then ")
+    b = d.result_config()["behavior"]
+    assert b["combine"] is True and b["combine_word"] == "and then"
+    service.config["behavior"].update(b)
+    service._apply_access()
+    assert service.pipeline.combine_word == "and then"
+    d.reject()

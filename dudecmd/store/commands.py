@@ -248,6 +248,7 @@ class Sequence:
     uses: int = 0
     reply: str | None = None  # as Command.reply
     phrase_modes: dict[str, str] = field(default_factory=dict)  # as Command.phrase_modes
+    group: str = ""  # the group it's sorted into on the Sequences page ("": none)
 
     @property
     def action_count(self) -> int:
@@ -271,6 +272,8 @@ class Sequence:
             d["reply"] = self.reply
         if self.phrase_modes:
             d["phrase_modes"] = dict(self.phrase_modes)
+        if self.group:
+            d["group"] = self.group
         return d
 
     @classmethod
@@ -302,7 +305,18 @@ class Sequence:
             _count(d.get("uses")),
             str(d["reply"]) if d.get("reply") else None,
             _modes(d.get("phrase_modes")),
+            group_name(d.get("group")),
         )
+
+
+MAX_GROUP_NAME = 40
+
+
+def group_name(raw) -> str:
+    """A group name as typed: trimmed, on one line, not too long. "" for none."""
+    if not isinstance(raw, str):
+        return ""
+    return " ".join(raw.split())[:MAX_GROUP_NAME]
 
 
 PHRASE_MODES = ("strict", "relaxed")
@@ -331,6 +345,8 @@ class CommandSet:
     sequences: list[Sequence] = field(default_factory=list)
     name: str = "My Commands"
     mode: str = STANDARD
+    # The groups on the Sequences page, in order. Each sequence names its own (or none).
+    sequence_groups: list[str] = field(default_factory=list)
 
     def for_action(self, action_id: str) -> Command | None:
         return next((c for c in self.commands if c.action_id == action_id), None)
@@ -362,6 +378,61 @@ class CommandSet:
 
     def remove_sequence(self, sequence_id: str) -> None:
         self.sequences = [s for s in self.sequences if s.id != sequence_id]
+
+    # -- sequence groups --
+    def find_group(self, name: str) -> str | None:
+        """The group called `name`, any capitals, as it's spelled in the list."""
+        key = group_name(name).casefold()
+        return next((g for g in self.sequence_groups if g.casefold() == key), None)
+
+    def ensure_group(self, name: str) -> str:
+        """The group called `name`, made at the bottom if there isn't one. "" stays ""."""
+        name = group_name(name)
+        if not name:
+            return ""
+        found = self.find_group(name)
+        if found is None:
+            self.sequence_groups.append(name)
+            found = name
+        return found
+
+    def new_group(self, name: str = "New Group") -> str:
+        """A new, empty group at the bottom, with a name no other group has."""
+        base, n = group_name(name) or "New Group", 2
+        name = base
+        while self.find_group(name) is not None:
+            name = f"{base} {n}"
+            n += 1
+        self.sequence_groups.append(name)
+        return name
+
+    def rename_group(self, old: str, new: str) -> bool:
+        """Rename a group and move its sequences with it. False if the new name is empty
+        or another group already has it."""
+        new = group_name(new)
+        if old not in self.sequence_groups or not new:
+            return False
+        other = self.find_group(new)
+        if other is not None and other != old:
+            return False
+        self.sequence_groups[self.sequence_groups.index(old)] = new
+        for s in self.sequences:
+            if s.group == old:
+                s.group = new
+        return True
+
+    def remove_group(self, name: str) -> None:
+        """Delete a group. Its sequences are kept and no longer in any group."""
+        self.sequence_groups = [g for g in self.sequence_groups if g != name]
+        for s in self.sequences:
+            if s.group == name:
+                s.group = ""
+
+    def grouped_sequences(self) -> list[Sequence]:
+        """The sequences in the order the list shows them: those in no group first, then
+        each group's, in group order."""
+        rank = {g: i for i, g in enumerate(self.sequence_groups)}
+        return sorted(self.sequences, key=lambda s: rank.get(s.group, -1) if s.group else -1)
 
     def _voiced(self) -> list:
         return [*self.commands, *self.sequences]
@@ -400,6 +471,7 @@ class CommandSet:
             "mode": self.mode,
             "commands": [c.to_json() for c in self.commands],
             "sequences": [s.to_json() for s in self.sequences],
+            **({"sequence_groups": list(self.sequence_groups)} if self.sequence_groups else {}),
         }
 
     @classmethod
@@ -422,12 +494,17 @@ class CommandSet:
             if sq is not None and sq.id not in seen:
                 seen.add(sq.id)
                 sequences.append(sq)
-        return cls(
+        cs = cls(
             commands,
             sequences,
             _title_name(str(data.get("name") or "My Commands")),
             mode,
         )
+        for g in items(data.get("sequence_groups")):
+            cs.ensure_group(g)
+        for s in sequences:  # a group only a sequence names is added at the bottom
+            s.group = cs.ensure_group(s.group)
+        return cs
 
 
 DEFAULT_SET_NAME = "My commands.json"

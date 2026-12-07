@@ -902,3 +902,160 @@ def test_record_tick_steps_then_delete_them_all_at_once(qapp, service):
     assert dlg.list.topLevelItemCount() == 2
     assert [r.press.token for r in dlg.recorded] == ["w", "w"]
     assert dlg.delete_btn.text() == "Delete Steps"
+
+
+def test_sequence_groups_are_saved_and_kept_tidy():
+    """Each sequence can name a group; the set keeps the groups in order, matches names
+    with any capitals, and a group only a sequence names is added at the bottom."""
+    from dudecmd.store.commands import CommandSet
+
+    cs = CommandSet()
+    a, b, c = (cs.add_sequence(n) for n in ("Alpha", "Bravo", "Charlie"))
+    assert cs.ensure_group("  Combat   Ready ") == "Combat Ready"
+    assert cs.ensure_group("combat ready") == "Combat Ready" and cs.sequence_groups == [
+        "Combat Ready"
+    ]
+    assert cs.new_group() == "New Group" and cs.new_group() == "New Group 2"
+    b.group = "Combat Ready"
+    assert [s.name for s in cs.grouped_sequences()] == ["Alpha", "Charlie", "Bravo"]
+    assert not cs.rename_group("New Group", "COMBAT READY")  # another group has it
+    assert not cs.rename_group("New Group", "   ")
+    assert cs.rename_group("Combat Ready", "Dogfight") and b.group == "Dogfight"
+    data = cs.to_json()
+    assert data["sequence_groups"] == ["Dogfight", "New Group", "New Group 2"]
+    data["sequences"][2]["group"] = "Mining"  # named by a sequence only
+    back = CommandSet.from_json(data)
+    assert back.sequence_groups == ["Dogfight", "New Group", "New Group 2", "Mining"]
+    assert [s.group for s in back.sequences] == ["", "Dogfight", "Mining"]
+    back.remove_group("Dogfight")  # its sequences stay, in no group
+    assert back.sequence("s_02").group == "" and "Dogfight" not in back.sequence_groups
+    assert "sequence_groups" not in CommandSet().to_json()  # nothing new in old files
+    assert "group" not in a.to_json()
+
+
+def test_shared_sequences_keep_their_group():
+    from dudecmd.store.commands import CommandSet
+    from dudecmd.store.share import export_sequences, import_sequences
+
+    mine = CommandSet()
+    seq = mine.add_sequence("Hornet Takeoff")
+    seq.group = mine.ensure_group("Flight")
+    loose = mine.add_sequence("Stealth")
+    data = export_sequences([seq, loose])
+    theirs = CommandSet()
+    theirs.ensure_group("FLIGHT")  # theirs has the group already, spelled their way
+    result = import_sequences(data, theirs)
+    assert [s.group for s in result.added] == ["FLIGHT", ""]
+    fresh = CommandSet()
+    import_sequences(data, fresh)
+    assert fresh.sequence_groups == ["Flight"]
+
+
+def test_sequence_groups_fold_drag_and_move(service, qapp):
+    """Headings fold (and stay folded), a sequence dragged just under a folded heading
+    joins that group and the group opens to show it, a heading dragged by its grip moves
+    the whole group, search opens every group with a match, and Undo brings back a
+    deleted group."""
+    from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.history import History
+    from dudecmd.ui.sequences_tab import SequenceRow, SequencesTab, is_heading
+
+    tab = SequencesTab(service, Bridge(service))
+    history = History(service)
+    history.restored.connect(tab.after_undo)
+    cs = service.commands
+    a, b, c, d = (cs.add_sequence(n) for n in ("Alpha", "Bravo", "Charlie", "Delta"))
+    tab.refresh()
+    tab.resize(800, 700)
+    tab.show()
+    qapp.processEvents()
+    lst = tab.list
+    reloads = []
+    service.pipeline.reload_phrases = lambda *a, **k: reloads.append(1)
+    tab.move_to_group([b, c], "Combat")
+    tab.move_to_group([d], "Mining")
+
+    def rows():
+        return [
+            f"#{it.text(0)}" if is_heading(it) else it.text(0)
+            for it in lst.items()
+            if not it.isHidden()
+        ]
+
+    assert rows() == ["Alpha", "#Combat", "Bravo", "Charlie", "#Mining", "Delta"]
+    lst.toggle(tab._heading("Mining"))
+    assert rows() == ["Alpha", "#Combat", "Bravo", "Charlie", "#Mining"]
+    assert service.config["ui"]["folded_sequence_groups"] == ["Mining"]
+    tab.refresh()
+    assert rows()[-1] == "#Mining"  # still folded after a refresh
+
+    vp = lst.viewport()
+    left, none = Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton
+
+    def send(kind, pos, button, buttons):
+        p = QPointF(pos)
+        ev = QMouseEvent(
+            kind, p, vp.mapToGlobal(p), button, buttons, Qt.KeyboardModifier.NoModifier
+        )
+        qapp.sendEvent(vp, ev)
+
+    def drag(item, to_y):
+        grip = SequenceRow.grip_rect(lst.visualItemRect(item)).center()
+        send(QEvent.Type.MouseButtonPress, grip, left, left)
+        send(QEvent.Type.MouseMove, QPoint(grip.x(), grip.y() + 5), none, left)
+        send(QEvent.Type.MouseMove, QPoint(grip.x(), to_y), none, left)
+        send(QEvent.Type.MouseButtonRelease, QPoint(grip.x(), to_y), left, none)
+
+    # Alpha, let go just under the folded Mining heading, joins Mining at the end.
+    alpha = lst.items()[0]
+    mining = lst.visualItemRect(tab._heading("Mining"))
+    drag(alpha, mining.bottom() + 20)
+    assert a.group == "Mining" and [s.name for s in cs.grouped_sequences()][-2:] == [
+        "Delta",
+        "Alpha",
+    ]
+    assert rows() == ["#Combat", "Bravo", "Charlie", "#Mining", "Delta", "Alpha"]  # opened
+    assert tab.editor.seq is a and tab.editor.group.currentText() == "Mining"
+    # The Mining heading, dragged above Combat, takes its sequences with it.
+    drag(tab._heading("Mining"), lst.visualItemRect(tab._heading("Combat")).top() + 2)
+    assert cs.sequence_groups == ["Mining", "Combat"]
+    assert rows() == ["#Mining", "Delta", "Alpha", "#Combat", "Bravo", "Charlie"]
+    assert not reloads  # moving things around doesn't reload the speech phrases
+
+    # The editor's Group drop-down moves the sequence too.
+    tab._select(b.id)
+    tab.editor.group.setCurrentIndex(tab.editor.group.findData(""))
+    tab.editor.group.activated.emit(tab.editor.group.currentIndex())
+    assert b.group == "" and rows()[0] == "Bravo"
+    # A new sequence goes in the picked one's group, just under it.
+    tab._select(d.id)
+    tab.new_sequence()
+    assert [s.name for s in cs.sequences if s.group == "Mining"] == [
+        "Delta",
+        "New Sequence",
+        "Alpha",
+    ]
+
+    # Searching opens every group with a match and hides the rest; no dragging then.
+    lst.toggle(tab._heading("Combat"))
+    tab.search.setText("charl")
+    assert rows() == ["#Combat", "Charlie"] and not lst.can_drag()
+    tab.search.clear()
+    assert "Charlie" not in rows()  # folded again
+
+    # Renaming a heading renames the group.
+    head = tab._heading("Combat")
+    head.setText(0, "Dogfight")
+    qapp.processEvents()
+    assert c.group == "Dogfight" and cs.sequence_groups == ["Mining", "Dogfight"]
+    assert service.config["ui"]["folded_sequence_groups"] == ["Dogfight"]
+
+    # Deleting a group keeps its sequences; Undo brings the group back.
+    tab.delete_group("Dogfight")
+    assert c.group == "" and cs.sequence_groups == ["Mining"] and cs.sequence(c.id)
+    history.undo()
+    assert cs.sequence_groups == ["Mining", "Dogfight"] and cs.sequence(c.id).group == "Dogfight"
+    tab.close()

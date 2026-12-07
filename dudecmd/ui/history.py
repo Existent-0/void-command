@@ -1,4 +1,5 @@
-"""Undo and Redo for everything in the command set: commands, sequences and the mapping mode.
+"""Undo and Redo for everything in the command set: commands, sequences, their groups, and the
+mapping mode.
 
 Every edit in the app ends in VoiceService.commands_changed(), so the history listens there
 and keeps a copy of the set as it was before each change. Use counts (how often a phrase
@@ -29,6 +30,7 @@ class Snapshot:
     def __init__(self, cs) -> None:
         self.commands = _copy(cs.commands)
         self.sequences = _copy(cs.sequences)
+        self.groups = list(cs.sequence_groups)
         self.mode = cs.mode
 
     def __eq__(self, other) -> bool:
@@ -37,6 +39,7 @@ class Snapshot:
             and self.mode == other.mode
             and self.commands == other.commands
             and self.sequences == other.sequences
+            and self.groups == other.groups
         )
 
 
@@ -104,6 +107,7 @@ class History(QObject):
         before = self._last
         cs.commands = copy.deepcopy(snap.commands)
         cs.sequences = copy.deepcopy(snap.sequences)
+        cs.sequence_groups = list(snap.groups)
         cs.mode = snap.mode
         for c in (*cs.commands, *cs.sequences):
             c.uses = uses.get(c.id, 0)

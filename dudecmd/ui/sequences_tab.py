@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import copy
 
-from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QBrush,
     QColor,
@@ -57,6 +57,7 @@ from dudecmd.store.commands import (
     GENERIC,
     MAIN_OVERLAY,
     MAX_ACTIONS,
+    MAX_GROUP_NAME,
     MAX_MESSAGE_LEN,
     MAX_MOUSE_STEPS,
     MAX_RUNTIME_MS,
@@ -86,6 +87,7 @@ from dudecmd.ui.widgets.common import (
     label,
     row,
 )
+from dudecmd.ui.widgets.groups import COUNT_ROLE, paint_group
 from dudecmd.ui.widgets.reply import ReplyPicker, main_voice_name
 from dudecmd.ui.widgets.resize import BoxGrip
 from dudecmd.ui.widgets.rows import set_icon, theme_icon
@@ -212,6 +214,7 @@ class StepList(QListWidget):
 
 class SequenceEditor(FitScroll):
     changed = Signal()  # saved; list needs a refresh
+    regrouped = Signal(str)  # moved to this group ("" for none) with the Group drop-down
     show_action = Signal(str)  # open this action on the Commands page
 
     def __init__(self, service: VoiceService, parent=None) -> None:
@@ -262,6 +265,19 @@ class SequenceEditor(FitScroll):
         top.addSpacing(8)
         top.addWidget(self.delete_btn, 0, Qt.AlignmentFlag.AlignVCenter)
         bl.addLayout(top)
+        self.group = QComboBox()
+        self.group.setMinimumWidth(180)
+        self.group.setMinimumHeight(metrics.CTL)
+        self.group.setToolTip("The group this sequence is listed under")
+        self.group.activated.connect(self._group_picked)
+        group_lbl = field_label("Group")
+        group_lbl.setBuddy(self.group)
+        group_row = QHBoxLayout()
+        group_row.setSpacing(metrics.GAP)
+        group_row.addWidget(group_lbl)
+        group_row.addWidget(self.group)
+        group_row.addStretch(1)
+        bl.addLayout(group_row)
 
         # phrases
         bl.addWidget(label("Commands", "section"))
@@ -541,6 +557,7 @@ class SequenceEditor(FitScroll):
         self._loading = True
         self.name.setText(seq.name)
         self.enabled.setChecked(seq.enabled)
+        self._fill_groups()
         self.reply.set_value(seq.reply)
         self.phrases.clear()
         for p in seq.phrases:
@@ -552,6 +569,21 @@ class SequenceEditor(FitScroll):
         self.msg.setVisible(False)
         self._loading = False
         self._fill_steps(0 if seq.steps else -1)
+
+    def _fill_groups(self) -> None:
+        self.group.blockSignals(True)
+        self.group.clear()
+        self.group.addItem(NO_GROUP, "")
+        for g in self.service.commands.sequence_groups:
+            self.group.addItem(g, g)
+        at = self.group.findData(self.seq.group if self.seq else "")
+        self.group.setCurrentIndex(max(0, at))
+        self.group.blockSignals(False)
+
+    def _group_picked(self, _index: int) -> None:
+        group = self.group.currentData() or ""
+        if self.seq is not None and group != self.seq.group:
+            self.regrouped.emit(group)
 
     def _plan(self):
         return plan_sequence(
@@ -1154,6 +1186,13 @@ LIST_WIDTH = 300  # the sequence list opens this wide
 PHRASES_ROLE = Qt.ItemDataRole.UserRole + 50
 STEPS_ROLE = Qt.ItemDataRole.UserRole + 51
 ON_ROLE = Qt.ItemDataRole.UserRole + 52
+KIND_ROLE = Qt.ItemDataRole.UserRole + 53  # "group" on a group's heading
+FOLDED_ROLE = Qt.ItemDataRole.UserRole + 54  # a heading whose group is folded away
+NO_GROUP = "No Group"
+
+
+def is_heading(it) -> bool:
+    return it is not None and it.data(0, KIND_ROLE) == "group"
 
 
 class SequenceRow(QStyledItemDelegate):
@@ -1202,7 +1241,22 @@ class SequenceRow(QStyledItemDelegate):
 
     def sizeHint(self, option, index) -> QSize:  # noqa: N802
         fm = QFontMetrics(option.font)
+        if index.data(KIND_ROLE) == "group":
+            return QSize(200, max(metrics.GROUP, fm.height() + 12))
         return QSize(200, max(52, 11 + 18 + 4 + fm.height() + 11))
+
+    def createEditor(self, parent, option, index):  # noqa: N802
+        """Renaming a group: a text box over its heading."""
+        editor = super().createEditor(parent, option, index)
+        if isinstance(editor, QLineEdit):
+            editor.setMaxLength(MAX_GROUP_NAME)
+        return editor
+
+    def updateEditorGeometry(self, editor, option, index) -> None:  # noqa: N802
+        r = option.rect
+        x = metrics.PAD + metrics.FOLD + 6
+        w = max(120, r.width() - x - metrics.PAD - 24)
+        editor.setGeometry(QRect(x, r.top() + 3, w, r.height() - 6))
 
     def paint(self, p: QPainter, option, index) -> None:
         from dudecmd.ui.widgets.groups import title_font
@@ -1211,6 +1265,23 @@ class SequenceRow(QStyledItemDelegate):
         view = option.widget
         if getattr(view, "_dragging", None) is not None and index.row() == view._slot:
             self.paint_slot(p, option.rect)
+            return
+        if index.data(KIND_ROLE) == "group":
+            hover = bool(option.state & QStyle.StateFlag.State_MouseOver)
+            r = option.rect
+            item = view.itemFromIndex(index)
+            paint_group(
+                p,
+                QRect(0, r.top(), view.viewport().width(), r.height()),
+                index.data() or "",
+                index.data(COUNT_ROLE),
+                view.is_folded(item),
+                hover,
+                option.font,
+            )
+            if view._draggable:
+                level = 2 if hover and view.grip_hover else 1 if hover else 0
+                self.paint_grip(p, self.grip_rect(r), level)
             return
         _plain_background(self, p, option, index)
         r = option.rect
@@ -1307,22 +1378,27 @@ class _Ghost(QWidget):
 
 
 class SequenceList(QTreeWidget):
-    """The sequences, in your order. Drag one by its grip to move it up or down; Ctrl or
-    Shift and click picks several. Pressing and dragging anywhere else never selects a
-    run of rows.
+    """The sequences, in your order, under the headings of any groups you've made. Drag a
+    sequence by its grip to move it up or down or into another group; drag a heading by
+    its grip to move the whole group. A click on a heading folds it, and the heading of
+    the group you're scrolling through stays pinned to the top. Ctrl or Shift and click
+    picks several. Pressing and dragging anywhere else never selects a run of rows.
 
     The drag is our own: the row lifts off and follows the mouse, the others slide out of
     its way, and a dashed spot shows where it will land. Esc puts it back. (Qt's drag and
     drop runs the system's drag loop and repainted the whole list on every move, which
     stuttered.)"""
 
-    moved = Signal(list)  # the sequence ids in their new order
+    moved = Signal(list, str)  # [(sequence id, group)] in their new order; the one dragged
+    groups_moved = Signal(list)  # the group names in their new order
+    folded = Signal(str, bool)  # group, folded
 
     EDGE = 24  # near the top or bottom edge while dragging: the list scrolls
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self.grip_hover = False
+        self.searching = False  # set by the page: matches show, folded or not
         self._draggable = False  # cached: can_drag() for the rows painted right now
         self._dragging: QTreeWidgetItem | None = None
         self._slot = -1  # the row the dragged one sits in right now
@@ -1330,55 +1406,223 @@ class SequenceList(QTreeWidget):
         self._grab_dy = 0  # where on the row it was picked up
         self._from = -1  # where it started, for Esc
         self._mouse_y = 0
+        self._tucked: list[QTreeWidgetItem] = []  # a dragged group's rows, out of the way
+        self._pinned: QTreeWidgetItem | None = None
+        self._pin_rect = QRect()
+        self._pin_hover = False
         self._scroll = QTimer(self)
         self._scroll.setInterval(16)
         self._scroll.timeout.connect(self._edge_scroll)
 
+    def items(self) -> list[QTreeWidgetItem]:
+        return [self.topLevelItem(i) for i in range(self.topLevelItemCount())]
+
     def can_drag(self) -> bool:
         """Not while searching: with rows hidden, "between these two" isn't clear."""
-        n = self.topLevelItemCount()
-        return n > 1 and not any(self.topLevelItem(i).isHidden() for i in range(n))
+        return not self.searching and self.topLevelItemCount() > 1
 
     def add(self, it: QTreeWidgetItem) -> None:
         self.addTopLevelItem(it)
 
+    def heading_of(self, it: QTreeWidgetItem) -> QTreeWidgetItem | None:
+        """The heading of the group a row is in (a heading is its own)."""
+        i = self.indexOfTopLevelItem(it)
+        while i >= 0:
+            entry = self.topLevelItem(i)
+            if is_heading(entry):
+                return entry
+            i -= 1
+        return None
+
+    def members(self, head: QTreeWidgetItem) -> list[QTreeWidgetItem]:
+        out = []
+        for i in range(self.indexOfTopLevelItem(head) + 1, self.topLevelItemCount()):
+            entry = self.topLevelItem(i)
+            if is_heading(entry):
+                break
+            out.append(entry)
+        return out
+
+    def is_folded(self, head: QTreeWidgetItem) -> bool:
+        return bool(head.data(0, FOLDED_ROLE)) and not self.searching
+
+    def toggle(self, head: QTreeWidgetItem) -> None:
+        """Fold a group away, or open it again. Not while searching: then every group
+        with a match is open."""
+        if self.searching or not is_heading(head):
+            return
+        fold = not head.data(0, FOLDED_ROLE)
+        head.setData(0, FOLDED_ROLE, fold)
+        for entry in self.members(head):
+            entry.setHidden(fold)
+        if not fold and self.visualItemRect(head).top() < 0:
+            self.scrollToItem(head, QTreeWidget.ScrollHint.PositionAtTop)
+        self.folded.emit(head.data(0, ROLE), fold)
+        self.viewport().update()
+
+    def order_by_group(self) -> list[tuple[str, str]]:
+        """(sequence id, group) for every row, in list order."""
+        out, group = [], ""
+        for entry in self.items():
+            if is_heading(entry):
+                group = entry.data(0, ROLE)
+            else:
+                out.append((entry.data(0, ROLE), group))
+        return out
+
     def paintEvent(self, event) -> None:  # noqa: N802
         self._draggable = self.can_drag()  # once per paint, not once per row
         super().paintEvent(event)
+        self._paint_pinned()
 
+    # -- the pinned heading --
+    def _top_heading(self) -> QTreeWidgetItem | None:
+        """The heading of the group the top of the list is in, when that heading has
+        scrolled out of sight."""
+        top = self.itemAt(QPoint(4, 1))
+        head = self.heading_of(top) if top is not None else None
+        if head is None or self.visualItemRect(head).top() >= 0:
+            return None
+        return head
+
+    def _paint_pinned(self) -> None:
+        head = self._top_heading() if self._dragging is None else None
+        self._pinned = head
+        if head is None:
+            self._pin_rect = QRect()
+            return
+        h = self.visualItemRect(head).height()
+        top = 0
+        below = self.itemAt(QPoint(4, h + 1))  # the next heading pushes it up as it arrives
+        if is_heading(below) and below is not head:
+            top = min(0, self.visualItemRect(below).top() - h)
+        self._pin_rect = QRect(0, top, self.viewport().width(), h)
+        p = QPainter(self.viewport())
+        paint_group(
+            p,
+            self._pin_rect,
+            head.text(0),
+            head.data(0, COUNT_ROLE),
+            self.is_folded(head),
+            self._pin_hover,
+            self.font(),
+        )
+        p.end()
+
+    def scrollContentsBy(self, dx: int, dy: int) -> None:  # noqa: N802
+        super().scrollContentsBy(dx, dy)
+        # The rows were moved as they are (see solid_ground); only the pinned heading
+        # and the strip it was copied into need drawing again.
+        h = max(self._pin_rect.height(), metrics.GROUP)
+        self.viewport().update(QRect(0, 0, self.viewport().width(), h + abs(dy) + 1))
+
+    def leaveEvent(self, event) -> None:  # noqa: N802
+        if self._pin_hover:
+            self._pin_hover = False
+            self.viewport().update(self._pin_rect)
+        super().leaveEvent(event)
+
+    # -- mouse and keys --
     def _on_grip(self, pos) -> QTreeWidgetItem | None:
         it = self.itemAt(pos)
-        if it is not None and self.can_drag():
+        if it is not None and self.can_drag() and not self._pin_rect.contains(pos):
             if SequenceRow.grip_rect(self.visualItemRect(it)).contains(pos):
                 return it
         return None
 
     def mousePressEvent(self, event) -> None:  # noqa: N802
         pos = event.position().toPoint()
-        it = self._on_grip(pos) if event.button() == Qt.MouseButton.LeftButton else None
+        left = event.button() == Qt.MouseButton.LeftButton
+        if left and self._pinned is not None and self._pin_rect.contains(pos):
+            self.toggle(self._pinned)
+            event.accept()
+            return
+        it = self._on_grip(pos) if left else None
         if it is not None:
             self._pick_up(it, pos)
             event.accept()
             return
+        it = self.itemAt(pos)
+        if left and is_heading(it):
+            self.toggle(it)
+            event.accept()
+            return
         super().mousePressEvent(event)
 
+    def mouseDoubleClickEvent(self, event) -> None:  # noqa: N802
+        """Double-click a heading to rename its group."""
+        it = self.itemAt(event.position().toPoint())
+        if is_heading(it) and event.button() == Qt.MouseButton.LeftButton:
+            if not self._pin_rect.contains(event.position().toPoint()):
+                self.toggle(it)  # the first click folded it: put that back
+                self.editItem(it, 0)
+            event.accept()
+            return
+        super().mouseDoubleClickEvent(event)
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802
+        if self._dragging is not None:
+            if event.key() == Qt.Key.Key_Escape:
+                self._place(self._dragging, self._from)  # back where it was
+                self._put_down()
+            event.accept()
+            return
+        it = self.currentItem()
+        if is_heading(it):
+            key = event.key()
+            if key in (Qt.Key.Key_Space, Qt.Key.Key_Return, Qt.Key.Key_Enter):
+                self.toggle(it)
+                event.accept()
+                return
+            if key == Qt.Key.Key_F2:
+                self.editItem(it, 0)
+                event.accept()
+                return
+        super().keyPressEvent(event)
+
+    # -- dragging --
     def _pick_up(self, it: QTreeWidgetItem, pos) -> None:
-        self.setCurrentItem(it)
+        heading = is_heading(it)
+        if not heading:
+            self.setCurrentItem(it)
         rect = self.visualItemRect(it)
         rect.setLeft(0)
         rect.setRight(self.viewport().width() - 1)
         pix = self.viewport().grab(rect)  # the row as it looks now, picked
         self._dragging = it
+        self._tucked = []
+        if heading:  # a group moves as one: its rows step aside until it's put down
+            self._tucked = [r for r in self.members(it) if not r.isHidden()]
+            for r in self._tucked:
+                r.setHidden(True)
         self._slot = self._from = self.indexOfTopLevelItem(it)
         self._grab_dy = pos.y() - rect.top()
         self._ghost = _Ghost(pix, self.viewport())
         self._ghost.show()
         self.viewport().setCursor(Qt.CursorShape.ClosedHandCursor)
         self._follow(pos.y())
-        self.viewport().update(rect)
+        self.viewport().update()
 
-    def _row_height(self) -> int:
-        return max(1, self.visualItemRect(self.topLevelItem(0)).height())
+    def _spot(self, item: QTreeWidgetItem, top: int) -> int:
+        """Where the dragged row would go with its top edge at `top`: the gap between
+        two shown rows nearest to it. A group can only go before another group's
+        heading or at the bottom. Rows of a folded group are passed over, so a sequence
+        let go just under a folded heading joins the end of that group."""
+        rows = self.items()
+        order = [r for r in rows if r is not item]
+        shown = [r for r in order if not r.isHidden()]
+        first = next((r for r in rows if not r.isHidden()), item)
+        y = self.visualItemRect(first).top()
+        heading = is_heading(item)
+        best, best_d = len(shown), None
+        for k in range(len(shown) + 1):
+            if not heading or k == len(shown) or is_heading(shown[k]):
+                d = abs(top - y)
+                if best_d is None or d < best_d:
+                    best, best_d = k, d
+            if k < len(shown):
+                y += self.visualItemRect(shown[k]).height()
+        return order.index(shown[best]) if best < len(shown) else len(order)
 
     def _follow(self, y: int) -> None:
         """Move the lifted row to the mouse, and its spot to wherever it's over now."""
@@ -1386,13 +1630,10 @@ class SequenceList(QTreeWidget):
         g, item = self._ghost, self._dragging
         if g is None or item is None:
             return
-        h = self._row_height()
+        h = max(1, self.visualItemRect(item).height())
         top = max(0, min(y - self._grab_dy, self.viewport().height() - h))
         g.move(-g.M, top - g.M)
-        # Every row is the same height, so the spot nearest the lifted row is simple.
-        first = self.visualItemRect(self.topLevelItem(0)).top()
-        n = self.topLevelItemCount()
-        at = max(0, min(n - 1, (top - first + h // 2) // h))
+        at = self._spot(item, top)
         if at != self._slot:
             self._place(item, at)
         near = y < self.EDGE or y > self.viewport().height() - self.EDGE
@@ -1408,11 +1649,13 @@ class SequenceList(QTreeWidget):
         self.takeTopLevelItem(old)
         self.insertTopLevelItem(at, item)
         self._slot = at
-        auto = self.hasAutoScroll()
-        self.setAutoScroll(False)  # don't jump the list to the row
-        self.setCurrentItem(item)
-        self.setAutoScroll(auto)
+        if not is_heading(item):
+            auto = self.hasAutoScroll()
+            self.setAutoScroll(False)  # don't jump the list to the row
+            self.setCurrentItem(item)
+            self.setAutoScroll(auto)
         self.blockSignals(False)
+        self.viewport().update()
 
     def _edge_scroll(self) -> None:
         if self._dragging is None:
@@ -1432,6 +1675,10 @@ class SequenceList(QTreeWidget):
         if self._dragging is not None:
             self._follow(pos.y())
             return
+        hover = self._pinned is not None and self._pin_rect.contains(pos)
+        if hover != self._pin_hover:
+            self._pin_hover = hover
+            self.viewport().update(self._pin_rect)
         if event.buttons() & Qt.MouseButton.LeftButton:
             return  # pressing and dragging doesn't select a run of rows
         on = self._on_grip(pos) is not None
@@ -1451,30 +1698,27 @@ class SequenceList(QTreeWidget):
         if self._ghost is not None:
             self._ghost.hide()
             self._ghost.deleteLater()
+        for r in self._tucked:
+            r.setHidden(False)
+        self._tucked = []
         self._ghost, self._dragging, self._slot = None, None, -1
         self.viewport().unsetCursor()
         self.grip_hover = False
         self.viewport().update()
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
-        if self._dragging is None:
+        item = self._dragging
+        if item is None:
             super().mouseReleaseEvent(event)
             return
         moved = self._slot != self._from
         self._put_down()
-        if moved:
-            self.moved.emit(
-                [self.topLevelItem(i).data(0, ROLE) for i in range(self.topLevelItemCount())]
-            )
-
-    def keyPressEvent(self, event) -> None:  # noqa: N802
-        if self._dragging is not None:
-            if event.key() == Qt.Key.Key_Escape:
-                self._place(self._dragging, self._from)  # back where it was
-                self._put_down()
-            event.accept()
+        if not moved:
             return
-        super().keyPressEvent(event)
+        if is_heading(item):
+            self.groups_moved.emit([r.data(0, ROLE) for r in self.items() if is_heading(r)])
+        else:
+            self.moved.emit(self.order_by_group(), item.data(0, ROLE))
 
 
 class SequencesTab(QWidget):
@@ -1508,6 +1752,10 @@ class SequencesTab(QWidget):
         ll.addWidget(search_bar)
         self.list = SequenceList()
         self.list.moved.connect(self._moved)
+        self.list.groups_moved.connect(self._groups_moved)
+        self.list.folded.connect(self._folded)
+        self.list.itemChanged.connect(self._heading_edited)
+        self.list.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.list.setObjectName("sequenceList")
         self.list.setProperty("flat", True)
         self.list.setHeaderHidden(True)
@@ -1558,9 +1806,14 @@ class SequencesTab(QWidget):
         )
         # A lambda: clicked() passes a "checked" flag that mustn't land in `seqs`.
         self.export_btn.clicked.connect(lambda: self.export_sequences())
+        self.group_btn = QPushButton()
+        set_icon(self.group_btn, "folder-plus")
+        self.group_btn.setAccessibleName("New Group")
+        self.group_btn.setToolTip("New Group: add a group to sort your sequences into")
+        self.group_btn.clicked.connect(lambda: self.new_group())
         fl.addWidget(self.new_btn, 0, Qt.AlignmentFlag.AlignVCenter)
         fl.addStretch(1)
-        for b in (self.import_btn, self.export_btn):
+        for b in (self.group_btn, self.import_btn, self.export_btn):
             b.setFixedSize(metrics.CTL + 2, metrics.CTL + 2)
             fl.addWidget(b, 0, Qt.AlignmentFlag.AlignVCenter)
         self.new_btn.setMinimumHeight(metrics.CTL + 2)
@@ -1574,6 +1827,7 @@ class SequencesTab(QWidget):
         self.editor = SequenceEditor(service)
         self.editor.reserve_full_width()  # picking something won't widen it
         self.editor.changed.connect(self.refresh)
+        self.editor.regrouped.connect(lambda g: self.move_to_group([self.editor.seq], g))
         self.editor.show_action.connect(self.show_action)
         self.dock = SideDock(self.editor, "Sequence Editor", "right")
         self.dock.toggled.connect(lambda on: ui.__setitem__("sequence_editor_hidden", not on))
@@ -1613,54 +1867,191 @@ class SequencesTab(QWidget):
         if seq is not None:
             self._select(seq.id)
 
+    def _row(self, s: Sequence) -> QTreeWidgetItem:
+        it = QTreeWidgetItem([s.name])
+        it.setData(0, ROLE, s.id)
+        it.setData(0, PHRASES_ROLE, ", ".join(s.phrases))
+        it.setData(0, STEPS_ROLE, len(s.steps))
+        it.setData(0, ON_ROLE, s.enabled)
+        it.setToolTip(0, f"{s.name}\nCommands: {', '.join(s.phrases) or 'none yet'}")
+        return it
+
+    def _folded_groups(self) -> set[str]:
+        return set(self.service.config["ui"].get("folded_sequence_groups", []))
+
     def refresh(self) -> None:
         cur = self.editor.seq.id if self.editor.seq else None
+        cs = self.service.commands
+        folded = self._folded_groups()
         self.list.blockSignals(True)
         self.list.clear()
         pick = None
-        for s in self.service.commands.sequences:
-            it = QTreeWidgetItem([s.name])
-            it.setData(0, ROLE, s.id)
-            it.setData(0, PHRASES_ROLE, ", ".join(s.phrases))
-            it.setData(0, STEPS_ROLE, len(s.steps))
-            it.setData(0, ON_ROLE, s.enabled)
-            it.setToolTip(0, f"{s.name}\nCommands: {', '.join(s.phrases) or 'none yet'}")
+        rows = [(s, False) for s in cs.sequences if not s.group]
+        for g in cs.sequence_groups:
+            members = [s for s in cs.sequences if s.group == g]
+            head = QTreeWidgetItem([g])
+            head.setData(0, ROLE, g)
+            head.setData(0, KIND_ROLE, "group")
+            head.setData(0, COUNT_ROLE, len(members))
+            head.setData(0, FOLDED_ROLE, g in folded)
+            head.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsEditable)
+            rows.append((head, False))
+            rows += [(s, g in folded) for s in members]
+        for thing, hidden in rows:
+            it = thing if isinstance(thing, QTreeWidgetItem) else self._row(thing)
             self.list.add(it)
-            if s.id == cur:
+            it.setHidden(hidden)
+            if not is_heading(it) and it.data(0, ROLE) == cur:
                 pick = it
         self.list.blockSignals(False)
-        n = self.list.topLevelItemCount()
+        n = len(cs.sequences)
         self.count.setText(str(n) if n else "")
-        self.empty.setVisible(n == 0)
-        self.list.setVisible(n > 0)
+        shown = bool(n or cs.sequence_groups)
+        self.empty.setVisible(not shown)
+        self.list.setVisible(shown)
         self._filter()
         if pick is not None:
             self.list.setCurrentItem(pick)
-        elif cur is not None and self.service.commands.sequence(cur) is None:
+        elif cur is not None and cs.sequence(cur) is None:
             self.editor.show_sequence(None)
+        if self.editor.seq is not None:
+            self.editor._fill_groups()  # a group was made, renamed, or deleted
 
-    def _moved(self, ids: list[str]) -> None:
-        """A sequence was dragged to a new place: keep that order."""
-        commands = self.service.commands
-        by_id = {s.id: s for s in commands.sequences}
-        order = [by_id[i] for i in ids if i in by_id]
-        order += [s for s in commands.sequences if s not in order]
-        if order == commands.sequences:
-            return
-        commands.sequences[:] = order
-        # Only the order changed: save it and keep Undo, but the speech matcher doesn't
-        # need its phrases again (that made a drop hitch).
+    def _saved(self) -> None:
+        """Only the order or the groups changed: save and keep Undo, but the speech
+        matcher doesn't need its phrases again (that made a drop hitch)."""
         self.service.save()
         for hook in self.service.change_hooks:
             hook()
+
+    def _moved(self, rows: list, dragged: str = "") -> None:
+        """A sequence was dragged to a new place, maybe into another group: keep that."""
+        commands = self.service.commands
+        before = [(s.id, s.group) for s in commands.sequences]
+        by_id = {s.id: s for s in commands.sequences}
+        order = []
+        for sid, group in rows:
+            s = by_id.get(sid)
+            if s is not None and s not in order:
+                s.group = group
+                order.append(s)
+        order += [s for s in commands.sequences if s not in order]
+        commands.sequences[:] = order
+        if [(s.id, s.group) for s in order] == before:
+            return
+        seq = by_id.get(dragged)
+        if seq is not None and seq.group:
+            self._unfold(seq.group)  # let go on a folded group: show where it went
+        self._saved()
         self.refresh()
+        if seq is not None:
+            self._select(seq.id)
+
+    def _groups_moved(self, names: list[str]) -> None:
+        cs = self.service.commands
+        order = [g for g in names if g in cs.sequence_groups]
+        order += [g for g in cs.sequence_groups if g not in order]
+        if order == cs.sequence_groups:
+            return
+        cs.sequence_groups[:] = order
+        cs.sequences[:] = cs.grouped_sequences()
+        self._saved()
+        self.refresh()
+
+    def _folded(self, group: str, folded: bool) -> None:
+        """Remember which groups are folded."""
+        ui = self.service.config["ui"]
+        keep = [g for g in ui.get("folded_sequence_groups", []) if g != group]
+        if folded:
+            keep.append(group)
+        ui["folded_sequence_groups"] = keep
+
+    def _unfold(self, group: str) -> None:
+        if group in self._folded_groups():
+            self._folded(group, False)
 
     def _filter(self, *_args) -> None:
         words = self.search.text().lower().split()
-        for i in range(self.list.topLevelItemCount()):
-            it = self.list.topLevelItem(i)
+        self.list.searching = bool(words)
+        head, hits = None, set()
+        for it in self.list.items():
+            if is_heading(it):
+                head = it
+                continue
             hay = f"{it.text(0)} {it.data(0, PHRASES_ROLE)}".lower()
-            it.setHidden(bool(words) and not all(w in hay for w in words))
+            match = all(w in hay for w in words)
+            if words:
+                it.setHidden(not match)
+                if match and head is not None:
+                    hits.add(id(head))
+            else:
+                it.setHidden(head is not None and bool(head.data(0, FOLDED_ROLE)))
+        for it in self.list.items():
+            if is_heading(it):
+                it.setHidden(bool(words) and id(it) not in hits)
+        self.list.viewport().update()
+
+    # -- groups --
+    def _heading(self, group: str) -> QTreeWidgetItem | None:
+        heads = (it for it in self.list.items() if is_heading(it))
+        return next((it for it in heads if it.data(0, ROLE) == group), None)
+
+    def new_group(self, seqs: list[Sequence] | None = None) -> str:
+        """A new group at the bottom, its name ready to type over. `seqs` move into it."""
+        self.search.clear()
+        group = self.service.commands.new_group()
+        if seqs:
+            self.move_to_group(seqs, group)
+        else:
+            self._saved()
+            self.refresh()
+        head = self._heading(group)
+        if head is not None:
+            self.list.scrollToItem(head)
+            self.list.setCurrentItem(head)
+            self.list.editItem(head, 0)
+        return group
+
+    def _heading_edited(self, it: QTreeWidgetItem) -> None:
+        """A heading's name was typed over: rename its group (unless another group already
+        has that name, or it's empty: then it goes back)."""
+        if not is_heading(it):
+            return
+        old, new = it.data(0, ROLE), it.text(0)
+        if new == old:
+            return
+        cs = self.service.commands
+        if cs.rename_group(old, new):
+            new = cs.find_group(new) or new
+            folded = old in self._folded_groups()
+            self._folded(old, False)
+            if folded:
+                self._folded(new, True)
+            self._saved()
+        QTimer.singleShot(0, self.refresh)  # not while the text box is still closing
+
+    def move_to_group(self, seqs: list[Sequence], group: str) -> None:
+        """Put these sequences at the end of `group` ("" for none)."""
+        cs = self.service.commands
+        seqs = [s for s in seqs if s is not None and s in cs.sequences]
+        if not seqs:
+            return
+        group = cs.ensure_group(group)
+        for s in seqs:
+            s.group = group
+        cs.sequences[:] = [s for s in cs.sequences if s not in seqs] + seqs
+        if group:
+            self._unfold(group)
+        self._saved()
+        self.refresh()
+        self._select(seqs[0].id)
+
+    def delete_group(self, group: str) -> None:
+        """Its sequences stay, at the top of the list. Ctrl+Z brings the group back."""
+        self.service.commands.remove_group(group)
+        self._folded(group, False)
+        self._saved()
+        self.refresh()
 
     def eventFilter(self, obj, event) -> bool:  # noqa: N802
         """A click on a row's switch turns that sequence on or off."""
@@ -1669,8 +2060,10 @@ class SequencesTab(QWidget):
         if obj is self.list.viewport() and event.type() == QEvent.Type.MouseButtonPress:
             pos = event.position().toPoint()
             it = self.list.itemAt(pos)
-            if it is not None and SequenceRow.switch_rect(self.list.visualItemRect(it)).contains(
-                pos
+            if (
+                it is not None
+                and not is_heading(it)
+                and SequenceRow.switch_rect(self.list.visualItemRect(it)).contains(pos)
             ):
                 seq = self.service.commands.sequence(it.data(0, ROLE))
                 if seq is not None:
@@ -1680,13 +2073,25 @@ class SequencesTab(QWidget):
 
     def _selected(self) -> None:
         it = self.list.currentItem()
+        if is_heading(it):
+            return
         seq = self.service.commands.sequence(it.data(0, ROLE)) if it else None
         if seq is not self.editor.seq:
             self.editor.show_sequence(seq)
 
     def new_sequence(self) -> None:
+        """A new sequence, in the same group as the one picked, just under it."""
         self.dock.set_shown(True)
-        seq = self.service.commands.add_sequence("New Sequence")
+        cs = self.service.commands
+        cur = self.editor.seq if self.editor.seq in cs.sequences else None
+        seq = cs.add_sequence("New Sequence")
+        if cur is not None:
+            seq.group = cur.group
+            cs.sequences.remove(seq)
+            cs.sequences.insert(cs.sequences.index(cur) + 1, seq)
+            if seq.group:
+                self._unfold(seq.group)
+        self.search.clear()
         self.service.commands_changed()
         self.refresh()
         for i in range(self.list.topLevelItemCount()):
@@ -1697,7 +2102,7 @@ class SequencesTab(QWidget):
 
     # -- sharing --
     def _selected_sequences(self) -> list[Sequence]:
-        ids = [it.data(0, ROLE) for it in self.list.selectedItems()]
+        ids = [it.data(0, ROLE) for it in self.list.selectedItems() if not is_heading(it)]
         seqs = [self.service.commands.sequence(i) for i in ids]
         return [s for s in seqs if s is not None]
 
@@ -1841,6 +2246,9 @@ class SequencesTab(QWidget):
         it = self.list.itemAt(pos)
         if it is None:
             return
+        if is_heading(it):
+            self._group_menu(it, pos)
+            return
         if not it.isSelected():
             self.list.setCurrentItem(it)
         seqs = self._selected_sequences()
@@ -1848,6 +2256,15 @@ class SequencesTab(QWidget):
             return
         many = len(seqs) > 1
         menu = QMenu(self)
+        move = menu.addMenu("Move to Group")
+        groups = self.service.commands.sequence_groups
+        for g in ("", *groups):
+            act = move.addAction(g or NO_GROUP, lambda g=g: self.move_to_group(seqs, g))
+            act.setCheckable(True)
+            act.setChecked(all(s.group == g for s in seqs))
+        move.addSeparator()
+        move.addAction("New Group", lambda: self.new_group(seqs))
+        menu.addSeparator()
         if any(not s.enabled for s in seqs):
             menu.addAction(
                 "Enable Sequences" if many else "Enable", lambda: self.set_enabled(seqs, True)
@@ -1865,6 +2282,22 @@ class SequencesTab(QWidget):
         )
         menu.exec(self.list.viewport().mapToGlobal(pos))
 
+    def _group_menu(self, head: QTreeWidgetItem, pos) -> None:
+        from PySide6.QtWidgets import QMenu
+
+        group = head.data(0, ROLE)
+        cs = self.service.commands
+        members = [s for s in cs.sequences if s.group == group]
+        menu = QMenu(self)
+        menu.addAction("Rename Group", lambda: self.list.editItem(head, 0))
+        on = menu.addAction("Turn All On", lambda: self.set_enabled(members, True))
+        off = menu.addAction("Turn All Off", lambda: self.set_enabled(members, False))
+        on.setEnabled(any(not s.enabled for s in members))
+        off.setEnabled(any(s.enabled for s in members))
+        menu.addSeparator()
+        menu.addAction("Delete Group", lambda: self.delete_group(group))
+        menu.exec(self.list.viewport().mapToGlobal(pos))
+
     def set_enabled(self, seqs: list[Sequence], on: bool) -> None:
         for s in seqs:
             s.enabled = on
@@ -1879,10 +2312,14 @@ class SequencesTab(QWidget):
         while name.lower() in names:
             name = f"{seq.name} (Copy {n})"
             n += 1
-        new = self.service.commands.add_sequence(name)
+        cs = self.service.commands
+        new = cs.add_sequence(name)
         new.steps = copy.deepcopy(seq.steps)
         new.reply = seq.reply
         new.enabled = seq.enabled
+        new.group = seq.group  # in the same group, just under the original
+        cs.sequences.remove(new)
+        cs.sequences.insert(cs.sequences.index(seq) + 1, new)
         # Phrases stay with the original: two sequences can't share one.
         self.service.commands_changed()
         self.refresh()
@@ -1902,8 +2339,13 @@ class SequencesTab(QWidget):
         self.refresh()
 
     def _select(self, seq_id: str) -> None:
-        for i in range(self.list.topLevelItemCount()):
-            it = self.list.topLevelItem(i)
-            if it.data(0, ROLE) == seq_id:
-                self.list.setCurrentItem(it)
-                return
+        """Pick a sequence in the list, opening its group if it's folded away."""
+        for it in self.list.items():
+            if is_heading(it) or it.data(0, ROLE) != seq_id:
+                continue
+            head = self.list.heading_of(it)
+            if head is not None and self.list.is_folded(head):
+                self.list.toggle(head)
+            self.list.setCurrentItem(it)
+            self.list.scrollToItem(it)
+            return

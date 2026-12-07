@@ -37,6 +37,8 @@ def export_sequences(sequences: list[Sequence], labels: dict[str, str] | None = 
         item = {"name": seq.name, "phrases": list(seq.phrases), "steps": steps}
         if seq.reply == "silent":  # a sound file path wouldn't exist on their PC
             item["reply"] = "silent"
+        if seq.group:
+            item["group"] = seq.group
         out.append(item)
     return {"format": FORMAT, "version": VERSION, "sequences": out, "actions": names}
 
@@ -109,6 +111,7 @@ def import_sequences(
         seq.steps = [SequenceStep(**vars(st)) for st in parsed.steps]
         seq.enabled = parsed.enabled
         seq.reply = "silent" if parsed.reply == "silent" else None
+        seq.group = cs.ensure_group(parsed.group)  # the group with that name, or a new one
         for phrase in parsed.phrases:
             others = cs.all_phrases()
             others.pop(seq.id, None)

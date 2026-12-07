@@ -97,8 +97,8 @@ def paint_group(
     depth: int = 0,
     left: int | None = None,
 ) -> None:
-    """One group heading, filling rect. left: where the column's text starts (the box
-    lines up with it); 16 px in by default."""
+    """One group heading, filling rect. counts: (voiced, total), or a plain number. left:
+    where the column's text starts (the box lines up with it); 16 px in by default."""
     painter.save()
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     painter.fillRect(rect, _c("surface" if hover else "background", "#0E0C14"))
@@ -131,7 +131,19 @@ def paint_group(
         color = _c("muted" if folded else "text", "#ECE8F4")
     right = rect.right() - metrics.PAD
     count_w = 0.0
-    if counts:
+    if isinstance(counts, int):  # just how many the group holds
+        small = QFont(font)
+        small.setPointSizeF(max(7.0, font.pointSizeF() - 0.5))
+        text = str(counts)
+        count_w = QFontMetrics(small).horizontalAdvance(text)
+        painter.setFont(small)
+        painter.setPen(_c("muted", "#9D96AE"))
+        painter.drawText(
+            QRectF(right - count_w, rect.top(), count_w + 1, rect.height()),
+            Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+            text,
+        )
+    elif counts:
         small = QFont(font)
         small.setPointSizeF(max(7.0, font.pointSizeF() - 0.5))
         count_w = paint_count(

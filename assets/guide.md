@@ -103,6 +103,19 @@ A sequence presses several actions in order from one command. For example, "atta
 - **Record** turns the keys you press into steps. Click **Record**, press your keys the way you would in the game, then come back and click **Stop**. You can switch to Star Citizen while it records: switching windows (Alt+Tab, the taskbar, the click on Stop) isn't recorded, and once you've pressed anything in the game, only what you pressed there is kept. A quick press is a tap. Hold a key for 350 ms or longer and it's held. Left clicks and drags keep their spot on screen and become **Click At** and **Slide** steps. Each key becomes a step for the action it's bound to, held as long as you held it, with the pause you left before the next key. Where one key does several things in the game, pick the one you meant. Keys show up in the list as you press them. Pick **Generic Key** for a key that isn't a keybind, like Enter in a menu or a number key: it's pressed as it is. Keys that aren't bound to anything start as **Leave Out**. Once you stop, you can change how long each key is held and the wait after it right there, one at a time or all at once with **Set All Timings**.
 - Right-click a sequence in the list to enable, disable, duplicate, export, or delete it. Select several with Ctrl or Shift to do the same to all of them at once.
 
+### Groups
+
+As your list grows, sort sequences into groups like "Combat" or "Mining". Groups are optional: sequences that aren't in one stay at the top of the list.
+
+- Click the folder button under the list to add a group, then type its name.
+- Drag a sequence by its grip into a group. Let go just under a folded heading to add it to the end of that group.
+- Or right-click a sequence and pick **Move to Group**, or use the **Group** box in the editor.
+- Click a heading to fold the group away. Folded groups stay folded the next time you open Void Command.
+- Drag a heading by its grip to move the whole group.
+- Double-click a heading to rename it. Right-click it to turn every sequence in it on or off, or to delete the group. Deleting a group keeps its sequences: they move to the top of the list.
+- A new sequence goes into the same group as the one you have picked.
+- Export keeps each sequence's group, and Import adds it to the group with the same name or makes one.
+
 To try a sequence out, say its command in the game, or on the Diagnostics page with Test Mode on.
 
 The Sequence Commands and Steps boxes (and the Commands box in the Command Editor) have a small handle underneath. Drag it to make the box taller or shorter, and double-click it to go back to the usual size.

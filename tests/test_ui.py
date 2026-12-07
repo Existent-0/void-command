@@ -423,7 +423,7 @@ def test_action_columns_hide_and_every_divider_drags(service, qapp):
     from dudecmd.ui.commands_tab import CommandsTab
 
     tab = CommandsTab(service, Bridge(service))
-    tab.resize(1300, 500)
+    tab.resize(1600, 500)  # room to drag on any font (Linux fonts run wider)
     tab.show()
     qapp.processEvents()
     h = tab.actions.header()

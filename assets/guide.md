@@ -108,7 +108,7 @@ A sequence presses several actions in order from one command. For example, "atta
 As your list grows, sort sequences into groups like "Combat" or "Mining". Groups are optional: sequences that aren't in one stay at the top of the list.
 
 - Click the folder button under the list to add a group, then type its name.
-- Drag a sequence by its grip into a group. Let go just under a folded heading to add it to the end of that group.
+- Drag a sequence by its grip into a group. Let go just under a folded heading to add it to the end of that group, or hold it over the heading for a moment to open the group.
 - Or right-click a sequence and pick **Move to Group**, or use the **Group** box in the editor.
 - Click a heading to fold the group away. Folded groups stay folded the next time you open Void Command.
 - Drag a heading by its grip to move the whole group.

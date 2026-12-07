@@ -1267,9 +1267,10 @@ class SequenceRow(QStyledItemDelegate):
             self.paint_slot(p, option.rect)
             return
         if index.data(KIND_ROLE) == "group":
-            hover = bool(option.state & QStyle.StateFlag.State_MouseOver)
-            r = option.rect
             item = view.itemFromIndex(index)
+            # lit while a sequence is held over it, waiting to open it
+            hover = bool(option.state & QStyle.StateFlag.State_MouseOver) or item is view._waiting
+            r = option.rect
             paint_group(
                 p,
                 QRect(0, r.top(), view.viewport().width(), r.height()),
@@ -1394,6 +1395,7 @@ class SequenceList(QTreeWidget):
     folded = Signal(str, bool)  # group, folded
 
     EDGE = 24  # near the top or bottom edge while dragging: the list scrolls
+    OPEN_MS = 1500  # a sequence held over a folded heading this long opens the group
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -1410,6 +1412,11 @@ class SequenceList(QTreeWidget):
         self._pinned: QTreeWidgetItem | None = None
         self._pin_rect = QRect()
         self._pin_hover = False
+        self._waiting: QTreeWidgetItem | None = None  # the folded heading held over
+        self._open = QTimer(self)
+        self._open.setSingleShot(True)
+        self._open.setInterval(self.OPEN_MS)
+        self._open.timeout.connect(self._open_waiting)
         self._scroll = QTimer(self)
         self._scroll.setInterval(16)
         self._scroll.timeout.connect(self._edge_scroll)
@@ -1633,6 +1640,7 @@ class SequenceList(QTreeWidget):
         h = max(1, self.visualItemRect(item).height())
         top = max(0, min(y - self._grab_dy, self.viewport().height() - h))
         g.move(-g.M, top - g.M)
+        self._wait_on(item, y)
         at = self._spot(item, top)
         if at != self._slot:
             self._place(item, at)
@@ -1693,7 +1701,32 @@ class SequenceList(QTreeWidget):
                 self.viewport().update(self.visualItemRect(it))
         super().mouseMoveEvent(event)
 
+    def _wait_on(self, item: QTreeWidgetItem, y: int) -> None:
+        """A sequence held over a folded heading: light it up, and open the group if it
+        stays there for OPEN_MS."""
+        under = self.itemAt(QPoint(metrics.PAD, y))
+        if is_heading(item) or not is_heading(under) or not self.is_folded(under):
+            under = None
+        if under is self._waiting:
+            return
+        old, self._waiting = self._waiting, under
+        self._open.stop()
+        if under is not None:
+            self._open.start()
+        for head in (old, under):
+            if head is not None:
+                self.viewport().update(self.visualItemRect(head))
+
+    def _open_waiting(self) -> None:
+        head, self._waiting = self._waiting, None
+        if head is None or self._dragging is None or not self.is_folded(head):
+            return
+        self.toggle(head)
+        self._follow(self._mouse_y)  # its rows are in the way now: find the spot again
+
     def _put_down(self) -> None:
+        self._open.stop()
+        self._waiting = None
         self._scroll.stop()
         if self._ghost is not None:
             self._ghost.hide()

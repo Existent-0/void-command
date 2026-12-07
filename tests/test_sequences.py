@@ -1059,3 +1059,53 @@ def test_sequence_groups_fold_drag_and_move(service, qapp):
     history.undo()
     assert cs.sequence_groups == ["Mining", "Dogfight"] and cs.sequence(c.id).group == "Dogfight"
     tab.close()
+
+
+def test_holding_a_sequence_over_a_folded_group_opens_it(service, qapp):
+    """Held over a folded heading, the heading lights up; after 1.5 s the group opens so
+    the sequence can go anywhere in it. Moving off first, or letting go, cancels."""
+    from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.sequences_tab import SequenceList, SequenceRow, SequencesTab
+
+    assert SequenceList.OPEN_MS == 1500
+    tab = SequencesTab(service, Bridge(service))
+    cs = service.commands
+    a, b, c = (cs.add_sequence(n) for n in ("Alpha", "Bravo", "Charlie"))
+    tab.move_to_group([b, c], "Mining")
+    tab.resize(800, 700)
+    tab.show()
+    qapp.processEvents()
+    lst = tab.list
+    head = tab._heading("Mining")
+    lst.toggle(head)
+    vp = lst.viewport()
+    left, none = Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton
+
+    def send(kind, pos, button, buttons):
+        p = QPointF(pos)
+        ev = QMouseEvent(
+            kind, p, vp.mapToGlobal(p), button, buttons, Qt.KeyboardModifier.NoModifier
+        )
+        qapp.sendEvent(vp, ev)
+
+    grip = SequenceRow.grip_rect(lst.visualItemRect(lst.items()[0])).center()
+    send(QEvent.Type.MouseButtonPress, grip, left, left)
+    send(QEvent.Type.MouseMove, QPoint(grip.x(), grip.y() + 5), none, left)
+    over = lst.visualItemRect(head).center().y()
+    send(QEvent.Type.MouseMove, QPoint(grip.x(), over), none, left)
+    assert lst._waiting is head and lst._open.isActive() and lst.is_folded(head)
+    lst._open.timeout.emit()  # 1.5 s later
+    assert not lst.is_folded(head) and lst._waiting is None
+    assert service.config["ui"].get("folded_sequence_groups") == []
+    # Into the open group, between Bravo and Charlie.
+    charlie = next(it for it in lst.items() if it.text(0) == "Charlie")
+    for _ in range(2):  # the rows slide as the spot moves: follow Charlie until it settles
+        to = QPoint(grip.x(), lst.visualItemRect(charlie).top() + lst._grab_dy)
+        send(QEvent.Type.MouseMove, to, none, left)
+    send(QEvent.Type.MouseButtonRelease, to, left, none)
+    assert [s.name for s in cs.grouped_sequences()] == ["Bravo", "Alpha", "Charlie"]
+    assert a.group == "Mining" and not lst._open.isActive()
+    tab.close()

@@ -13,7 +13,10 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QListView,
     QListWidget,
+    QListWidgetItem,
     QStyle,
+    QVBoxLayout,
+    QWidget,
 )
 
 from dudecmd.ui.widgets.common import PALETTE
@@ -63,6 +66,8 @@ class ChipDelegate(PhraseModeDelegate):
         hover = bool(option.state & QStyle.StateFlag.State_MouseOver)
         p.save()
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if option.widget is not None and not option.widget.isEnabled():
+            p.setOpacity(0.4)  # switched off, like a greyed-out box
         p.setPen(QPen(_c("accent_light" if selected else "accent", "#7851A9"), 1))
         p.setBrush(_c("accent_deep", "#4B2A73"))
         p.drawRoundedRect(r, r.height() / 2, r.height() / 2)
@@ -182,11 +187,110 @@ class ChipList(QListWidget):
         super().keyPressEvent(event)
 
 
-def add_field(placeholder: str = "Add a command…") -> QLineEdit:
+def add_field(placeholder: str = "Add a command…", tip: str = "") -> QLineEdit:
     """The dashed "Add a command…" box that sits after the chips. Enter adds."""
     e = QLineEdit()
     e.setObjectName("addChip")
     e.setPlaceholderText(placeholder)
-    e.setToolTip("Type a command and press Enter to add it")
+    e.setToolTip(tip or "Type a command and press Enter to add it")
     e.setMinimumWidth(QFontMetrics(e.font()).horizontalAdvance(placeholder) + 40)
     return e
+
+
+class ChipField(QWidget):
+    """A short list of words or phrases in Settings (wake phrases, filler words): chips
+    with × to remove, and the dashed box under them to add more. Commas add several at
+    once. Double-click a chip to edit it."""
+
+    changed = Signal()
+
+    def __init__(
+        self,
+        values: list[str],
+        placeholder: str,
+        tip: str,
+        lower: bool = False,
+        parent=None,
+    ) -> None:
+        super().__init__(parent)
+        self.lower = lower
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(6)
+        self.chips = ChipList()
+        self.chips.chips()
+        self.chips.remove_requested.connect(self._remove)
+        self.chips.itemChanged.connect(self._edited)
+        lay.addWidget(self.chips)
+        self.add = add_field(placeholder, tip)
+        self.add.setMinimumWidth(0)
+        self.add.returnPressed.connect(self._add_typed)
+        lay.addWidget(self.add)
+        self.set_values(values)
+
+    def _clean(self, text: str) -> str:
+        text = " ".join(text.split())
+        return text.lower() if self.lower else text
+
+    def _has(self, text: str, skip=None) -> bool:
+        return any(
+            self.chips.item(i) is not skip and self.chips.item(i).text().lower() == text.lower()
+            for i in range(self.chips.count())
+        )
+
+    def _item(self, text: str) -> None:
+        it = QListWidgetItem(text)
+        it.setFlags(it.flags() | Qt.ItemFlag.ItemIsEditable)
+        self.chips.addItem(it)
+
+    def set_values(self, values: list[str]) -> None:
+        self.chips.blockSignals(True)
+        self.chips.clear()
+        for v in values:
+            v = self._clean(v)
+            if v and not self._has(v):
+                self._item(v)
+        self.chips.blockSignals(False)
+        self.chips._later()
+
+    def values(self) -> list[str]:
+        """The chips, plus anything typed in the box but not added yet."""
+        out = [self.chips.item(i).text() for i in range(self.chips.count())]
+        for part in self.add.text().split(","):
+            part = self._clean(part)
+            if part and part.lower() not in {o.lower() for o in out}:
+                out.append(part)
+        return out
+
+    def setEnabled(self, on: bool) -> None:  # noqa: N802
+        super().setEnabled(on)
+        self.chips.viewport().update()
+
+    def focus_add(self) -> None:
+        self.add.setFocus()
+
+    def _add_typed(self) -> None:
+        added = False
+        for part in self.add.text().split(","):
+            part = self._clean(part)
+            if part and not self._has(part):
+                self._item(part)
+                added = True
+        self.add.clear()
+        if added:
+            self.changed.emit()
+
+    def _remove(self, item) -> None:
+        self.chips.takeItem(self.chips.row(item))
+        self.changed.emit()
+
+    def _edited(self, item) -> None:
+        text = self._clean(item.text())
+        self.chips.blockSignals(True)
+        if not text or self._has(text, skip=item):
+            self.chips.takeItem(self.chips.row(item))  # emptied, or now a repeat
+        elif text != item.text():
+            item.setText(text)
+        self.chips.blockSignals(False)
+        self.chips._later()
+        self.changed.emit()

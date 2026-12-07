@@ -42,7 +42,7 @@ from dudecmd.system.events import HookEvent
 MODIFIERS = frozenset(MODIFIER_TOKENS)
 # Held at least this long: a hold. Anything shorter is a tap, however long the finger
 # lingered, so a sequence doesn't copy how slowly you happened to let go.
-HELD_MS = 1000
+HELD_MS = 350  # the same 350 ms Star Citizen waits before it counts a hold
 # Fingers rarely land together: a modifier that goes down this soon after a key still
 # counts as part of it ("Q" then "Left Alt" 40 ms later is Left Alt + Q).
 COMBO_MS = 120

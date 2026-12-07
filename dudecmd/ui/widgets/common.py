@@ -338,6 +338,24 @@ def solid_ground(view) -> None:
     vp.installEventFilter(_Ground(vp))
 
 
+def join_segments(group) -> None:
+    """Side-by-side segment buttons share the line between them: it's the left edge of
+    the button on the right. That line takes the accent when the button on its left is
+    the picked one, so the picked button is outlined all the way round."""
+
+    def mark(*_args) -> None:
+        buttons = group.buttons()
+        for before, b in zip(buttons, buttons[1:], strict=False):
+            on = before.isChecked()
+            if b.property("after_checked") != on:
+                b.setProperty("after_checked", on)
+                b.style().unpolish(b)
+                b.style().polish(b)
+
+    group.buttonToggled.connect(mark)
+    mark()
+
+
 class Dot(QWidget):
     """A small colored status dot."""
 

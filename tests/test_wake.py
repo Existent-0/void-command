@@ -6,6 +6,8 @@ import copy
 import time
 
 import numpy as np
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 from test_ui import qapp, service  # noqa: F401
 from test_voice import index, make_pipeline  # noqa: F401
 
@@ -157,10 +159,13 @@ def test_settings_switch_shows_the_wake_fields(qapp, service):  # noqa: F811
     assert not d.wake_on.isChecked() and not d.wake.isEnabled()
     d.wake_on.setChecked(True)  # Voice Activated
     assert d.mode_cards["voice"].isChecked() and d.wake.isEnabled()
-    d.wake.setText("computer,  hey ship ,,computer")
+    d.wake.add.setText("computer,  hey ship ,,computer")
+    QTest.keyClick(d.wake.add, Qt.Key.Key_Return)
     c = d.result_config()["push_to_talk"]
     assert c["wake_enabled"] is True and c["wake_phrases"] == ["computer", "hey ship"]
-    d.wake.setText("computer, ship")
+    d.wake.set_values([])
+    d.wake.add.setText("computer, ship")
+    QTest.keyClick(d.wake.add, Qt.Key.Key_Return)
     assert "ship" in d.wake_warn.text()  # short one
     d.wake_on.setChecked(False)
     c = d.result_config()["push_to_talk"]
@@ -275,7 +280,7 @@ def test_talking_page_modes_and_override_key(service, qapp):  # noqa: F811
     d.om_ptt.setChecked(False)
     assert d.result_config()["push_to_talk"]["open_mic_ptt"] is False
     # Voice Activated can't be saved without a wake phrase.
-    d.wake.setText("")
+    d.wake.set_values([])
     d.nav.setCurrentRow(d.pages["General"])
     d.accept()
     assert d.isVisible() and d.nav.currentRow() == row and "wake phrase" in d.wake_warn.text()

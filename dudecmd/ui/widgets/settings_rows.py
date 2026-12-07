@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from dudecmd.ui.widgets.common import PALETTE, label
+from dudecmd.ui.widgets.common import PALETTE, join_segments, label
 from dudecmd.ui.widgets.rows import set_icon
 
 ROW_MARGINS = (14, 9, 14, 9)
@@ -130,6 +130,7 @@ class SettingRow(QFrame):
         text = QVBoxLayout()
         text.setSpacing(2)
         line.addLayout(text, 1)
+        text.addStretch(1)  # name and hint stay together beside a tall control
         self.name_label = label(name, "rowName", wrap=True)
         self.name_label.setParent(self)
         self.hint_label = label("", "rowHint", wrap=True)
@@ -138,6 +139,7 @@ class SettingRow(QFrame):
         if isinstance(hint, QWidget):
             text.addWidget(hint, 0, Qt.AlignmentFlag.AlignLeft)
         text.addWidget(self.hint_label)
+        text.addStretch(1)
         if isinstance(hint, QWidget):
             self.hint_label.setVisible(False)
         else:
@@ -280,6 +282,7 @@ class Segments(QWidget):
             self.group.addButton(b)
             lay.addWidget(b, 1)
             self.buttons[key] = b
+        join_segments(self.group)
 
 
 def back_link(text: str, go: Callable[[], None]) -> QPushButton:

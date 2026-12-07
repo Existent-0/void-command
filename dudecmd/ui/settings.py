@@ -37,7 +37,7 @@ from PySide6.QtWidgets import (
 
 from dudecmd import system
 from dudecmd.service import VoiceService
-from dudecmd.store.config import parse_wake_phrases, talk_mode
+from dudecmd.store.config import clean_wake_phrases, talk_mode
 from dudecmd.store.files import data_root, user_files_root
 from dudecmd.triggers.joystick import trigger_label
 from dudecmd.ui.sets import sets_dir
@@ -49,6 +49,7 @@ from dudecmd.ui.widgets.common import (
     label,
     run_in_thread,
 )
+from dudecmd.ui.widgets.phrase_chips import ChipField
 from dudecmd.ui.widgets.rows import set_icon, theme_icon
 from dudecmd.ui.widgets.settings_nav import SettingsNav
 from dudecmd.ui.widgets.settings_rows import (
@@ -208,6 +209,7 @@ RESET = {
 KEY_LIST_HEIGHT = 70
 FIELD_W = 200  # text boxes and drop-downs on the right of a row
 NUMBER_W = 130  # number boxes
+CHIPS_W = 320  # chip lists (wake phrases, filler words), wide enough for a few per line
 SLIDER_W = 180
 
 
@@ -976,8 +978,14 @@ class SettingsDialog(QDialog):
 
         # Open Mic: also Voice Activated, which adds the wake phrase.
         self.open_group = g = self._group(lay, "Open Mic")
-        self.wake = _width(QLineEdit(", ".join(p.get("wake_phrases") or [])), FIELD_W)
-        self.wake.setPlaceholderText("computer, hey ship")
+        self.wake = _width(
+            ChipField(
+                list(p.get("wake_phrases") or []),
+                "Add a wake phrase",
+                "Type a wake phrase, like “computer”, and press Enter",
+            ),
+            CHIPS_W,
+        )
         self.wake_row = g.row(
             "Wake phrases",
             "Say one first: “computer, landing gear”.",
@@ -1035,7 +1043,7 @@ class SettingsDialog(QDialog):
         self.open_mic_history.toggled.connect(self.history_keep.setEnabled)
         self.wake_warn = g.note(label("", "warnText", wrap=True))
         self.wake_warn.setVisible(False)
-        self.wake.textChanged.connect(self._check_wake)
+        self.wake.changed.connect(self._check_wake)
         self._check_wake()
         self.om_ptt.toggled.connect(lambda _on: self._om_refresh())
         self.triggers.changed.connect(self._om_refresh)
@@ -1073,7 +1081,15 @@ class SettingsDialog(QDialog):
             "slips, and Strict asks you to repeat yourself more often."
         )
         g.row("Match strictness", "", _width(self.sens, 140), keywords="sensitivity loose strict")
-        self.fillers = _width(QLineEdit(", ".join(self.cfg["recognition"]["fillers"])), FIELD_W)
+        self.fillers = _width(
+            ChipField(
+                self.cfg["recognition"]["fillers"],
+                "Add a word",
+                "Type a word to skip, like “uh”, and press Enter",
+                lower=True,
+            ),
+            CHIPS_W,
+        )
         g.row(
             "Filler words",
             "Skipped, so “uh, landing gear please” still works.",
@@ -1087,10 +1103,14 @@ class SettingsDialog(QDialog):
         )
         g.row("Voice abort", "Say a phrase to stop a running sequence.", self.voice_abort)
         self.abort_phrases = _width(
-            QLineEdit(", ".join(self.cfg["behavior"].get("abort_phrases") or [])), FIELD_W
+            ChipField(
+                list(self.cfg["behavior"].get("abort_phrases") or []),
+                "Add a phrase",
+                "Type a phrase, like “cancel”, and press Enter",
+            ),
+            CHIPS_W,
         )
-        self.abort_phrases.setPlaceholderText("cancel, abort, abort sequence")
-        g.row("Abort phrases", "Use commas for more.", self.abort_phrases)
+        g.row("Abort phrases", "", self.abort_phrases)
         self.voice_abort.toggled.connect(self.abort_phrases.setEnabled)
         self.abort_phrases.setEnabled(self.voice_abort.isChecked())
         lay.addStretch(1)
@@ -1252,7 +1272,7 @@ class SettingsDialog(QDialog):
             for ph in phrases
         ]
         text = ""
-        for typed in parse_wake_phrases(self.wake.text()):
+        for typed in self.wake.values():
             wake = normalize(typed, ())
             clash = next((c for c in commands if c == wake or c.startswith(wake + " ")), None)
             if clash:
@@ -1800,13 +1820,13 @@ class SettingsDialog(QDialog):
             "always" if self.history_keep.buttons["always"].isChecked() else "session"
         )
         c["push_to_talk"]["wake_enabled"] = self.wake_on.isChecked()
-        c["push_to_talk"]["wake_phrases"] = parse_wake_phrases(self.wake.text())
+        c["push_to_talk"]["wake_phrases"] = clean_wake_phrases(self.wake.values())
         c["push_to_talk"]["wake_grace_s"] = float(self.wake_grace.value())
         r = c["recognition"]
         r.pop("use_gpu", None)
         r["tier"] = self.tier.currentData()
         r["sensitivity"] = self.sens.currentData()
-        r["fillers"] = [f.strip().lower() for f in self.fillers.text().split(",") if f.strip()]
+        r["fillers"] = self.fillers.values()
         f = c["feedback"]
         f["pack"] = self.pack.current() or f["pack"]
         f["volume"] = self.volume.value() / 100
@@ -1835,7 +1855,7 @@ class SettingsDialog(QDialog):
         }
         c["behavior"]["abort_hotkeys"] = self.abort_keys.texts()
         c["behavior"]["voice_abort"] = self.voice_abort.isChecked()
-        c["behavior"]["abort_phrases"] = parse_wake_phrases(self.abort_phrases.text())
+        c["behavior"]["abort_phrases"] = clean_wake_phrases(self.abort_phrases.values())
         c["behavior"].pop("abort_hotkey", None)
         c["behavior"]["mute_hotkeys"] = self.mute_keys.texts()
         c["behavior"].pop("mute_hotkey", None)
@@ -1859,14 +1879,14 @@ class SettingsDialog(QDialog):
 
     def accept(self) -> None:
         self.ensure_all()
-        if self.mode() == VOICE and not parse_wake_phrases(self.wake.text()):
+        if self.mode() == VOICE and not self.wake.values():
             self.nav_to("Voice")
             self.wake_warn.setText(
                 "⚠ Voice Activated needs a wake phrase. Add one here, or choose another way "
                 "to talk."
             )
             self.wake_warn.setVisible(True)
-            self.wake.setFocus()
+            self.wake.focus_add()
             return
         where, clash = self._hotkey_clash()
         if clash:

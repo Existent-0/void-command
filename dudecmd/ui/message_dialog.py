@@ -28,7 +28,7 @@ from dudecmd.store.commands import (
     OWN_OVERLAY,
     SequenceStep,
 )
-from dudecmd.ui.widgets.common import PALETTE, FlowLayout, label
+from dudecmd.ui.widgets.common import PALETTE, FlowLayout, join_segments, label
 
 # Colors a message can take ("" = the overlay's own text color).
 MESSAGE_COLORS = {
@@ -195,6 +195,7 @@ class MessageDialog(QDialog):
             self.where.addButton(b)
             where.addWidget(b, 1)
             self.where_buttons[key] = b
+        join_segments(self.where)
         self.where_buttons.get(step.overlay, self.where_buttons[MAIN_OVERLAY]).setChecked(True)
         lay.addLayout(where)
 

@@ -273,16 +273,16 @@ def test_generic_keys_held_down_let_go_of_their_own_key():
 
 
 def test_only_a_long_press_is_a_hold():
-    """Under a second is a tap, however slowly the key came up; a quick key pressed
+    """Under 350 ms is a tap, however slowly the key came up; a quick key pressed
     while another is still down doesn't turn it into Hold Down and Let Go."""
     found = recorder.presses(
         [
             key("g", True, 0.0),
-            key("g", False, 0.45),  # a lazy tap
+            key("g", False, 0.3),  # a lazy tap
             key("f", True, 1.0),
-            key("e", True, 1.2),  # pressed before F came up
-            key("e", False, 1.3),
-            key("f", False, 1.5),
+            key("e", True, 1.1),  # pressed before F came up
+            key("e", False, 1.2),
+            key("f", False, 1.3),
             key("r", True, 2.0),
             key("r", False, 3.2),  # a real hold
         ]
@@ -292,7 +292,7 @@ def test_only_a_long_press_is_a_hold():
     )
     assert [r.kind for r in rec] == ["press"] * 4
     assert [r.hold_ms for r in rec] == [None, None, None, 1200]
-    assert [r.delay_after_ms for r in rec] == [1000, 200, 800, 0]
+    assert [r.delay_after_ms for r in rec] == [1000, 100, 900, 0]
 
 
 def test_a_hold_down_can_become_a_tap():

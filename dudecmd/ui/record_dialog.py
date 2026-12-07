@@ -39,7 +39,7 @@ from dudecmd.ui.widgets.rows import set_icon, style_tree
 INTRO = (
     "Click Record, then press your keys like you would in the game. Switch to Star Citizen "
     "if you like (switching windows isn't recorded), then come back and click Stop. A quick "
-    "press is a tap. Hold a key for a second or more and it's held."
+    "press is a tap. Hold a key for 350 ms or longer and it's held."
 )
 SPOTS_TIP = (
     "Left clicks become Click At steps and drags become Slide steps, at the spot on screen "

@@ -55,6 +55,7 @@ from dudecmd.ui.widgets.common import (
     FitScroll,
     FlowLayout,
     empty_hint,
+    join_segments,
     label,
 )
 from dudecmd.ui.widgets.dock import DockSplitter, SideDock, VerticalTab
@@ -929,6 +930,7 @@ class CommandsTab(QWidget):
             b.setMinimumHeight(metrics.CTL)
             self.view_buttons.addButton(b)
             views.addWidget(b, 1)
+        join_segments(self.view_buttons)
         cat_body = QWidget()
         cbl = QVBoxLayout(cat_body)
         cbl.setContentsMargins(0, 0, 0, 0)

@@ -383,13 +383,15 @@ QPushButton#segment {
     background: {background}; border: 1px solid {border}; border-radius: 0; padding: 5px 6px;
     color: {muted}; font-size: 9pt; min-height: 0;
 }
-QPushButton#segment[edge="first"] { border-top-left-radius: 6px; border-bottom-left-radius: 6px; }
-QPushButton#segment[edge="last"] {
-    border-top-right-radius: 6px; border-bottom-right-radius: 6px; border-left: none;
+/* Neighbors share one line: the left edge of the button on the right (join_segments) */
+QPushButton#segment[edge="first"] {
+    border-top-left-radius: 6px; border-bottom-left-radius: 6px; border-right: none;
 }
-QPushButton#segment[edge="middle"] { border-left: none; }
+QPushButton#segment[edge="last"] { border-top-right-radius: 6px; border-bottom-right-radius: 6px; }
+QPushButton#segment[edge="middle"] { border-right: none; }
 QPushButton#segment:hover { color: {text}; background: {raised}; }
 QPushButton#segment:checked { background: {accent_tint}; border-color: {accent}; color: {text}; }
+QPushButton#segment[after_checked="true"] { border-left-color: {accent}; }
 QToolButton#dockButton {
     color: {accent_light}; background: transparent; border: 1px solid transparent;
     border-radius: 6px; padding: 0 7px; font-size: 13pt;

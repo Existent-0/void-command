@@ -362,7 +362,8 @@ class MainWindow(QMainWindow):
         menu.addAction(self._shortcut("What's New", self.whats_new))
         menu.addAction(self._shortcut("Take the Tour", self.tour))
         menu.addAction(self._shortcut("Check for Updates…", self.check_updates))
-        menu.addAction(self._shortcut("About Void Command", self.about))
+        menu.addAction(self._shortcut("Donate", self.donate))
+        menu.addAction(self._shortcut("About", self.about))
         menu.addAction(self._shortcut("Exit", self.quit_app, "Ctrl+Q"))
         # The logo is the menu button: it lights up on hover, and the small arrow beside it
         # says there's a menu behind it.
@@ -452,7 +453,7 @@ class MainWindow(QMainWindow):
         sb = self.statusBar()
         sb.setFixedHeight(metrics.STATUS)
         sb.setSizeGripEnabled(False)
-        sb.setContentsMargins(metrics.PAD - 8, 0, 4, 0)
+        sb.setContentsMargins(metrics.PAD - 8, 0, 12, 0)
         focus = QWidget()
         fl = QHBoxLayout(focus)
         fl.setContentsMargins(8, 0, 0, 0)

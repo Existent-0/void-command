@@ -1159,6 +1159,9 @@ def test_empty_list_hint_wraps_inside_its_box(qapp):
 
 
 def test_voice_abort_has_its_own_group(service, qapp):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
     from dudecmd.ui.settings import SettingsDialog
 
     d = SettingsDialog(service)
@@ -1166,12 +1169,43 @@ def test_voice_abort_has_its_own_group(service, qapp):
     assert d.voice_abort.isChecked()  # on to start with
     groups = [r.group.title for r, _w in d._rows["Voice"] if r.name in ("Voice abort",)]
     assert groups == ["Voice Abort"]
-    assert d.abort_phrases.text() == "cancel, abort, abort sequence"
-    d.abort_phrases.setText("belay that,  scrub , Scrub")
+    assert d.abort_phrases.values() == ["cancel", "abort", "abort sequence"]
+    d.abort_phrases.set_values([])
+    d.abort_phrases.add.setText("belay that,  scrub , Scrub")
+    QTest.keyClick(d.abort_phrases.add, Qt.Key.Key_Return)  # commas add several
+    assert d.abort_phrases.chips.count() == 2 and not d.abort_phrases.add.text()
     d.voice_abort.setChecked(False)
     assert not d.abort_phrases.isEnabled()
     b = d.result_config()["behavior"]
     assert b["voice_abort"] is False and b["abort_phrases"] == ["belay that", "scrub"]
+    d.reject()
+
+
+def test_filler_words_are_chips_you_can_remove_and_edit(service, qapp):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    from dudecmd.ui.settings import SettingsDialog
+
+    d = SettingsDialog(service, None, "Voice")
+    d.ensure_all()
+    f = d.fillers
+    assert f.values() == ["uh", "um", "please", "okay"]
+    f.add.setText("Like, UM")  # a repeat in any case is skipped; filler words are lowercase
+    QTest.keyClick(f.add, Qt.Key.Key_Return)
+    assert f.values() == ["uh", "um", "please", "okay", "like"]
+    hit = []
+    f.changed.connect(lambda: hit.append(1))
+    x = f.chips.visualItemRect(f.chips.item(0)).center()
+    x.setX(f.chips.visualItemRect(f.chips.item(0)).right() - 8)  # the ×
+    QTest.mouseClick(f.chips.viewport(), Qt.MouseButton.LeftButton, pos=x)
+    assert f.values() == ["um", "please", "okay", "like"] and hit
+    f.chips.item(0).setText("  Hmm ")  # edited in place
+    assert f.values()[0] == "hmm"
+    f.chips.item(0).setText("please")  # now a repeat: it goes
+    assert f.values() == ["please", "okay", "like"]
+    f.add.setText("er")  # typed but not added yet still counts
+    assert d.result_config()["recognition"]["fillers"] == ["please", "okay", "like", "er"]
     d.reject()
 
 

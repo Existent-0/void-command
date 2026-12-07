@@ -198,7 +198,7 @@ class CoachPanel(QFrame):
         if not have_attempts:
             self.intro.setText(
                 "Say a few commands. When one keeps missing, or two sound alike, the coach "
-                "suggests a fix here. It stays quiet otherwise."
+                "suggests a fix here."
             )
         elif not tips:
             self.intro.setText("Everything sounds good so far, and there's nothing to fix.")
@@ -414,9 +414,9 @@ class TestTab(QWidget):
         keys = ", ".join(trigger_label(t) for t in talk_triggers(self.service.config))
         which = "override key" if mode == "Voice Activated" else "push-to-talk key"
         text = (
-            f"Hold your {which} ({keys}) or the button below and say a command. "
+            f"Hold your {which} ({keys}) or the button above and say a command. "
             if keys
-            else "Hold the button below and say a command. "
+            else "Hold the button above and say a command. "
         )
         text += (
             "Each attempt shows what was heard, which command it matched, and how long every "

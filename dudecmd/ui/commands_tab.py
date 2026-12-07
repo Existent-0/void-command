@@ -83,7 +83,7 @@ TOGGLE_NOTICE = (
     "eye on your cockpit indicators."
 )
 JOYSTICK_NOTE = (
-    "This is only bound on a joystick, gamepad or axis, and Star Citizen reads those "
+    "This is only bound on a joystick, gamepad, or axis, and Star Citizen reads those "
     "straight from the device, so voice can't press them until you add a keyboard bind as "
     "well. Combos "
     "you'd never press by hand work well, like Left Alt + Left Shift + a letter."

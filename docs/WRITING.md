@@ -67,6 +67,12 @@ The app already sounds the way it should in most places. Copy that voice:
 - **Errors:** what went wrong, then the fix, in words the player can act on. "Run Void
   Command as administrator to match the game." Never a code or a stack trace.
 - **Status and counts:** "2 of 6 picked", "Runs in about 1.5 s". Numbers as digits.
+- **Oxford comma, always.** A list of three or more has a comma before its last "and" or
+  "or": "weapons, engines, and shields", "WAV, MP3, OGG, or FLAC".
+- **No phrase tacked on with a comma.** Join it with "and", or make it its own sentence.
+  "Their steps are copied in and added in the order selected", not "Their steps are
+  copied in, added in the order selected". Same for "54 lines, picked at random" (write
+  "Plays one of its 54 lines at random").
 
 ## 4. Fixed words
 

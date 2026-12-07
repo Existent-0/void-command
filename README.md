@@ -14,7 +14,7 @@ Voice commands for Star Citizen. Hold your push-to-talk key, say "landing gear",
 
 It works from the keybinds you already have. Point it at your game folder once and it reads every action and every bind straight from Star Citizen, so there's nothing to rebind and nothing to keep in sync. Your existing setup stays exactly as it is. Void Command just adds your voice on top.
 
-Void Command is **free and open source**, with no accounts, no ads and no paid tiers. Speech recognition runs on your own PC, so it works offline.
+Void Command is **free and open source**, with no accounts, no ads, and no paid tiers. Speech recognition runs on your own PC, so it works offline.
 
 ## Download
 
@@ -31,8 +31,8 @@ You'll need a microphone. A headset works best.
 
 ## How It Works
 
-1. **Point it at your game.** Void Command reads every action, its in-game name and your current binds from your Star Citizen install.
-2. **Give actions a command.** Pick "Toggle Landing Gear" and add "gear", "landing gear" or whatever feels natural. Give one action as many as you like.
+1. **Point it at your game.** Void Command reads every action, its in-game name, and your current binds from your Star Citizen install.
+2. **Give actions a command.** Pick "Toggle Landing Gear" and add "gear", "landing gear", or whatever feels natural. Give one action as many as you like.
 3. **Talk.** Hold push-to-talk, say the command, let go. Void Command presses the bind, and your ship answers back.
 
 Change a bind in the game and Void Command picks it up on its own. Commands are tied to the action, not the key, so they keep working when you rebind something. It only ever reads the game's files and never changes your install or your binds.
@@ -63,15 +63,15 @@ Change a bind in the game and Void Command picks it up on its own. Commands are 
 
 **See what's happening**
 - An **in-game overlay** shows what was heard and whether it worked, without taking focus from the game.
-- The **Diagnostics** page shows what it heard, which command it matched, how sure it was and how long each step took.
+- The **Diagnostics** page shows what it heard, which command it matched, how sure it was, and how long each step took.
 - A **phrase coach** flags commands that are easy to mix up, with ideas for better ones.
 - **Test Mode** lets you practice without sending anything to the game.
 
 **Easy to live with**
-- A guided setup and tour, a full user guide on **F1**, and Quick Search (**Ctrl+K**) for any action, command or setting.
+- A guided setup and tour, a full user guide on **F1**, and Quick Search (**Ctrl+K**) for any action, command, or setting.
 - Undo and Redo for every change to your commands and sequences.
 - Risky actions like Self Destruct can ask you to say "confirm" first.
-- Accessibility options: interface scale, larger text, high contrast, reduced motion, captions, a visual-only mode, screen reader labels and full keyboard control.
+- Accessibility options: interface scale, larger text, high contrast, reduced motion, captions, a visual-only mode, screen reader labels, and full keyboard control.
 - Signed, in-app updates on Windows that only download what changed, with one-click rollback.
 
 <p align="center">
@@ -150,7 +150,7 @@ Your commands and settings live in `~/.config/VoidCommand` and `~/Documents/Void
 
 ## Privacy
 
-Speech recognition runs entirely on your PC. Nothing you say is recorded, saved or sent anywhere. The only time Void Command goes online is to check GitHub for updates, and you can turn that off in Settings. Every update is signed, so the app won't install anything that didn't come from this project.
+Speech recognition runs entirely on your PC. Nothing you say is recorded, saved, or sent anywhere. The only time Void Command goes online is to check GitHub for updates, and you can turn that off in Settings. Every update is signed, so the app won't install anything that didn't come from this project.
 
 ## Where Your Files Live
 

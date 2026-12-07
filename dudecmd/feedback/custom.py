@@ -102,7 +102,7 @@ def decode(path: Path) -> np.ndarray:
         audio, rate = read(path, MAX_SECONDS)
     except AudioFileError as exc:
         raise VoiceError(
-            f"Couldn't read {path.name}. Save it as MP3, WAV, OGG or FLAC and try again."
+            f"Couldn't read {path.name}. Save it as MP3, WAV, OGG, or FLAC and try again."
         ) from exc
     if not len(audio):
         raise VoiceError(f"{path.name} is empty.")

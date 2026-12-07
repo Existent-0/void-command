@@ -680,7 +680,7 @@ class SettingsDialog(QDialog):
 
     # -- General --
     def _general(self) -> QWidget:
-        w, lay = page("General", "How Void Command starts, updates and finds your game.")
+        w, lay = page("General", "How Void Command starts, updates, and finds your game.")
         ui = self.cfg["ui"]
         b = self.cfg["behavior"]
 
@@ -965,7 +965,7 @@ class SettingsDialog(QDialog):
         self.triggers = TriggerList(self.service, p["triggers"], KEY_LIST_HEIGHT)
         g.row(
             "Push-to-talk keys",
-            "Keys, mouse buttons or joystick buttons.",
+            "Keys, mouse buttons, or joystick buttons.",
             below=self.triggers,
             keywords="caps lock hotkey trigger",
         )
@@ -1295,7 +1295,7 @@ class SettingsDialog(QDialog):
         from dudecmd.feedback.player import list_output_devices
         from dudecmd.speech.capture import list_input_devices
 
-        w, lay = page("Sound", "Your microphone, your speakers and what Void Command says back.")
+        w, lay = page("Sound", "Your microphone, your speakers, and what Void Command says back.")
         fb = self.cfg["feedback"]
 
         g = self._group(lay, "Devices")
@@ -1324,7 +1324,7 @@ class SettingsDialog(QDialog):
         self._packs = {pk.name: pk for pk in discover_packs()}
         self.pack.set_voices(list(self._packs.values()), is_custom)
         self.pack.set_current(fb["pack"], quiet=True)
-        play = LinkButton("Play", "Plays one of this voice's lines, picked at random")
+        play = LinkButton("Play", "Plays a random line from this voice")
         set_icon(play, "play")
         play.clicked.connect(lambda: self._sample(None))
         self.reply_row = g.row("Reply voice", "", play, self.pack, keywords="voice pack samples")
@@ -1417,7 +1417,7 @@ class SettingsDialog(QDialog):
         mine = self._own_pick()
         self.edit_voice.setEnabled(mine is not None)
         self.edit_voice.setToolTip(
-            "Add, name or remove lines, or delete it"
+            "Add, name, or remove lines, or delete it"
             if mine
             else "Pick one of your voices under Reply voice to edit it"
         )
@@ -1427,7 +1427,9 @@ class SettingsDialog(QDialog):
             return
         n = sum(len(v) for v in pk.clips.values())
         what = "lines" if pk.captions else "sounds"
-        self.reply_row.set_hint(f"{n} {what}, picked at random.")
+        self.reply_row.set_hint(
+            f"Plays one of its {n} {what} at random." if n > 1 else f"Has one {what[:-1]}."
+        )
 
     def _sample(self, clip: str | None, voice: str | None = None) -> None:
         """Play a random line from one group (any group when clip is None), of the picked
@@ -1680,8 +1682,8 @@ class SettingsDialog(QDialog):
         arrange_msg = QPushButton("Arrange")
         arrange_msg.setAccessibleName("Arrange Custom Messages")
         arrange_msg.setToolTip(
-            "Shows the Custom Messages box so you can move it, resize it and set its text "
-            "size, background and how long it stays. Settings comes back when you're done."
+            "Shows the Custom Messages box so you can move it, resize it, and set its text "
+            "size, background, and how long it stays. Settings comes back when you're done."
         )
         arrange_msg.clicked.connect(self._arrange_message_overlay)
         g.row(

@@ -105,7 +105,7 @@ class QuickSearch(QDialog):
         lay.setContentsMargins(18, 16, 18, 16)
         lay.setSpacing(10)
         self.box = QLineEdit()
-        self.box.setPlaceholderText("Search actions, phrases, sequences and settings…")
+        self.box.setPlaceholderText("Search actions, phrases, sequences, and settings…")
         self.box.setClearButtonEnabled(True)
         self.box.textChanged.connect(self._fill)
         self.box.returnPressed.connect(self._accept_current)

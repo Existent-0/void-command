@@ -68,7 +68,7 @@ class AccessPage:
         a = {**_defaults(), **(d.cfg.get("access") or {})}
         if not hasattr(self, "_start"):
             self._start = dict(a)
-        w, lay = page("Accessibility", "Make Void Command easier to see, hear, speak to and use.")
+        w, lay = page("Accessibility", "Make Void Command easier to see, hear, speak to, and use.")
 
         # -- Seeing --
         g = d._group(lay, "Seeing")
@@ -159,7 +159,7 @@ class AccessPage:
         g = d._group(lay, "Reading")
         self.simple = Switch("Simple mode", bool(a["simple_mode"]))
         self.simple.setToolTip(
-            "Hides the mapping picker, key choice and hold and wait times. Everything keeps "
+            "Hides the mapping picker, key choice, and hold and wait times. Everything keeps "
             "working with your defaults."
         )
         g.row("Simple mode", "Hides timing and advanced options.", self.simple)
@@ -169,7 +169,8 @@ class AccessPage:
         g.row("Keep tooltips open", "Until the mouse moves away.", self.tips_stay)
         g.row(
             "Keyboard shortcuts",
-            "Ctrl+1, 2 and 3 open the pages, Ctrl+4 opens Settings, Ctrl+K searches everything.",
+            "Ctrl+1, 2, and 3 open the pages, Ctrl+4 opens Settings, and Ctrl+K searches "
+            "everything.",
             keywords="screen reader narrator nvda keyboard",
         )
         lay.addStretch(1)

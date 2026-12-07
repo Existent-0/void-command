@@ -13,7 +13,7 @@ from dudecmd.ui.widgets.common import label, row
 from dudecmd.update import REPO
 
 DISCLAIMER = (
-    "Void Command is an unofficial fan-made tool. It is not affiliated with, endorsed by or "
+    "Void Command is an unofficial fan-made tool. It is not affiliated with, endorsed by, or "
     "connected to Cloud Imperium Games or Roberts Space Industries. Star Citizen®, "
     "Roberts Space Industries® and Cloud Imperium® are trademarks of Cloud Imperium "
     "Rights LLC."
@@ -47,7 +47,7 @@ class AboutDialog(QDialog):
         lay.addWidget(
             label(
                 "Built with faster-whisper, CTranslate2, the Whisper models, Qt (PySide6), "
-                "RapidFuzz, PortAudio, SDL2 and other open-source parts. Their licenses are "
+                "RapidFuzz, PortAudio, SDL2, and other open-source parts. Their licenses are "
                 "in the third-party notices.",
                 "muted",
                 wrap=True,

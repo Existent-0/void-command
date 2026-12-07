@@ -29,8 +29,8 @@ MODE_INFO = {
     ),
     STANDARD: (
         "Standard Mapping  (recommended)",
-        "Lists every action you already have a keybind for, grouped like the in-game "
-        "keybind menu. Give phrases to the ones you want to say.",
+        "Lists every action you already have a keybind for in the same groups as the "
+        "in-game keybind menu. Give phrases to the ones you want to say.",
     ),
     TOTAL: (
         "Total Mapping  (for full immersion)",

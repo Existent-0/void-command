@@ -43,7 +43,7 @@ STOPS = (
     ),
     Stop(
         "Categories",
-        "Every action from your keybinds, sorted into groups. Categorized View sorts them by "
+        "Every action from your keybinds in groups. Categorized View sorts them by "
         "what they're for; In-Game View matches the game's keybind menu. The numbers show "
         "how many in each group already have commands.",
         ("commands_tab.cat_dock",),
@@ -76,7 +76,7 @@ STOPS = (
     Stop(
         "Sequences",
         "One phrase, several actions in a row: “combat ready” could raise shields, power "
-        "weapons and arm missiles. Record one from your keyboard, or share them with "
+        "weapons, and arm missiles. Record one from your keyboard, or share them with "
         "friends using Import and Export.",
         ("nav_buttons.Sequences",),
         "sequences",
@@ -97,7 +97,7 @@ STOPS = (
         "commands",
     ),
     Stop(
-        "Refresh, Mute and Settings",
+        "Refresh, Mute, and Settings",
         "Refresh Binds reads your Star Citizen keybinds again (it usually notices on its "
         "own). Mute switches voice commands off until you press it again. Settings has "
         "everything else.",
@@ -134,7 +134,7 @@ STOPS = (
     ),
     Stop(
         "The Menu",
-        "Click the logo to open, save and share command sets. Quick Search (Ctrl+K) jumps to "
+        "Click the logo to open, save, and share command sets. Quick Search (Ctrl+K) jumps to "
         "anything, and the User Guide (F1) explains every feature. That's the tour. "
         "Enjoy the flight!",
         ("file_btn",),

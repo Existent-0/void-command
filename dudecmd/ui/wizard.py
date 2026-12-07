@@ -211,7 +211,7 @@ class PttPage(_Page):
         super().__init__(
             wiz,
             "Push-to-Talk",
-            "Pick the key, mouse button or joystick button you'll hold while giving a "
+            "Pick the key, mouse button, or joystick button you'll hold while giving a "
             "command. It still works in the game as usual.",
         )
         self.triggers = TriggerList(wiz.service, wiz.cfg["push_to_talk"]["triggers"], 120)

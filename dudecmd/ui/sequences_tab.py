@@ -96,7 +96,7 @@ ADD_SEQUENCE_TIP = "Can be used to combine multiple sequences into a new sequenc
 SHARE_FILTER = "Void Command sequences (*.json)"
 INTRO = (
     "A sequence presses several actions in order when you say one command. For example, "
-    "“attack mode” could set weapons, engines and shields to maximum in one go. It runs "
+    "“attack mode” could set weapons, engines, and shields to maximum in one go. It runs "
     "once each time you say it."
 )
 MINIMUM_NOTE = (
@@ -443,7 +443,7 @@ class SequenceEditor(FitScroll):
         self.msg_where.addItem("Command Overlay", MAIN_OVERLAY)
         self.msg_where.addItem("Custom Messages", OWN_OVERLAY)
         self.msg_where.setToolTip(
-            "Custom Messages is a second box with its own place, size and look. "
+            "Custom Messages is a second box with its own place, size, and look. "
             "Arrange it in Settings › Overlay."
         )
         self.msg_where.currentIndexChanged.connect(self._message_changed)
@@ -975,7 +975,7 @@ class SequenceEditor(FitScroll):
         dlg = SequenceChooser(
             self,
             "Add Sequence",
-            f"{ADD_SEQUENCE_TIP} Their steps are copied in, added in the order selected.",
+            f"{ADD_SEQUENCE_TIP} Their steps are copied in and added in the order selected.",
             [s.name for s in others],
             "Add",
             checked=set(),

@@ -92,10 +92,13 @@ class VoicePack:
         raw = meta.get("captions")
         if isinstance(raw, dict):
             pack.captions = {str(k).lower(): str(v) for k, v in raw.items()}
-        for f in sorted(folder.iterdir()):
+        found = []
+        for f in folder.iterdir():
             m = _VARIANT.match(f.name.lower())
             if m:
-                pack.clips.setdefault(m.group(1), []).append(f)
+                found.append((m.group(1), int(m.group(2) or 1), f))
+        for key, _n, f in sorted(found, key=lambda t: (t[0], t[1], t[2].name)):
+            pack.clips.setdefault(key, []).append(f)  # in line order: 2 before 10
         return pack
 
     @property

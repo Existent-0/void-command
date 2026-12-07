@@ -1354,8 +1354,8 @@ class SettingsDialog(QDialog):
         self.edit_voice = QPushButton("Edit Voice")
         self.edit_voice.clicked.connect(lambda: self._edit_voice(self._own_pick()))
         self.voices_row = g.row(
-            "Your own voices",
-            "",
+            "Custom Voices",
+            "Provide your own voice lines.",
             self.edit_voice,
             self.make_voice,
             keywords="custom voices make a voice recordings your own lines upload sounds",
@@ -1420,11 +1420,6 @@ class SettingsDialog(QDialog):
             "Add, name or remove lines, or delete it"
             if mine
             else "Pick one of your voices under Reply voice to edit it"
-        )
-        self.voices_row.set_hint(
-            f"“{mine.name}” is yours. Edit it to add or change lines."
-            if mine
-            else "Make one from your own recordings or sound clips."
         )
         pk = self._packs.get(self.pack.current() or "")
         if pk is None:

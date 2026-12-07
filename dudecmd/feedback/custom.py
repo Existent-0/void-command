@@ -132,7 +132,12 @@ def save_voice(
 ) -> Path:
     """Create a custom voice (or rebuild `replace`) from sound files per slot, with what
     each one says (`captions`, in the same order). Returns its folder. Every sound is
-    converted first, so a bad file changes nothing."""
+    converted first, so a bad file changes nothing.
+
+    A line already in `replace` keeps its file name, so a command set to answer with that
+    one line still gets it. A new line gets a number the voice has never used ("numbered"
+    in pack.json remembers the highest), so a removed line's name never comes back as a
+    different sound."""
     name = " ".join(name.split())[:NAME_MAX]
     if not name:
         raise VoiceError("Give your voice a name.")
@@ -140,9 +145,23 @@ def save_voice(
         raise VoiceError("Add at least one sound.")
     root = root or user_voices_dir()
     root.mkdir(parents=True, exist_ok=True)
-    converted: dict[str, list[np.ndarray]] = {
-        key: [decode(Path(p)) for p in files] for key, files in sounds.items() if files
+    own = replace.folder.resolve() if replace is not None else None
+
+    def kept(key: str, p: Path) -> str | None:
+        """The file name of a line that's already in this voice, else None."""
+        p = Path(p)
+        if own is None or p.parent.resolve() != own:
+            return None
+        m = _LINE.fullmatch(p.name.lower())
+        return p.name.lower() if m and m.group(1) == key and p.suffix.lower() == ".wav" else None
+
+    # Each line is a file name and either a file to copy as it is or converted samples.
+    lines: dict[str, list[tuple[Path | None, np.ndarray | None]]] = {
+        key: [(Path(p), None) if kept(key, p) else (None, decode(Path(p))) for p in files]
+        for key, files in sounds.items()
+        if files
     }
+    numbered = dict(_numbered(replace)) if replace is not None else {}
     if replace is not None and replace.folder.parent == root:
         folder = replace.folder
     else:
@@ -155,22 +174,59 @@ def save_voice(
         shutil.rmtree(tmp)
     tmp.mkdir()
     said: dict[str, str] = {}
-    for key, clips in converted.items():
+    for key, clips in lines.items():
         words = (captions or {}).get(key) or []
-        for i, samples in enumerate(clips, 1):
-            file = f"{key}.wav" if i == 1 else f"{key}_{i}.wav"
-            write_wav(tmp / file, samples)
-            text = " ".join(str(words[i - 1]).split()) if i <= len(words) else ""
+        files = sounds[key]
+        names = [kept(key, files[i]) for i in range(len(clips))]
+        top = max([numbered.get(key, 0), *(_number(n) for n in names if n)])
+        for i, (src, samples) in enumerate(clips):
+            file = names[i]
+            if file is None:
+                top += 1
+                file = f"{key}.wav" if top == 1 else f"{key}_{top}.wav"
+            if src is not None:
+                shutil.copyfile(src, tmp / file)
+            else:
+                write_wav(tmp / file, samples)
+            if captions is None and src is not None:  # no new words: keep the old ones
+                text = replace.captions.get(file, "")
+            else:
+                text = " ".join(str(words[i]).split()) if i < len(words) else ""
             if text:
                 said[file] = text
+        numbered[key] = top
     meta = {"name": name, "author": "You", "description": "Your own recordings.", "custom": True}
     if said:
         meta["captions"] = said
+    meta["numbered"] = {k: v for k, v in numbered.items() if v}
     (tmp / "pack.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
     if folder.exists():
         shutil.rmtree(folder)
     tmp.rename(folder)
     return folder
+
+
+_LINE = re.compile(r"([a-z]+)(?:_(\d+))?\.(?:wav|ogg)")
+
+
+def _number(file: str) -> int:
+    """confirmed.wav is line 1, confirmed_4.wav line 4."""
+    m = _LINE.fullmatch(file.lower())
+    return int(m.group(2) or 1) if m else 0
+
+
+def _numbered(pack: VoicePack) -> dict[str, int]:
+    """The highest number each moment of this voice has used, removed lines included."""
+    out: dict[str, int] = {}
+    try:
+        meta = json.loads((pack.folder / "pack.json").read_text(encoding="utf-8"))
+        for key, n in (meta.get("numbered") or {}).items():
+            out[str(key)] = int(n)
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    for key, files in pack.clips.items():
+        out[key] = max([out.get(key, 0), *(_number(f.name) for f in files)])
+    return out
 
 
 def delete_voice(pack: VoicePack) -> None:

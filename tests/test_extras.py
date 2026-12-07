@@ -558,7 +558,7 @@ def test_settings_make_a_voice_picks_it_then_edit_and_delete(service, tmp_path, 
     monkeypatch.setattr(VoiceEditor, "exec", make)
     d.make_voice.click()
     assert d.pack.current() == "Ship AI" and d.edit_voice.isEnabled()
-    assert "Ship AI" in d.voices_row.hint_label.text()
+    assert d.voices_row.name == "Custom Voices"
     assert d.result_config()["feedback"]["pack"] == "Ship AI"
 
     seen = []
@@ -574,3 +574,62 @@ def test_settings_make_a_voice_picks_it_then_edit_and_delete(service, tmp_path, 
     assert seen == ["Ship AI"] and not (root / "ship-ai").exists()
     assert d.pack.current() == before and not d.edit_voice.isEnabled()
     d.reject()
+
+
+def test_custom_voice_lines_keep_their_file_names_when_edited(tmp_path):
+    """A command set to answer with one exact line keeps getting that line after the
+    voice is edited: kept lines keep their names, new ones never reuse a removed one's."""
+    import json
+
+    from dudecmd.feedback.custom import save_voice
+    from dudecmd.feedback.packs import VoicePack
+
+    root = tmp_path / "voices"
+    a, b, c, d, e = (_tone(tmp_path / f"{n}.wav") for n in "abcde")
+    pack = VoicePack.load(
+        save_voice(
+            "Wingman",
+            {"confirmed": [a, b, c]},
+            captions={"confirmed": ["One", "Two", "Three"]},
+            root=root,
+        )
+    )
+    first, second, third = pack.clips["confirmed"]
+    assert [f.name for f in (first, second, third)] == [
+        "confirmed.wav",
+        "confirmed_2.wav",
+        "confirmed_3.wav",
+    ]
+    # Take out the middle line and the last, add two new ones.
+    pack = VoicePack.load(
+        save_voice(
+            "Wingman",
+            {"confirmed": [first, d, e]},
+            captions={"confirmed": ["One", "Four", "Five"]},
+            replace=pack,
+            root=root,
+        )
+    )
+    names = [f.name for f in pack.clips["confirmed"]]
+    assert names == ["confirmed.wav", "confirmed_4.wav", "confirmed_5.wav"]  # 2 and 3 retired
+    assert pack.captions == {
+        "confirmed.wav": "One",
+        "confirmed_4.wav": "Four",
+        "confirmed_5.wav": "Five",
+    }
+    # Remove the newest; the next new line still doesn't reuse its number.
+    pack = VoicePack.load(
+        save_voice("Wingman", {"confirmed": pack.clips["confirmed"][:2]}, replace=pack, root=root)
+    )
+    pack = VoicePack.load(
+        save_voice("Renamed", {"confirmed": [*pack.clips["confirmed"], a]}, replace=pack, root=root)
+    )
+    assert [f.name for f in pack.clips["confirmed"]] == [
+        "confirmed.wav",
+        "confirmed_4.wav",
+        "confirmed_6.wav",
+    ]
+    meta = json.loads((pack.folder / "pack.json").read_text(encoding="utf-8"))
+    assert meta["numbered"] == {"confirmed": 6} and pack.name == "Renamed"
+    assert pack.captions == {"confirmed.wav": "One", "confirmed_4.wav": "Four"}  # kept
+    assert pack.line("confirmed", "confirmed_4.wav").name == "confirmed_4.wav"

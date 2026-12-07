@@ -202,7 +202,7 @@ Here you choose how you talk to Void Command and how closely it listens. Under *
 
 #### Custom Voices
 
-You can make a voice from your own recordings, or any sound clips you like. On the Sound page, click **Make a Voice** next to **Your own voices**. Give it a name, then add sounds to any of the moments it can speak:
+You can make a voice from your own recordings, or any sound clips you like. On the Sound page, click **Make a Voice** next to **Custom Voices**. Give it a name, then add sounds to any of the moments it can speak:
 
 | Moment | When it plays | Left empty |
 | --- | --- | --- |

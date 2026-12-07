@@ -1,7 +1,9 @@
 """Voice packs: a folder with pack.json and its clips, WAV (16-bit) or Ogg Vorbis.
 
 Clips: confirmed and repeat (required), unavailable (falls back to repeat), aborted
-(falls back to silence). Numbered variants (confirmed_2.ogg, ...) are picked at random.
+(falls back to silence). A voice you made yourself ("custom": true) needs just one clip of
+any kind: a moment it has nothing for stays silent. Numbered variants (confirmed_2.ogg,
+...) are picked at random.
 The bundled voices are Ogg, a sixth the size of WAV with no difference you can hear.
 """
 
@@ -70,6 +72,7 @@ class VoicePack:
     author: str = ""
     description: str = ""
     license: str = ""
+    custom: bool = False  # made in Settings › Sound: every moment is optional
     clips: dict[str, list[Path]] = field(default_factory=dict)
     captions: dict[str, str] = field(default_factory=dict)  # file name -> the words
     _last: dict[str, Path] = field(default_factory=dict, repr=False, compare=False)
@@ -84,6 +87,7 @@ class VoicePack:
             meta.get("author", ""),
             meta.get("description", ""),
             meta.get("license", ""),
+            bool(meta.get("custom")),
         )
         raw = meta.get("captions")
         if isinstance(raw, dict):
@@ -96,6 +100,8 @@ class VoicePack:
 
     @property
     def valid(self) -> bool:
+        if self.custom:
+            return any(self.clips.values())
         return all(self.clips.get(c) for c in REQUIRED)
 
     def caption(self, path: Path | None, slot: str) -> str:

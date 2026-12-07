@@ -2,8 +2,8 @@
 
 Six pages (General, Voice, Sound, Commands, Overlay, Accessibility), each a few quiet
 groups of rows: a setting's name, an optional one-line hint, and its control on the right.
-A row with › opens a smaller page of its own (Game Folders, Custom Voices, Default Timings,
-Risky Commands). The search box above the pages finds any setting.
+A row with › opens a smaller page of its own (Game Folders, Default Timings, Risky
+Commands). The search box above the pages finds any setting.
 """
 
 from __future__ import annotations
@@ -45,7 +45,6 @@ from dudecmd.ui.widgets.common import (
     FitScroll,
     LevelMeter,
     QtCall,
-    empty_hint,
     label,
     run_in_thread,
 )
@@ -1348,11 +1347,18 @@ class SettingsDialog(QDialog):
             _width(self.repeat_volume, SLIDER_W),
             keywords="repeat didn't catch that",
         )
+        self.make_voice = QPushButton("Make a Voice")
+        set_icon(self.make_voice, "plus")
+        self.make_voice.setToolTip("Make a voice from your own recordings or sound clips")
+        self.make_voice.clicked.connect(lambda: self._edit_voice(None))
+        self.edit_voice = QPushButton("Edit Voice")
+        self.edit_voice.clicked.connect(lambda: self._edit_voice(self._own_pick()))
         self.voices_row = g.row(
-            "Custom voice lines",
+            "Your own voices",
             "",
-            opens=lambda: self.open_sub("Custom Voices"),
-            keywords="custom voices make a voice recordings your own lines",
+            self.edit_voice,
+            self.make_voice,
+            keywords="custom voices make a voice recordings your own lines upload sounds",
         )
 
         g = self._group(lay, "When to Speak")
@@ -1366,36 +1372,7 @@ class SettingsDialog(QDialog):
         g.row("A command has no keybind", "", self.unavailable_on)
         lay.addStretch(1)
 
-        # Custom Voices, a page of its own.
-        sw, sl = page(
-            "Custom Voices",
-            "Make a voice from your own recordings or sound clips. It shows up with the other "
-            "voices and in the Command Editor.",
-            back=("Sound", lambda: self.nav_to("Sound")),
-        )
-        self.own_voices = QListWidget()
-        self.own_voices.setObjectName("keyList")
-        self.own_voices.setMinimumHeight(140)
-        self.own_hint = empty_hint(self.own_voices, "Click Make a Voice to start one.")
-        self.make_voice = QPushButton("Make a Voice")
-        self.make_voice.setObjectName("primary")
-        self.make_voice.clicked.connect(lambda: self._edit_voice(None))
-        self.edit_voice = QPushButton("Edit")
-        self.edit_voice.clicked.connect(lambda: self._edit_voice(self._own_pick()))
-        self.delete_voice = QPushButton("Delete")
-        self.delete_voice.setObjectName("danger")
-        self.delete_voice.clicked.connect(self._delete_voice)
-        self.own_voices.itemSelectionChanged.connect(self._own_changed)
-        self.own_voices.itemDoubleClicked.connect(lambda _it: self._edit_voice(self._own_pick()))
-        holder = QWidget()
-        holder.setLayout(
-            side_buttons(self.own_voices, self.make_voice, self.edit_voice, self.delete_voice)
-        )
-        sl.addWidget(holder)
-        sl.addStretch(1)
-        self._sub("Custom Voices", sw)
         self.pack.changed.connect(self._pack_changed)
-        self._fill_own()
         self._pack_changed()
         return w
 
@@ -1403,29 +1380,12 @@ class SettingsDialog(QDialog):
         if self._repeat_linked:
             self.repeat_volume.setValue(v)
 
-    def _fill_own(self) -> None:
+    def _own_pick(self):
+        """The picked reply voice, if it's one you made."""
         from dudecmd.feedback.custom import is_custom
 
-        mine = sorted((pk for pk in self._packs.values() if is_custom(pk)), key=lambda p: p.name)
-        self.own_voices.clear()
-        for pk in mine:
-            n = sum(len(v) for v in pk.clips.values())
-            it = QListWidgetItem(f"{pk.name}  ·  {n} {'line' if n == 1 else 'lines'}")
-            it.setData(Qt.ItemDataRole.UserRole, pk.name)
-            self.own_voices.addItem(it)
-        self.voices_row.set_hint(
-            f"{len(mine)} of your own" if mine else "Make one from your own recordings."
-        )
-        self._own_changed()
-
-    def _own_pick(self):
-        it = self.own_voices.currentItem()
-        return self._packs.get(it.data(Qt.ItemDataRole.UserRole)) if it else None
-
-    def _own_changed(self) -> None:
-        on = self._own_pick() is not None
-        self.edit_voice.setEnabled(on)
-        self.delete_voice.setEnabled(on)
+        pk = self._packs.get(self.pack.current() or "")
+        return pk if pk is not None and is_custom(pk) else None
 
     def _reload_packs(self, select: str | None = None) -> None:
         from dudecmd.feedback.custom import is_custom
@@ -1434,39 +1394,38 @@ class SettingsDialog(QDialog):
         keep = select or self.pack.current()
         self._packs = {pk.name: pk for pk in discover_packs()}
         self.pack.set_voices(list(self._packs.values()), is_custom)
+        if keep not in self._packs:  # deleted: back to the saved voice, or any
+            saved = self.cfg["feedback"].get("pack")
+            keep = saved if saved in self._packs else next(iter(self._packs), None)
         self.pack.set_current(keep, quiet=True)
-        self._fill_own()
         self._pack_changed()
 
     def _edit_voice(self, pack) -> None:
+        """Make a voice (`pack` None) or edit one of yours. A saved voice becomes the
+        reply voice; Save at the bottom keeps it."""
         from dudecmd.ui.voice_editor import VoiceEditor
 
         dlg = VoiceEditor(self, pack)
-        if dlg.exec() and dlg.saved_name:
+        if not dlg.exec():
+            return
+        if dlg.deleted:
+            self._reload_packs()
+        elif dlg.saved_name:
             self._reload_packs(dlg.saved_name)
 
-    def _delete_voice(self) -> None:
-        from dudecmd.feedback.custom import VoiceError, delete_voice
-
-        pk = self._own_pick()
-        if pk is None:
-            return
-        sure = QMessageBox.question(
-            self,
-            "Delete Voice",
-            f"Delete the “{pk.name}” voice? Its sounds are removed for good, and commands "
-            "set to use it go back to your main voice.",
-        )
-        if sure != QMessageBox.StandardButton.Yes:
-            return
-        try:
-            delete_voice(pk)
-        except (VoiceError, OSError) as exc:
-            QMessageBox.warning(self, "Delete Voice", str(exc))
-            return
-        self._reload_packs()
-
     def _pack_changed(self, *_args) -> None:
+        mine = self._own_pick()
+        self.edit_voice.setEnabled(mine is not None)
+        self.edit_voice.setToolTip(
+            "Add, name or remove lines, or delete it"
+            if mine
+            else "Pick one of your voices under Reply voice to edit it"
+        )
+        self.voices_row.set_hint(
+            f"“{mine.name}” is yours. Edit it to add or change lines."
+            if mine
+            else "Make one from your own recordings or sound clips."
+        )
         pk = self._packs.get(self.pack.current() or "")
         if pk is None:
             self.reply_row.set_hint("")

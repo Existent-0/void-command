@@ -347,7 +347,7 @@ def test_custom_voices_are_made_edited_and_deleted(tmp_path):
     with pytest.raises(VoiceError):
         save_voice("  ", {"confirmed": [a], "repeat": [a]}, root=root)
     with pytest.raises(VoiceError):
-        save_voice("Wingman", {"confirmed": [a]}, root=root)  # "Didn't Catch That" missing
+        save_voice("Wingman", {"confirmed": [], "repeat": []}, root=root)  # no sounds at all
     with pytest.raises(VoiceError):
         save_voice("Wingman", {"confirmed": [tmp_path / "nope.txt"], "repeat": [a]}, root=root)
     assert not root.exists() or not any(root.iterdir())  # a bad file changes nothing
@@ -370,6 +370,62 @@ def test_custom_voices_are_made_edited_and_deleted(tmp_path):
     assert len(VoicePack.load(again).clips["confirmed"]) == 1
     delete_voice(VoicePack.load(again))
     assert not folder.exists()
+
+
+def test_a_custom_voice_can_be_any_moments_you_like_with_named_lines(tmp_path):
+    """Every moment is optional; what each line says is saved like the built-in voices."""
+    import json
+
+    from dudecmd.feedback.custom import save_voice, words_from_file
+    from dudecmd.feedback.packs import VoicePack, discover_packs
+
+    root = tmp_path / "voices"
+    a, b = _tone(tmp_path / "copy_that.wav"), _tone(tmp_path / "b.wav")
+    folder = save_voice(
+        "Quiet One",
+        {"aborted": [a, b]},
+        captions={"aborted": ["Standing down.", ""]},
+        root=root,
+    )
+    pack = VoicePack.load(folder)
+    assert pack.valid and pack.custom
+    assert [pk.name for pk in discover_packs(root)] == ["Quiet One"]
+    assert pack.pick("confirmed") is None and pack.pick("repeat") is None  # silent
+    meta = json.loads((folder / "pack.json").read_text(encoding="utf-8"))
+    assert meta["captions"] == {"aborted.wav": "Standing down."}
+    assert pack.caption(pack.clips["aborted"][0], "aborted") == "Standing down."
+    assert words_from_file(tmp_path / "copy_that.mp3") == "Copy that"
+    assert words_from_file(tmp_path / "Roger-roger (2).wav") == "Roger roger"
+    assert words_from_file(tmp_path / "confirmed_3.wav") == ""  # a voice's own numbering
+
+
+def test_voice_editor_adds_many_sounds_names_them_and_saves(tmp_path, monkeypatch, qapp):  # noqa: F811
+    from dudecmd.feedback import custom
+    from dudecmd.feedback.packs import VoicePack
+    from dudecmd.ui.voice_editor import VoiceEditor
+
+    root = tmp_path / "voices"
+    monkeypatch.setattr(custom, "user_voices_dir", lambda: root)
+    files = [_tone(tmp_path / n) for n in ("on_it.wav", "copy-that.wav", "roger.wav")]
+    e = VoiceEditor()
+    assert not e.save.isEnabled()  # no name, no sounds
+    e.name.setText("Wingman")
+    assert not e.save.isEnabled()
+    confirmed = e.slots[0]
+    confirmed.add_files(files)  # several at once
+    confirmed.add_files(files[:1])  # the same file twice is one line
+    assert len(confirmed.rows) == 3 and e.save.isEnabled()
+    assert [r.words.text() for r in confirmed.rows] == ["On it", "Copy that", "Roger"]
+    confirmed.rows[2].words.setText("Roger, roger.")
+    confirmed._remove(confirmed.rows[1])
+    e.accept()
+    assert e.saved_name == "Wingman"
+    pack = VoicePack.load(root / "wingman")
+    assert len(pack.clips["confirmed"]) == 2 and "repeat" not in pack.clips
+    assert sorted(pack.captions.values()) == ["On it", "Roger, roger."]
+    # Editing keeps each line's words.
+    again = VoiceEditor(None, pack)
+    assert sorted(r.words.text() for r in again.slots[0].rows) == ["On it", "Roger, roger."]
 
 
 def test_commands_can_answer_in_another_voice(tmp_path, monkeypatch, qapp):  # noqa: F811
@@ -473,3 +529,48 @@ def test_a_command_can_answer_with_one_line_in_particular(tmp_path, monkeypatch,
     assert played == [second] * 5
     player.acknowledge(pack_reply("Ship AI", "confirmed_9.wav"))  # gone: any line plays
     assert played[-1] in {p.name for p in pack.clips["confirmed"]}
+
+
+def test_settings_make_a_voice_picks_it_then_edit_and_delete(service, tmp_path, monkeypatch, qapp):  # noqa: F811
+    """Sound › Replies: Make a Voice saves it and picks it as the reply voice; Edit Voice
+    only works on one of yours; deleting it goes back to the voice you had."""
+    from PySide6.QtWidgets import QMessageBox
+
+    from dudecmd.feedback import custom, packs
+    from dudecmd.ui.settings import SettingsDialog
+    from dudecmd.ui.voice_editor import VoiceEditor
+
+    root = tmp_path / "voices"
+    monkeypatch.setattr(custom, "user_voices_dir", lambda: root)
+    monkeypatch.setattr(packs, "user_voices_dir", lambda: root)
+    clip = _tone(tmp_path / "say_again.wav")
+
+    def make(self):
+        self.name.setText("Ship AI")
+        self.slots[1].add_files([clip])  # only "Didn't Catch That"
+        self.accept()
+        return 1
+
+    d = SettingsDialog(service, None, "Sound")
+    d.ensure_all()
+    before = d.pack.current()
+    assert not d.edit_voice.isEnabled()  # a built-in voice
+    monkeypatch.setattr(VoiceEditor, "exec", make)
+    d.make_voice.click()
+    assert d.pack.current() == "Ship AI" and d.edit_voice.isEnabled()
+    assert "Ship AI" in d.voices_row.hint_label.text()
+    assert d.result_config()["feedback"]["pack"] == "Ship AI"
+
+    seen = []
+
+    def delete(self):
+        seen.append(self.pack.name)
+        self._delete()
+        return 1
+
+    monkeypatch.setattr(QMessageBox, "question", lambda *a: QMessageBox.StandardButton.Yes)
+    monkeypatch.setattr(VoiceEditor, "exec", delete)
+    d.edit_voice.click()
+    assert seen == ["Ship AI"] and not (root / "ship-ai").exists()
+    assert d.pack.current() == before and not d.edit_voice.isEnabled()
+    d.reject()

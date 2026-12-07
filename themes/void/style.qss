@@ -165,6 +165,12 @@ QToolButton#replyPlay {
 }
 QToolButton#replyPlay:hover { background: {accent_deep}; border-color: {accent_light}; }
 QToolButton#replyPlay:pressed { background: {accent}; }
+/* Remove one line of your own voice: quiet until hovered */
+QToolButton#lineRemove {
+    background: transparent; border: 1px solid transparent; border-radius: 13px; padding: 0;
+}
+QToolButton#lineRemove:hover { background: {raised}; border-color: {border}; }
+QToolButton#lineRemove:pressed { background: {accent_deep}; }
 /* Smaller everyday buttons where a page has many (Vocal Feedback). */
 QPushButton[small="true"] { padding: 3px 10px; font-size: 9pt; }
 QLabel#galleryHeading {

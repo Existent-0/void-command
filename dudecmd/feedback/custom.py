@@ -2,7 +2,8 @@
 
 A custom voice is an ordinary voice pack in the user voices folder, marked with
 "custom": true in pack.json. Sounds can be WAV, MP3, OGG or FLAC; each is converted
-to the 48 kHz 16-bit WAV the player uses, so any recording works.
+to the 48 kHz 16-bit WAV the player uses, so any recording works. What each line says
+goes in pack.json's "captions", the same as the voices that come with the app.
 """
 
 from __future__ import annotations
@@ -34,7 +35,6 @@ NAME_MAX = 40
 class Slot:
     key: str
     title: str
-    required: bool
     text: str
 
 
@@ -42,29 +42,25 @@ SLOTS = (
     Slot(
         CONFIRMED,
         "Command Recognized",
-        True,
         "Plays when Void Command understands you and runs the command. Something short "
         "like “Copy that” or “On it”.",
     ),
     Slot(
         REPEAT,
         "Didn't Catch That",
-        True,
         "Plays when it couldn't make out what you said, so you know to say it again. "
         "Something like “Say again?”",
     ),
     Slot(
         UNAVAILABLE,
         "No Keybind",
-        False,
         "Plays when it understood you, but that action has no keyboard or mouse bind in "
-        "Star Citizen. Optional: “Didn't Catch That” plays if you leave it empty.",
+        "Star Citizen. Left empty, “Didn't Catch That” plays instead.",
     ),
     Slot(
         ABORTED,
         "Sequence Aborted",
-        False,
-        "Plays when you press your Abort key to stop a sequence. Optional: silent if empty.",
+        "Plays when you press your Abort key to stop a sequence.",
     ),
 )
 
@@ -79,6 +75,18 @@ def is_custom(pack: VoicePack) -> bool:
         return bool(json.loads(meta.read_text(encoding="utf-8")).get("custom"))
     except (OSError, ValueError):
         return False
+
+
+def words_from_file(path: Path) -> str:
+    """A first guess at what a sound says, from its file name: "copy_that.mp3" says
+    "Copy that". Names like "confirmed_3" (a voice's own numbering) say nothing."""
+    stem = Path(path).stem
+    m = re.fullmatch(r"([a-z]+)(?:_\d+)?", stem.lower())
+    if m and m.group(1) in {s.key for s in SLOTS}:
+        return ""
+    words = " ".join(re.sub(r"[_\-.]+", " ", stem).split())
+    words = re.sub(r"(?:\s*\(\d+\)|\s+\d+)$", "", words)  # "copy that (2)", "copy that 2"
+    return words[:1].upper() + words[1:]
 
 
 def slug(name: str) -> str:
@@ -120,15 +128,16 @@ def save_voice(
     *,
     replace: VoicePack | None = None,
     root: Path | None = None,
+    captions: dict[str, list[str]] | None = None,
 ) -> Path:
-    """Create a custom voice (or rebuild `replace`) from sound files per slot. Returns its
-    folder. Every sound is converted first, so a bad file changes nothing."""
+    """Create a custom voice (or rebuild `replace`) from sound files per slot, with what
+    each one says (`captions`, in the same order). Returns its folder. Every sound is
+    converted first, so a bad file changes nothing."""
     name = " ".join(name.split())[:NAME_MAX]
     if not name:
         raise VoiceError("Give your voice a name.")
-    for s in SLOTS:
-        if s.required and not sounds.get(s.key):
-            raise VoiceError(f"Add at least one sound for “{s.title}”.")
+    if not any(sounds.get(s.key) for s in SLOTS):
+        raise VoiceError("Add at least one sound.")
     root = root or user_voices_dir()
     root.mkdir(parents=True, exist_ok=True)
     converted: dict[str, list[np.ndarray]] = {
@@ -145,10 +154,18 @@ def save_voice(
     if tmp.exists():
         shutil.rmtree(tmp)
     tmp.mkdir()
+    said: dict[str, str] = {}
     for key, clips in converted.items():
+        words = (captions or {}).get(key) or []
         for i, samples in enumerate(clips, 1):
-            write_wav(tmp / (f"{key}.wav" if i == 1 else f"{key}_{i}.wav"), samples)
+            file = f"{key}.wav" if i == 1 else f"{key}_{i}.wav"
+            write_wav(tmp / file, samples)
+            text = " ".join(str(words[i - 1]).split()) if i <= len(words) else ""
+            if text:
+                said[file] = text
     meta = {"name": name, "author": "You", "description": "Your own recordings.", "custom": True}
+    if said:
+        meta["captions"] = said
     (tmp / "pack.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
     if folder.exists():
         shutil.rmtree(folder)

@@ -202,16 +202,22 @@ Here you choose how you talk to Void Command and how closely it listens. Under *
 
 #### Custom Voices
 
-You can make a voice from your own recordings, or any sound clips you like. Open **Custom voice lines** on the Sound page and click **Make a Voice**, give it a name, and add sounds for each moment it speaks:
+You can make a voice from your own recordings, or any sound clips you like. On the Sound page, click **Make a Voice** next to **Your own voices**. Give it a name, then add sounds to any of the moments it can speak:
 
-| Moment | When it plays | Needed? |
+| Moment | When it plays | Left empty |
 | --- | --- | --- |
-| Command Recognized | Void Command understood you and ran the command, like "Copy that" | Yes |
-| Didn't Catch That | It couldn't make out what you said, like "Say again?" | Yes |
-| No Keybind | It understood you, but the action has no key or button bound in Star Citizen | No, Didn't Catch That plays instead |
-| Sequence Aborted | You pressed your Abort key or said "abort" to stop a sequence | No, silent if empty |
+| Command Recognized | Void Command understood you and ran the command, like "Copy that" | Silent |
+| Didn't Catch That | It couldn't make out what you said, like "Say again?" | Silent |
+| No Keybind | It understood you, but the action has no key or button bound in Star Citizen | Didn't Catch That plays instead |
+| Sequence Aborted | You pressed your Abort key or said "abort" to stop a sequence | Silent |
 
-WAV, MP3, OGG and FLAC files all work. (Recorded on a phone as M4A? Save it as MP3 first.) Short clips of a second or two are best, and anything over eight seconds is cut short. Add several sounds to one moment and a different one plays each time. Your voice then shows up with the others under **Reply voice**, and in the Command Editor's **Reply** list, so one command can answer in a different voice from the rest. Pick one of your voices in the list to **Edit** or **Delete** it.
+Every moment is optional, so a voice can be as small as one sound. **Add Sounds** takes as many files as you like at once, or drop files straight onto a moment. Add several to one moment and a different one plays each time.
+
+Each sound gets a line with what it says, filled in from the file name ("copy_that.mp3" says "Copy that"). Change it to whatever the clip really says. Those words show in captions and in the Command Editor's **Reply** list. Press ▷ to hear a line, or the trash can to remove it.
+
+WAV, MP3, OGG and FLAC files all work. (Recorded on a phone as M4A? Save it as MP3 first.) Short clips of a second or two are best, and anything over eight seconds is cut short. When you save, your voice becomes the **Reply voice**, and it's in the Command Editor's **Reply** list too, so one command can answer in a different voice from the rest. To change one later, pick it under **Reply voice** and click **Edit Voice**: you can add, rename or remove lines there, or delete the voice.
+
+Your voices live in the `voices` folder next to your settings, in the same layout as the voices that come with the app.
 
 ### Commands
 

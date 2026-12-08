@@ -236,13 +236,9 @@ def test_the_reader_finds_scan_values_and_skips_sentences(monkeypatch):
     assert r.read_once() is True
     assert fake.allowed == NUMBERS
     assert [s.value for s in got] == [6340]  # the sentence is skipped
-    r.read_once()  # the same again straight away: not sent twice
-    assert len(got) == 1
-    r._last = (6340, 0.0)  # long enough ago: sent again, so the overlay stays up
-    r.read_once()
+    r.read_once()  # still there: sent again, which keeps Scan Results up
     assert len(got) == 2
     fake.texts = [("6,340", 0.3)]  # unsure reads don't count
-    r._last = (0, 0.0)
     r.read_once()
     assert len(got) == 2
 
@@ -302,7 +298,7 @@ def test_the_reader_searches_the_top_middle_then_locks_on(monkeypatch):
     assert left < (0.30 * 3440 + 500) / 3440 < left + w and w < 0.2 and h < 0.15
     first = r.lock
     r.read_once()
-    assert areas[1] == first and r._wait == reader.LOCKED_EVERY_S
+    assert areas[1] == first
     fake.texts = [("", 0.0)]  # the scan's gone: search the whole area, then back to the lock
     r.read_once()
     r.read_once()
@@ -404,7 +400,7 @@ def test_the_scan_overlay_shows_results_and_its_own_place(qapp, tmp_path, monkey
     monkeypatch.setenv("DUDECMD_HOME", str(tmp_path / "home"))
     from dudecmd.ocr.signatures import Scan, identify
     from dudecmd.store.config import load_config
-    from dudecmd.ui.overlay import SCAN, SCAN_H, Overlay
+    from dudecmd.ui.overlay import SCAN, SCAN_H, SCAN_LINGER_S, Overlay
 
     class Svc:
         config = load_config()
@@ -420,6 +416,11 @@ def test_the_scan_overlay_shows_results_and_its_own_place(qapp, tmp_path, monkey
     box.grab()  # draws without trouble
     box.show_entry(object())  # a voice result never lands here
     assert box.status == SCAN
+    # Sent again each second while the scan is on screen: it just stays up, for
+    # SCAN_LINGER_S after the last one.
+    box.linger.stop()
+    box.show_scan(Scan(12000, tuple(identify(12000))))
+    assert box.linger.isActive() and box.linger.interval() == SCAN_LINGER_S * 1000
     box.clear()
     assert not box.isVisible()
     main.close()

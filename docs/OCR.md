@@ -73,11 +73,13 @@ Mineable and FPS Mineable.
   then the tallest.
 - It only looks where the game shows scans: the middle third across, the top half down
   (`SEARCH_AREA`). Once it finds a value it locks on to a small box around it and reads
-  that four times a second. A locked pass that finds nothing makes the next pass search
-  the whole area again, and after 30 seconds with no scan it lets go of the lock. On a
-  3440×1440 window, a search pass takes about 390 ms (once a second) and a locked pass
-  about 22 ms (four times a second). Both read the game at full size, where reading the
-  whole screen meant shrinking it to fit first.
+  that. A locked pass that finds nothing makes the next pass search the whole area
+  again, and after 30 seconds with no scan it lets go of the lock. On a 3440×1440 window
+  a search pass takes about 390 ms and a locked pass about 22 ms. Both read the game at
+  full size, where reading the whole screen meant shrinking it to fit first.
+- One pass a second, start to start, either way. Every pass that sees the value sends it
+  on, which keeps Scan Results up; it fades 2 seconds after the last one, and a
+  different value replaces it straight away.
 - Only 139 values below 30,000 are real scans, so a misread digit almost never lands on
   one. The reader ignores anything that isn't in the table.
 

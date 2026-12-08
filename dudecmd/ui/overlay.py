@@ -58,6 +58,7 @@ from dudecmd.ui.widgets.common import PALETTE
 
 MIN_W, MIN_H = 180, 64
 DEFAULT_W, DEFAULT_H = 440, 104
+SCAN_LINGER_S = 2  # Scan Results fades this long after the scan leaves the screen
 SCAN_H = 240  # the Scan Results box at first; it grows and shrinks to fit what it shows
 GRIP = 10  # px from an edge that resizes instead of moves
 RADIUS = 10
@@ -198,15 +199,16 @@ class ArrangeBar(QFrame):
         self.opacity.valueChanged.connect(lambda v: overlay.set_style(opacity=v / 100))
         lay.addWidget(self.opacity)
         lay.addSpacing(6)
-        lay.addWidget(QLabel("Stays"))
-        self.linger = QSpinBox()
-        self.linger.setRange(1, 30)
-        self.linger.setSuffix(" s")
-        self.linger.setValue(int(cfg.get("linger_s", 4)))
-        self.linger.setToolTip("How long a result stays on screen before it fades")
-        self.linger.valueChanged.connect(lambda v: overlay.set_style(linger_s=v))
-        lay.addWidget(self.linger)
-        lay.addSpacing(6)
+        if not overlay.scan_mode:  # Scan Results stays up while the scan does
+            lay.addWidget(QLabel("Stays"))
+            self.linger = QSpinBox()
+            self.linger.setRange(1, 30)
+            self.linger.setSuffix(" s")
+            self.linger.setValue(int(cfg.get("linger_s", 4)))
+            self.linger.setToolTip("How long a result stays on screen before it fades")
+            self.linger.valueChanged.connect(lambda v: overlay.set_style(linger_s=v))
+            lay.addWidget(self.linger)
+            lay.addSpacing(6)
         reset = QPushButton("Reset")
         reset.setToolTip("Put the overlay back at the top of your main screen")
         reset.clicked.connect(overlay.reset_geometry)
@@ -394,13 +396,19 @@ class Overlay(QWidget):
         self.linger.start(int(float(self.cfg.get("linger_s", 4)) * 1000))
 
     def show_scan(self, scan) -> None:
-        """What the mining scan values on screen mean (Settings › Screen Reading)."""
+        """What the mining scan value on screen means (Settings › Screen Reading). The
+        reader sends it every second while the game shows it; SCAN_LINGER_S after the
+        last one it fades, and a different value replaces it straight away."""
         if self.arranging or scan is None:
             return
+        same = self.status == SCAN and self.isVisible() and self.scan == scan
         self.scan = scan
+        if same and self.fade.state() != QPropertyAnimation.State.Running:
+            self.linger.start(SCAN_LINGER_S * 1000)  # still there: just stay up
+            return
         self._show(SCAN, "", "", "")
         self.fit_scans()
-        self.linger.start(int(float(self.cfg.get("linger_s", 6)) * 1000))
+        self.linger.start(SCAN_LINGER_S * 1000)
 
     def show_entry(self, e) -> None:
         if self.messages_only or not self.enabled or self.arranging:

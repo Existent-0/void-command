@@ -116,8 +116,7 @@ DEFAULTS: dict = {
         "font_size": 18,
         "color": "#ECE8F4",
         "opacity": 0.85,
-        "linger_s": 6,
-        "geometry": None,  # None = under the other two
+        "geometry": None,  # None = top right of the main screen
     },
     # The command-set file in use; None means commands.json in the data folder.
     "command_set": None,

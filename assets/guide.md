@@ -276,7 +276,7 @@ Star Citizen needs to be in Borderless or Windowed mode for the overlay to show 
 Void Command can read Star Citizen's screen to make some features work better. Right now it tells you what a mining scan found. It's off until you turn it on in **Settings › Screen Reading**, and you can turn it off again at any time.
 
 - **Read the game's screen** is the main switch. It only reads while Star Citizen is the active window, and the game needs to be in Borderless or Windowed mode.
-- **Identify mining scans** reads the signature value a scan shows, like 6,340, and shows what it means on a third overlay, **Scan Results**: *Quantainium × 2*, which is two Quantainium rocks. Click **Arrange** next to **Scan Results** to place it and set its text size, background, and how long it stays.
+- **Identify mining scans** reads the signature value a scan shows, like 6,340, and shows what it means on a third overlay, **Scan Results**: *Quantainium × 2*, which is two Quantainium rocks. It stays up while the scan is on screen and fades 2 seconds after. Click **Arrange** next to **Scan Results** to place it and set its text size and background.
 
 Gem deposits show as **ROC Mineable** or **FPS Mineable**, since every gem of a kind gives the same signature. A few round values, like 12,000, fit more than one thing, so each one is listed with **or** between them.
 

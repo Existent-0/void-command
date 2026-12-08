@@ -188,6 +188,7 @@ class MainWindow(QMainWindow):
             self.tabs.addWidget(w)
         self.test_tab.phrases_changed.connect(self.commands_tab.reload)
         self.sequences_tab.show_action.connect(self.show_action)
+        self.sequences_tab.open_settings.connect(lambda page: self.open_settings(page))
         self.test_tab.phrases_changed.connect(self.sequences_tab.reload)
         from dudecmd.ui.history import History
 

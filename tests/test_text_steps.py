@@ -152,17 +152,37 @@ def test_the_editor_adds_and_edits_a_click_text_step(qapp, tmp_path, monkeypatch
     monkeypatch.setenv("DUDECMD_HOME", str(tmp_path / "home"))
     from dudecmd.service import VoiceService
     from dudecmd.store.config import load_config
-    from dudecmd.ui.sequences_tab import SequenceEditor
+    from dudecmd.ui.sequences_tab import NOTE_ROLE, OCR_NEEDED, SequenceEditor
 
     s = VoiceService(load_config())
     seq = Sequence("s", "S", phrases=["take it"])
     s.commands.sequences.append(seq)
     ed = SequenceEditor(s)
     ed.show_sequence(seq)
+    from PySide6.QtWidgets import QDialog
+
+    from dudecmd.ui.text_dialog import TextStepDialog
+
+    def answer(dlg, text, seconds=5):
+        dlg.text.setText(text)
+        dlg.wait.setValue(seconds)
+        return QDialog.DialogCode.Accepted if dlg.ok.isEnabled() else QDialog.DialogCode.Rejected
+
+    monkeypatch.setattr(TextStepDialog, "exec", lambda dlg: answer(dlg, "  "))
+    ed._add_text_step(CLICK_TEXT_STEP)
+    assert not seq.steps  # no text: nothing to add
+    monkeypatch.setattr(TextStepDialog, "exec", lambda dlg: answer(dlg, "Accept  Contract", 7))
     ed._add_text_step(CLICK_TEXT_STEP)
     st = seq.steps[-1]
     assert st.type == CLICK_TEXT_STEP and ed.text_box.isVisibleTo(ed)
-    assert ed.text_off.isVisibleTo(ed)  # OCR is off: it says how to turn it on
+    assert (st.text, st.wait_ms) == ("Accept Contract", 7000)
+    assert ed.text_off.isVisibleTo(ed)  # OCR is off: it says so, with a link to Settings
+    it = ed.steps.item(0)
+    assert it.data(NOTE_ROLE) == OCR_NEEDED and "optical character" in ed.total.text()
+    opened = []
+    ed.open_settings.connect(opened.append)
+    ed.steps.note_clicked.emit(0)
+    assert opened == ["Optical Character Recognition"]
     ed.text_find.setText("Accept Contract")
     ed.text_find.textEdited.emit("Accept Contract")
     ed.text_wait.setValue(8)

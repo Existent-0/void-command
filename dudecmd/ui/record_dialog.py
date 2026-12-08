@@ -128,6 +128,10 @@ class RecordDialog(QDialog):
         self.click_text.setToolTip(CLICK_TEXT_TIP if ocr else OCR_NEEDED)
         self.click_text.toggled.connect(lambda on: self._option("record_click_text", on))
         lay.addWidget(self.click_text)
+        if not ocr:
+            off = label("Requires optical character recognition, which is off in Settings.")
+            off.setStyleSheet(f"color: {PALETTE['error']}; margin-left: 26px;")
+            lay.addWidget(off)
         self.typing = QCheckBox("Record typing after a click as one Type Text step")
         self.typing.setChecked(bool(behavior.get("record_typing", True)))
         self.typing.setToolTip(TYPING_TIP)

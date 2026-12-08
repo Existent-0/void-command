@@ -11,6 +11,7 @@ below it and says why.
 from __future__ import annotations
 
 import copy
+import html
 
 from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
@@ -26,6 +27,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QApplication,
     QComboBox,
     QDialog,
     QFrame,
@@ -72,7 +74,6 @@ from dudecmd.store.commands import (
     MOUSE_STEPS,
     OWN_OVERLAY,
     TEXT_STEPS,
-    TEXT_WAIT_MS,
     TYPE_STEP,
     WAIT_STEP,
     WAIT_TEXT_STEP,
@@ -174,13 +175,63 @@ def step_text(ps: PlannedStep | None, step: SequenceStep, number: int, label_: s
     return text
 
 
+NOTE_ROLE = Qt.ItemDataRole.UserRole + 1  # a link after a step's text (see StepRow)
+OCR_NEEDED = "Requires optical character recognition"
+OCR_PAGE = "Optical Character Recognition"
+
+
+class StepRow(QStyledItemDelegate):
+    """A step's line, plus a link after it where the step needs something turned on."""
+
+    GAP = 14
+
+    def note_rect(self, option, index) -> QRect | None:
+        note = index.data(NOTE_ROLE)
+        if not note:
+            return None
+        opt = type(option)(option)
+        self.initStyleOption(opt, index)
+        style = opt.widget.style() if opt.widget else QApplication.style()
+        text = style.subElementRect(QStyle.SubElement.SE_ItemViewItemText, opt, opt.widget)
+        fm = opt.fontMetrics
+        x = text.left() + 4 + fm.horizontalAdvance(opt.text) + self.GAP
+        return QRect(x, text.top(), fm.horizontalAdvance(note) + 2, text.height())
+
+    def paint(self, p: QPainter, option, index) -> None:
+        super().paint(p, option, index)
+        r = self.note_rect(option, index)
+        if r is None:
+            return
+        p.save()
+        font = QFont(option.font)
+        font.setUnderline(True)
+        p.setFont(font)
+        p.setPen(QColor(PALETTE["error"]))
+        p.drawText(
+            r,
+            int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+            index.data(NOTE_ROLE),
+        )
+        p.restore()
+
+    def sizeHint(self, option, index) -> QSize:
+        size = super().sizeHint(option, index)
+        note = index.data(NOTE_ROLE)
+        if note:
+            size.setWidth(size.width() + self.GAP + option.fontMetrics.horizontalAdvance(note))
+        return size
+
+
 class StepList(QListWidget):
     """Steps in order; drag and drop to reorder. A bright line shows where a step will land."""
 
     reordered = Signal()
+    note_clicked = Signal(int)  # the row whose link was clicked
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
+        self.setItemDelegate(StepRow(self))
+        self.setMouseTracking(True)
         self.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
         self.setDefaultDropAction(Qt.DropAction.MoveAction)
         self.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -231,11 +282,38 @@ class StepList(QListWidget):
     def steps(self) -> list[SequenceStep]:
         return [self.item(i).data(ROLE) for i in range(self.count())]
 
+    def _note_at(self, pos) -> int:
+        """The row whose link is under pos (viewport coordinates), or -1."""
+        index = self.indexAt(pos)
+        if not index.isValid() or not index.data(NOTE_ROLE):
+            return -1
+        from PySide6.QtWidgets import QStyleOptionViewItem
+
+        opt = QStyleOptionViewItem()
+        self.initViewItemOption(opt)
+        opt.rect = self.visualRect(index)
+        r = self.itemDelegate().note_rect(opt, index)
+        return index.row() if r is not None and r.contains(pos) else -1
+
+    def mouseMoveEvent(self, e) -> None:
+        on = self._note_at(e.position().toPoint()) >= 0
+        self.viewport().setCursor(
+            Qt.CursorShape.PointingHandCursor if on else Qt.CursorShape.ArrowCursor
+        )
+        super().mouseMoveEvent(e)
+
+    def mouseReleaseEvent(self, e) -> None:
+        row = self._note_at(e.position().toPoint())
+        super().mouseReleaseEvent(e)
+        if row >= 0 and e.button() == Qt.MouseButton.LeftButton:
+            self.note_clicked.emit(row)
+
 
 class SequenceEditor(FitScroll):
     changed = Signal()  # saved; list needs a refresh
     regrouped = Signal(str)  # moved to this group ("" for none) with the Group drop-down
     show_action = Signal(str)  # open this action on the Commands page
+    open_settings = Signal(str)  # open Settings on this page
 
     def __init__(self, service: VoiceService, parent=None) -> None:
         super().__init__(460, parent)
@@ -325,6 +403,7 @@ class SequenceEditor(FitScroll):
         bl.addWidget(label("Steps", "section"))
         bl.addWidget(label(MINIMUM_NOTE, "rowHint", wrap=True))
         self.steps = StepList()
+        self.steps.note_clicked.connect(lambda _row: self.open_settings.emit(OCR_PAGE))
         self.steps.reordered.connect(self._reordered)
         self.steps.currentRowChanged.connect(self._show_step)
         bl.addWidget(self.steps)
@@ -585,6 +664,8 @@ class SequenceEditor(FitScroll):
         self.text_info = label("", "muted", wrap=True)
         nl.addWidget(self.text_info)
         self.text_off = label("", "warnText", wrap=True)
+        self.text_off.setTextFormat(Qt.TextFormat.RichText)
+        self.text_off.linkActivated.connect(lambda _href: self.open_settings.emit(OCR_PAGE))
         nl.addWidget(self.text_off)
         sl.insertWidget(sl.indexOf(self.delay_row) + 1, self.text_notes)
         self.steps.itemDoubleClicked.connect(self._step_double_clicked)
@@ -676,6 +757,8 @@ class SequenceEditor(FitScroll):
         self.steps.clear()
         muted = QBrush(QColor(PALETTE["muted"]))
         warn = QBrush(QColor(PALETTE["warning"]))
+        error = QBrush(QColor(PALETTE["error"]))
+        ocr_off = not self.service.ocr_on()
         for i, st in enumerate(self.seq.steps, 1):
             ps = planned.get(id(st))
             name = self._action_label(st.action_id, st) if st.type == ACTION_STEP else ""
@@ -683,6 +766,10 @@ class SequenceEditor(FitScroll):
             it.setData(ROLE, st)
             if not st.enabled:
                 it.setForeground(muted)
+            elif st.type in TEXT_STEPS and ocr_off:  # it would stop the sequence
+                it.setForeground(error)
+                it.setData(NOTE_ROLE, OCR_NEEDED)
+                it.setToolTip(f"{OCR_NEEDED}. Click to open Settings.")
             elif ps is not None and not ps.runnable:
                 it.setForeground(warn)
             self.steps.addItem(it)
@@ -703,6 +790,9 @@ class SequenceEditor(FitScroll):
         if sp.too_long:
             text += f" · over the {MAX_RUNTIME_MS // 1000} s limit, it won't run"
             color = PALETTE["error"]
+        elif self._needs_ocr():
+            text += " · needs optical character recognition to run"
+            color = PALETTE["error"]
         elif sp.skipped:
             text += f" · {len(sp.skipped)} step(s) will be skipped"
             color = PALETTE["warning"]
@@ -717,6 +807,12 @@ class SequenceEditor(FitScroll):
         self.add_seq.setEnabled(not full and bool(others))
         self.dup.setEnabled(not full and self.steps.currentRow() >= 0)
         self.set_all.setEnabled(bool(self.seq.steps))
+
+    def _needs_ocr(self) -> bool:
+        """It has a text step that's on, and OCR is off: it would stop at that step."""
+        return not self.service.ocr_on() and any(
+            st.enabled and st.type in TEXT_STEPS for st in self.seq.steps
+        )
 
     def _action_label(self, action_id: str | None, st: SequenceStep | None = None) -> str:
         if action_id == GENERIC:
@@ -803,8 +899,11 @@ class SequenceEditor(FitScroll):
                 "doesn't show up in time, the sequence stops here."
             )
             off = not self.service.ocr_on()
+            self.text_off.setStyleSheet(f"color: {PALETTE['error']};")
             self.text_off.setText(
-                "Turn on Optical Character Recognition in Settings to use this step." if off else ""
+                'Requires <a href="ocr">Optical Character Recognition</a> to be enabled.'
+                if off
+                else ""
             )
             self.text_off.setVisible(off)
             self._loading = False
@@ -1218,16 +1317,19 @@ class SequenceEditor(FitScroll):
     def _type_warning(self, st: SequenceStep) -> None:
         from dudecmd.sequences.type_text import untypable
 
+        self.text_off.setStyleSheet("")
         bad = untypable(st.text)
-        self.text_off.setText(f"Can't type {' '.join(bad)} with your keyboard." if bad else "")
+        shown = html.escape(" ".join(bad))
+        self.text_off.setText(f"Can't type {shown} with your keyboard." if bad else "")
         self.text_off.setVisible(bool(bad))
 
     def _add_text_step(self, kind: str) -> None:
-        wait = 0 if kind == TYPE_STEP else TEXT_WAIT_MS
-        self._insert([SequenceStep(kind, wait_ms=wait)])
-        st = self._current_step()
-        if st is not None and st.type == kind:
-            self.text_find.setFocus()
+        """Ask for the text in a pop-up, then add the step with it."""
+        from dudecmd.ui.text_dialog import TextStepDialog
+
+        dlg = TextStepDialog(kind, self, ocr_on=self.service.ocr_on())
+        if dlg.exec() == QDialog.DialogCode.Accepted:
+            self._insert([dlg.step()])
 
     def _text_changed(self, *_args) -> None:
         st = self._current_step()
@@ -1331,6 +1433,7 @@ STEPS_ROLE = Qt.ItemDataRole.UserRole + 51
 ON_ROLE = Qt.ItemDataRole.UserRole + 52
 KIND_ROLE = Qt.ItemDataRole.UserRole + 53  # "group" on a group's heading
 FOLDED_ROLE = Qt.ItemDataRole.UserRole + 54  # a heading whose group is folded away
+NEEDS_OCR_ROLE = Qt.ItemDataRole.UserRole + 55  # has text steps, and OCR is off
 NO_GROUP = "No Folder"
 
 
@@ -1441,10 +1544,13 @@ class SequenceRow(QStyledItemDelegate):
         small.setPointSizeF(max(7.0, option.font.pointSizeF() - 1))
         sfm = QFontMetrics(small)
         steps_text = f"{steps} step" + ("" if steps == 1 else "s")
+        needs_ocr = bool(index.data(NEEDS_OCR_ROLE)) and on
+        if needs_ocr:
+            steps_text = f"Requires OCR · {steps_text}"
         steps_w = sfm.horizontalAdvance(steps_text)
         line1 = QRect(r.left() + metrics.PAD, sw.top(), 0, sw.height())
         p.setFont(small)
-        p.setPen(QColor(PALETTE["muted"]))
+        p.setPen(QColor(PALETTE["error" if needs_ocr else "muted"]))
         p.drawText(
             QRect(sw.left() - 10 - steps_w, line1.top(), steps_w, line1.height()),
             Qt.AlignmentFlag.AlignVCenter,
@@ -1899,6 +2005,7 @@ class SequenceList(QTreeWidget):
 
 class SequencesTab(QWidget):
     show_action = Signal(str)  # open this action on the Commands page
+    open_settings = Signal(str)  # open Settings on this page
 
     def __init__(self, service: VoiceService, bridge, parent=None) -> None:
         super().__init__(parent)
@@ -2005,6 +2112,7 @@ class SequencesTab(QWidget):
         self.editor.changed.connect(self.refresh)
         self.editor.regrouped.connect(lambda g: self.move_to_group([self.editor.seq], g))
         self.editor.show_action.connect(self.show_action)
+        self.editor.open_settings.connect(self.open_settings)
         self.dock = SideDock(self.editor, "Sequence Editor", "right")
         self.dock.toggled.connect(lambda on: ui.__setitem__("sequence_editor_hidden", not on))
         split.add_dock(self.dock, 620)
@@ -2049,7 +2157,13 @@ class SequencesTab(QWidget):
         it.setData(0, PHRASES_ROLE, ", ".join(s.phrases))
         it.setData(0, STEPS_ROLE, len(s.steps))
         it.setData(0, ON_ROLE, s.enabled)
-        it.setToolTip(0, f"{s.name}\nCommands: {', '.join(s.phrases) or 'none yet'}")
+        tip = f"{s.name}\nCommands: {', '.join(s.phrases) or 'none yet'}"
+        if not self.service.ocr_on() and any(
+            st.enabled and st.type in TEXT_STEPS for st in s.steps
+        ):
+            it.setData(0, NEEDS_OCR_ROLE, True)
+            tip += f"\n{OCR_NEEDED}: it stops at its text steps until it's turned on."
+        it.setToolTip(0, tip)
         return it
 
     def _folded_groups(self) -> set[str]:

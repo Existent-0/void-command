@@ -51,7 +51,7 @@ from dudecmd.store.commands import (
 
 TOO_LONG = "too_long"
 LOOK_AGAIN_S = 0.25  # rest between looks for a text step's text (a look takes ~0.5 s)
-OCR_OFF = "Text steps need Optical Character Recognition: turn it on in Settings."
+OCR_OFF = "Requires optical character recognition, which is turned off in Settings."
 VARIANCE_MS = 20  # gaps between steps vary by 0-20 ms, so runs aren't machine-identical
 
 

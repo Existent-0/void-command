@@ -1751,16 +1751,16 @@ class SettingsDialog(QDialog):
         w, lay = page(
             "Optical Character Recognition",
             "Void Command can use optical character recognition (OCR) to read Star Citizen "
-            "text on-screen, which can be used to enhance Sequence features. This feature "
-            "supports a built-in mining signature identifier, which can translate mining "
+            "text on-screen, which can be used to enhance Sequence features. Enabling OCR can "
+            "also support a built-in mining signature identifier, which can translate mining "
             "signatures on-screen through an overlay message.",
         )
         sc = self.cfg.get("screen", {})
         g = self._group(lay, "")
-        self.scr_enabled = Switch("Enable optical character recognition", bool(sc.get("enabled")))
+        self.scr_enabled = Switch("Optical Character Recognition", bool(sc.get("enabled")))
         self.scr_enabled.setToolTip("Reads text in the Star Citizen window while it's in front")
         g.row(
-            "Enable optical character recognition",
+            "Optical Character Recognition",
             "Requires the game to be in Borderless or Windowed Mode.",
             self.scr_enabled,
             keywords="ocr screen reading text recognition",

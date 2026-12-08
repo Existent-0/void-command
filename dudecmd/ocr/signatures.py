@@ -51,9 +51,9 @@ ORES: list[tuple[str, int, str]] = [
 
 # (name, one deposit's signature, the most a scan shows).
 DEPOSITS: list[tuple[str, int, int]] = [
+    ("Debris", 2000, 15),  # first where a value could be more than one
     ("ROC Mineable", 4000, 7),
     ("FPS Mineable", 3000, 10),
-    ("Salvage", 2000, 15),
 ]
 
 

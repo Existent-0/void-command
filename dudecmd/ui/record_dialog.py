@@ -154,7 +154,7 @@ class RecordDialog(QDialog):
         # The tick box has a column of its own (the keycaps are painted over column 0).
         self.list.setHeaderLabels(["Key", "Hold", "Then", "Does", ""])
         self.list.setRootIsDecorated(False)
-        style_tree(self.list, keys=0)
+        style_tree(self.list, keys=0, edge=False)  # the tick box marks rows; no bar
         self.list.setSelectionMode(QTreeWidget.SelectionMode.ExtendedSelection)
         self.list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.list.customContextMenuRequested.connect(self._menu)

@@ -213,7 +213,7 @@ class AccessPage:
         edit.clicked.connect(lambda: self.dlg.open_sub("Risky Commands"))
         self.risky_row = g.row(
             "Confirm risky commands",
-            "",
+            'Commands won\'t run unless you say "confirm". For example, "Eject, confirm."',
             edit,
             self.confirm,
             keywords="self destruct eject confirmation",

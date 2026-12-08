@@ -2422,25 +2422,13 @@ class SequencesTab(QWidget):
         return next((it for it in heads if it.data(0, ROLE) == group), None)
 
     def new_group(self, seqs: list[Sequence] | None = None) -> str:
-        """A new folder, its name ready to type over: just under the sequence or folder
-        picked (at the bottom if none is). `seqs` move into it, and it takes the place of
-        the first of them."""
+        """A new folder at the bottom of the list, its name ready to type over. `seqs`
+        move into it."""
         self.search.clear()
         cs = self.service.commands
         entries = cs.top_level()
-        first = seqs[0] if seqs else self.editor.seq
-        it = self.list.currentItem()
-        anchor = None
-        if seqs or (it is not None and is_sequence(it)):
-            if first is not None and first in cs.sequences:
-                anchor = ("g", first.group) if first.group else ("s", first.id)
-        elif is_heading(it):
-            anchor = ("g", it.data(0, ROLE))
         group = cs.new_group()
-        if anchor in entries:
-            at = entries.index(anchor) + (0 if seqs and anchor[0] == "s" else 1)
-            entries.insert(at, ("g", group))
-            cs.set_layout(entries)
+        cs.set_layout([*entries, ("g", group)])
         if seqs:
             self.move_to_group(seqs, group)
         else:
@@ -2521,17 +2509,12 @@ class SequencesTab(QWidget):
             self.editor.show_sequence(seq)
 
     def new_sequence(self) -> None:
-        """A new sequence, in the same group as the one picked, just under it."""
+        """A new sequence, in no folder, at the bottom of the list."""
         self.dock.set_shown(True)
         cs = self.service.commands
-        cur = self.editor.seq if self.editor.seq in cs.sequences else None
+        entries = cs.top_level()
         seq = cs.add_sequence("New Sequence")
-        if cur is not None:
-            seq.group = cur.group
-            cs.sequences.remove(seq)
-            cs.sequences.insert(cs.sequences.index(cur) + 1, seq)
-            if seq.group:
-                self._unfold(seq.group)
+        cs.set_layout([*entries, ("s", seq.id)])
         self.search.clear()
         self.service.commands_changed()
         self.refresh()

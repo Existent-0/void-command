@@ -121,9 +121,9 @@ MESSAGE_ICONS = {
     "📦": "Cargo",
     "⏱️": "Timer",
 }
-MAX_STEPS = 150  # waits included
-MAX_ACTIONS = 100  # action steps per sequence
-MAX_RUNTIME_MS = 180_000
+MAX_STEPS = 50  # waits included
+MAX_ACTIONS = 50  # action steps per sequence
+MAX_RUNTIME_MS = 90_000
 MAX_HOLD_MS = 30_000  # one step can hold its key this long, e.g. moving forward
 DEFAULT_DELAY_MS = 150
 

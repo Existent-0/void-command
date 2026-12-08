@@ -296,6 +296,7 @@ def build(
             rows.append((p.up_t, p.up_t, 2, up))
             continue
         r = Recorded(p, choices)
+        r.generic = p.token == "escape" and not p.modifiers  # backing out of a menu
         if p.held_ms >= HELD_MS:
             r.hold_ms = min(p.held_ms, MAX_HOLD_MS)
             rows.append((p.down_t, p.up_t, 1, r))

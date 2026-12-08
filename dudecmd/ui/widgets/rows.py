@@ -424,15 +424,20 @@ def style_tree(
     binds: int | None = None,
     status: int | None = None,
     keys: int | None = None,
+    edge: bool = True,
 ) -> None:
-    """The app's row look for a tree: the selected row's edge, and optional columns drawn
-    as keycaps (binds: "[KB] Z", keys: plain "Left Shift + U") and status dots."""
-    tree.setItemDelegateForColumn(0, SelectionEdge(tree))
+    """The app's row look for a tree: the selected row's edge (unless edge is off), and
+    optional columns drawn as keycaps (binds: "[KB] Z", keys: plain "Left Shift + U") and
+    status dots."""
+    if edge:
+        tree.setItemDelegateForColumn(0, SelectionEdge(tree))
     if not tree.isHeaderHidden():
         caps_header(tree)
     if binds is not None:
         tree.setItemDelegateForColumn(binds, KeycapDelegate(tree, edge=binds == 0))
     if keys is not None:
-        tree.setItemDelegateForColumn(keys, KeycapDelegate(tree, plain=True, edge=keys == 0))
+        tree.setItemDelegateForColumn(
+            keys, KeycapDelegate(tree, plain=True, edge=edge and keys == 0)
+        )
     if status is not None:
         tree.setItemDelegateForColumn(status, StatusDelegate(parent=tree))

@@ -110,20 +110,20 @@ A sequence presses several actions in order from one command. For example, "atta
 
 As your list grows, sort sequences into folders like "Combat" or "Mining". Folders are optional, and they can sit anywhere in the list, between sequences that aren't in one. Each folder is a box: its name on top, its sequences inside, and a bottom edge.
 
-- Click the folder button under the list to create a folder, then type its name. It goes just under the sequence or folder you have picked.
+- Click the folder button under the list to create a folder at the bottom, then type its name.
 - Drag a sequence by its grip into a folder. Let go above a folder's bottom edge and it goes in; below it, it stays out. On a closed folder, let go between its name and its bottom edge to add it to the end, or hold it over the folder's name for a moment to open it.
 - Or right-click a sequence and pick **Move to Folder**, or use the **Folder** box in the editor.
 - Click a folder's name to close it. Closed folders stay closed the next time you open Void Command.
 - Drag a folder by its grip to move it with everything in it, anywhere that isn't inside another folder.
 - Double-click a folder's name to rename it. Right-click it to turn every sequence in it on or off, or to delete the folder. Deleting a folder keeps its sequences, right where the folder was.
-- A new sequence goes into the same folder as the one you have picked.
+- A new sequence goes at the bottom of the list, in no folder.
 - Export keeps each sequence's folder, and Import adds it to the folder with the same name or makes one.
 
 To try a sequence out, say its command in the game, or on the Diagnostics page with Test Mode on.
 
 The Sequence Commands and Steps boxes (and the Commands box in the Command Editor) have a small handle underneath. Drag it to make the box taller or shorter, and double-click it to go back to the usual size.
 
-A sequence runs once each time you say it. It can hold up to 100 actions (150 steps in all) and take up to 3 minutes. Press your **Abort** key, or say "abort", to stop one part way through. Sequences and commands can run at the same time (see **Allow concurrent commands** in **Settings › Commands**).
+A sequence runs once each time you say it. It can hold up to 50 steps and take up to 90 seconds. Press your **Abort** key, or say "abort", to stop one part way through. Sequences and commands can run at the same time (see **Allow concurrent commands** in **Settings › Commands**).
 
 ### Sharing Sequences
 

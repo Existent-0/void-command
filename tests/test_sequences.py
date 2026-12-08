@@ -1034,14 +1034,11 @@ def test_sequence_groups_fold_drag_and_move(service, qapp):
     tab.editor.group.setCurrentIndex(tab.editor.group.findData(""))
     tab.editor.group.activated.emit(tab.editor.group.currentIndex())
     assert b.group == "" and rows()[0] == "Bravo"
-    # A new sequence goes in the picked one's group, just under it.
+    # A new sequence goes at the bottom, in no folder, whatever is picked.
     tab._select(d.id)
     tab.new_sequence()
-    assert [s.name for s in cs.sequences if s.group == "Mining"] == [
-        "Delta",
-        "New Sequence",
-        "Alpha",
-    ]
+    assert [s.name for s in cs.sequences if s.group == "Mining"] == ["Delta", "Alpha"]
+    assert cs.top_level()[-1] == ("s", cs.sequences[-1].id)
 
     # Searching opens every group with a match and hides the rest; no dragging then.
     lst.toggle(tab._heading("Combat"))

@@ -162,9 +162,9 @@ def test_round_values_list_everything_they_could_be():
     from dudecmd.ocr.signatures import identify
 
     assert [m.text for m in identify(12000)] == [
+        "Debris × 6",
         "ROC Mineable × 3",
         "FPS Mineable × 4",
-        "Salvage × 6",
     ]
 
 
@@ -257,7 +257,7 @@ def test_the_reader_passes_one_scan_the_biggest_number_on_screen(monkeypatch):
     r = reader.ScreenReader(got.append, engine=FakeEngine(boxes, texts))
     r.read_once()
     assert [s.value for s in got] == [12000]
-    assert [m.text for m in got[0].matches][0] == "ROC Mineable × 3"
+    assert [m.text for m in got[0].matches][0] == "Debris × 6"
 
 
 def test_yellow_text_wins_over_bigger_white_text(monkeypatch):
@@ -366,11 +366,11 @@ def test_scan_results_put_or_between_the_things_a_value_could_be():
 
     assert rows(6340) == [("match", "Quantainium × 2")]
     assert rows(12000) == [
+        ("match", "Debris × 6"),
+        ("or", None),
         ("match", "ROC Mineable × 3"),
         ("or", None),
         ("match", "FPS Mineable × 4"),
-        ("or", None),
-        ("match", "Salvage × 6"),
     ]
 
 

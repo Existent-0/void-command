@@ -902,9 +902,9 @@ class SettingsDialog(QDialog):
         )
         self.update_info = row.hint_label
         self.show_whats_new = Switch(
-            "Show what's new", self.cfg.get("ui", {}).get("whats_new", True)
+            "Show what's new after each update", self.cfg.get("ui", {}).get("whats_new", True)
         )
-        g.row("Show what's new", "After each update.", self.show_whats_new)
+        g.row("Show what's new after each update", "", self.show_whats_new)
 
     def _check_now(self) -> None:
         from dudecmd.update import client
@@ -1570,7 +1570,7 @@ class SettingsDialog(QDialog):
         self.combine_word.setToolTip("The joining word")
         self.chain_row = g.row(
             "Chain commands",
-            "",
+            "For example, gear down <b>and</b> lights on.",
             self.combine_word,
             self.combine,
             keywords="joined commands joining word and",
@@ -1639,7 +1639,7 @@ class SettingsDialog(QDialog):
         from html import escape
 
         word = " ".join(self.combine_word.text().lower().split()) or "and"
-        self.chain_row.set_hint(f"Gear down <b>{escape(word)}</b> lights on.")
+        self.chain_row.set_hint(f"For example, gear down <b>{escape(word)}</b> lights on.")
 
     # -- Overlay --
     def _overlay(self) -> QWidget:

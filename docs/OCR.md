@@ -58,16 +58,16 @@ Two things in `engine.py` differ from PaddleOCR's own pipeline:
 
 A scan shows one rock's signature times the number of rocks. Each ore has its own value
 for one rock (Quantainium 3,170, Ice 4,300), and its rarity caps the rocks in a cluster:
-Legendary 2, Epic 3, Rare 4, Uncommon 5, Common 6. Salvage is 2,000 a piece.
+Legendary 2, Epic 3, Rare 4, Uncommon 5, Common 6. Debris is 2,000 a piece.
 
 Gems don't have values of their own. Every ROC mineable deposit shows 4,000 and every
 FPS (hand) mineable deposit 3,000, whatever gem is in it. Scan Results calls these ROC
 Mineable and FPS Mineable.
 
 - Ship ores never share a value, so a good read has one answer.
-- Round values can: 12,000 is ROC Mineable × 3, FPS Mineable × 4, or Salvage × 6.
+- Round values can: 12,000 is ROC Mineable × 3, FPS Mineable × 4, or Debris × 6 (Debris is listed first).
   Scan Results lists each, with "or" between them, and grows to fit them all. Only 10
-  values do this, all ROC Mineable, FPS Mineable, and Salvage multiples.
+  values do this, all Debris, ROC Mineable, and FPS Mineable multiples.
 - The game shows one scan at a time, so the reader passes one value a pass. If more than
   one number is a real scan value, yellow text wins (the game's scan readout is yellow),
   then the tallest.

@@ -680,14 +680,18 @@ class SequenceEditor(FitScroll):
 
         self.simple = simple_mode(self.service.config)
         is_mouse = st.type in MOUSE_STEPS
-        for w in (self.bind_row, self.press_info, self.delay_row):
-            w.setVisible(is_action and not self.simple)
+        # Each row is shown or hidden once, as it ends up. Hiding the box you're typing in,
+        # even for a moment, sends the cursor on to the next box.
+        self.bind_row.setVisible(is_action and not self.simple and st.action_id != GENERIC)
+        self.press_info.setVisible(is_action and not self.simple)
+        self.delay_row.setVisible((is_action or is_mouse) and not self.simple)
         self.wait_row.setVisible(st.type == WAIT_STEP)
         self.msg_box.setVisible(is_message)
         self.mouse_box.setVisible(is_mouse)
         self.delay.setMinimum(MIN_MOUSE_GAP_MS if is_mouse else 0)
-        self.hold_row.setVisible(False)
-        self.goto_btn.setVisible(False)
+        if not is_action:
+            self.hold_row.setVisible(False)
+            self.goto_btn.setVisible(False)
         self.step_on.setChecked(st.enabled)
         if is_message:
             self.step_title.setText("Message")
@@ -700,7 +704,6 @@ class SequenceEditor(FitScroll):
         if is_mouse:
             slide = st.type != CLICK_STEP
             self.step_title.setText("Slide" if slide else "Click At")
-            self.delay_row.setVisible(not self.simple)
             self.delay.setValue(st.delay_after_ms)
             self.mouse_rows[0].setText("Start" if slide else "Point")
             for w in (self.mouse_rows[1], *self.mouse_spins[2:]):
@@ -726,9 +729,7 @@ class SequenceEditor(FitScroll):
             self.bind_pick.addItem(badge(b, self.service.index.devices), bind_key(b))
         i = self.bind_pick.findData(st.bind_choice) if st.bind_choice else 0
         self.bind_pick.setCurrentIndex(max(0, i))
-        self.bind_row.setEnabled(len(binds) > 1)
-        if st.action_id == GENERIC:  # no keybind to choose: it presses its own key
-            self.bind_row.setVisible(False)
+        self.bind_row.setEnabled(len(binds) > 1)  # GENERIC has none: it presses its own key
         self._show_press(st)
         self._loading = False
 
@@ -739,7 +740,6 @@ class SequenceEditor(FitScroll):
 
     def _show_press(self, st: SequenceStep) -> None:
         ps = next((p for p in self._plan().steps if p.step is st), None)
-        self.goto_btn.setVisible(False)
         if ps is None or ps.plan is None:
             why = ps.problem if ps else "step is off"
             self.press_info.setText(
@@ -753,6 +753,7 @@ class SequenceEditor(FitScroll):
             self.goto_btn.setVisible(bool(st.enabled and st.action_id not in (None, GENERIC)))
             return
         plan = ps.plan
+        self.goto_btn.setVisible(False)
         self.press_info.setStyleSheet("")
         timing = self._timing()
         if plan.family == HOLD:
@@ -786,6 +787,7 @@ class SequenceEditor(FitScroll):
                 "move, set how long to hold it. " + HOLD_LIMIT_TEXT
             )
         else:
+            self.hold_row.setVisible(False)
             self.press_info.setText("How it's pressed: " + plan.press_text())
 
     # -- edits --

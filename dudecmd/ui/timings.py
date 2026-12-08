@@ -102,11 +102,14 @@ class HoldTime(QWidget):
 
     def setValue(self, ms: int) -> None:  # noqa: N802
         ms = max(self._min, min(self._max, int(ms or 0)))
-        if not self._chosen:  # until the user picks: whole tenths of a second as seconds
+        # What you're typing stays as you typed it: no switching units under the cursor.
+        typing = self.spin.hasFocus()
+        if not self._chosen and not typing:  # whole tenths of a second show as seconds
             self.set_unit("s" if ms >= 1000 and ms % 100 == 0 else "ms")
         changed = ms != self._ms
         self._ms = ms
-        self._put()
+        if changed or not typing:
+            self._put()
         if changed:
             self.valueChanged.emit(ms)
 

@@ -564,6 +564,49 @@ def test_sequence_panels_stop_at_their_narrowest_and_dock_by_arrow(service, qapp
     tab.close()
 
 
+def test_typing_a_number_keeps_you_in_the_box(service, qapp):
+    """Typing 2000 into any of a step's number boxes ends with 2000 there and the cursor
+    still in it: the editor never hides the box mid-way, so it can't send you to the next
+    one, and the hold time doesn't switch to seconds while you type."""
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QAbstractSpinBox, QApplication
+
+    from dudecmd.store.commands import CLICK_STEP, SLIDE_STEP, WAIT_STEP, SequenceStep
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.sequences_tab import SequencesTab
+
+    tab = SequencesTab(service, Bridge(service))
+    tab.resize(1300, 800)
+    tab.show()
+    seq = service.commands.add_sequence("Typing")
+    seq.steps = [
+        SequenceStep(action_id="ship_general/v_toggle_gear"),
+        SequenceStep(type=WAIT_STEP, wait_ms=100),
+        SequenceStep(type=CLICK_STEP, x=10, y=10),
+        SequenceStep(type=SLIDE_STEP, x=10, y=10, x2=20, y2=20),
+    ]
+    service.commands_changed()
+    ed = tab.editor
+    ed.show_sequence(seq)
+    typed = 0
+    for row in range(len(seq.steps)):
+        ed.steps.setCurrentRow(row)
+        qapp.processEvents()
+        boxes = [b for b in ed.findChildren(QAbstractSpinBox) if b.isVisible()]
+        for box in boxes:
+            box.setFocus()
+            box.lineEdit().selectAll()
+            QTest.keyClicks(box.lineEdit(), "2000")
+            qapp.processEvents()
+            assert QApplication.focusWidget() in (box, box.lineEdit()), (row, box.suffix())
+            assert "2000" in box.lineEdit().text(), (row, box.lineEdit().text())
+            typed += 1
+    assert typed >= 8  # hold and pause, wait, pause and X Y, pause and two X Y
+    assert seq.steps[0].hold_ms == 2000
+    assert seq.steps[2].delay_after_ms == 2000 and seq.steps[1].wait_ms == 2000
+    tab.close()
+
+
 def test_a_closing_panel_glides_instead_of_jumping(service, qapp):
     from dudecmd.ui.bridge import Bridge
     from dudecmd.ui.sequences_tab import SequencesTab

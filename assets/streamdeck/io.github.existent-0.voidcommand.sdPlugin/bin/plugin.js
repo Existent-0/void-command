@@ -1,0 +1,326 @@
+// Void Command for Stream Deck: the part that runs in the background.
+//
+// Stream Deck starts this with its own Node.js (24 or newer, which has WebSocket and
+// fetch built in, so there are no packages to install). It talks to two things:
+//   - Stream Deck, over the WebSocket whose port Stream Deck passes in, and
+//   - Void Command, over the small local link Void Command opens when Stream Deck is
+//     turned on in its Settings. The link's port and token are in
+//     %LOCALAPPDATA%\VoidCommand\streamdeck.json, which only this Windows user can read.
+"use strict";
+
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+
+const PLUGIN = "io.github.existent-0.voidcommand";
+const KINDS = { [`${PLUGIN}.keybind`]: "keybind", [`${PLUGIN}.sequence`]: "sequence" };
+const LINK_FILE = path.join(
+  process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"),
+  "VoidCommand",
+  "streamdeck.json",
+);
+const POLL_MS = 4000; // how often to look for renamed, added or turned-off items
+const TIMEOUT_MS = 3000;
+const IMAGES = path.join(__dirname, "..", "imgs", "actions");
+const OFF_NOTE = "Void Command isn't running, or Stream Deck is turned off in its Settings.";
+
+// -- command line: -port 28196 -pluginUUID X -registerEvent registerPlugin -info {...} --
+function parseArgs(argv) {
+  const out = {};
+  for (let i = 0; i < argv.length - 1; i++) {
+    if (argv[i].startsWith("-")) out[argv[i].slice(1)] = argv[++i];
+  }
+  return out;
+}
+
+// -- the link to Void Command ---------------------------------------------------------------
+class Link {
+  constructor() {
+    this.file = null; // {port, token} from the link file
+    this.catalog = null; // keybinds and Sequences, as Void Command last listed them
+    this.rev = "";
+    this.status = "off"; // "ready" | "not-ready" | "off"
+    this.note = OFF_NOTE;
+  }
+
+  readFile() {
+    try {
+      const d = JSON.parse(fs.readFileSync(LINK_FILE, "utf8"));
+      return d && d.port && d.token ? d : null;
+    } catch {
+      return null;
+    }
+  }
+
+  // A request to Void Command. Reads the link file again when the token or port no longer
+  // works (Void Command was restarted). Returns the reply, or null if it can't be reached.
+  async request(method, route, body) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (!this.file || attempt > 0) this.file = this.readFile();
+      if (!this.file) return null;
+      try {
+        const res = await fetch(`http://127.0.0.1:${this.file.port}${route}`, {
+          method,
+          headers: {
+            Authorization: `Bearer ${this.file.token}`,
+            "Content-Type": "application/json",
+          },
+          body: body ? JSON.stringify(body) : undefined,
+          signal: AbortSignal.timeout(TIMEOUT_MS),
+        });
+        if (res.ok) return await res.json();
+      } catch {
+        // not running, or restarted on another port: read the file again
+      }
+    }
+    return null;
+  }
+
+  // Ask for the lists. Returns true when anything a key or the panel shows has changed.
+  async refresh() {
+    const before = `${this.status}|${this.note}|${this.rev}`;
+    const query = this.catalog ? `?rev=${encodeURIComponent(this.rev)}` : "";
+    const reply = await this.request("GET", `/v1/catalog${query}`);
+    if (!reply) {
+      this.status = "off";
+      this.note = OFF_NOTE;
+    } else {
+      if (!reply.same) {
+        this.catalog = { keybinds: reply.keybinds, sequences: reply.sequences, view: reply.view };
+        this.rev = reply.rev;
+      }
+      this.status = reply.ready ? "ready" : "not-ready";
+      this.note = reply.note || "";
+    }
+    return before !== `${this.status}|${this.note}|${this.rev}`;
+  }
+
+  item(kind, id) {
+    const list = this.catalog && this.catalog[kind === "keybind" ? "keybinds" : "sequences"];
+    return (list && list.items[id]) || null;
+  }
+
+  // Press a keybind or run a Sequence. Returns why it didn't, or "" when it's on its way.
+  async run(kind, id) {
+    const reply = await this.request("POST", "/v1/run", { kind, id });
+    if (!reply) {
+      this.status = "off";
+      this.note = OFF_NOTE;
+      return OFF_NOTE;
+    }
+    return reply.ok ? "" : reply.reason || "Void Command couldn't run it.";
+  }
+}
+
+// -- key titles -----------------------------------------------------------------------------
+// A key fits about ten letters across and three lines down, so long names wrap at spaces
+// and anything past the third line is cut short.
+function keyTitle(name, width = 10, lines = 3) {
+  const out = [];
+  let line = "";
+  for (const word of String(name).split(/\s+/).filter(Boolean)) {
+    if (!line) line = word;
+    else if (line.length + 1 + word.length <= width) line += ` ${word}`;
+    else {
+      out.push(line);
+      line = word;
+    }
+  }
+  if (line) out.push(line);
+  if (out.length > lines) {
+    out.length = lines;
+    out[lines - 1] = `${out[lines - 1].slice(0, width - 1)}…`;
+  }
+  return out.map((l) => (l.length > width + 2 ? `${l.slice(0, width + 1)}…` : l)).join("\n");
+}
+
+// The key pictures besides the default one in the manifest: "key-named" has a smaller
+// glyph at the top so a name fits under it, and "-off" is dimmed while Void Command can't
+// run the button. Sent as data URLs, read once.
+const pictures = new Map();
+function picture(kind, name) {
+  const id = `${kind}/${name}`;
+  if (!pictures.has(id)) {
+    let url = null;
+    try {
+      const svg = fs.readFileSync(path.join(IMAGES, kind, `${name}.svg`), "utf8");
+      url = `data:image/svg+xml;charset=utf8,${encodeURIComponent(svg)}`;
+    } catch {
+      // a missing picture leaves the default one
+    }
+    pictures.set(id, url);
+  }
+  return pictures.get(id);
+}
+
+// -- the plug-in ----------------------------------------------------------------------------
+class Plugin {
+  constructor(args) {
+    this.args = args;
+    this.link = new Link();
+    this.keys = new Map(); // context -> {action, kind, settings, error, image, title}
+    this.panel = null; // context whose settings panel is open
+    this.socket = null;
+    this.timer = null;
+  }
+
+  start() {
+    const ws = new WebSocket(`ws://127.0.0.1:${this.args.port}`);
+    this.socket = ws;
+    ws.addEventListener("open", () => {
+      this.send({ event: this.args.registerEvent, uuid: this.args.pluginUUID });
+      this.poll();
+    });
+    ws.addEventListener("message", (e) => {
+      let msg;
+      try {
+        msg = JSON.parse(e.data);
+      } catch {
+        return;
+      }
+      this.handle(msg).catch((err) => this.log(`${msg.event} failed: ${err && err.stack}`));
+    });
+    ws.addEventListener("close", () => process.exit(0)); // Stream Deck is closing
+  }
+
+  send(msg) {
+    if (this.socket && this.socket.readyState === WebSocket.OPEN) {
+      this.socket.send(JSON.stringify(msg));
+    }
+  }
+
+  log(message) {
+    this.send({ event: "logMessage", payload: { message: `Void Command: ${message}` } });
+  }
+
+  async handle(msg) {
+    const { event, context, action } = msg;
+    const payload = msg.payload || {};
+    switch (event) {
+      case "willAppear":
+      case "didReceiveSettings": {
+        if (!KINDS[action]) return;
+        const key = this.keys.get(context) || { action, kind: KINDS[action], error: "" };
+        key.settings = payload.settings || {};
+        this.keys.set(context, key);
+        this.paint(context);
+        if (event === "willAppear" && !this.link.catalog) await this.poll();
+        return;
+      }
+      case "willDisappear":
+        this.keys.delete(context);
+        return;
+      case "keyDown":
+        return this.press(context, action, payload.settings || {});
+      case "propertyInspectorDidAppear":
+        this.panel = context;
+        await this.link.refresh();
+        this.paintAll();
+        this.tellPanel(true);
+        return;
+      case "propertyInspectorDidDisappear":
+        if (this.panel === context) this.panel = null;
+        return;
+      case "sendToPlugin":
+        if (payload.type === "refresh") {
+          await this.link.refresh();
+          this.paintAll();
+          this.tellPanel(true);
+        }
+        return;
+      case "systemDidWakeUp":
+        return this.poll();
+      default:
+    }
+  }
+
+  async press(context, action, settings) {
+    const key = this.keys.get(context);
+    const kind = KINDS[action];
+    if (!kind) return;
+    if (!settings.id) {
+      this.fail(context, key, "Pick what this button does in its settings below.");
+      return;
+    }
+    const reason = await this.link.run(kind, settings.id);
+    if (reason) this.fail(context, key, reason);
+    else if (key && key.error) {
+      key.error = "";
+      if (this.panel === context) this.tellPanel(false);
+    }
+  }
+
+  fail(context, key, reason) {
+    this.send({ event: "showAlert", context });
+    if (key) key.error = reason;
+    this.log(reason);
+    if (this.panel === context) this.tellPanel(false);
+  }
+
+  // The key's picture and title: the item's name (unless "Show name on key" is off), and
+  // the dimmed picture while Void Command can't run it.
+  paint(context) {
+    const key = this.keys.get(context);
+    if (!key) return;
+    const s = key.settings || {};
+    const item = s.id ? this.link.item(key.kind, s.id) : null;
+    const name = (item && item.name) || s.name || "";
+    const usable =
+      this.link.status === "ready" && item && (key.kind !== "sequence" || item.on !== false);
+    const title = s.showName === false || !name ? null : keyTitle(name);
+    const image = `${title === null ? "key" : "key-named"}${usable || !s.id ? "" : "-off"}`;
+    if (image !== key.image) {
+      key.image = image;
+      const url = image === "key" ? null : picture(key.kind, image);
+      this.send({ event: "setImage", context, payload: url ? { image: url } : {} });
+    }
+    if (title !== key.title) {
+      key.title = title;
+      const payload = title === null ? {} : { title };
+      this.send({ event: "setTitle", context, payload });
+    }
+  }
+
+  paintAll() {
+    for (const context of this.keys.keys()) this.paint(context);
+  }
+
+  // Send the open settings panel what it shows: the lists (only when asked, or changed),
+  // whether Void Command is there, and why the last press didn't work.
+  tellPanel(withCatalog) {
+    if (!this.panel) return;
+    const key = this.keys.get(this.panel);
+    this.send({
+      event: "sendToPropertyInspector",
+      context: this.panel,
+      payload: {
+        type: "state",
+        status: this.link.status,
+        note: this.link.note,
+        error: (key && key.error) || "",
+        catalog: withCatalog ? this.link.catalog : undefined,
+      },
+    });
+  }
+
+  async poll() {
+    clearTimeout(this.timer);
+    try {
+      if (this.keys.size || this.panel) {
+        const changed = await this.link.refresh();
+        if (changed) {
+          this.paintAll();
+          this.tellPanel(true);
+        }
+      }
+    } finally {
+      this.timer = setTimeout(() => this.poll(), POLL_MS);
+    }
+  }
+}
+
+if (require.main === module) {
+  new Plugin(parseArgs(process.argv.slice(2))).start();
+}
+
+module.exports = { keyTitle, parseArgs, Link };

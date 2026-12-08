@@ -358,6 +358,7 @@ class MainWindow(QMainWindow):
         menu.addAction(self.redo_action)
         menu.addSeparator()
         menu.addAction(self._shortcut("Quick Search…", self.quick_search, "Ctrl+K"))
+        menu.addAction(self._shortcut("Stream Deck…", lambda: self.open_settings("Stream Deck")))
         menu.addAction(self._shortcut("User Guide", self.user_guide, "F1"))
         menu.addAction(self._shortcut("What's New", self.whats_new))
         menu.addAction(self._shortcut("Take the Tour", self.tour))

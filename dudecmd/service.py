@@ -151,6 +151,7 @@ class VoiceService:
         self._lock = threading.Lock()
         self._detector = None  # Open Mic UtteranceDetector, when on
         self.ui_focused = False  # Void Command's own window is in front (set by the UI)
+        self.streamdeck = None  # the link Stream Deck buttons talk to, while it's allowed
 
     @staticmethod
     def _keep_damaged(path: Path) -> None:
@@ -262,6 +263,30 @@ class VoiceService:
         self.open_mic()
         self.start_triggers()
         self.watch_binds()
+        self.apply_streamdeck()
+
+    def set_streamdeck(self, on: bool) -> None:
+        """Turn Stream Deck buttons on or off straight away (Install Plug-in does this)."""
+        self.config.setdefault("streamdeck", {})["enabled"] = bool(on)
+        save_config(self.config)
+        if self.pipeline is not None:
+            self.apply_streamdeck()
+
+    def apply_streamdeck(self) -> None:
+        """Settings › Stream Deck: open or close the link the plug-in talks to."""
+        on = bool(self.config.get("streamdeck", {}).get("enabled"))
+        if on and self.streamdeck is None:
+            from dudecmd.streamdeck.link import StreamDeckLink
+
+            link = StreamDeckLink(self)
+            problem = link.start()
+            if problem:
+                self.message(problem)
+                return
+            self.streamdeck = link
+        elif not on and self.streamdeck is not None:
+            self.streamdeck.stop()
+            self.streamdeck = None
 
     def _sender(self):
         try:
@@ -541,6 +566,9 @@ class VoiceService:
 
     def shutdown(self) -> None:
         self.stop_watch()
+        if self.streamdeck is not None:
+            self.streamdeck.stop()
+            self.streamdeck = None
         if self.source is not None:
             self.source.stop()
             self.source = None
@@ -565,6 +593,7 @@ class VoiceService:
         save_config(self.config)
         if self.pipeline is None:
             return
+        self.apply_streamdeck()
         rec_o, rec_n = old["recognition"], new["recognition"]
         if rec_o["tier"] != rec_n["tier"]:
             threading.Thread(target=self._reload_engine, daemon=True).start()

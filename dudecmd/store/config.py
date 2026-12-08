@@ -106,6 +106,8 @@ DEFAULTS: dict = {
     },
     # One GET to GitHub Releases on start; nothing is sent about the user.
     "updates": {"check_on_start": True, "skipped": None},
+    # Settings › Stream Deck: let the Void Command plug-in press keybinds and run Sequences.
+    "streamdeck": {"enabled": False},
     # The command-set file in use; None means commands.json in the data folder.
     "command_set": None,
     "ui": {

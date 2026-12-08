@@ -122,6 +122,7 @@ def choose_bind(action: Action, choice: str | None, prefer: str = KEYBOARD) -> B
 
 # -- decisions ----------------------------------------------------------------------------
 
+BUSY = "It's already running, or too much else is. Try again in a moment."
 EXECUTE = "execute"
 REJECT = "reject"
 NOT_AVAILABLE = "unavailable"
@@ -486,6 +487,8 @@ class VoicePipeline:
                 out.add(d.sequence.sequence.id)
             elif d.command is not None:
                 out.add(d.command.id)
+            elif d.action is not None:  # a Stream Deck keybind button
+                out.add(d.action.id)
         return out
 
     def _submit(self, job: Job) -> None:
@@ -972,10 +975,10 @@ class VoicePipeline:
         )
         return result.ok
 
-    def queue_sequence(self, seq) -> str | None:
-        """Editor "Test" button: run a sequence through the executor, like a voice command.
+    def queue_sequence(self, seq, source: str = "(Test button)", reply: bool = True) -> str | None:
+        """Run a sequence through the executor, like a voice command: the editor's Test
+        button, or a Stream Deck button (no reply: the button press is its own answer).
         Returns why it can't run, or None once it's queued."""
-        from dudecmd.matching.matcher import MatchResult
         from dudecmd.sequences.runner import plan_sequence
 
         sp = plan_sequence(seq, self.actions, self.index.activation_modes, self.timing)
@@ -983,13 +986,44 @@ class VoicePipeline:
             return f"It takes {sp.total_ms / 1000:.1f} s; the limit is 60 s."
         if sp.runnable_actions == 0:
             return "No step can be pressed (no keyboard or mouse binds)."
-        match = MatchResult("(Test button)", "", True, seq.id, None, 100.0)
+        match = MatchResult(source, "", True, seq.id, None, 100.0)
         job = Job(Decision(EXECUTE, match, sequence=sp), time.perf_counter(), counts=False)
         try:
             self._submit(job)
         except queue.Full:
-            return "It's already running, or too much else is. Try again in a moment."
-        self.feedback.acknowledge(seq.reply)
+            return BUSY
+        if reply:
+            self.feedback.acknowledge(seq.reply)
+        return None
+
+    def queue_action(
+        self, action_id: str, command: Command | None = None, source: str = "(Stream Deck)"
+    ) -> str | None:
+        """Press one game action, the way its voice command would (same key and hold time
+        when there is one). Returns why it can't, or None once it's queued."""
+        action = self.actions.get(action_id)
+        if action is None:
+            return "That keybind isn't in the game's keybinds any more."
+        bind = choose_bind(
+            action, command.bind_choice if command else None, self.timing.prefer_device
+        )
+        if bind is None:
+            return "It has no keyboard or mouse bind in the game."
+        try:
+            plan = build_plan(
+                bind,
+                self.index.activation_modes,
+                self.timing,
+                hold_ms=command.hold_ms if command else None,
+            )
+        except UnsupportedBind as exc:
+            return str(exc)
+        match = MatchResult(source, "", True, command.id if command else action_id, None, 100.0)
+        d = Decision(EXECUTE, match, command, action, plan, note="; ".join(plan.warnings))
+        try:
+            self._submit(Job(d, time.perf_counter(), counts=False))
+        except queue.Full:
+            return BUSY
         return None
 
     def _press(self, d: Decision, sender: InputSender, guard, abort, owner: int):

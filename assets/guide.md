@@ -165,7 +165,7 @@ If a tip doesn't apply to you, click the **✕** in its corner to hide it. Hidde
 
 ## Settings
 
-Settings has six pages. Each setting has its name on the left and its switch or box on the right, and rows with **›** open a page of their own. Type in **Search settings** at the top left to find any setting by name. **Reset This Page** at the bottom puts the page you're on back to how it started. Nothing changes until you press **Save**.
+Settings has seven pages. Each setting has its name on the left and its switch or box on the right, and rows with **›** open a page of their own. Type in **Search settings** at the top left to find any setting by name. **Reset This Page** at the bottom puts the page you're on back to how it started. Nothing changes until you press **Save**.
 
 ### General
 
@@ -269,6 +269,23 @@ To move it, press your **Arrange overlay key** or click **Arrange** next to **Co
 
 Star Citizen needs to be in Borderless or Windowed mode for the overlay to show on top. In exclusive Fullscreen the game hides it.
 
+### Stream Deck
+
+Put your keybinds and Sequences on Elgato Stream Deck buttons. Stream Deck runs on Windows, so this works with Void Command on Windows.
+
+1. Open **Settings › Stream Deck** (or **Stream Deck…** in the menu) and click **Install Plug-in**. Stream Deck asks whether to install it: click **Install**. This also turns on **Allow Stream Deck buttons**.
+2. In Stream Deck, find **Void Command** in the actions list on the right. Drag **Keybinds** or **Sequences** onto a key.
+3. Pick what the key does in the panel under it:
+   - **Keybinds**: choose **Categorized** or **In-Game** (the same two views as the Commands page), then a category and a keybind. The line under it shows the key it presses.
+   - **Sequences**: choose a Sequence. They're listed under the same groups as the Sequences page.
+   - **Name on key** puts the name on the button. Turn it off to use your own title.
+
+A button presses a keybind the same way its voice command does, with the same key and hold time, and a Sequence runs just as if you'd said it, without the spoken reply. **Only execute commands while game is in focus** still applies, and Abort stops a Sequence started from a button. The Diagnostics page lists button presses as *(Stream Deck)*.
+
+Void Command has to be running for the buttons to work. While it isn't, or while a Sequence is turned off, the button's symbol turns gray, and pressing it shows Stream Deck's warning triangle. The panel says why. Renaming a Sequence or changing a keybind in the game updates the button on its own.
+
+If **Install Plug-in** doesn't work, use **Show Plug-in File** under **Install It Yourself** and double-click the file. If Void Command still doesn't appear in Stream Deck, quit Stream Deck from the system tray and open it again. When Void Command updates, the page offers **Update Plug-in**.
+
 ### Accessibility
 
 Ways to make Void Command easier to see, hear, speak to, and use. None of it changes how commands reach the game. The page is in the order below, starting with **Seeing**.
@@ -344,6 +361,8 @@ Changes are saved as you go, so there's no need to press Save unless you want to
 
 **On Linux, it says it can't read or press keys.** Do the steps in *Linux Setup* below, then log out and back in.
 
+**A Stream Deck button shows a warning triangle.** Click the button in Stream Deck to see why in the panel under it. Usually Void Command isn't running, **Allow Stream Deck buttons** is off in Settings › Stream Deck, or the Sequence is turned off.
+
 **Commands feel slow.** Try the Light speech model in Settings › Voice, and run the Speed Test to compare.
 
 ## Linux Setup
@@ -362,3 +381,5 @@ On Wayland desktops, Void Command can't tell which window is in front, so **Only
 ## Privacy
 
 Void Command listens only while you hold push-to-talk, or all the time if you pick Open Mic or Voice Activated. Audio is checked in memory and thrown away straight after. Nothing you say is recorded, saved, or sent anywhere. The only time Void Command goes online is to check for updates, and you can turn that off in Settings › General.
+
+With **Allow Stream Deck buttons** on, Void Command listens for the Stream Deck plug-in on this PC only. Other computers can't reach it, and the plug-in proves who it is with a code that changes every time Void Command starts and that only your Windows account can read. Websites open in your browser can't use it.

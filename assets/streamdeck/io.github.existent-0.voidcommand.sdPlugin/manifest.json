@@ -1,0 +1,37 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "UUID": "io.github.existent-0.voidcommand",
+  "Name": "Void Command",
+  "Version": "0.13.0.0",
+  "Author": "Void Command",
+  "Description": "Press your Star Citizen keybinds and run your Void Command Sequences from Stream Deck buttons.",
+  "URL": "https://github.com/Existent-0/void-command",
+  "Icon": "imgs/plugin/icon",
+  "Category": "Void Command",
+  "CategoryIcon": "imgs/plugin/category",
+  "CodePath": "bin/plugin.js",
+  "Nodejs": { "Version": "24" },
+  "SDKVersion": 2,
+  "Software": { "MinimumVersion": "7.1" },
+  "OS": [{ "Platform": "windows", "MinimumVersion": "10" }],
+  "Actions": [
+    {
+      "UUID": "io.github.existent-0.voidcommand.keybind",
+      "Name": "Keybinds",
+      "Tooltip": "Press one of your Star Citizen keybinds.",
+      "Icon": "imgs/actions/keybind/icon",
+      "PropertyInspectorPath": "ui/keybind.html",
+      "Controllers": ["Keypad"],
+      "States": [{ "Image": "imgs/actions/keybind/key", "TitleAlignment": "bottom", "FontSize": 10 }]
+    },
+    {
+      "UUID": "io.github.existent-0.voidcommand.sequence",
+      "Name": "Sequences",
+      "Tooltip": "Run one of your Void Command Sequences.",
+      "Icon": "imgs/actions/sequence/icon",
+      "PropertyInspectorPath": "ui/sequence.html",
+      "Controllers": ["Keypad"],
+      "States": [{ "Image": "imgs/actions/sequence/key", "TitleAlignment": "bottom", "FontSize": 10 }]
+    }
+  ]
+}

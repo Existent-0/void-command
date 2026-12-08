@@ -1,0 +1,249 @@
+// The settings panel Stream Deck shows under a Keybinds or Sequences key.
+//
+// Stream Deck calls connectElgatoStreamDeckSocket() once the page has loaded. The panel
+// asks the plug-in (bin/plugin.js) for the lists; the plug-in gets them from Void Command
+// and answers with a "state" message. Every pick is saved straight away with setSettings.
+"use strict";
+
+const kind = document.body.dataset.kind; // "keybind" | "sequence"
+const $ = (id) => document.getElementById(id);
+
+const STATUS_TEXT = {
+  ready: "Connected",
+  "not-ready": "Void Command is starting",
+  off: "Void Command not found",
+};
+const OFF_HELP =
+  "Open Void Command, then turn on Stream Deck buttons in Settings › Stream Deck. " +
+  'This panel finds it on its own. <a id="retry">Look again</a>';
+
+let socket = null;
+let context = "";
+let action = "";
+let settings = {};
+let catalog = null; // {keybinds, sequences, view}
+let status = "off";
+let note = "";
+let error = "";
+
+// -- talking to Stream Deck ---------------------------------------------------------------
+function send(msg) {
+  if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(msg));
+}
+
+function save() {
+  send({ event: "setSettings", action, context, payload: settings });
+}
+
+window.connectElgatoStreamDeckSocket = (port, uuid, registerEvent, _info, actionInfo) => {
+  const info = JSON.parse(actionInfo || "{}");
+  context = uuid;
+  action = info.action || "";
+  settings = (info.payload && info.payload.settings) || {};
+  render();
+  socket = new WebSocket(`ws://127.0.0.1:${port}`);
+  socket.addEventListener("open", () => {
+    send({ event: registerEvent, uuid });
+    send({ event: "sendToPlugin", action, context, payload: { type: "refresh" } });
+  });
+  socket.addEventListener("message", (e) => {
+    const msg = JSON.parse(e.data);
+    if (msg.event === "didReceiveSettings") {
+      settings = (msg.payload && msg.payload.settings) || {};
+      render();
+    } else if (msg.event === "sendToPropertyInspector") {
+      receive(msg.payload || {});
+    }
+  });
+};
+
+function receive(p) {
+  if (p.type !== "state") return;
+  status = p.status || "off";
+  note = p.note || "";
+  error = p.error || "";
+  if (p.catalog) catalog = p.catalog;
+  render();
+}
+
+// For a look at the panel outside Stream Deck (a browser, or the app's tests).
+window.voidCommandPreview = (state, saved) => {
+  settings = saved || {};
+  receive({ type: "state", ...state });
+};
+
+// -- what the panel shows -------------------------------------------------------------------
+function option(value, text, selected) {
+  const o = document.createElement("option");
+  o.value = value;
+  o.textContent = text;
+  o.selected = !!selected;
+  return o;
+}
+
+function list() {
+  return catalog ? catalog[kind === "keybind" ? "keybinds" : "sequences"] : null;
+}
+
+function currentView() {
+  const v = settings.view || (catalog && catalog.view) || "categorized";
+  return v === "in_game" ? "in_game" : "categorized";
+}
+
+// The groups the current view lists: [{name, ids}]
+function groups() {
+  const l = list();
+  if (!l) return [];
+  return kind === "keybind" ? l.views[currentView()] || [] : l.groups || [];
+}
+
+function render() {
+  const l = list();
+  const live = !!l;
+  const item = l && settings.id ? l.items[settings.id] : null;
+
+  $("status").dataset.status = status;
+  $("status-text").textContent = STATUS_TEXT[status] || STATUS_TEXT.off;
+
+  if (kind === "keybind") renderKeybind(l, item);
+  else renderSequence(l, item);
+
+  $("show-name").checked = settings.showName !== false;
+
+  // Under the selected item: what it presses, or why it won't run.
+  const hint = $("hint");
+  hint.textContent = "";
+  if (item && kind === "keybind") hint.textContent = `Presses ${item.keys}`;
+  else if (item && item.on === false) hint.textContent = "Turned off in Void Command";
+  else if (live && settings.id && !item) {
+    hint.textContent =
+      kind === "keybind"
+        ? "This keybind is gone from the game's keybinds. Pick another."
+        : "This Sequence is gone from your command set. Pick another.";
+  }
+  hint.classList.toggle("hidden", !hint.textContent);
+
+  // Under the box: how to connect, or why the last press didn't work.
+  const n = $("note");
+  n.className = "note";
+  if (status === "off") {
+    n.innerHTML = OFF_HELP;
+    n.classList.add("warn");
+    $("retry").addEventListener("click", () =>
+      send({ event: "sendToPlugin", action, context, payload: { type: "refresh" } }),
+    );
+  } else if (status === "not-ready") {
+    n.textContent = note;
+    n.classList.add("warn");
+  } else if (error) {
+    n.textContent = `The last press didn't run: ${error}`;
+    n.classList.add("error");
+  } else if (kind === "sequence" && live && !Object.keys(l.items).length) {
+    n.textContent = "You haven't made any Sequences yet. Add one on the Sequences page in Void Command.";
+  } else {
+    n.textContent = "";
+  }
+  n.classList.toggle("hidden", !n.textContent);
+}
+
+function renderKeybind(l, item) {
+  const view = currentView();
+  for (const b of document.querySelectorAll(".segments button")) {
+    b.setAttribute("aria-pressed", String(b.dataset.view === view));
+  }
+  const cat = $("category");
+  const sel = $("item");
+  cat.replaceChildren();
+  sel.replaceChildren();
+  if (!l) {
+    // Not connected: show what's saved, so the key's setting is still clear.
+    cat.append(option("", settings.category || "–", true));
+    sel.append(option("", settings.name || "–", true));
+    cat.disabled = sel.disabled = true;
+    return;
+  }
+  const gs = groups();
+  const home = gs.find((g) => g.ids.includes(settings.id));
+  const chosen = gs.find((g) => g.name === settings.category) || home || gs[0];
+  for (const g of gs) cat.append(option(g.name, g.name, g === chosen));
+  if (!item || !chosen || !chosen.ids.includes(settings.id)) {
+    sel.append(option("", "Choose a keybind", true));
+  }
+  for (const id of chosen ? chosen.ids : []) {
+    sel.append(option(id, l.items[id].name, id === settings.id));
+  }
+  cat.disabled = sel.disabled = !gs.length;
+}
+
+function renderSequence(l, item) {
+  const sel = $("item");
+  sel.replaceChildren();
+  if (!l) {
+    sel.append(option("", settings.name || "–", true));
+    sel.disabled = true;
+    return;
+  }
+  if (!item) sel.append(option("", "Choose a Sequence", true));
+  for (const g of groups()) {
+    // Sequences in no group come first without a heading, like the Sequences page.
+    const parent = g.name ? document.createElement("optgroup") : sel;
+    if (g.name) {
+      parent.label = g.name;
+      sel.append(parent);
+    }
+    for (const id of g.ids) {
+      const s = l.items[id];
+      const text = s.on === false ? `${s.name} (off)` : s.name;
+      parent.append(option(id, text, id === settings.id));
+    }
+  }
+  sel.disabled = !Object.keys(l.items).length;
+}
+
+// -- picks ------------------------------------------------------------------------------------
+function pick(id) {
+  const l = list();
+  const it = l && l.items[id];
+  if (!it) return;
+  settings.id = id;
+  settings.name = it.name;
+  if (kind === "keybind") {
+    const home = groups().find((g) => g.ids.includes(id));
+    if (home) settings.category = home.name;
+  }
+  error = "";
+  save();
+  render();
+}
+
+$("item").addEventListener("change", (e) => pick(e.target.value));
+
+$("show-name").addEventListener("change", (e) => {
+  settings.showName = e.target.checked;
+  save();
+});
+
+if (kind === "keybind") {
+  $("category").addEventListener("change", (e) => {
+    settings.category = e.target.value;
+    const g = groups().find((x) => x.name === e.target.value);
+    // A category with one keybind: that's the pick. Otherwise wait for one.
+    if (g && g.ids.length === 1) pick(g.ids[0]);
+    else {
+      save();
+      render();
+      if (!g || !g.ids.includes(settings.id)) $("item").focus();
+    }
+  });
+  for (const b of document.querySelectorAll(".segments button")) {
+    b.addEventListener("click", () => {
+      settings.view = b.dataset.view;
+      const home = groups().find((g) => g.ids.includes(settings.id));
+      if (home) settings.category = home.name;
+      save();
+      render();
+    });
+  }
+}
+
+render();

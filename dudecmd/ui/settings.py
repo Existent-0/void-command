@@ -1,9 +1,9 @@
 """Settings dialog. Works on a copy of the config; Save applies it through the service.
 
-Six pages (General, Voice, Sound, Commands, Overlay, Accessibility), each a few quiet
-groups of rows: a setting's name, an optional one-line hint, and its control on the right.
-A row with › opens a smaller page of its own (Game Folders, Default Timings, Risky
-Commands). The search box above the pages finds any setting.
+Seven pages (General, Voice, Sound, Commands, Overlay, Stream Deck, Accessibility), each
+a few quiet groups of rows: a setting's name, an optional one-line hint, and its control
+on the right. A row with › opens a smaller page of its own (Game Folders, Default
+Timings, Risky Commands). The search box above the pages finds any setting.
 """
 
 from __future__ import annotations
@@ -104,6 +104,7 @@ PAGES = (
     ("Sound", "volume"),
     ("Commands", "keyboard"),
     ("Overlay", "overlay"),
+    ("Stream Deck", "streamdeck"),
     ("Accessibility", "accessibility"),
 )
 # Older page names (the tour, Quick Search, other windows) open the page that has them now.
@@ -183,6 +184,7 @@ RESET = {
         ),
         ("behavior", "overlay_hotkey"),
     ],
+    "Stream Deck": [("streamdeck", "enabled")],
     "Accessibility": [
         ("access", k)
         for k in (
@@ -408,6 +410,7 @@ class SettingsDialog(QDialog):
             "Sound": self._sound,
             "Commands": self._commands,
             "Overlay": self._overlay,
+            "Stream Deck": self._streamdeck,
             "Accessibility": self.access_page.build,
         }
         # Only the page you open is built straight away; the rest follow one at a time
@@ -462,6 +465,17 @@ class SettingsDialog(QDialog):
         if not self._shown:
             self._shown = True
             QTimer.singleShot(0, self._reveal)
+        else:
+            self._fill_rest()
+        if timer := self.__dict__.get("_sd_timer"):  # hasattr would build every page
+            timer.start()
+
+    def hideEvent(self, e) -> None:  # noqa: N802 - Qt override
+        # A closed window builds nothing more and stops checking on Stream Deck.
+        super().hideEvent(e)
+        self._fill.stop()
+        if timer := self.__dict__.get("_sd_timer"):
+            timer.stop()
 
     def _reveal(self) -> None:
         from PySide6.QtCore import QEasingCurve, QPropertyAnimation
@@ -479,15 +493,23 @@ class SettingsDialog(QDialog):
             self._fade.setStartValue(0.0)
             self._fade.setEndValue(1.0)
             self._fade.setEasingCurve(QEasingCurve.Type.OutCubic)
-            self._fade.finished.connect(self._fill.start)
+            self._fade.finished.connect(self._fill_rest)
             self._fade.start()
             QTimer.singleShot(400, self, self._opaque)  # never left invisible
             return
-        self._fill.start()
+        self._fill_rest()
 
     def _opaque(self) -> None:
         self.setWindowOpacity(1.0)
-        if not self._fill.isActive() and len(self._built) < len(self._builders):
+        self._fill_rest()
+
+    def _fill_rest(self) -> None:
+        """Build the pages not built yet, one at a time, while the window is open."""
+        if (
+            self.isVisible()
+            and not self._fill.isActive()
+            and len(self._built) < len(self._builders)
+        ):
             self._fill.start()
 
     # -- pages, built as they're needed --
@@ -1708,6 +1730,148 @@ class SettingsDialog(QDialog):
         lay.addStretch(1)
         return w
 
+    # -- Stream Deck --
+    def _streamdeck(self) -> QWidget:
+        w, lay = page(
+            "Stream Deck",
+            "Press your keybinds and run your Sequences from Stream Deck buttons.",
+        )
+        sd = self.cfg.get("streamdeck", {})
+        g = self._group(lay, "Stream Deck Buttons")
+        groups = [g]
+        self.sd_enabled = Switch("Allow Stream Deck buttons", bool(sd.get("enabled")))
+        g.row(
+            "Allow Stream Deck buttons",
+            "Lets the plug-in press your keybinds and run your Sequences.",
+            self.sd_enabled,
+            keywords="elgato plugin plug-in streamdeck",
+        )
+        self.sd_install = QPushButton("Install Plug-in")
+        self.sd_install.setToolTip("Hands the plug-in to Stream Deck, which asks to install it")
+        self.sd_install.clicked.connect(self._sd_install)
+        self.sd_plugin_row = g.row("Plug-in", "", self.sd_install, keywords="elgato install")
+        self.sd_status = label("", "muted")
+        self.sd_status_row = g.row("Connection", "", self.sd_status)
+        self.sd_note = g.note(label("", "okText", wrap=True))
+        self.sd_note.setVisible(False)
+
+        g = self._group(lay, "Install It Yourself")
+        groups.append(g)
+        steps = label(
+            "1. Click Show Plug-in File.<br>"
+            "2. Double-click <b>Void Command.streamDeckPlugin</b> and click Install when "
+            "Stream Deck asks.<br>"
+            "3. In Stream Deck, find Void Command in the actions list on the right and drag "
+            "Keybinds or Sequences onto a key.<br><br>"
+            "If it doesn't show up, quit Stream Deck from the system tray and open it again.",
+            "rowHint",
+            wrap=True,
+        )
+        steps.setTextFormat(Qt.TextFormat.RichText)
+        show = QPushButton("Show Plug-in File")
+        show.setToolTip("Opens the folder with the plug-in file in File Explorer")
+        show.clicked.connect(self._sd_show_file)
+        g.row(
+            "Plug-in file",
+            "If Install doesn't work, add it by hand.",
+            show,
+            below=steps,
+            keywords="manual elgato",
+        )
+        if not system.IS_WINDOWS:
+            for grp in groups:
+                grp.set_dim(True)
+            lay.addWidget(
+                label(
+                    "⚠ Elgato's Stream Deck app runs on Windows and macOS, so Stream Deck "
+                    "buttons only work with Void Command on Windows.",
+                    "warnText",
+                    wrap=True,
+                )
+            )
+        lay.addStretch(1)
+        self._sd_shown: tuple = ()
+        self._sd_timer = QTimer(self)
+        self._sd_timer.setInterval(1000)
+        self._sd_timer.timeout.connect(self._sd_refresh)
+        if self.isVisible():
+            self._sd_timer.start()
+        self._sd_refresh()
+        return w
+
+    def _sd_refresh(self) -> None:
+        """What the plug-in row and the connection say. Changes the screen only when the
+        answer changes."""
+        from dudecmd.streamdeck import plugin
+
+        version = plugin.installed_version()
+        if version is None:
+            hint = "Not installed yet."
+            if system.IS_WINDOWS and not plugin.stream_deck_installed():
+                hint = "Stream Deck isn't installed on this PC."
+            button = "Install Plug-in"
+        elif plugin.is_older(version):
+            hint, button = "Installed. Void Command has a newer version.", "Update Plug-in"
+        else:
+            hint, button = "Installed.", "Reinstall Plug-in"
+        link = self.service.streamdeck
+        if link is None:
+            status, style = "Off", "muted"
+        elif link.connected():
+            status, style = "Connected", "okText"
+        else:
+            status, style = "Waiting for Stream Deck", "muted"
+        shown = (hint, button, status, style)
+        if shown == self._sd_shown:
+            return
+        self._sd_shown = shown
+        self.sd_plugin_row.set_hint(hint)
+        self.sd_install.setText(button)
+        self.sd_status.setText(status)
+        if self.sd_status.objectName() != style:
+            self.sd_status.setObjectName(style)
+            self.sd_status.style().unpolish(self.sd_status)
+            self.sd_status.style().polish(self.sd_status)
+
+    def _sd_install(self) -> None:
+        from dudecmd.streamdeck import plugin
+
+        try:
+            plugin.install()
+        except OSError:
+            self._sd_say(
+                "⚠ Windows couldn't open the plug-in with Stream Deck. Install it yourself "
+                "with the steps below.",
+                "warnText",
+            )
+            return
+        # The plug-in starts looking for Void Command straight away, so the link opens
+        # now instead of waiting for Save.
+        self.sd_enabled.setChecked(True)
+        self.cfg.setdefault("streamdeck", {})["enabled"] = True
+        self.service.set_streamdeck(True)
+        self._sd_say(
+            "Stream Deck asks to install it. Then drag Keybinds or Sequences from Void "
+            "Command in its actions list onto a key.",
+            "okText",
+        )
+        self._sd_refresh()
+
+    def _sd_show_file(self) -> None:
+        from dudecmd.streamdeck import plugin
+
+        try:
+            plugin.show_file()
+        except OSError as exc:
+            self._sd_say(f"⚠ Couldn't make the plug-in file: {exc}", "warnText")
+
+    def _sd_say(self, text: str, style: str) -> None:
+        self.sd_note.setText(text)
+        self.sd_note.setObjectName(style)
+        self.sd_note.style().unpolish(self.sd_note)
+        self.sd_note.style().polish(self.sd_note)
+        self.sd_note.setVisible(True)
+
     def _arrange_message_overlay(self) -> None:
         self._arrange("message_overlay")
 
@@ -1824,6 +1988,7 @@ class SettingsDialog(QDialog):
         o["color"] = self.ov_color.color
         o["opacity"] = self.ov_opacity.value() / 100
         o["linger_s"] = self.ov_linger.value()
+        c["streamdeck"] = {"enabled": self.sd_enabled.isChecked()}
         c.setdefault("updates", {})["check_on_start"] = self.check_updates.isChecked()
         ui = c.setdefault("ui", {})
         ui["whats_new"] = self.show_whats_new.isChecked()

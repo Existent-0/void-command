@@ -17,6 +17,7 @@ from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, Si
 from PySide6.QtGui import (
     QBrush,
     QColor,
+    QCursor,
     QFont,
     QFontMetrics,
     QKeySequence,
@@ -223,7 +224,10 @@ class StepRow(QStyledItemDelegate):
 
 
 class StepList(QListWidget):
-    """Steps in order; drag and drop to reorder. A bright line shows where a step will land."""
+    """Steps in order; drag to reorder. A bright line shows where a step will land.
+
+    The drag is the list's own, not Qt's drag and drop: that goes through the system's
+    drag loop, which stalls now and then on Windows while a row is carried around."""
 
     reordered = Signal()
     note_clicked = Signal(int)  # the row whose link was clicked
@@ -232,37 +236,95 @@ class StepList(QListWidget):
         super().__init__(parent)
         self.setItemDelegate(StepRow(self))
         self.setMouseTracking(True)
-        self.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
-        self.setDefaultDropAction(Qt.DropAction.MoveAction)
         self.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self.setDropIndicatorShown(False)  # drawn below, more visibly
         self.drop_y: int | None = None
-        self.model().rowsMoved.connect(lambda *_: self.reordered.emit())
+        self._press: tuple[int, QPoint] | None = None  # row and where it was pressed
+        self._drag_row = -1  # the row being carried, or -1
+        self._slot = -1  # where it would land: the row it goes in front of
+        self._scroll = QTimer(self)  # scrolls while the pointer is near the top or bottom
+        self._scroll.setInterval(30)
+        self._scroll.timeout.connect(self._autoscroll)
+
+    def _slot_at(self, y: int) -> tuple[int, int]:
+        """The gap between rows nearest to y (viewport coordinates): the row it's in
+        front of (count() for the end), and its y."""
+        n = self.count()
+        if n == 0:
+            return 0, 0
+        first = self.indexAt(QPoint(4, 0)).row()
+        first = 0 if first < 0 else first
+        best = (0, 0)
+        best_d = None
+        for i in range(max(0, first - 1), n):
+            r = self.visualItemRect(self.item(i))
+            for slot, edge in ((i, r.top()), (i + 1, r.bottom() + 1)):
+                d = abs(edge - y)
+                if best_d is None or d < best_d:
+                    best, best_d = (slot, edge), d
+            if r.top() > y + r.height():
+                break  # rows further down are only further away
+        return best
 
     def _slot_y(self, y: int) -> int:
-        """The gap between rows nearest to y (viewport coordinates)."""
-        best = None
-        for i in range(self.count()):
-            r = self.visualItemRect(self.item(i))
-            for edge in (r.top(), r.bottom() + 1):
-                if best is None or abs(edge - y) < abs(best - y):
-                    best = edge
-        return best if best is not None else 0
+        return self._slot_at(y)[1]
 
-    def dragMoveEvent(self, e) -> None:
-        super().dragMoveEvent(e)
-        self.drop_y = self._slot_y(e.position().toPoint().y())
+    def mousePressEvent(self, e) -> None:
+        super().mousePressEvent(e)
+        pos = e.position().toPoint()
+        row = self.indexAt(pos).row()
+        left = e.button() == Qt.MouseButton.LeftButton
+        self._press = (row, pos) if left and row >= 0 and self._note_at(pos) < 0 else None
+
+    def _carry(self, pos: QPoint) -> None:
+        slot, y = self._slot_at(pos.y())
+        if (slot, y) != (self._slot, self.drop_y):
+            old = self.drop_y
+            self._slot, self.drop_y = slot, y
+            w = self.viewport().width()
+            for at in (old, y):  # only the strips the line leaves and lands on
+                if at is not None:
+                    self.viewport().update(0, at - 6, w, 12)
+        edge = 24
+        near = pos.y() < edge or pos.y() > self.viewport().height() - edge
+        if near and not self._scroll.isActive():
+            self._scroll.start()
+        elif not near:
+            self._scroll.stop()
+
+    def _autoscroll(self) -> None:
+        if self._drag_row < 0:
+            self._scroll.stop()
+            return
+        pos = self.viewport().mapFromGlobal(QCursor.pos())
+        bar = self.verticalScrollBar()
+        step = -1 if pos.y() < 24 else 1
+        bar.setValue(bar.value() + step * max(1, bar.singleStep()))
+        self._carry(pos)
         self.viewport().update()
 
-    def dragLeaveEvent(self, e) -> None:
-        super().dragLeaveEvent(e)
-        self.drop_y = None
+    def _end_drag(self) -> None:
+        self._scroll.stop()
+        self._drag_row, self._slot, self.drop_y = -1, -1, None
+        self.viewport().unsetCursor()
         self.viewport().update()
 
-    def dropEvent(self, e) -> None:
-        self.drop_y = None
-        super().dropEvent(e)
-        self.viewport().update()
+    def keyPressEvent(self, e) -> None:
+        if self._drag_row >= 0 and e.key() == Qt.Key.Key_Escape:
+            self._press = None
+            self._end_drag()  # put down where it was
+            return
+        super().keyPressEvent(e)
+
+    def move_row(self, row: int, slot: int) -> bool:
+        """Move a row to the gap in front of slot. True if it moved."""
+        to = slot - 1 if slot > row else slot
+        if row < 0 or to == row or not (0 <= to < self.count()):
+            return False
+        it = self.takeItem(row)
+        self.insertItem(to, it)
+        self.setCurrentRow(to)
+        self.reordered.emit()
+        return True
 
     def paintEvent(self, e) -> None:
         super().paintEvent(e)
@@ -296,13 +358,30 @@ class StepList(QListWidget):
         return index.row() if r is not None and r.contains(pos) else -1
 
     def mouseMoveEvent(self, e) -> None:
-        on = self._note_at(e.position().toPoint()) >= 0
-        self.viewport().setCursor(
-            Qt.CursorShape.PointingHandCursor if on else Qt.CursorShape.ArrowCursor
-        )
+        pos = e.position().toPoint()
+        if self._drag_row >= 0:
+            self._carry(pos)
+            return
+        if self._press is not None and e.buttons() & Qt.MouseButton.LeftButton:
+            row, start = self._press
+            if (pos - start).manhattanLength() >= QApplication.startDragDistance():
+                self._drag_row = row
+                self.viewport().setCursor(Qt.CursorShape.ClosedHandCursor)
+                self._carry(pos)
+                return
+        on = self._note_at(pos) >= 0
+        shape = Qt.CursorShape.PointingHandCursor if on else Qt.CursorShape.ArrowCursor
+        if self.viewport().cursor().shape() != shape:
+            self.viewport().setCursor(shape)
         super().mouseMoveEvent(e)
 
     def mouseReleaseEvent(self, e) -> None:
+        self._press = None
+        if self._drag_row >= 0:
+            row, slot = self._drag_row, self._slot
+            self._end_drag()
+            self.move_row(row, slot)
+            return
         row = self._note_at(e.position().toPoint())
         super().mouseReleaseEvent(e)
         if row >= 0 and e.button() == Qt.MouseButton.LeftButton:

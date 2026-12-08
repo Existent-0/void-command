@@ -1178,3 +1178,44 @@ def test_an_old_file_shows_loose_sequences_above_folders():
     assert cs.top_level() == [("s", "s_02"), ("g", "Mining")]
     new = cs.add_sequence("C")  # a new loose one lands after the last loose one
     assert cs.top_level() == [("s", "s_02"), ("s", new.id), ("g", "Mining")]
+
+
+def test_steps_drag_with_the_lists_own_drag(qapp, service):
+    """Dragging a step moves it without Qt's drag and drop (the system's drag loop
+    stalls on Windows); the line shows where it lands, and Escape puts it back."""
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+
+    from dudecmd.ui.sequences_tab import SequenceEditor
+
+    ed = SequenceEditor(service)
+    seq = Sequence("s1", "S", ["go"], [])
+    seq.steps = [SequenceStep(WAIT_STEP, wait_ms=100 * (i + 1)) for i in range(5)]
+    service.commands.sequences.append(seq)
+    ed.resize(600, 900)
+    ed.show()
+    ed.show_sequence(seq)
+    lst = ed.steps
+    assert lst.dragDropMode() == lst.DragDropMode.NoDragDrop
+    vp = lst.viewport()
+
+    def mid(row):
+        return lst.visualItemRect(lst.item(row)).center()
+
+    def drag(row, to: QPoint, *, cancel=False):
+        QTest.mousePress(vp, Qt.MouseButton.LeftButton, pos=mid(row))
+        for k in range(1, 6):
+            p = mid(row) + (to - mid(row)) * k / 5
+            QTest.mouseMove(vp, QPoint(int(p.x()), int(p.y())))
+        assert lst.drop_y is not None
+        if cancel:
+            QTest.keyClick(lst, Qt.Key.Key_Escape)
+        QTest.mouseRelease(vp, Qt.MouseButton.LeftButton, pos=to)
+
+    below_last = lst.visualItemRect(lst.item(4)).bottom() - 1
+    drag(0, QPoint(mid(4).x(), below_last))  # the first step to the end
+    assert [s.wait_ms for s in seq.steps] == [200, 300, 400, 500, 100]
+    assert lst.currentRow() == 4 and lst.drop_y is None
+    drag(4, QPoint(mid(0).x(), lst.visualItemRect(lst.item(0)).top() + 1), cancel=True)
+    assert [s.wait_ms for s in seq.steps] == [200, 300, 400, 500, 100]  # Escape: no move
+    ed.close()

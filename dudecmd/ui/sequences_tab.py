@@ -1534,9 +1534,14 @@ class SequenceRow(QStyledItemDelegate):
         if index.data(KIND_ROLE) == "group":
             return QSize(200, ABOVE + max(metrics.GROUP, fm.height() + 12))
         if index.data(KIND_ROLE) == END:
+            # An empty folder has room for a whole sequence, so it's clear one fits.
             empty = not index.data(COUNT_ROLE)
-            return QSize(200, BELOW + (max(30, fm.height() + 14) if empty else 6))
-        return QSize(200, max(52, 11 + 18 + 4 + fm.height() + 11))
+            return QSize(200, BELOW + (self.row_height(fm) + 8 if empty else 6))
+        return QSize(200, self.row_height(fm))
+
+    @staticmethod
+    def row_height(fm: QFontMetrics) -> int:
+        return max(52, 11 + 18 + 4 + fm.height() + 11)
 
     def createEditor(self, parent, option, index):  # noqa: N802
         """Renaming a group: a text box over its heading."""
@@ -1565,11 +1570,17 @@ class SequenceRow(QStyledItemDelegate):
         if index.data(KIND_ROLE) == END:
             paint_panel(p, view, option.rect, "bottom")
             if not index.data(COUNT_ROLE):
+                # A dashed spot the size of a sequence row: where a dragged one goes.
+                spot = QRectF(option.rect.adjusted(INSET + INDENT, 0, -INSET - INDENT, -BELOW))
+                spot = spot.adjusted(0.5, 0.5, -0.5, -8.5)
                 p.save()
+                p.setRenderHint(QPainter.RenderHint.Antialiasing)
+                p.setPen(QPen(QColor(PALETTE["border"]), 1, Qt.PenStyle.DashLine))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawRoundedRect(spot, 4, 4)
                 p.setFont(option.font)
                 p.setPen(QColor(PALETTE["muted"]))
-                r = option.rect.adjusted(INSET + metrics.PAD, 0, -INSET, -BELOW)
-                p.drawText(r, int(Qt.AlignmentFlag.AlignVCenter), EMPTY_FOLDER)
+                p.drawText(spot, int(Qt.AlignmentFlag.AlignCenter), EMPTY_FOLDER)
                 p.restore()
             return
         if index.data(KIND_ROLE) == "group":

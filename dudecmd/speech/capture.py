@@ -119,6 +119,12 @@ class ClipBuffer:
             return None
         return audio[: int(MAX_CLIP_S * self.rate)]
 
+    def snapshot(self) -> np.ndarray | None:
+        """The clip so far, while recording (a copy). None when not recording."""
+        with self._lock:
+            parts = list(self._clip) if self._clip is not None else None
+        return np.concatenate(parts) if parts else None
+
     @property
     def recording(self) -> bool:
         return self._clip is not None

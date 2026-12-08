@@ -275,6 +275,7 @@ class MainWindow(QMainWindow):
         )
         bridge.seq_message.connect(self._seq_message)
         bridge.state.connect(self.overlay.set_state)
+        bridge.partial.connect(self.overlay.show_partial)
         bridge.entry.connect(self.overlay.show_entry)
         bridge.caption.connect(self.overlay.show_caption)
         bridge.prompt.connect(self._prompt)

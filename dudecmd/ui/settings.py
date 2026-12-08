@@ -176,6 +176,7 @@ RESET = {
             for k in (
                 "enabled",
                 "show_listening",
+                "live_words",
                 "show",
                 "font_size",
                 "color",
@@ -1665,6 +1666,10 @@ class SettingsDialog(QDialog):
         )
         self.ov_listening = Switch("Show while listening", bool(o.get("show_listening", True)))
         g.row("Show while listening", "", self.ov_listening)
+        self.ov_live = Switch("Show words as you talk", bool(o.get("live_words", True)))
+        self.ov_live_row = g.row("Show words as you talk", "", self.ov_live)
+        self.ov_live_row.setEnabled(self.ov_listening.isChecked())
+        self.ov_listening.toggled.connect(self.ov_live_row.setEnabled)
         self.ov_show = QComboBox()
         for key, text in SHOW_CHOICES.items():
             self.ov_show.addItem(text, key)
@@ -2071,6 +2076,7 @@ class SettingsDialog(QDialog):
         o = c["overlay"]
         o["enabled"] = self.ov_enabled.isChecked()
         o["show_listening"] = self.ov_listening.isChecked()
+        o["live_words"] = self.ov_live.isChecked()
         o["show"] = self.ov_show.currentData()
         o["font_size"] = self.ov_size.value()
         o["color"] = self.ov_color.color

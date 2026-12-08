@@ -68,6 +68,8 @@ def _joystick_conflicts(t, index: ActionIndex) -> list[str]:
 
 PATIENT_TAIL_S = 0.35  # Patient listening: keep recording a moment after release
 WAKE_TAP_S = 0.35  # a push-to-talk press shorter than this is a tap
+LIVE_EVERY_S = 0.6  # live words: how often the words so far are worked out while talking
+LIVE_MIN_S = 0.4  # ...once this much has been said
 PATIENT_END_S = 1.2  # Patient listening: Open Mic waits this long for you to finish
 
 
@@ -138,6 +140,8 @@ class VoiceService:
         self.on_message: list[Callable[[str], None]] = []
         self.on_muted: list[Callable[[bool], None]] = []
         self.on_app: list[Callable[[str], None]] = []  # spoken app commands: pages, show, mute
+        self.on_partial: list[Callable[[str], None]] = []  # words so far, while talking
+        self._live_gen = 0  # one live-words loop per push-to-talk press
         self.on_caption: list[Callable[[str], None]] = []  # what the voice just said
         self.on_prompt: list[Callable[[str], None]] = []  # "Say confirm to run X"
         # A sequence's message step: (step, sequence name)
@@ -577,6 +581,46 @@ class VoiceService:
         self._ptt_down_at = time.perf_counter()
         self.mic.buffer.start()
         self.pipeline.recording_started()
+        self._start_live_words()
+
+    def _live_words_on(self) -> bool:
+        o = self.config.get("overlay", {})
+        return bool(
+            o.get("enabled", True) and o.get("show_listening", True) and o.get("live_words", True)
+        )
+
+    def _start_live_words(self) -> None:
+        """While push-to-talk is held, work out the words so far every LIVE_EVERY_S and
+        show them on the overlay. Only for showing: the command still comes from the whole
+        clip once the key is let go, and it never waits behind these."""
+        if self.engine is None or self.muted or not self._live_words_on():
+            return
+        self._live_gen += 1
+        gen = self._live_gen
+        threading.Thread(target=self._live_words, args=(gen,), daemon=True).start()
+
+    def _live_words(self, gen: int) -> None:
+        last = ""
+        while True:
+            time.sleep(LIVE_EVERY_S)
+            mic, engine = self.mic, self.engine
+            if gen != self._live_gen or mic is None or engine is None:
+                return
+            audio = mic.buffer.snapshot()
+            if audio is None:
+                return  # let go
+            from dudecmd.speech.capture import PRE_ROLL_S, SAMPLE_RATE
+
+            if audio.size < (PRE_ROLL_S + LIVE_MIN_S) * SAMPLE_RATE:
+                continue
+            try:
+                text = engine.partial(audio)
+            except Exception:
+                log.exception("Live words failed")
+                return
+            if text and text != last and gen == self._live_gen and mic.buffer.recording:
+                last = text
+                self._emit(self.on_partial, text)
 
     def _ptt_up(self) -> None:
         if self.mic is None or self._try_active or self.toggle_talk:

@@ -1587,3 +1587,46 @@ def test_nothing_redraws_while_the_window_sits_idle(service, qapp):
     ]
     assert flat and all(v.viewport().property("solid_ground") for v in flat)
     w.close()
+
+
+def test_overlay_shows_words_as_you_talk(service, qapp):
+    """While push-to-talk is held the overlay shows the words so far, and keeps them
+    while it works out the command; the level bars follow loudness, not raw volume."""
+    from dudecmd.ui.overlay import Overlay, loudness
+
+    assert loudness(0.0) == 0.0 and loudness(0.001) < 0.1
+    assert 0.4 < loudness(0.03) < 0.7 and loudness(0.5) == 1.0  # normal speech: clearly up
+    service.config["overlay"]["enabled"] = True
+    o = Overlay(service)
+    o.set_state("Listening")
+    o.show_partial("deploy landing")
+    assert o.heard == "deploy landing"
+    o.set_state("Processing")
+    assert o.status == "working" and o.heard == "deploy landing"
+    o.show_partial("late words")  # after letting go: ignored
+    assert o.heard == "deploy landing"
+    service.config["overlay"]["live_words"] = False
+    o.set_state("Listening")
+    o.show_partial("hidden")
+    assert o.heard == ""
+    o.close()
+
+
+def test_partial_words_never_hold_up_a_command(qapp):
+    """The live words wait their turn: while a real command is being worked out they're
+    skipped, not queued."""
+    import numpy as np
+
+    from dudecmd.speech.engine import SpeechEngine
+
+    e = SpeechEngine.__new__(SpeechEngine)
+    import threading
+
+    e._lock = threading.Lock()
+    e._decode = lambda audio, frames: "so far"
+    e.trim_silence = lambda audio: audio
+    loud = np.full(16000, 0.2, np.float32)
+    assert e.partial(loud) == "so far"
+    assert e.partial(np.zeros(16000, np.float32)) is None  # silence: nothing to show
+    with e._lock:  # a command is being worked out
+        assert e.partial(loud) is None

@@ -18,6 +18,7 @@ class Bridge(QObject):
     prompt = Signal(str)  # "Say confirm to run X"
     seq_message = Signal(object)  # (SequenceStep, sequence name): a message step ran
     scan = Signal(object)  # signatures.Scan: a mining scan value read on screen
+    partial = Signal(str)  # the words so far, while push-to-talk is held
     _call = Signal(object)
 
     def __init__(self, service: VoiceService) -> None:
@@ -33,6 +34,7 @@ class Bridge(QObject):
         service.on_seq_message.append(self.seq_message.emit)
         service.on_prompt.append(self.prompt.emit)
         service.on_scan.append(self.scan.emit)
+        service.on_partial.append(self.partial.emit)
         self._call.connect(self._run)
 
     def later(self, fn) -> None:

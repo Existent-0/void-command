@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import os
 import sys
+import threading
 import time
 import zlib
 from dataclasses import dataclass
@@ -52,7 +53,8 @@ class Transcript:
 
 
 class SpeechEngine:
-    """Load once at startup and keep in memory. Not thread-safe: one job at a time."""
+    """Load once at startup and keep in memory. One job at a time: a lock makes the
+    live words shown while you talk (partial) wait their turn behind real commands."""
 
     def __init__(self, tier: str = DEFAULT_TIER) -> None:
         from faster_whisper import WhisperModel
@@ -68,6 +70,7 @@ class SpeechEngine:
             self.model.hf_tokenizer, False, task="transcribe", language="en"
         )
         self.hotwords: str | None = None
+        self._lock = threading.Lock()
         # Warm up (VAD, encoder, decoder) so the first real command isn't slow.
         self._decode(np.zeros(16000, dtype=np.float32), FAST_FRAMES)
         self.trim_silence(np.zeros(16000, dtype=np.float32))
@@ -132,6 +135,28 @@ class SpeechEngine:
         8 s, so they always fit. If the output looks like a repetition loop, decode again
         with the full window.
         """
+        with self._lock:
+            return self._transcribe(audio)
+
+    def partial(self, audio: np.ndarray) -> str | None:
+        """What's been said so far, while push-to-talk is still held: shown on the
+        overlay as you talk. None when a real command is being worked out (it goes first)
+        or there's nothing to hear yet. Never used to run anything."""
+        if not self._lock.acquire(blocking=False):
+            return None
+        try:
+            peak = float(np.max(np.abs(audio))) if audio.size else 0.0
+            if peak < SILENCE_PEAK:
+                return None
+            voiced = self.trim_silence(auto_gain(audio, peak))
+            if voiced.size < 1600:  # under 100 ms of speech so far
+                return None
+            text = self._decode(voiced, FAST_FRAMES)
+            return text if text and not looks_degenerate(text) else None
+        finally:
+            self._lock.release()
+
+    def _transcribe(self, audio: np.ndarray) -> Transcript:
         t0 = time.perf_counter()
         peak = float(np.max(np.abs(audio))) if audio.size else 0.0
         audio = auto_gain(audio, peak)

@@ -94,6 +94,7 @@ DEFAULTS: dict = {
         "linger_s": 4,  # how long a result stays before it fades
         "show": "both",  # both | heard | command
         "show_listening": True,  # appear while you hold push-to-talk
+        "live_words": True,  # ...with the words so far as you talk
         "geometry": None,  # [x, y, w, h] on the desktop; None = top center
     },
     # The second overlay a sequence's message step can choose instead of the one above.

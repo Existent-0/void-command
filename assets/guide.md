@@ -259,7 +259,7 @@ When an action has both a keyboard and a mouse bind, Void Command uses the keybo
 
 The **Command Overlay** is a small box over the game showing what you said and whether it worked. Turn it on in **Settings › Overlay**.
 
-- It appears the moment you hold push-to-talk, with a live microphone level so you can see it hearing you.
+- It appears the moment you hold push-to-talk, with a live microphone level so you can see it hearing you. The words show up as you talk, updated about twice a second. Turn that off with **Show words as you talk**. The command itself always comes from everything you said once you let go.
 - Then it shows what was heard and the command it matched. A **green** edge means the command ran, **amber** means it didn't catch what you said, and **red** means it heard you but couldn't run it, for example because the action has no keybind.
 - It stays up for as long as you choose (four seconds to start with), then fades out in under a second.
 - Clicks go straight through it to the game, and it never takes focus, so your keys keep reaching Star Citizen.

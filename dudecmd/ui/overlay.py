@@ -111,6 +111,16 @@ def status_color(status: str) -> str:
     }.get(status, PALETTE["accent_light"])
 
 
+def loudness(rms: float) -> float:
+    """A microphone level (RMS, 0..1) as a bar height (0..1) that follows loudness as
+    you hear it: -55 dB (room hum) is empty, -10 dB is full. Plain RMS left ordinary
+    speech at a few pixels, too small to see on most microphones."""
+    if rms <= 0:
+        return 0.0
+    db = 20 * math.log10(rms)
+    return max(0.0, min(1.0, (db + 55) / 45))
+
+
 def default_geometry(below: int = 0, height: int = DEFAULT_H, right: bool = False) -> QRect:
     """Top center of the main screen; `below` moves it down (the message overlay sits
     under the main one, so both can show at once). `right` puts it on the right side
@@ -365,7 +375,7 @@ class Overlay(QWidget):
         if self.status == "listening":
             mic = getattr(self.service, "mic", None)
             level = float(mic.buffer.level) if mic is not None else 0.0
-            self.levels.append(max(0.0, min(1.0, level)))
+            self.levels.append(loudness(level))
         self.update()
 
     # -- what it shows --
@@ -378,9 +388,16 @@ class Overlay(QWidget):
         if state == "Listening" and self.cfg.get("show_listening", True):
             self._show("listening", "Listening…", "", "")
         elif state == "Processing" and self.status == "listening":
-            self._show("working", "Working it out…", "", "")
+            self._show("working", "Working it out…", self.heard, "")  # keep the words
         elif state == "Idle" and self.status in ("listening", "working"):
             self.linger.start(600)  # released too early, or Open Mic noise: just go away
+
+    def show_partial(self, text: str) -> None:
+        """The words so far, while push-to-talk is held."""
+        if self.status != "listening" or self.arranging or not self.cfg.get("live_words", True):
+            return
+        self.heard = text
+        self.update()
 
     def _message_up(self) -> bool:
         return self.status == MESSAGE and self.linger.isActive()
@@ -634,9 +651,9 @@ class Overlay(QWidget):
         for i, level in enumerate(self.levels):
             if working:  # a calm wave while it works out what you said
                 t = time.monotonic() - self._pulse_t0
-                level = 0.25 + 0.2 * math.sin(t * 6 - i * 0.45)
-            bh = max(3.0, h * min(1.0, level * 1.6))
-            c.setAlphaF(0.35 + 0.65 * min(1.0, level * 1.6))
+                level = 1.6 * (0.25 + 0.2 * math.sin(t * 6 - i * 0.45))
+            bh = max(3.0, h * min(1.0, level))
+            c.setAlphaF(0.35 + 0.65 * min(1.0, level))
             p.setBrush(c)
             x = area.left() + i * (bar_w + gap)
             p.drawRoundedRect(QRectF(x, mid - bh / 2, bar_w, bh), bar_w / 2, bar_w / 2)
@@ -753,9 +770,6 @@ class Overlay(QWidget):
         )
         y += fm.height() + 4
 
-        if self.status in ("listening", "working") and not self.arranging:
-            self._draw_levels(p, QRectF(left, y + 2, width, r.bottom() - y - 10), accent)
-
         for text, f, c in lines:
             fm = QFontMetrics(f)
             if y + fm.height() > r.bottom() - 4:
@@ -768,6 +782,11 @@ class Overlay(QWidget):
                 fm.elidedText(text, Qt.TextElideMode.ElideRight, int(width)),
             )
             y += fm.height() + 2
+
+        # Under the words so far (if any): the microphone level while you talk, a calm
+        # wave while it works out what you said.
+        if self.status in ("listening", "working") and not self.arranging:
+            self._draw_levels(p, QRectF(left, y + 2, width, r.bottom() - y - 10), accent)
 
         if status == SCAN:
             self._draw_scans(p, left, y, text_color)

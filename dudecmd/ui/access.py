@@ -16,7 +16,7 @@ log = logging.getLogger(__name__)
 
 SCALES = (100, 125, 150, 175, 200)
 TEXT_SIZES = {"normal": 1.0, "large": 1.15, "larger": 1.3}
-TOOLTIP_DELAYS = {"quick": 300, "normal": 700, "slow": 1600}
+TOOLTIP_DELAYS = {"quick": 300, "normal": 750, "slow": 1600}
 TOOLTIP_STAY_MS = 60_000
 
 # Plain black, white and bright colors with strong contrast against each other.
@@ -244,7 +244,7 @@ def install_tooltips(app, config: dict) -> None:
     from PySide6.QtWidgets import QStyleFactory, QToolTip
 
     a = access(config)
-    delay = TOOLTIP_DELAYS.get(a.get("tooltip_delay", "normal"), 700)
+    delay = TOOLTIP_DELAYS.get(a.get("tooltip_delay", "normal"), 750)
     stay = bool(a.get("tooltips_stay"))
     state = getattr(app, "_access_tooltips", None)
     if state is None:

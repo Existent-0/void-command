@@ -1785,8 +1785,7 @@ class SettingsDialog(QDialog):
         )
         g.note(
             label(
-                "When a value fits more than one thing, each one is listed with “or” between "
-                "them.",
+                "When a value fits more than one thing, each one is listed with “or” between them.",
                 "rowHint",
                 wrap=True,
             )

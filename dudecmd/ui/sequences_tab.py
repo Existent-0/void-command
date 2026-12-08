@@ -89,6 +89,7 @@ from dudecmd.ui.widgets.common import (
     PALETTE,
     FitScroll,
     FlowLayout,
+    editor_card,
     empty_hint,
     field_label,
     keep_scroll,
@@ -346,20 +347,20 @@ class SequenceEditor(FitScroll):
         self.enabled = Switch("Sequence on")
         self.enabled.setToolTip("Off: the sequence is kept, but saying it does nothing.")
         self.enabled.toggled.connect(self._enabled_changed)
-        self.delete_btn = QPushButton("Delete")
+        self.delete_btn = QPushButton()
         self.delete_btn.setObjectName("danger")
+        self.delete_btn.setAccessibleName("Delete Sequence")
         self.delete_btn.setToolTip("Delete this sequence")
         set_icon(self.delete_btn, "trash-red")
         self.delete_btn.clicked.connect(self._delete)
         top = QHBoxLayout()
         top.setSpacing(metrics.GAP)
+        # The name's text lines up with everything under it: its box's padding and
+        # border (only seen on hover) hang out to the left instead.
+        self.name.setStyleSheet("QLineEdit#titleEdit { margin-left: -7px; }")
         top.addWidget(self.name, 1)
         top.addSpacing(4)
         top.addWidget(self.enabled, 0, Qt.AlignmentFlag.AlignVCenter)
-        on_lbl = label("On", "kvName")
-        on_lbl.setBuddy(self.enabled)
-        top.addWidget(on_lbl, 0, Qt.AlignmentFlag.AlignVCenter)
-        top.addSpacing(8)
         top.addWidget(self.delete_btn, 0, Qt.AlignmentFlag.AlignVCenter)
         bl.addLayout(top)
         self.group = QComboBox()
@@ -377,7 +378,8 @@ class SequenceEditor(FitScroll):
         bl.addLayout(group_row)
 
         # phrases
-        bl.addWidget(label("Commands", "section"))
+        box, cl = editor_card("Commands", label("Say any of these", "muted"))
+        bl.addWidget(box)
         from dudecmd.ui.widgets.phrase_chips import ChipList, add_field
 
         self.phrases = ChipList()
@@ -391,38 +393,50 @@ class SequenceEditor(FitScroll):
         )
         self.phrases.chips()
         self.phrases.remove_requested.connect(self._remove_item)
-        bl.addWidget(self.phrases)
+        cl.addWidget(self.phrases)
         self.new_phrase = add_field()
         self.new_phrase.returnPressed.connect(self._add_phrase)
-        bl.addWidget(self.new_phrase, 0, Qt.AlignmentFlag.AlignLeft)
+        cl.addWidget(self.new_phrase, 0, Qt.AlignmentFlag.AlignLeft)
         self.phrase_msg = label("", wrap=True)
         self.phrase_msg.setVisible(False)
-        bl.addWidget(self.phrase_msg)
-        # steps
-        bl.addWidget(label("Steps", "section"))
-        bl.addWidget(label(MINIMUM_NOTE, "rowHint", wrap=True))
+        cl.addWidget(self.phrase_msg)
+        # steps: a toolbar (ways to add a step on the left, small buttons for the picked
+        # step on the right), the list, then the picked step's settings
+        self.total = label("", "muted", wrap=True)
+        box, sl0 = editor_card("Steps", self.total)
+        bl.addWidget(box)
+        info = label("ⓘ", "muted")
+        info.setToolTip(MINIMUM_NOTE)
+        info.setAccessibleName("About hold times")
+        info.setAccessibleDescription(MINIMUM_NOTE)
+        box.head.insertWidget(1, info)
         self.steps = StepList()
         self.steps.note_clicked.connect(lambda _row: self.open_settings.emit(OCR_PAGE))
         self.steps.reordered.connect(self._reordered)
         self.steps.currentRowChanged.connect(self._show_step)
-        bl.addWidget(self.steps)
-        bl.addWidget(BoxGrip(self.steps, "sequence_steps", service.config, 260))
-        self.add_action = QPushButton("Add Action")
+        self.add_action = QPushButton("Action")
         self.add_action.setObjectName("primary")
         set_icon(self.add_action, "plus")
         self.add_action.clicked.connect(self._add_actions)
-        self.add_seq = QPushButton("Add Sequence")
+        self.add_action.setAccessibleName("Add Action")
+        self.add_action.setToolTip("Add actions from your keybinds")
+        self.add_seq = QPushButton("Sequence")
+        self.add_seq.setAccessibleName("Add Sequence")
         set_icon(self.add_seq, "layers")
         self.add_seq.setToolTip(ADD_SEQUENCE_TIP)
         self.add_seq.clicked.connect(self._add_sequences)
-        self.add_wait = QPushButton("Add Wait")
+        self.add_wait = QPushButton("Wait")
+        self.add_wait.setAccessibleName("Add Wait")
+        self.add_wait.setToolTip("Add a pause between steps")
         set_icon(self.add_wait, "clock")
         self.add_wait.clicked.connect(self._add_wait)
-        self.add_msg = QPushButton("Add Message")
+        self.add_msg = QPushButton("Message")
+        self.add_msg.setAccessibleName("Add Message")
         set_icon(self.add_msg, "message")
         self.add_msg.setToolTip("Show a line on the overlay, like “Reload missiles”.")
         self.add_msg.clicked.connect(self._add_message)
-        self.add_text = QPushButton("Add Text")
+        self.add_text = QPushButton("Text")
+        self.add_text.setAccessibleName("Add Text")
         set_icon(self.add_text, "scan")
         self.add_text.setToolTip("Click or wait for text on screen, or type some in.")
         from PySide6.QtWidgets import QMenu
@@ -442,7 +456,9 @@ class SequenceEditor(FitScroll):
         self.set_all.setCursor(Qt.CursorShape.PointingHandCursor)
         self.set_all.setToolTip("Change the hold and wait times of every step at once.")
         self.set_all.clicked.connect(self._set_all)
-        add_row = FlowLayout()  # wraps when the editor is narrow
+        adders = QWidget()
+        add_row = FlowLayout(adders)  # wraps when the editor is narrow
+        add_row.setContentsMargins(0, 0, 0, 0)
         for b in (
             self.add_action,
             self.add_seq,
@@ -450,44 +466,59 @@ class SequenceEditor(FitScroll):
             self.add_wait,
             self.add_msg,
             self.add_text,
-            self.set_all,
         ):
             add_row.addWidget(b)
-        bl.addLayout(add_row)
-        # The link sits on the same middle line as the buttons beside it.
-        self.set_all.setFixedHeight(self.add_wait.sizeHint().height())
-        self.total = label("", wrap=True)
-        bl.addWidget(self.total)
-        self.msg = label("", wrap=True)
-        self.msg.setVisible(False)
-        bl.addWidget(self.msg)
-
-        # selected step: what it does, and buttons that act on it. Also on right-click,
-        # with Delete, Ctrl+D and Alt+Up / Alt+Down as shortcuts in the list.
-        self.step_box = QWidget()
-        sl = QVBoxLayout(self.step_box)
-        sl.setContentsMargins(0, 8, 0, 0)
-        sl.setSpacing(metrics.GAP)
-        self.step_title = label("", "section", wrap=True)
-        sl.addWidget(self.step_title)
-        self.up_btn = QPushButton("Move Up")
+        tools = QHBoxLayout()
+        tools.setContentsMargins(0, 0, 0, 0)
+        tools.setSpacing(metrics.GAP)
+        tools.addWidget(adders, 1)
+        self.up_btn = QPushButton()
         set_icon(self.up_btn, "arrow-up")
         self.up_btn.setToolTip("Move this step up (Alt+Up)")
         self.up_btn.clicked.connect(lambda: self.move_step(-1))
-        self.down_btn = QPushButton("Move Down")
+        self.down_btn = QPushButton()
         set_icon(self.down_btn, "arrow-down")
         self.down_btn.setToolTip("Move this step down (Alt+Down)")
         self.down_btn.clicked.connect(lambda: self.move_step(1))
-        self.dup = QPushButton("Duplicate")
+        self.dup = QPushButton()
         set_icon(self.dup, "copy")
         self.dup.setToolTip("Add a copy right after it (Ctrl+D)")
         self.dup.clicked.connect(self._duplicate)
-        self.del_step = QPushButton("Remove")
+        self.del_step = QPushButton()
         self.del_step.setObjectName("danger")
         set_icon(self.del_step, "trash-red")
         self.del_step.setToolTip("Remove this step (Delete)")
         self.del_step.clicked.connect(self._remove_step)
-        sl.addLayout(row(self.up_btn, self.down_btn, self.dup, self.del_step))
+        for b, name in (
+            (self.up_btn, "Move Up"),
+            (self.down_btn, "Move Down"),
+            (self.dup, "Duplicate"),
+            (self.del_step, "Remove Step"),
+        ):
+            b.setAccessibleName(name)
+            tools.addWidget(b, 0, Qt.AlignmentFlag.AlignTop)
+        sl0.addLayout(tools)
+        sl0.addWidget(self.steps)
+        sl0.addWidget(BoxGrip(self.steps, "sequence_steps", service.config, 260))
+        foot = QHBoxLayout()
+        foot.setContentsMargins(0, 0, 0, 0)
+        foot.addWidget(self.set_all)
+        foot.addStretch(1)
+        sl0.addLayout(foot)
+        self.msg = label("", wrap=True)
+        self.msg.setVisible(False)
+        sl0.addWidget(self.msg)
+
+        # The picked step's settings, right under the list. Its buttons are in the
+        # toolbar above, and on right-click, with Delete, Ctrl+D and Alt+Up / Alt+Down
+        # as shortcuts in the list.
+        self.step_box = QFrame()
+        self.step_box.setObjectName("stepBox")
+        sl = QVBoxLayout(self.step_box)
+        sl.setContentsMargins(12, 10, 12, 12)
+        sl.setSpacing(metrics.GAP)
+        self.step_title = label("", "cardSection", wrap=True)
+        sl.addWidget(self.step_title)
         for keys, fn in (
             ("Alt+Up", lambda: self.move_step(-1)),
             ("Alt+Down", lambda: self.move_step(1)),
@@ -678,16 +709,17 @@ class SequenceEditor(FitScroll):
         step_on_row.addWidget(self.step_on)
         step_on_row.addStretch(1)
         sl.addLayout(step_on_row)
-        bl.addWidget(self.step_box)
+        sl0.addWidget(self.step_box)
 
         # reply
-        bl.addWidget(label("Reply", "section"))
+        box, rl = editor_card("Reply")
+        bl.addWidget(box)
         self.reply = ReplyPicker(
             main_voice=lambda: main_voice_name(service),
             player=lambda: getattr(service, "feedback", None),
         )
         self.reply.changed.connect(self._reply_changed)
-        bl.addWidget(self.reply)
+        rl.addWidget(self.reply)
 
         self._hold_default: int | None = None  # the hold that "not set by hand" means
         self.show_sequence(None)
@@ -830,6 +862,8 @@ class SequenceEditor(FitScroll):
         self.del_step.setEnabled(st is not None)
         self.dup.setEnabled(st is not None and len(self.seq.steps) < MAX_STEPS)
         if st is None:
+            self.up_btn.setEnabled(False)
+            self.down_btn.setEnabled(False)
             return
         i = self.steps.currentRow()
         self.up_btn.setEnabled(i > 0)

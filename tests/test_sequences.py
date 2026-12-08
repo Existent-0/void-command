@@ -615,7 +615,7 @@ def test_record_list_fills_in_while_recording(qapp, service):
     dlg.reject()
 
 
-def test_step_buttons_sit_with_the_selected_step(qapp, service):
+def test_step_buttons_sit_in_the_toolbar_above_the_steps(qapp, service):
     from dudecmd.ui.sequences_tab import SequenceEditor
 
     ed = SequenceEditor(service)
@@ -625,7 +625,10 @@ def test_step_buttons_sit_with_the_selected_step(qapp, service):
     ed.show_sequence(seq)
     ed.steps.setCurrentRow(0)
     assert not ed.up_btn.isEnabled() and ed.down_btn.isEnabled()
-    assert ed.step_box.isAncestorOf(ed.del_step) and ed.step_box.isAncestorOf(ed.up_btn)
+    # Beside the add buttons, not down with the step's settings; and the name lines up.
+    assert not ed.step_box.isAncestorOf(ed.up_btn)
+    assert ed.up_btn.parentWidget() is ed.add_action.parentWidget().parentWidget()
+    assert ed.up_btn.accessibleName() == "Move Up" and not ed.up_btn.text()
     assert ed.set_all.isEnabled()
 
 

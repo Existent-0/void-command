@@ -54,6 +54,7 @@ from dudecmd.ui.widgets.common import (
     PALETTE,
     FitScroll,
     FlowLayout,
+    editor_card,
     empty_hint,
     join_segments,
     label,
@@ -284,20 +285,32 @@ class CommandEditor(FitScroll):
         from dudecmd.ui.widgets.phrase_chips import ChipList, add_field
         from dudecmd.ui.widgets.settings_rows import Switch
 
-        # The action: its name, then one line with its status and where it is.
+        # The action: its name and on switch, then one line with its status and where it is.
         self.title = label("", "editorTitle", wrap=True)
+        self.enabled_box = Switch("")
+        self.enabled_box.setAccessibleName("Voice command on")
+        self.enabled_box.setToolTip("Off: the command is kept, but saying it does nothing.")
+        self.enabled_box.toggled.connect(self._enabled_changed)
+        self.head = QWidget()
+        hl = QHBoxLayout(self.head)
+        hl.setContentsMargins(0, 0, 0, 0)
+        hl.setSpacing(metrics.GAP)
+        hl.addWidget(self.title, 1)
+        hl.addWidget(self.enabled_box, 0, Qt.AlignmentFlag.AlignTop)
+        self.enabled_row = self.enabled_box
         self.status = label("", wrap=True)
         self.path = label("", "muted", wrap=True)  # only for an action that's gone
         self.empty = label(
             "Pick an action on the left to give it voice commands.", "muted", wrap=True
         )
-        for w in (self.empty, self.title, self.status, self.path):
+        for w in (self.empty, self.head, self.status, self.path):
             self.lay.addWidget(w)
         self.notice = label(TOGGLE_NOTICE, "notice", wrap=True)
         self.lay.addWidget(self.notice)
 
         # Commands: the phrases as chips, then a box to add one.
-        self.lay.addWidget(label("Commands", "section"))
+        box, cl = editor_card("Commands", label("Say any of these", "muted"))
+        self.lay.addWidget(box)
         self.phrases = ChipList()
         empty_hint(self.phrases, "No commands yet. Type one below, or pick a suggestion.")
         self.phrases.itemChanged.connect(self._edited)
@@ -310,40 +323,37 @@ class CommandEditor(FitScroll):
             self._set_phrase_mode,
         )
         self.phrases.chips()
-        self.lay.addWidget(self.phrases)
+        cl.addWidget(self.phrases)
         self.new_phrase = add_field()
         self.new_phrase.returnPressed.connect(self._add_typed)
-        self.lay.addWidget(self.new_phrase, 0, Qt.AlignmentFlag.AlignLeft)
-        self.hint = label(
-            "Say any of these to execute this keybind. Right-click one to change how closely it "
-            "has to match.",
-            "rowHint",
-            wrap=True,
-        )
-        self.lay.addWidget(self.hint)
-        self.feedback = _Quiet()
-        self.lay.addWidget(self.feedback)
-
+        cl.addWidget(self.new_phrase, 0, Qt.AlignmentFlag.AlignLeft)
         # Shown only while there's a suggestion left to add.
         self.sugg_box = QWidget()
         sb = QVBoxLayout(self.sugg_box)
-        sb.setContentsMargins(0, 4, 0, 0)
+        sb.setContentsMargins(0, 0, 0, 0)
         sb.setSpacing(6)
-        sb.addWidget(label("Suggestions", "muted"))
         self.sugg_row = FlowLayout()  # wraps, so long suggestions don't widen the editor
         sb.addLayout(self.sugg_row)
-        self.lay.addWidget(self.sugg_box)
+        cl.addWidget(self.sugg_box)
+        self.hint = label(
+            "Right-click a command to set how closely it matches.", "rowHint", wrap=True
+        )
+        cl.addWidget(self.hint)
+        self.feedback = _Quiet()
+        cl.addWidget(self.feedback)
 
         # Press: the binds, which one voice uses, and how it's pressed.
-        self.lay.addWidget(label("Press", "section"))
+        box, pl = editor_card("Press")
+        self.press_card = box
+        self.lay.addWidget(box)
         self.binds = KeycapLabel()  # the action's binds, as keycaps
-        self.lay.addWidget(self.binds)
+        pl.addWidget(self.binds)
         self.bind_pick = QComboBox()
         self.bind_pick.currentIndexChanged.connect(self._bind_changed)
         self.bind_row = _kv("Key to press", self.bind_pick, stretch=True)
-        self.lay.addWidget(self.bind_row)
+        pl.addWidget(self.bind_row)
         self.press_info = label("", "muted", wrap=True)
-        self.lay.addWidget(self.press_info)
+        pl.addWidget(self.press_info)
         self.hold = QSpinBox()
         self.hold.setRange(0, 30000)
         self.hold.setSingleStep(50)
@@ -355,7 +365,7 @@ class CommandEditor(FitScroll):
         self.hold.valueChanged.connect(self._hold_changed)
         self.hold.setFixedWidth(EDITOR_NUMBER_W)
         self.hold_row = _kv("Hold for", self.hold)
-        self.lay.addWidget(self.hold_row)
+        pl.addWidget(self.hold_row)
         self.sticky = Switch("Keep holding until I say “release”")
         self.sticky.setToolTip(
             "The key stays down after the command, until you say “release” or “let go”, "
@@ -363,25 +373,18 @@ class CommandEditor(FitScroll):
         )
         self.sticky.toggled.connect(self._sticky_changed)
         self.sticky_row = _kv("Keep holding until I say “release”", self.sticky, first=False)
-        self.lay.addWidget(self.sticky_row)
+        pl.addWidget(self.sticky_row)
 
         # Reply: what the voice says back.
-        self.lay.addWidget(label("Reply", "section"))
+        box, rl = editor_card("Reply")
+        self.lay.addWidget(box)
         self.reply = ReplyPicker(
             main_voice=lambda: main_voice_name(service),
             player=lambda: getattr(service, "feedback", None),
         )
         self.reply.changed.connect(self._reply_changed)
         self.reply_row = self.reply
-        self.lay.addWidget(self.reply)
-
-        # Options
-        self.lay.addWidget(label("Options", "section"))
-        self.enabled_box = Switch("Voice command on")
-        self.enabled_box.toggled.connect(self._enabled_changed)
-        self.enabled_row = _kv("On", self.enabled_box)
-        self.enabled_row.setToolTip("Off: the command is kept, but saying it does nothing.")
-        self.lay.addWidget(self.enabled_row)
+        rl.addWidget(self.reply)
 
         # Footer: try it, or remove it.
         self.try_result = _Quiet()
@@ -389,7 +392,7 @@ class CommandEditor(FitScroll):
         self.footer = QFrame()
         self.footer.setObjectName("editorFoot")
         fl = QHBoxLayout(self.footer)
-        fl.setContentsMargins(0, 16, 0, 0)
+        fl.setContentsMargins(0, 4, 0, 0)
         fl.setSpacing(metrics.GAP)
         self.try_btn = QPushButton("Hold to Test")
         set_icon(self.try_btn, "mic")
@@ -406,7 +409,6 @@ class CommandEditor(FitScroll):
         fl.addWidget(self.try_btn)
         fl.addStretch(1)
         fl.addWidget(self.remove_cmd)
-        self.lay.addSpacing(8)
         self.lay.addWidget(self.footer)
         self.lay.addStretch(1)
         self._loading = False

@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QLayout,
     QScrollArea,
     QStyle,
+    QVBoxLayout,
     QWidget,
 )
 
@@ -230,6 +231,30 @@ def note(name: str | None = "muted", wrap: bool = True) -> NoteLabel:
     w.setWordWrap(wrap)
     w.setVisible(False)
     return w
+
+
+def editor_card(title: str, aside: QWidget | None = None) -> tuple[QFrame, QVBoxLayout]:
+    """One part of an editor (Commands, Press, Reply) in its own box: a heading, an
+    optional small note or control on the right, then whatever goes in the returned
+    layout."""
+    box = QFrame()
+    box.setObjectName("editorCard")
+    lay = QVBoxLayout(box)
+    lay.setContentsMargins(14, 10, 14, 12)
+    lay.setSpacing(8)
+    head = QHBoxLayout()
+    head.setContentsMargins(0, 0, 0, 0)
+    head.setSpacing(8)
+    head.addWidget(label(title, "cardSection"))
+    if aside is None:
+        head.addStretch(1)
+    else:
+        if isinstance(aside, QLabel):
+            aside.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        head.addWidget(aside, 1)
+    lay.addLayout(head)
+    box.head = head  # for anything else that belongs beside the heading
+    return box, lay
 
 
 def hline() -> QFrame:

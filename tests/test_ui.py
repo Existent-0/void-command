@@ -1579,6 +1579,11 @@ def test_nothing_redraws_while_the_window_sits_idle(service, qapp):
     finally:
         qapp.removeEventFilter(counter)
     assert Count.n == 0
-    flat = [v for v in w.page.findChildren(QAbstractItemView) if v.property("flat")]
+    # (Not the phrase chips inside an editor box: they sit on the box, and never scroll.)
+    flat = [
+        v
+        for v in w.page.findChildren(QAbstractItemView)
+        if v.property("flat") and v.objectName() != "phraseChips"
+    ]
     assert flat and all(v.viewport().property("solid_ground") for v in flat)
     w.close()

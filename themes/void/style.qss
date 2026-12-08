@@ -25,6 +25,10 @@ QScrollArea#editorScroll {
 QScrollArea#editorScroll > QWidget#qt_scrollarea_viewport > QWidget { background: {surface}; }
 
 QFrame#card { background: {surface}; border: 1px solid {hairline}; border-radius: 10px; }
+QFrame#editorCard { background: {surface}; border: 1px solid {hairline}; border-radius: 10px; }
+QFrame#editorCard QListWidget#phraseChips { background: transparent; border: none; }
+QFrame#stepBox { background: {raised}; border: 1px solid {hairline}; border-radius: 8px; }
+QLabel#cardSection { font-family: "{title_font}"; font-size: 11pt; color: {accent_light}; font-weight: 600; }
 
 /* Settings: a heading over a soft box of rows, hairlines between them. */
 QLabel#groupTitle { color: {accent_light}; font-size: 9pt; font-weight: 600; padding-left: 2px; }

@@ -216,8 +216,15 @@ class MainWindow(QMainWindow):
 
             from dudecmd.ui.widgets.common import solid_ground
 
+            def in_card(w) -> bool:  # an editor's box has its own color: leave those
+                while w is not None:
+                    if w.objectName() == "editorCard":
+                        return True
+                    w = w.parentWidget()
+                return False
+
             for view in page.findChildren(QAbstractItemView):
-                if view.property("flat"):
+                if view.property("flat") and not in_card(view):
                     solid_ground(view)
         from dudecmd.ui.widgets.chrome import PageSwap
 

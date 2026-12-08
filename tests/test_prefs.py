@@ -300,3 +300,21 @@ def test_open_mic_history_can_last_this_session_or_always(qapp, tmp_path, monkey
     cfg["push_to_talk"]["open_mic_history"] = True
     cfg["push_to_talk"]["open_mic_history_keep"] = "always"
     assert VoiceService(cfg).config["push_to_talk"]["open_mic_history"] is True
+
+
+def test_new_settings_survive_a_later_save_from_an_old_reference(tmp_path, monkeypatch):
+    """Something holding the config from startup (a box's saved height) saving later
+    mustn't undo settings applied since, like turning on Optical Character Recognition."""
+    import copy
+
+    from dudecmd.service import VoiceService
+    from dudecmd.store.config import load_config, save_config
+
+    monkeypatch.setenv("DUDECMD_HOME", str(tmp_path))
+    svc = VoiceService(load_config())
+    held = svc.config
+    new = copy.deepcopy(svc.config)
+    new["screen"]["enabled"] = True
+    svc.apply_config(new)
+    save_config(held)  # the old reference saves, as a box grip would
+    assert load_config()["screen"]["enabled"] is True

@@ -638,7 +638,12 @@ class VoiceService:
     # -- settings --
     def apply_config(self, new: dict) -> None:
         """Save new settings and restart only the parts that changed."""
-        old, self.config = self.config, copy.deepcopy(new)
+        # Changed in place: parts that kept a reference to the config (a box's saved
+        # height, say) would otherwise save their stale copy later, undoing these settings.
+        old = copy.deepcopy(self.config)
+        fresh = copy.deepcopy(new)
+        self.config.clear()
+        self.config.update(fresh)
         save_config(self.config)
         if self.pipeline is None:
             return

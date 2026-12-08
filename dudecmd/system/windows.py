@@ -271,9 +271,13 @@ def screen_capture_available() -> bool:
     return True
 
 
-def grab_game_window(hide: tuple[int, ...] = ()):
-    """(picture, (x, y)) of the game window's inside, if the game is the active window.
-    The windows in `hide` (the overlays) are painted over, so they're never read."""
+def grab_game_window(hide: tuple[int, ...] = (), area=None):
+    """(picture, (x, y), (width, height)) of the game window's inside, if the game is the
+    active window: where the picture starts on screen, and the whole window's size.
+
+    `area` is (left, top, width, height) as fractions of the window, to grab just part of
+    it (less to copy, less to read). The windows in `hide` (the overlays) are painted
+    over, so they're never read."""
     from dudecmd.system import windows_capture as wc
 
     if not game_focused():
@@ -281,7 +285,14 @@ def grab_game_window(hide: tuple[int, ...] = ()):
     rect = wc.client_rect(wc.foreground_window())
     if rect is None:
         return None
-    x, y, w, h = rect
+    x, y, full_w, full_h = rect
+    w, h = full_w, full_h
+    if area is not None:
+        fx, fy, fw, fh = area
+        x0, y0 = round(fx * full_w), round(fy * full_h)
+        x1, y1 = round((fx + fw) * full_w), round((fy + fh) * full_h)
+        x0, y0 = max(0, min(full_w - 1, x0)), max(0, min(full_h - 1, y0))
+        x, y, w, h = x + x0, y + y0, max(1, min(full_w, x1) - x0), max(1, min(full_h, y1) - y0)
     image = wc.grab(x, y, w, h)
     if image is None:
         return None
@@ -294,7 +305,7 @@ def grab_game_window(hide: tuple[int, ...] = ()):
         x1, y1 = min(w, rx - x + rw), min(h, ry - y + rh)
         if x1 > x0 and y1 > y0:
             image[y0:y1, x0:x1] = 0
-    return image, (x, y)
+    return image, (x, y), (full_w, full_h)
 
 
 def input_hooks(callback):

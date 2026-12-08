@@ -278,7 +278,7 @@ def screen_capture_available() -> bool:
     return False  # not yet: X11 could, Wayland doesn't let apps see other windows
 
 
-def grab_game_window(hide: tuple[int, ...] = ()):
+def grab_game_window(hide: tuple[int, ...] = (), area=None):
     return None
 
 

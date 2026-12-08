@@ -211,7 +211,7 @@ def test_the_reader_reads_nothing_unless_the_game_is_in_front(monkeypatch):
     fake = FakeEngine([(10, 10, 60, 20)], [("6,340", 0.95)])
     r = ScreenReader(got.append, hide=lambda: (7, 8), engine=fake)
 
-    def grab(hide=()):
+    def grab(hide=(), area=None):
         hidden.append(hide)
         return None  # the game isn't the active window
 
@@ -226,7 +226,9 @@ def test_the_reader_finds_scan_values_and_skips_sentences(monkeypatch):
     from dudecmd.ocr.engine import NUMBERS
 
     picture = np.zeros((100, 400, 3), np.uint8)
-    monkeypatch.setattr(system, "grab_game_window", lambda hide=(): (picture, (0, 0)))
+    monkeypatch.setattr(
+        system, "grab_game_window", lambda hide=(), area=None: (picture, (0, 0), (400, 200))
+    )
     got = []
     boxes = [(10, 10, 60, 20), (10, 40, 380, 20)]  # a value, and a long line of text
     fake = FakeEngine(boxes, [("6,340", 0.95), ("4,300", 0.95)])
@@ -250,7 +252,9 @@ def test_the_reader_passes_one_scan_the_biggest_number_on_screen(monkeypatch):
     from dudecmd.ocr import reader
 
     picture = np.zeros((200, 400, 3), np.uint8)
-    monkeypatch.setattr(system, "grab_game_window", lambda hide=(): (picture, (0, 0)))
+    monkeypatch.setattr(
+        system, "grab_game_window", lambda hide=(), area=None: (picture, (0, 0), (400, 200))
+    )
     got = []
     boxes = [(10, 10, 60, 14), (10, 40, 90, 32), (10, 90, 60, 14)]  # the middle one is big
     texts = [("4,300", 0.99), ("12,000", 0.9), ("123", 0.99)]
@@ -258,6 +262,58 @@ def test_the_reader_passes_one_scan_the_biggest_number_on_screen(monkeypatch):
     r.read_once()
     assert [s.value for s in got] == [12000]
     assert [m.text for m in got[0].matches][0] == "ROC Mineable × 3"
+
+
+def test_yellow_text_wins_over_bigger_white_text(monkeypatch):
+    from dudecmd import system
+    from dudecmd.ocr import reader
+
+    picture = np.zeros((200, 400, 3), np.uint8)
+    picture[10:24, 10:70] = (240, 200, 40)  # yellow letters (RGB)
+    picture[40:72, 10:100] = (235, 235, 235)  # bigger, but white
+    monkeypatch.setattr(
+        system, "grab_game_window", lambda hide=(), area=None: (picture, (0, 0), (400, 200))
+    )
+    got = []
+    boxes = [(10, 10, 60, 14), (10, 40, 90, 32)]
+    r = reader.ScreenReader(got.append, engine=FakeEngine(boxes, [("6,340", 0.9), ("4,300", 0.99)]))
+    r.read_once()
+    assert [s.value for s in got] == [6340]
+
+
+def test_the_reader_searches_the_top_middle_then_locks_on(monkeypatch):
+    from dudecmd import system
+    from dudecmd.ocr import reader
+
+    areas = []
+    picture = np.zeros((300, 600, 3), np.uint8)
+
+    def grab(hide=(), area=None):
+        areas.append(area)
+        return picture, (0, 0), (3440, 1440)
+
+    monkeypatch.setattr(system, "grab_game_window", grab)
+    fake = FakeEngine([(500, 300, 80, 24)], [("6,340", 0.95)])
+    r = reader.ScreenReader(lambda s: None, engine=fake)
+    r.read_once()
+    assert areas[0] == reader.SEARCH_AREA  # the middle of the top half first
+    left, top, w, h = r.lock
+    # A small box around the value, which sat 500 px in from where the search area starts.
+    assert left < (0.30 * 3440 + 500) / 3440 < left + w and w < 0.2 and h < 0.15
+    first = r.lock
+    r.read_once()
+    assert areas[1] == first and r._wait == reader.LOCKED_EVERY_S
+    fake.texts = [("", 0.0)]  # the scan's gone: search the whole area, then back to the lock
+    r.read_once()
+    r.read_once()
+    assert areas[3] == reader.SEARCH_AREA
+    r.read_once()
+    assert areas[4] == r.lock
+    r._seen = 0.0  # nothing for a long while: let go
+    r.read_once()
+    assert r.lock is None
+    r.read_once()
+    assert areas[-1] == reader.SEARCH_AREA
 
 
 def test_the_reader_says_so_when_its_models_are_missing(monkeypatch):

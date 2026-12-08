@@ -69,7 +69,15 @@ Mineable and FPS Mineable.
   Scan Results lists each, with "or" between them, and grows to fit them all. Only 10
   values do this, all ROC Mineable, FPS Mineable, and Salvage multiples.
 - The game shows one scan at a time, so the reader passes one value a pass. If more than
-  one number on screen is a real scan value, the tallest text wins.
+  one number is a real scan value, yellow text wins (the game's scan readout is yellow),
+  then the tallest.
+- It only looks where the game shows scans: the middle third across, the top half down
+  (`SEARCH_AREA`). Once it finds a value it locks on to a small box around it and reads
+  that four times a second. A locked pass that finds nothing makes the next pass search
+  the whole area again, and after 30 seconds with no scan it lets go of the lock. On a
+  3440×1440 window, a search pass takes about 390 ms (once a second) and a locked pass
+  about 22 ms (four times a second). Both read the game at full size, where reading the
+  whole screen meant shrinking it to fit first.
 - Only 139 values below 30,000 are real scans, so a misread digit almost never lands on
   one. The reader ignores anything that isn't in the table.
 

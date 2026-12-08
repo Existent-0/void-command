@@ -61,6 +61,7 @@ focus_check_available = _impl.focus_check_available
 make_sender = _impl.make_sender  # (only_when_game_focused) -> (sender, guard, timer)
 input_hooks = _impl.input_hooks  # (callback(HookEvent)) -> object with start()/stop()
 cursor_position = _impl.cursor_position  # () -> (x, y) screen pixels, or None
+char_key = _impl.char_key  # (character) -> (key token, with Shift), or None
 
 # -- pictures of the game window (screen reading) --
 screen_capture_available = _impl.screen_capture_available

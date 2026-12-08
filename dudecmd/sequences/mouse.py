@@ -21,6 +21,7 @@ from dudecmd.store.commands import (
     CLICK_STEP,
     CLICK_TEXT_STEP,
     SLIDE_STEP,
+    TYPE_STEP,
     WAIT_TEXT_STEP,
     SequenceStep,
 )
@@ -66,6 +67,8 @@ def describe(step: SequenceStep) -> str:
         return f"Click Text “{step.text}”" if step.text else "Click Text"
     if step.type == WAIT_TEXT_STEP:
         return f"Wait for Text “{step.text}”" if step.text else "Wait for Text"
+    if step.type == TYPE_STEP:
+        return f"Type Text “{step.text}”" if step.text else "Type Text"
     if step.type == CLICK_STEP:
         return f"Click At {step.x}, {step.y}"
     dx, dy = distance(step)

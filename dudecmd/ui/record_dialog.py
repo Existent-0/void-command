@@ -7,11 +7,18 @@ pick which one you meant. Timings can be fine-tuned in the editor afterwards.
 Left clicks and drags are kept at the spot you made them (Click At and Slide steps), and a
 key held while other things happen becomes a Hold Down step and a Let Go step. Any key can
 be a Generic Key instead: pressed as it is, whatever it's bound to.
+
+With Optical Character Recognition on, each left click in the game takes a picture of the
+game window as the button goes down. After Stop, the text under each click is read, and a
+click on a button's text becomes a Click Text step for it. Keys typed right after a click
+become one Type Text step.
 """
 
 from __future__ import annotations
 
+import threading
 import time
+from concurrent.futures import Future, ThreadPoolExecutor
 
 from PySide6.QtCore import QObject, QSize, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
@@ -30,7 +37,15 @@ from dudecmd import system
 from dudecmd.sequences import recorder
 from dudecmd.sequences.mouse import describe
 from dudecmd.service import VoiceService
-from dudecmd.store.commands import CLICK_STEP, HOLD_DOWN, LET_GO, MIN_MOUSE_GAP_MS
+from dudecmd.store.commands import (
+    CLICK_STEP,
+    HOLD_DOWN,
+    LET_GO,
+    MAX_TEXT_LEN,
+    MIN_MOUSE_GAP_MS,
+    TYPE_STEP,
+    SequenceStep,
+)
 from dudecmd.system.events import HookEvent, SystemProblem
 from dudecmd.ui.timings import SetAllDialog, pause_box
 from dudecmd.ui.widgets.common import PALETTE, keep_scroll, label, row
@@ -45,6 +60,15 @@ SPOTS_TIP = (
     "Left clicks become Click At steps and drags become Slide steps, at the spot on screen "
     "where you made them. Off: a left click records as the game action on your left mouse "
     "button, like firing."
+)
+CLICK_TEXT_TIP = (
+    "Click on a button's text and it becomes a Click Text step, which finds the button by "
+    "its text even if it moves. Clicks anywhere else stay Click At steps."
+)
+OCR_NEEDED = "Needs Optical Character Recognition, which you can turn on in Settings."
+TYPING_TIP = (
+    "Click a text box and type, and what you typed becomes one step. Enter or any other "
+    "key that isn't a character ends it."
 )
 LINUX_MOUSE_NOTE = (
     "⚠ On Linux, clicks and drags only keep their spot on an X11 desktop, and this hasn't "
@@ -65,6 +89,7 @@ class _Bridge(QObject):
     """Hands events from the input thread to the window."""
 
     event = Signal(object)
+    read = Signal(object)  # {click time: text under it}, once the clicks are read
 
 
 def _seconds(ms: int) -> str:
@@ -81,6 +106,11 @@ class RecordDialog(QDialog):
         self.recorded: list[recorder.Recorded] = []
         self.hooks = None
         self._started = 0.0
+        self._pool: ThreadPoolExecutor | None = None  # grabs the game window on clicks
+        self._shots: dict[float, tuple[Future, int, int]] = {}  # click time: picture, x, y
+        self._texts: dict[float, str] = {}  # click time: the text clicked on
+        self._reading = False
+        self._found_last: list[recorder.Press] = []
         self.setWindowTitle("Record Steps")
         self.resize(760, 520)
         lay = QVBoxLayout(self)
@@ -90,6 +120,19 @@ class RecordDialog(QDialog):
         self.spots.setChecked(bool(service.config["behavior"].get("record_mouse_spots", True)))
         self.spots.toggled.connect(self._spots_toggled)
         lay.addWidget(self.spots)
+        behavior = service.config["behavior"]
+        self.click_text = QCheckBox("Record clicks on text as Click Text steps")
+        ocr = service.ocr_on()
+        self.click_text.setChecked(ocr and bool(behavior.get("record_click_text", True)))
+        self.click_text.setEnabled(ocr)
+        self.click_text.setToolTip(CLICK_TEXT_TIP if ocr else OCR_NEEDED)
+        self.click_text.toggled.connect(lambda on: self._option("record_click_text", on))
+        lay.addWidget(self.click_text)
+        self.typing = QCheckBox("Record typing after a click as one Type Text step")
+        self.typing.setChecked(bool(behavior.get("record_typing", True)))
+        self.typing.setToolTip(TYPING_TIP)
+        self.typing.toggled.connect(lambda on: self._option("record_typing", on))
+        lay.addWidget(self.typing)
         if not system.IS_WINDOWS:
             lay.addWidget(label(LINUX_MOUSE_NOTE, "warnText", wrap=True))
         self.toggle = QPushButton("Record")
@@ -157,6 +200,7 @@ class RecordDialog(QDialog):
         lay.addLayout(row(self.delete_btn, self.set_all, self.buttons, stretch_end=False))
         self._bridge = _Bridge()
         self._bridge.event.connect(self._on_event)
+        self._bridge.read.connect(self._clicks_read)
         self._clock = QTimer(self)
         self._clock.setInterval(250)
         self._clock.timeout.connect(self._tick)
@@ -169,6 +213,14 @@ class RecordDialog(QDialog):
         if self.hooks is None and self.events:  # already recorded: show it the new way
             self.show_presses(self._found(max(e.t for e in self.events))[0])
 
+    def _option(self, key: str, on: bool) -> None:
+        from dudecmd.store.config import save_config
+
+        self.service.config["behavior"][key] = on
+        save_config(self.service.config)
+        if self.hooks is None and self.events and not self._reading:
+            self.show_presses(self._found_last)
+
     def _found(self, end: float) -> tuple[list[recorder.Press], int]:
         """The presses to keep, and how many were left out (made outside the game)."""
         events, dropped = recorder.in_game_only(self.events, self.where)
@@ -178,20 +230,31 @@ class RecordDialog(QDialog):
         return found, dropped
 
     def _build(self, found):
-        return recorder.build(
+        rows = recorder.build(
             found, self.service.index.actions, self._rank, mouse_spots=self.spots.isChecked()
         )
+        if self.typing.isChecked():
+            rows = recorder.merge_typing(rows, _typed_chars())
+        for r in rows:
+            if r.kind == CLICK_STEP:
+                r.text = self._texts.get(r.press.down_t, "")
+                r.as_text = bool(r.text) and self.click_text.isChecked()
+        return rows
 
     @staticmethod
     def _key_text(r: recorder.Recorded) -> str:
         if r.is_mouse:
             return "Left Click" if r.kind == CLICK_STEP else "Left Drag"
+        if r.kind == TYPE_STEP:
+            return "Typing"
         return r.press.name
 
     @staticmethod
     def _action_text(r: recorder.Recorded) -> str:
         if r.is_mouse:
             return describe(r.mouse_step())
+        if r.kind == TYPE_STEP:
+            return describe(SequenceStep(TYPE_STEP, text=r.text))
         if r.is_generic:
             return f"Let go of {r.press.name}" if r.kind == LET_GO else GENERIC_TEXT
         if r.kind == LET_GO and r.partner is not None and r.partner.choices:
@@ -222,6 +285,19 @@ class RecordDialog(QDialog):
         combo.setAccessibleName(f"What {r.press.name} does")
         combo.currentIndexChanged.connect(lambda _i, r=r, c=combo: self._picked(r, c))
         return combo
+
+    def _click_pick(self, r: recorder.Recorded) -> QComboBox:
+        """A click on text: Click Text for it, or Click At the spot."""
+        box = QComboBox()
+        box.setAccessibleName("What the click does")
+        box.addItem(describe(SequenceStep("click_text", text=r.text)), True)
+        x, y = r.press.pos_down
+        box.addItem(describe(SequenceStep(CLICK_STEP, x=x, y=y)), False)
+        box.setCurrentIndex(0 if r.as_text else 1)
+        box.currentIndexChanged.connect(
+            lambda _i, b=box, r=r: setattr(r, "as_text", bool(b.currentData()))
+        )
+        return box
 
     def _hold_pick(self, r: recorder.Recorded, row: int) -> QComboBox:
         """Tap or Hold, in a box like the rest of the row. A key held while you did other
@@ -304,6 +380,10 @@ class RecordDialog(QDialog):
         self.delete_btn.setEnabled(False)
         self.delete_btn.setText("Delete Steps")
         self.recorded = []
+        self._shots.clear()
+        self._texts.clear()
+        if self.click_text.isChecked() and self._pool is None:
+            self._pool = ThreadPoolExecutor(1, thread_name_prefix="record-grab")
         try:
             self.hooks = system.input_hooks(self._bridge.event.emit)
             self.hooks.start()
@@ -337,11 +417,73 @@ class RecordDialog(QDialog):
         if dropped:
             n = f"{dropped} press{'es' if dropped != 1 else ''}"
             self.status.setText(f"Left out {n} made outside Star Citizen.")
+        self._read_clicks(found)
+
+    def _read_clicks(self, found: list[recorder.Press]) -> None:
+        """Read the text under each left click kept, away from the window: a look at the
+        whole game window takes about half a second."""
+        times = {p.down_t for p in found if p.token == "mouse1"}
+        shots = {t: s for t, s in self._shots.items() if t in times}
+        if not shots or not self.click_text.isChecked():
+            return
+        engine = self.service.ocr_engine
+        self._reading = True
+        self.toggle.setEnabled(False)
+        self.add_btn.setEnabled(False)
+        n = len(shots)
+        self.status.setText(f"Reading the text under {n} click{'s' if n != 1 else ''}…")
+
+        def work() -> None:
+            from dudecmd.ocr.find import text_at
+
+            texts: dict[float, str] = {}
+            try:
+                ocr = engine()
+                for t, (future, x, y) in shots.items():
+                    grabbed = future.result() if ocr is not None else None
+                    if grabbed is None:
+                        continue
+                    image, (ox, oy), _size = grabbed
+                    text = text_at(ocr.read(image), x - ox, y - oy, MAX_TEXT_LEN)
+                    if text:
+                        texts[t] = text
+            except Exception:  # noqa: BLE001 - reading is a bonus; the clicks still record
+                import logging
+
+                logging.getLogger(__name__).exception("reading recorded clicks failed")
+            self._bridge.read.emit(texts)
+
+        threading.Thread(target=work, name="record-read", daemon=True).start()
+
+    def _clicks_read(self, texts: dict[float, str]) -> None:
+        self._reading = False
+        self.toggle.setEnabled(True)
+        if self.hooks is not None:  # recording again already
+            return
+        self._texts = texts
+        status = self.status.text()
+        self.show_presses(self._found_last)
+        if not status.startswith("Reading"):
+            self.status.setText(status)
 
     def _on_event(self, e: HookEvent) -> None:
         if self.hooks is not None:
             self.events.append(e)
-            self.where.append(self._where() if e.down else None)
+            where = self._where() if e.down else None
+            self.where.append(where)
+            if (
+                self._pool is not None
+                and self.click_text.isChecked()
+                and e.kind == "mouse"
+                and e.button == 1
+                and e.down
+                and where == recorder.IN_GAME
+                and e.x is not None
+                and not (e.ours or e.injected)
+            ):
+                hide = tuple(self.service.overlay_windows)
+                shot = self._pool.submit(system.grab_game_window, hide)
+                self._shots[e.t] = (shot, e.x, e.y)
             self._tick()
 
     @staticmethod
@@ -377,7 +519,7 @@ class RecordDialog(QDialog):
                 hold = "Hold Down"
             elif r.kind == LET_GO:
                 hold = "Let Go"
-            elif r.is_mouse:
+            elif r.is_mouse or r.kind == TYPE_STEP:
                 hold = ""
             else:
                 hold = (
@@ -406,6 +548,7 @@ class RecordDialog(QDialog):
         return (not has_command, bind.source != "user", action.label)
 
     def show_presses(self, found: list[recorder.Press]) -> None:
+        self._found_last = found
         self.recorded = self._build(found)
         self._fill_review({})
 
@@ -428,7 +571,7 @@ class RecordDialog(QDialog):
                     pause.setMinimum(MIN_MOUSE_GAP_MS)
                 pause.valueChanged.connect(lambda v, r=r: setattr(r, "delay_after_ms", v))
                 self.list.setItemWidget(it, 2, pause)
-            if r.is_mouse or r.kind == LET_GO:
+            if r.is_mouse or r.kind in (LET_GO, TYPE_STEP):
                 let_go = None
                 if r.kind == LET_GO:  # the same kind of box as every other row, fixed
                     let_go = QComboBox()
@@ -441,6 +584,9 @@ class RecordDialog(QDialog):
                     does = QComboBox()
                     does.addItem(self._action_text(r))
                     does.setEnabled(False)
+                    self.list.setItemWidget(it, 3, does)
+                elif r.kind == CLICK_STEP and r.text:  # on text: by its text, or the spot
+                    does = self._click_pick(r)
                     self.list.setItemWidget(it, 3, does)
                 else:
                     it.setText(3, self._action_text(r) if r.usable else "Left out with its key")
@@ -572,7 +718,20 @@ class RecordDialog(QDialog):
 
     def done(self, result: int) -> None:
         self.stop()  # never leave the listener running
+        if self._pool is not None:
+            self._pool.shutdown(wait=False, cancel_futures=True)
+            self._pool = None
         super().done(result)
+
+
+def _typed_chars() -> dict[tuple[str, bool], str]:
+    global _CHARS
+    if _CHARS is None:
+        _CHARS = recorder.typed_chars(system.char_key)
+    return _CHARS
+
+
+_CHARS: dict[tuple[str, bool], str] | None = None
 
 
 def _color(hex_: str):

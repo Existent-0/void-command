@@ -264,6 +264,18 @@ def cursor_position() -> tuple[int, int] | None:
     return ws.cursor_position()
 
 
+def char_key(ch: str) -> tuple[str, bool] | None:
+    from dudecmd.input.keymap import us_char_key
+    from dudecmd.system import windows_input as ws
+
+    if ch == " ":
+        return "space", False
+    try:
+        return ws.char_key(ch)
+    except OSError:
+        return us_char_key(ch)
+
+
 # -- pictures of the game, for screen reading ---------------------------------------------
 
 

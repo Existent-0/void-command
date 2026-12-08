@@ -76,3 +76,30 @@ class TextFinder:
             return None
         cx, cy = line.center
         return ox + cx, oy + cy
+
+
+HIT_PAD_PX = 6  # a click this close outside a line's box still counts as on it
+
+
+def text_at(lines, x: int, y: int, max_len: int = 60) -> str | None:
+    """The line of text at (x, y) in the picture, for recording a click as Click Text.
+
+    None if the click wasn't on text, or the text wouldn't make a good step: too short,
+    too long, or another line on screen reads like it (Click Text could pick that one)."""
+    hits = []
+    for line in lines:
+        bx, by, bw, bh = line.box
+        if (
+            bx - HIT_PAD_PX <= x <= bx + bw + HIT_PAD_PX
+            and by - HIT_PAD_PX <= y <= by + bh + HIT_PAD_PX
+        ):
+            hits.append(line)
+    if not hits:
+        return None
+    hit = min(hits, key=lambda ln: ln.box[2] * ln.box[3])  # the smallest: the button, not a panel
+    text = " ".join(hit.text.split())
+    if len(_plain(text)) < 2 or len(text) > max_len:
+        return None
+    if sum(match_score(text, ln.text) >= CLOSE_ENOUGH for ln in lines) != 1:
+        return None
+    return text

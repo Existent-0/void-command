@@ -10,6 +10,11 @@ Two more kinds of step come out of a recording:
   a "hold down" step where it went down and a "let go" step where it came up.
 * With mouse spots on, a left click becomes a Click At step where it was clicked, and a
   left-button drag becomes a Slide from where it went down to where it came up.
+* A left click on a line of text can become a Click Text step for that text instead (the
+  dialog reads the game window as it's clicked; see ocr/find.text_at), so it still finds
+  the button if it moves.
+* Keys typed right after a click (into a box it clicked, say) become one Type Text step
+  (see merge_typing).
 
 Switching windows isn't part of it: once anything is pressed in Star Citizen, only what
 was pressed there is kept (see in_game_only).
@@ -29,12 +34,15 @@ from dudecmd.input.keymap import token_for_scan
 from dudecmd.store.commands import (
     ACTION_STEP,
     CLICK_STEP,
+    CLICK_TEXT_STEP,
     GENERIC,
     HOLD_DOWN,
     LET_GO,
     MAX_HOLD_MS,
     MIN_MOUSE_GAP_MS,
     SLIDE_STEP,
+    TEXT_WAIT_MS,
+    TYPE_STEP,
     SequenceStep,
 )
 from dudecmd.system.events import HookEvent
@@ -49,6 +57,8 @@ COMBO_MS = 120
 MAX_GAP_MS = 10_000  # a longer pause is shortened to this
 CLICK_SLOP_PX = 3  # moved less than this between down and up: a click, not a drag
 PRESS = "press"
+SHIFTS = frozenset({"lshift", "rshift"})
+MIN_TYPED = 2  # characters in a row, after a click, before they count as typing
 
 
 @dataclass
@@ -216,9 +226,13 @@ class Recorded:
     hold_ms: int | None = None
     delay_after_ms: int = 0
     overlapped: bool = False  # the next key went down before this one came up
-    kind: str = PRESS  # PRESS | HOLD_DOWN | LET_GO | CLICK_STEP | SLIDE_STEP
+    kind: str = PRESS  # PRESS | HOLD_DOWN | LET_GO | CLICK_STEP | SLIDE_STEP | TYPE_STEP
     partner: Recorded | None = field(default=None, repr=False)  # the other half of a hold
     generic: bool = False  # press the key as it is, not an action bound to it
+    # A click: the text under it, if any; as_text makes it a Click Text step for that text.
+    # Typing: what was typed.
+    text: str = ""
+    as_text: bool = False
 
     @property
     def is_generic(self) -> bool:
@@ -228,7 +242,7 @@ class Recorded:
 
     @property
     def usable(self) -> bool:
-        if self.kind in (CLICK_STEP, SLIDE_STEP):
+        if self.kind in (CLICK_STEP, SLIDE_STEP, TYPE_STEP):
             return True
         if self.kind == LET_GO and self.partner is not None:
             return self.partner.usable
@@ -240,6 +254,8 @@ class Recorded:
 
     def mouse_step(self) -> SequenceStep:
         (x, y), (x2, y2) = self.press.pos_down, self.press.pos_up or self.press.pos_down
+        if self.kind == CLICK_STEP and self.as_text and self.text:
+            return SequenceStep(CLICK_TEXT_STEP, wait_ms=TEXT_WAIT_MS, text=self.text)
         if self.kind == CLICK_STEP:
             return SequenceStep(CLICK_STEP, x=x, y=y)
         return SequenceStep(SLIDE_STEP, x=x, y=y, x2=x2, y2=y2)
@@ -296,6 +312,62 @@ def build(
     return out
 
 
+def typed_chars(char_key) -> dict[tuple[str, bool], str]:
+    """(key, with Shift) -> the character it types, for the printable ASCII characters
+    ``char_key`` (system.char_key) knows."""
+    out: dict[tuple[str, bool], str] = {}
+    for c in map(chr, range(32, 127)):
+        k = char_key(c)
+        if k is not None and k not in out:
+            out[k] = c
+    return out
+
+
+def _typed(r: Recorded, chars: dict[tuple[str, bool], str]) -> str | None:
+    """The character a row typed, if it's a quick press of a character key (Shift at most)."""
+    p = r.press
+    if r.kind != PRESS or r.hold_ms or (set(p.modifiers) - SHIFTS):
+        return None
+    return chars.get((p.token, bool(p.modifiers)))
+
+
+def merge_typing(recorded: list[Recorded], chars: dict[tuple[str, bool], str]) -> list[Recorded]:
+    """Characters typed right after a left click become one Type Text row: the click put
+    the cursor in a box, and the keys after it are what went in. The run ends at the first
+    key that isn't a character (Enter, Escape), which stays a step of its own. Enter
+    straight after typing sends what was typed, so it's pressed as it is (generic). A
+    single character is left alone: more likely a game key than typing."""
+    out: list[Recorded] = []
+    i = 0
+    while i < len(recorded):
+        r = recorded[i]
+        out.append(r)
+        i += 1
+        if r.press.token != "mouse1" or r.kind not in (PRESS, CLICK_STEP):
+            continue
+        run: list[tuple[Recorded, str]] = []
+        while i < len(recorded) and (ch := _typed(recorded[i], chars)) is not None:
+            run.append((recorded[i], ch))
+            i += 1
+        if len(run) >= MIN_TYPED:
+            text = "".join(ch for _r, ch in run)
+            out.append(
+                Recorded(
+                    run[0][0].press,
+                    kind=TYPE_STEP,
+                    text=text,
+                    delay_after_ms=run[-1][0].delay_after_ms,
+                )
+            )
+            if i < len(recorded) and recorded[i].kind == PRESS:
+                after = recorded[i]
+                if after.press.token in ("enter", "np_enter") and not after.press.modifiers:
+                    after.generic = True
+        else:
+            out.extend(q for q, _ch in run)
+    return out
+
+
 def to_steps(recorded: list[Recorded], picks: dict[int, int] | None = None) -> list[SequenceStep]:
     """Steps for the usable rows. ``picks`` maps row -> chosen index in its choices (a
     "let go" row follows the pick of its "hold down" row). A generic row presses its key.
@@ -318,6 +390,9 @@ def to_steps(recorded: list[Recorded], picks: dict[int, int] | None = None) -> l
             st = r.mouse_step()
             st.delay_after_ms = max(MIN_MOUSE_GAP_MS, r.delay_after_ms)
             steps.append(st)
+            continue
+        if r.kind == TYPE_STEP:
+            steps.append(SequenceStep(TYPE_STEP, text=r.text, delay_after_ms=r.delay_after_ms))
             continue
         if r.is_generic:
             action_id, choice = GENERIC, key_choice(r.press.token, r.press.modifiers)

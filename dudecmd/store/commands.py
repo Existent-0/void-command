@@ -93,6 +93,10 @@ TEXT_STEPS = (CLICK_TEXT_STEP, WAIT_TEXT_STEP)
 MAX_TEXT_LEN = 60
 TEXT_WAIT_MS = 5_000  # how long a new text step looks
 MAX_TEXT_WAIT_MS = 30_000
+# Types its text into whatever has the keyboard (a text box clicked just before, say),
+# one key after another. Needs no screen reading.
+TYPE_STEP = "type_text"
+MAX_TYPE_LEN = 120
 # An action step can also press its key and keep it down while the next steps run, then a
 # later step lets go: holding F to interact while clicking, say.
 HOLD_DOWN, LET_GO = "down", "up"
@@ -148,7 +152,8 @@ def _px(v) -> int:
 
 @dataclass
 class SequenceStep:
-    type: str = ACTION_STEP  # action | wait | message | click | slide | click_text | wait_text
+    # action | wait | message | click | slide | click_text | wait_text | type_text
+    type: str = ACTION_STEP
     action_id: str | None = None
     bind_choice: str | None = None
     # None: the game's own timing. Set: hold the key this long (up to MAX_HOLD_MS); a hold
@@ -171,7 +176,8 @@ class SequenceStep:
     y: int = 0
     x2: int = 0
     y2: int = 0
-    # Text steps: the text to look for (how long to look is wait_ms).
+    # Text steps: the text to look for (how long to look is wait_ms). Type Text: the text
+    # to type.
     text: str = ""
 
     @property
@@ -190,6 +196,8 @@ class SequenceStep:
         elif self.type in TEXT_STEPS:
             d = {"type": self.type, "text": self.text, "wait_ms": self.wait_ms}
             d["delay_after_ms"] = self.delay_after_ms
+        elif self.type == TYPE_STEP:
+            d = {"type": TYPE_STEP, "text": self.text, "delay_after_ms": self.delay_after_ms}
         elif self.type == MESSAGE_STEP:
             d = {"type": MESSAGE_STEP, "message": self.message}
             if self.icon:
@@ -241,6 +249,13 @@ class SequenceStep:
                 delay_after_ms=_ms(d.get("delay_after_ms", DEFAULT_DELAY_MS), DEFAULT_DELAY_MS),
                 enabled=enabled,
                 text=" ".join(str(d.get("text") or "").split())[:MAX_TEXT_LEN],
+            )
+        if d.get("type") == TYPE_STEP:
+            return cls(
+                TYPE_STEP,
+                delay_after_ms=_ms(d.get("delay_after_ms", DEFAULT_DELAY_MS), DEFAULT_DELAY_MS),
+                enabled=enabled,
+                text=" ".join(str(d.get("text") or "").splitlines())[:MAX_TYPE_LEN],
             )
         if d.get("type") == MESSAGE_STEP:
             color = str(d.get("color") or "")

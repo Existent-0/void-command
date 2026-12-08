@@ -271,6 +271,13 @@ def cursor_position() -> tuple[int, int] | None:
     return linux_x11.pointer_position()
 
 
+def char_key(ch: str) -> tuple[str, bool] | None:
+    """US layout: uinput sends key positions, and the desktop's layout isn't asked."""
+    from dudecmd.input.keymap import us_char_key
+
+    return us_char_key(ch)
+
+
 # -- pictures of the game, for screen reading ---------------------------------------------
 
 

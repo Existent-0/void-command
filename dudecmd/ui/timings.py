@@ -218,6 +218,7 @@ class Timings:
             MIN_MOUSE_GAP_MS,
             MOUSE_STEPS,
             TEXT_STEPS,
+            TYPE_STEP,
             WAIT_STEP,
         )
 
@@ -232,6 +233,9 @@ class Timings:
             elif getattr(st, "type", "") in (*MOUSE_STEPS, *TEXT_STEPS):
                 if self.delay_after_ms is not None:
                     st.delay_after_ms = max(MIN_MOUSE_GAP_MS, self.delay_after_ms)
+            elif getattr(st, "type", "") == TYPE_STEP:
+                if self.delay_after_ms is not None:
+                    st.delay_after_ms = self.delay_after_ms
             elif self.wait_ms is not None and getattr(st, "type", "") == WAIT_STEP:
                 st.wait_ms = self.wait_ms
             n += before != (st.hold_ms, st.delay_after_ms, getattr(st, "wait_ms", 0))

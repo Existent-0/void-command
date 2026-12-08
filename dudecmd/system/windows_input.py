@@ -114,6 +114,29 @@ def _real_pixels() -> None:
     user32.SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)
 
 
+user32.VkKeyScanW.argtypes = (wintypes.WCHAR,)
+user32.VkKeyScanW.restype = ctypes.c_short
+MAPVK_VK_TO_VSC = 0
+
+
+def char_key(ch: str) -> tuple[str, bool] | None:
+    """(token, shift) that types ``ch`` with the keyboard layout in use, or None if it
+    takes more than Shift (AltGr, a dead key) or no key types it."""
+    from dudecmd.input.keymap import token_for_scan
+
+    if len(ch) != 1 or ord(ch) > 0xFFFF:
+        return None
+    res = user32.VkKeyScanW(ch)
+    if res == -1:
+        return None
+    vk, mods = res & 0xFF, (res >> 8) & 0xFF
+    if mods & ~1:  # Ctrl, Alt or more: not something to type into a text box
+        return None
+    scan = user32.MapVirtualKeyW(vk, MAPVK_VK_TO_VSC)
+    token = token_for_scan(scan, False) if scan else None
+    return (token, bool(mods & 1)) if token else None
+
+
 def cursor_position() -> tuple[int, int] | None:
     """Where the pointer is, in screen pixels."""
     _real_pixels()

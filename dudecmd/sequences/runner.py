@@ -18,6 +18,8 @@ Timing rules:
   half second or so, for up to its wait_ms. Click Text then clicks the middle of it; Wait
   for Text carries on. If the text never shows, or Optical Character Recognition is off,
   the sequence stops there: the steps after it were made for that screen.
+* A Type Text step types its text, one key after another, into whatever has the keyboard
+  (usually a box a Click Text step just clicked); see type_text.py.
 """
 
 from __future__ import annotations
@@ -41,6 +43,7 @@ from dudecmd.store.commands import (
     MESSAGE_STEP,
     MOUSE_STEPS,
     TEXT_STEPS,
+    TYPE_STEP,
     WAIT_STEP,
     Sequence,
     SequenceStep,
@@ -67,7 +70,7 @@ class PlannedStep:
 
     @property
     def runnable(self) -> bool:
-        if self.step.type in TEXT_STEPS:
+        if self.step.type in (*TEXT_STEPS, TYPE_STEP):
             return not self.problem
         return self.step.type in (WAIT_STEP, MESSAGE_STEP, *MOUSE_STEPS) or self.plan is not None
 
@@ -82,6 +85,10 @@ class PlannedStep:
             return duration_ms(self.step) + self.step.delay_after_ms
         if self.step.type in TEXT_STEPS:  # the longest it can take: looking the whole time
             return self.step.wait_ms + self.step.delay_after_ms
+        if self.step.type == TYPE_STEP:
+            from dudecmd.sequences.type_text import duration_ms
+
+            return duration_ms(self.step) + self.step.delay_after_ms
         if self.step.type == MESSAGE_STEP or self.plan is None:
             return 0
         if self.step.held:  # the key goes down (or up) and the sequence carries on
@@ -109,7 +116,7 @@ class SequencePlan:
             for s in self.steps
             if (s.step.type == ACTION_STEP and s.plan is not None)
             or s.step.type in MOUSE_STEPS
-            or (s.step.type in TEXT_STEPS and s.runnable)
+            or (s.step.type in (*TEXT_STEPS, TYPE_STEP) and s.runnable)
         )
 
     @property
@@ -145,6 +152,15 @@ def plan_sequence(
             from dudecmd.sequences.mouse import describe
 
             problem = "" if step.text.strip() else "no text to look for"
+            out.append(PlannedStep(i, step, describe(step), problem=problem))
+            continue
+        if step.type == TYPE_STEP:
+            from dudecmd.sequences.mouse import describe
+            from dudecmd.sequences.type_text import untypable
+
+            problem = "" if step.text else "no text to type"
+            if bad := untypable(step.text):
+                problem = f"can't type {' '.join(bad)}"
             out.append(PlannedStep(i, step, describe(step), problem=problem))
             continue
         if step.action_id == GENERIC:
@@ -318,6 +334,10 @@ def _run_steps(
             continue
         if ps.step.type in TEXT_STEPS:
             status, reason = _run_text_step(ps.step, sender, finder, guard, abort, sleep, clock)
+        elif ps.step.type == TYPE_STEP:
+            from dudecmd.sequences.type_text import run_type_step
+
+            status, reason = run_type_step(ps.step, sender, guard=guard, abort=abort, sleep=sleep)
         elif ps.step.type in MOUSE_STEPS:
             from dudecmd.sequences.mouse import run_mouse_step
 

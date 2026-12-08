@@ -65,6 +65,7 @@ from dudecmd.store.commands import (
     MAX_STEPS,
     MAX_TEXT_LEN,
     MAX_TEXT_WAIT_MS,
+    MAX_TYPE_LEN,
     MESSAGE_ICONS,
     MESSAGE_STEP,
     MIN_MOUSE_GAP_MS,
@@ -72,6 +73,7 @@ from dudecmd.store.commands import (
     OWN_OVERLAY,
     TEXT_STEPS,
     TEXT_WAIT_MS,
+    TYPE_STEP,
     WAIT_STEP,
     WAIT_TEXT_STEP,
     Sequence,
@@ -142,6 +144,12 @@ def step_text(ps: PlannedStep | None, step: SequenceStep, number: int, label_: s
         text = f"{number}.  {describe(step)}   · up to {_seconds(step.wait_ms)}"
         if step.delay_after_ms:
             text += f", then {step.delay_after_ms} ms"
+    elif step.type == TYPE_STEP:
+        from dudecmd.sequences.mouse import describe
+
+        text = f"{number}.  {describe(step)}"
+        if step.delay_after_ms:
+            text += f"   · then {step.delay_after_ms} ms"
     elif step.type == MESSAGE_STEP:
         shown = f"{step.icon} {step.message}".strip() if step.icon else step.message
         text = f"{number}.  Message: “{shown or '(empty)'}”"
@@ -336,17 +344,16 @@ class SequenceEditor(FitScroll):
         set_icon(self.add_msg, "message")
         self.add_msg.setToolTip("Show a line on the overlay, like “Reload missiles”.")
         self.add_msg.clicked.connect(self._add_message)
-        self.add_text = QPushButton("Find Text")
+        self.add_text = QPushButton("Add Text")
         set_icon(self.add_text, "scan")
-        self.add_text.setToolTip(
-            "Click a button by its text, or wait for text to show up. Needs Optical "
-            "Character Recognition."
-        )
+        self.add_text.setToolTip("Click or wait for text on screen, or type some in.")
         from PySide6.QtWidgets import QMenu
 
         text_menu = QMenu(self.add_text)
         text_menu.addAction("Click Text", lambda: self._add_text_step(CLICK_TEXT_STEP))
         text_menu.addAction("Wait for Text", lambda: self._add_text_step(WAIT_TEXT_STEP))
+        text_menu.addSeparator()
+        text_menu.addAction("Type Text", lambda: self._add_text_step(TYPE_STEP))
         self.add_text.setMenu(text_menu)
         self.record = QPushButton("Record")
         set_icon(self.record, "record")
@@ -564,11 +571,13 @@ class SequenceEditor(FitScroll):
         h.addWidget(field_label("Text"))
         h.addWidget(self.text_find, 1)
         tl.addLayout(h)
-        h = QHBoxLayout()
+        self.look_row = QWidget()
+        h = QHBoxLayout(self.look_row)
+        h.setContentsMargins(0, 0, 0, 0)
         h.addWidget(field_label("Look for"))
         h.addWidget(self.text_wait)
         h.addStretch(1)
-        tl.addLayout(h)
+        tl.addWidget(self.look_row)
         sl.insertWidget(sl.indexOf(self.delay_row), self.text_box)  # text first, then the wait
         self.text_notes = QWidget()
         nl = QVBoxLayout(self.text_notes)
@@ -736,7 +745,8 @@ class SequenceEditor(FitScroll):
 
         self.simple = simple_mode(self.service.config)
         is_mouse = st.type in MOUSE_STEPS
-        is_text = st.type in TEXT_STEPS
+        is_type = st.type == TYPE_STEP
+        is_text = st.type in TEXT_STEPS or is_type
         # Each row is shown or hidden once, as it ends up. Hiding the box you're typing in,
         # even for a moment, sends the cursor on to the next box.
         self.bind_row.setVisible(is_action and not self.simple and st.action_id != GENERIC)
@@ -760,7 +770,25 @@ class SequenceEditor(FitScroll):
             self.msg_where.setCurrentIndex(max(0, self.msg_where.findData(st.overlay)))
             self._loading = False
             return
+        if is_type:
+            self.step_title.setText("Type Text")
+            self.delay.setValue(st.delay_after_ms)
+            self.look_row.setVisible(False)
+            self.text_find.setMaxLength(MAX_TYPE_LEN)
+            self.text_find.setPlaceholderText("For example: o7")
+            if self.text_find.text() != st.text:
+                self.text_find.setText(st.text)
+            self.text_info.setText(
+                "Types this into whatever has the keyboard, like a box clicked just before. "
+                "To send it, add a Generic Key step for Enter after."
+            )
+            self._type_warning(st)
+            self._loading = False
+            return
         if is_text:
+            self.look_row.setVisible(True)
+            self.text_find.setMaxLength(MAX_TEXT_LEN)
+            self.text_find.setPlaceholderText("For example: Accept Contract")
             clicks = st.type == CLICK_TEXT_STEP
             self.step_title.setText("Click Text" if clicks else "Wait for Text")
             self.delay.setValue(st.delay_after_ms)
@@ -1187,15 +1215,31 @@ class SequenceEditor(FitScroll):
         if it is not None:
             it.setText(step_text(None, st, self.steps.currentRow() + 1, ""))
 
+    def _type_warning(self, st: SequenceStep) -> None:
+        from dudecmd.sequences.type_text import untypable
+
+        bad = untypable(st.text)
+        self.text_off.setText(f"Can't type {' '.join(bad)} with your keyboard." if bad else "")
+        self.text_off.setVisible(bool(bad))
+
     def _add_text_step(self, kind: str) -> None:
-        self._insert([SequenceStep(kind, wait_ms=TEXT_WAIT_MS)])
+        wait = 0 if kind == TYPE_STEP else TEXT_WAIT_MS
+        self._insert([SequenceStep(kind, wait_ms=wait)])
         st = self._current_step()
         if st is not None and st.type == kind:
             self.text_find.setFocus()
 
     def _text_changed(self, *_args) -> None:
         st = self._current_step()
-        if self._loading or st is None or st.type not in TEXT_STEPS:
+        if self._loading or st is None or st.type not in (*TEXT_STEPS, TYPE_STEP):
+            return
+        if st.type == TYPE_STEP:  # typed as written, spaces and all
+            st.text = self.text_find.text()[:MAX_TYPE_LEN]
+            self._type_warning(st)
+            self._save(refill=False)
+            it = self.steps.currentItem()
+            if it is not None:
+                it.setText(step_text(None, st, self.steps.currentRow() + 1, ""))
             return
         st.text = " ".join(self.text_find.text().split())[:MAX_TEXT_LEN]
         st.wait_ms = self.text_wait.value() * 1000

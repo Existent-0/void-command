@@ -189,3 +189,60 @@ def token_for_scan(scan: int, extended: bool) -> str | None:
         if s == scan and ext == extended:
             return token
     return None
+
+
+# Typing text (Type Text steps): which key makes each character on a US keyboard, and
+# whether Shift is held for it. The system's own layout is asked first (system.char_key);
+# this is the fallback where it can't say.
+_US_PLAIN = {
+    " ": "space",
+    "-": "minus",
+    "=": "equals",
+    "[": "lbracket",
+    "]": "rbracket",
+    ";": "semicolon",
+    "'": "apostrophe",
+    "`": "grave",
+    "\\": "backslash",
+    ",": "comma",
+    ".": "period",
+    "/": "slash",
+}
+_US_SHIFTED = {
+    "!": "1",
+    "@": "2",
+    "#": "3",
+    "$": "4",
+    "%": "5",
+    "^": "6",
+    "&": "7",
+    "*": "8",
+    "(": "9",
+    ")": "0",
+    "_": "minus",
+    "+": "equals",
+    "{": "lbracket",
+    "}": "rbracket",
+    ":": "semicolon",
+    '"': "apostrophe",
+    "~": "grave",
+    "|": "backslash",
+    "<": "comma",
+    ">": "period",
+    "?": "slash",
+}
+
+
+def us_char_key(ch: str) -> tuple[str, bool] | None:
+    """(token, shift) that types ``ch`` on a US keyboard, or None if no key does."""
+    if len(ch) != 1:
+        return None
+    if ch.isascii() and ch.isalpha():
+        return ch.lower(), ch.isupper()
+    if ch.isascii() and ch.isdigit():
+        return ch, False
+    if ch in _US_PLAIN:
+        return _US_PLAIN[ch], False
+    if ch in _US_SHIFTED:
+        return _US_SHIFTED[ch], True
+    return None

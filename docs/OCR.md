@@ -163,5 +163,24 @@ of 100). A look takes about half a second, and the runner looks again every quar
 second until the step's time is up. Click Text clicks the middle of the line through the
 same code as Click At. If the text never shows, or OCR is off, the sequence stops there.
 
+**Type Text** (`sequences/type_text.py`) doesn't read anything. It types its line one key
+at a time, as scan codes like every other step, with Shift held where the character needs
+it. Which key makes which character comes from the keyboard layout in use
+(`system.char_key`: `VkKeyScanW` on Windows, a US layout on Linux).
+
+## Recording Text Steps
+
+With OCR on, the Record Steps dialog grabs the game window on a worker thread each time
+the left button goes down in the game, before the click can change the screen. After
+Stop, a background thread reads each grab and picks the line under the click
+(`find.text_at`): the smallest box the click lands in, give or take a few pixels. It is
+left as Click At when the click wasn't on text, the text is under 2 or over 60 characters,
+or another line on screen reads like it, since Click Text might pick that one instead.
+Each click row then offers Click Text or Click At.
+
+Typing needs no OCR: quick character keys (Shift at most) straight after a left click are
+merged into one Type Text row (`recorder.merge_typing`), up to the first key that isn't a
+character. A single character is left as a key, since it's more likely a game key.
+
 The service keeps one OCR engine while OCR is on (`VoiceService.ocr_engine`), shared by
 the mining scan reader and text steps.

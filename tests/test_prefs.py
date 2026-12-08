@@ -192,7 +192,7 @@ def test_settings_pages_hold_the_right_settings(service, qapp):  # noqa: F811
     # Hints say what the user asked for.
     hints = {r.name: r.hint() for r, _w in d._rows["Commands"]}
     assert hints["Allow concurrent commands"] == "Execute additional commands while a sequence runs"
-    assert hints["Chain commands"] == "Gear down <b>and</b> lights on."
+    assert hints["Chain commands"] == "For example, gear down <b>and</b> lights on."
     d.combine_word.setText("then")
     assert "<b>then</b>" in d.chain_row.hint()
     assert d.result_config()["preferences"]["prefer_device"] == "keyboard"

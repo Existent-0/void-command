@@ -152,3 +152,16 @@ text over bright scenes, and the mining scanner's values.
 
 What didn't help: a margin round each line before reading. It made accuracy much worse,
 because the reader scales every line to 48 pixels tall.
+
+## Text Steps in Sequences
+
+**Click Text** and **Wait for Text** (`find.py`) look for a piece of text in the whole
+game window: grab it, read every line (`Ocr.read`), and pick the line that reads most like
+the text wanted. Case, spacing, and punctuation are ignored; a misread letter or two still
+matches, but the whole text has to be there, not just a word of it (`match_score`, 85 out
+of 100). A look takes about half a second, and the runner looks again every quarter
+second until the step's time is up. Click Text clicks the middle of the line through the
+same code as Click At. If the text never shows, or OCR is off, the sequence stops there.
+
+The service keeps one OCR engine while OCR is on (`VoiceService.ocr_engine`), shared by
+the mining scan reader and text steps.

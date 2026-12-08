@@ -17,7 +17,13 @@ from collections.abc import Callable
 from dudecmd.input.base import InputSender, MouseUnavailable
 from dudecmd.input.keymap import lookup
 from dudecmd.input.player import ABORTED, GUARD_FAILED, OK, precise_sleep
-from dudecmd.store.commands import CLICK_STEP, SLIDE_STEP, SequenceStep
+from dudecmd.store.commands import (
+    CLICK_STEP,
+    CLICK_TEXT_STEP,
+    SLIDE_STEP,
+    WAIT_TEXT_STEP,
+    SequenceStep,
+)
 
 LEFT = lookup("mouse1")
 SPEED_PX_S = 1200  # slide speed
@@ -56,6 +62,10 @@ def duration_ms(step: SequenceStep) -> int:
 
 
 def describe(step: SequenceStep) -> str:
+    if step.type == CLICK_TEXT_STEP:
+        return f"Click Text “{step.text}”" if step.text else "Click Text"
+    if step.type == WAIT_TEXT_STEP:
+        return f"Wait for Text “{step.text}”" if step.text else "Wait for Text"
     if step.type == CLICK_STEP:
         return f"Click At {step.x}, {step.y}"
     dx, dy = distance(step)

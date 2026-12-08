@@ -54,6 +54,7 @@ from dudecmd.service import VoiceService
 from dudecmd.store.commands import (
     ACTION_STEP,
     CLICK_STEP,
+    CLICK_TEXT_STEP,
     GENERIC,
     MAIN_OVERLAY,
     MAX_ACTIONS,
@@ -62,12 +63,17 @@ from dudecmd.store.commands import (
     MAX_MOUSE_STEPS,
     MAX_RUNTIME_MS,
     MAX_STEPS,
+    MAX_TEXT_LEN,
+    MAX_TEXT_WAIT_MS,
     MESSAGE_ICONS,
     MESSAGE_STEP,
     MIN_MOUSE_GAP_MS,
     MOUSE_STEPS,
     OWN_OVERLAY,
+    TEXT_STEPS,
+    TEXT_WAIT_MS,
     WAIT_STEP,
+    WAIT_TEXT_STEP,
     Sequence,
     SequenceStep,
 )
@@ -130,6 +136,12 @@ def step_text(ps: PlannedStep | None, step: SequenceStep, number: int, label_: s
         text = f"{number}.  {describe(step)}"
         if step.delay_after_ms:
             text += f"   · then {step.delay_after_ms} ms"
+    elif step.type in TEXT_STEPS:
+        from dudecmd.sequences.mouse import describe
+
+        text = f"{number}.  {describe(step)}   · up to {_seconds(step.wait_ms)}"
+        if step.delay_after_ms:
+            text += f", then {step.delay_after_ms} ms"
     elif step.type == MESSAGE_STEP:
         shown = f"{step.icon} {step.message}".strip() if step.icon else step.message
         text = f"{number}.  Message: “{shown or '(empty)'}”"
@@ -324,6 +336,18 @@ class SequenceEditor(FitScroll):
         set_icon(self.add_msg, "message")
         self.add_msg.setToolTip("Show a line on the overlay, like “Reload missiles”.")
         self.add_msg.clicked.connect(self._add_message)
+        self.add_text = QPushButton("Find Text")
+        set_icon(self.add_text, "scan")
+        self.add_text.setToolTip(
+            "Click a button by its text, or wait for text to show up. Needs Optical "
+            "Character Recognition."
+        )
+        from PySide6.QtWidgets import QMenu
+
+        text_menu = QMenu(self.add_text)
+        text_menu.addAction("Click Text", lambda: self._add_text_step(CLICK_TEXT_STEP))
+        text_menu.addAction("Wait for Text", lambda: self._add_text_step(WAIT_TEXT_STEP))
+        self.add_text.setMenu(text_menu)
         self.record = QPushButton("Record")
         set_icon(self.record, "record")
         self.record.setToolTip("Press keys the way you would in the game and turn them into steps.")
@@ -340,6 +364,7 @@ class SequenceEditor(FitScroll):
             self.record,
             self.add_wait,
             self.add_msg,
+            self.add_text,
             self.set_all,
         ):
             add_row.addWidget(b)
@@ -522,6 +547,37 @@ class SequenceEditor(FitScroll):
         self.mouse_linux.setVisible(not system.IS_WINDOWS)
         mb.addWidget(self.mouse_linux)
         sl.addWidget(self.mouse_box)
+        # text steps
+        self.text_find = QLineEdit()
+        self.text_find.setMaxLength(MAX_TEXT_LEN)
+        self.text_find.setPlaceholderText("For example: Accept Contract")
+        self.text_find.textEdited.connect(self._text_changed)
+        self.text_wait = QSpinBox()
+        self.text_wait.setFixedWidth(EDITOR_NUMBER_W)
+        self.text_wait.setRange(1, MAX_TEXT_WAIT_MS // 1000)
+        self.text_wait.setSuffix(" s")
+        self.text_wait.valueChanged.connect(self._text_changed)
+        self.text_box = QWidget()
+        tl = QVBoxLayout(self.text_box)
+        tl.setContentsMargins(0, 0, 0, 0)
+        h = QHBoxLayout()
+        h.addWidget(field_label("Text"))
+        h.addWidget(self.text_find, 1)
+        tl.addLayout(h)
+        h = QHBoxLayout()
+        h.addWidget(field_label("Look for"))
+        h.addWidget(self.text_wait)
+        h.addStretch(1)
+        tl.addLayout(h)
+        sl.insertWidget(sl.indexOf(self.delay_row), self.text_box)  # text first, then the wait
+        self.text_notes = QWidget()
+        nl = QVBoxLayout(self.text_notes)
+        nl.setContentsMargins(0, 0, 0, 0)
+        self.text_info = label("", "muted", wrap=True)
+        nl.addWidget(self.text_info)
+        self.text_off = label("", "warnText", wrap=True)
+        nl.addWidget(self.text_off)
+        sl.insertWidget(sl.indexOf(self.delay_row) + 1, self.text_notes)
         self.steps.itemDoubleClicked.connect(self._step_double_clicked)
         self.step_on = Switch("Step on")
         self.step_on.setToolTip("Off: the sequence skips this step.")
@@ -680,14 +736,17 @@ class SequenceEditor(FitScroll):
 
         self.simple = simple_mode(self.service.config)
         is_mouse = st.type in MOUSE_STEPS
+        is_text = st.type in TEXT_STEPS
         # Each row is shown or hidden once, as it ends up. Hiding the box you're typing in,
         # even for a moment, sends the cursor on to the next box.
         self.bind_row.setVisible(is_action and not self.simple and st.action_id != GENERIC)
         self.press_info.setVisible(is_action and not self.simple)
-        self.delay_row.setVisible((is_action or is_mouse) and not self.simple)
+        self.delay_row.setVisible((is_action or is_mouse or is_text) and not self.simple)
         self.wait_row.setVisible(st.type == WAIT_STEP)
         self.msg_box.setVisible(is_message)
         self.mouse_box.setVisible(is_mouse)
+        self.text_box.setVisible(is_text)
+        self.text_notes.setVisible(is_text)
         self.delay.setMinimum(MIN_MOUSE_GAP_MS if is_mouse else 0)
         if not is_action:
             self.hold_row.setVisible(False)
@@ -699,6 +758,27 @@ class SequenceEditor(FitScroll):
             self.msg_icon.setCurrentIndex(max(0, self.msg_icon.findData(st.icon)))
             self._show_color(st.color)
             self.msg_where.setCurrentIndex(max(0, self.msg_where.findData(st.overlay)))
+            self._loading = False
+            return
+        if is_text:
+            clicks = st.type == CLICK_TEXT_STEP
+            self.step_title.setText("Click Text" if clicks else "Wait for Text")
+            self.delay.setValue(st.delay_after_ms)
+            if self.text_find.text() != st.text:
+                self.text_find.setText(st.text)
+            self.text_wait.setValue(max(1, round(st.wait_ms / 1000)))
+            self.text_info.setText(
+                "Finds this text in the game window and clicks the middle of it. If it "
+                "doesn't show up in time, the sequence stops here."
+                if clicks
+                else "Waits until this text shows in the game window, then carries on. If it "
+                "doesn't show up in time, the sequence stops here."
+            )
+            off = not self.service.ocr_on()
+            self.text_off.setText(
+                "Turn on Optical Character Recognition in Settings to use this step." if off else ""
+            )
+            self.text_off.setVisible(off)
             self._loading = False
             return
         if is_mouse:
@@ -910,7 +990,7 @@ class SequenceEditor(FitScroll):
                     dropped += 1
                     continue
                 action_room -= 1
-            if st.type in MOUSE_STEPS:
+            if st.uses_mouse:
                 if mouse_room <= 0:
                     dropped += 1
                     continue
@@ -1102,6 +1182,23 @@ class SequenceEditor(FitScroll):
         st.message = self.msg_text.text().strip()[:MAX_MESSAGE_LEN]
         st.icon = self.msg_icon.currentData() or ""
         st.overlay = self.msg_where.currentData() or MAIN_OVERLAY
+        self._save(refill=False)  # refilling would move the cursor while you type
+        it = self.steps.currentItem()
+        if it is not None:
+            it.setText(step_text(None, st, self.steps.currentRow() + 1, ""))
+
+    def _add_text_step(self, kind: str) -> None:
+        self._insert([SequenceStep(kind, wait_ms=TEXT_WAIT_MS)])
+        st = self._current_step()
+        if st is not None and st.type == kind:
+            self.text_find.setFocus()
+
+    def _text_changed(self, *_args) -> None:
+        st = self._current_step()
+        if self._loading or st is None or st.type not in TEXT_STEPS:
+            return
+        st.text = " ".join(self.text_find.text().split())[:MAX_TEXT_LEN]
+        st.wait_ms = self.text_wait.value() * 1000
         self._save(refill=False)  # refilling would move the cursor while you type
         it = self.steps.currentItem()
         if it is not None:

@@ -80,10 +80,19 @@ GENERIC = "generic"
 WAIT_STEP = "wait"
 MESSAGE_STEP = "message"  # shows a line on the overlay; presses nothing
 # Mouse steps go to fixed points on the screen, marked by the player when they make the
-# step. Void Command never looks at the screen to find anything.
+# step.
 CLICK_STEP = "click"  # a left click at (x, y)
 SLIDE_STEP = "slide"  # left button down at (x, y), along X then Y to (x2, y2), up
 MOUSE_STEPS = (CLICK_STEP, SLIDE_STEP)
+# Text steps read the game window (Optical Character Recognition, which the player turns
+# on): one finds a piece of text and clicks it, the other waits until text shows up. Both
+# look for up to wait_ms and stop the sequence if the text never shows.
+CLICK_TEXT_STEP = "click_text"
+WAIT_TEXT_STEP = "wait_text"
+TEXT_STEPS = (CLICK_TEXT_STEP, WAIT_TEXT_STEP)
+MAX_TEXT_LEN = 60
+TEXT_WAIT_MS = 5_000  # how long a new text step looks
+MAX_TEXT_WAIT_MS = 30_000
 # An action step can also press its key and keep it down while the next steps run, then a
 # later step lets go: holding F to interact while clicking, say.
 HOLD_DOWN, LET_GO = "down", "up"
@@ -139,7 +148,7 @@ def _px(v) -> int:
 
 @dataclass
 class SequenceStep:
-    type: str = ACTION_STEP  # action | wait | message | click | slide
+    type: str = ACTION_STEP  # action | wait | message | click | slide | click_text | wait_text
     action_id: str | None = None
     bind_choice: str | None = None
     # None: the game's own timing. Set: hold the key this long (up to MAX_HOLD_MS); a hold
@@ -162,6 +171,13 @@ class SequenceStep:
     y: int = 0
     x2: int = 0
     y2: int = 0
+    # Text steps: the text to look for (how long to look is wait_ms).
+    text: str = ""
+
+    @property
+    def uses_mouse(self) -> bool:
+        """Counts against MAX_MOUSE_STEPS: it clicks."""
+        return self.type in (*MOUSE_STEPS, CLICK_TEXT_STEP)
 
     def to_json(self) -> dict:
         if self.type == WAIT_STEP:
@@ -170,6 +186,9 @@ class SequenceStep:
             d = {"type": self.type, "x": self.x, "y": self.y}
             if self.type == SLIDE_STEP:
                 d.update(x2=self.x2, y2=self.y2)
+            d["delay_after_ms"] = self.delay_after_ms
+        elif self.type in TEXT_STEPS:
+            d = {"type": self.type, "text": self.text, "wait_ms": self.wait_ms}
             d["delay_after_ms"] = self.delay_after_ms
         elif self.type == MESSAGE_STEP:
             d = {"type": MESSAGE_STEP, "message": self.message}
@@ -214,6 +233,15 @@ class SequenceStep:
                 x2=_px(d.get("x2")) if kind == SLIDE_STEP else 0,
                 y2=_px(d.get("y2")) if kind == SLIDE_STEP else 0,
             )
+        if d.get("type") in TEXT_STEPS:
+            wait = _ms(d.get("wait_ms", TEXT_WAIT_MS), TEXT_WAIT_MS)
+            return cls(
+                d["type"],
+                wait_ms=max(500, min(MAX_TEXT_WAIT_MS, wait)),
+                delay_after_ms=_ms(d.get("delay_after_ms", DEFAULT_DELAY_MS), DEFAULT_DELAY_MS),
+                enabled=enabled,
+                text=" ".join(str(d.get("text") or "").split())[:MAX_TEXT_LEN],
+            )
         if d.get("type") == MESSAGE_STEP:
             color = str(d.get("color") or "")
             return cls(
@@ -256,7 +284,7 @@ class Sequence:
 
     @property
     def mouse_count(self) -> int:
-        return sum(1 for s in self.steps if s.type in MOUSE_STEPS)
+        return sum(1 for s in self.steps if s.uses_mouse)
 
     def to_json(self) -> dict:
         d = {
@@ -289,7 +317,7 @@ class Sequence:
                 if actions >= MAX_ACTIONS:
                     continue
                 actions += 1
-            if st.type in MOUSE_STEPS:
+            if st.uses_mouse:
                 if mouse >= MAX_MOUSE_STEPS:
                     continue
                 mouse += 1

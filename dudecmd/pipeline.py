@@ -406,6 +406,7 @@ class VoicePipeline:
         self.combine_word = ""
         # A sequence's message step: (step, sequence name), shown on an overlay.
         self.on_message: Callable[[object, str], None] = lambda step, name: None
+        self.text_finder = None  # finds text on screen for a sequence's text steps (OCR on)
         self.confirm_ids: set[str] = set()  # actions that wait for the confirmation phrase
         self.confirm_phrase = "confirm"  # Settings › Commands › Confirmation phrase
         self.on_app: Callable[[str], None] = lambda name: None  # pages, mute, show
@@ -1037,6 +1038,7 @@ class VoicePipeline:
                 guard=guard,
                 abort=abort,
                 on_message=lambda step: self.on_message(step, name),
+                finder=self.text_finder,
             )
         if d.command is not None and d.command.sticky and d.plan.family in ("hold", "continuous"):
             from dudecmd.input.player import press_and_keep

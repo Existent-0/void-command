@@ -152,7 +152,9 @@ class VoiceService:
         self._detector = None  # Open Mic UtteranceDetector, when on
         self.ui_focused = False  # Void Command's own window is in front (set by the UI)
         self.streamdeck = None  # the link Stream Deck buttons talk to, while it's allowed
-        self.screen = None  # the screen reader, while Settings › Screen Reading has it on
+        self.screen = None  # the mining scan reader, while it's turned on in Settings
+        self._ocr = None  # the OCR engine, while Optical Character Recognition is on
+        self._ocr_lock = threading.Lock()
         self.on_scan: list[Callable[[object], None]] = []  # a mining scan value read on screen
         self.overlay_windows: tuple[int, ...] = ()  # the overlays, never read (set by the UI)
 
@@ -260,6 +262,9 @@ class VoiceService:
         self.pipeline.on_app = lambda name: self._emit(self.on_app, name)
         self.pipeline.on_prompt = lambda text: self._emit(self.on_prompt, text)
         self.pipeline.on_message = lambda step, name: self._emit(self.on_seq_message, (step, name))
+        from dudecmd.ocr.find import TextFinder
+
+        self.pipeline.text_finder = TextFinder(self.ocr_engine, hide=lambda: self.overlay_windows)
         self.feedback.on_played = lambda text: self._emit(self.on_caption, text)
         self._apply_access()
         self.pipeline.start()
@@ -292,11 +297,33 @@ class VoiceService:
             self.streamdeck.stop()
             self.streamdeck = None
 
-    def apply_screen(self) -> None:
-        """Settings › Screen Reading: run the screen reader only while it's turned on and
-        something uses it. Off, it stops and lets its models go."""
+    def ocr_on(self) -> bool:
         s = self.config.get("screen", {})
-        on = bool(s.get("enabled") and s.get("scan")) and system.screen_capture_available()
+        return bool(s.get("enabled")) and system.screen_capture_available()
+
+    def ocr_engine(self):
+        """The OCR engine, made the first time something needs it, while Optical Character
+        Recognition is on (and its files are there). None otherwise. One engine serves
+        the mining scan reader and Sequences' text steps."""
+        if not self.ocr_on():
+            return None
+        with self._ocr_lock:
+            if self._ocr is None:
+                from dudecmd.ocr import engine
+
+                if not engine.installed():
+                    return None
+                self._ocr = engine.Ocr(threads=engine.default_threads())
+            return self._ocr
+
+    def apply_screen(self) -> None:
+        """Settings › Optical Character Recognition: run the mining scan reader only while
+        it's turned on. Off, it stops, and with OCR off the models go too."""
+        s = self.config.get("screen", {})
+        on = self.ocr_on() and bool(s.get("scan"))
+        if not self.ocr_on():
+            with self._ocr_lock:
+                self._ocr = None
         if on and self.screen is None:
             from dudecmd.ocr.reader import ScreenReader
 
@@ -304,6 +331,7 @@ class VoiceService:
                 lambda scan: self._emit(self.on_scan, scan),
                 hide=lambda: self.overlay_windows,
                 on_problem=self.message,
+                engine=self.ocr_engine(),
             )
             if reader.start():
                 self.screen = reader

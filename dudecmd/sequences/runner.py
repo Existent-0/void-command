@@ -14,6 +14,10 @@ Timing rules:
 * A "hold down" step keeps its key down while the next steps run, until a "let go" step
   for the same action, or the end of the sequence (or an abort), lets go.
 * A generic step presses its key as it is, a plain tap or hold with no keybind behind it.
+* A text step (Click Text, Wait for Text) looks for its text in the game window every
+  half second or so, for up to its wait_ms. Click Text then clicks the middle of it; Wait
+  for Text carries on. If the text never shows, or Optical Character Recognition is off,
+  the sequence stops there: the steps after it were made for that screen.
 """
 
 from __future__ import annotations
@@ -36,12 +40,15 @@ from dudecmd.store.commands import (
     MAX_RUNTIME_MS,
     MESSAGE_STEP,
     MOUSE_STEPS,
+    TEXT_STEPS,
     WAIT_STEP,
     Sequence,
     SequenceStep,
 )
 
 TOO_LONG = "too_long"
+LOOK_AGAIN_S = 0.25  # rest between looks for a text step's text (a look takes ~0.5 s)
+OCR_OFF = "Text steps need Optical Character Recognition: turn it on in Settings."
 VARIANCE_MS = 20  # gaps between steps vary by 0-20 ms, so runs aren't machine-identical
 
 
@@ -60,6 +67,8 @@ class PlannedStep:
 
     @property
     def runnable(self) -> bool:
+        if self.step.type in TEXT_STEPS:
+            return not self.problem
         return self.step.type in (WAIT_STEP, MESSAGE_STEP, *MOUSE_STEPS) or self.plan is not None
 
     @property
@@ -71,6 +80,8 @@ class PlannedStep:
             from dudecmd.sequences.mouse import duration_ms
 
             return duration_ms(self.step) + self.step.delay_after_ms
+        if self.step.type in TEXT_STEPS:  # the longest it can take: looking the whole time
+            return self.step.wait_ms + self.step.delay_after_ms
         if self.step.type == MESSAGE_STEP or self.plan is None:
             return 0
         if self.step.held:  # the key goes down (or up) and the sequence carries on
@@ -96,7 +107,9 @@ class SequencePlan:
         return sum(
             1
             for s in self.steps
-            if (s.step.type == ACTION_STEP and s.plan is not None) or s.step.type in MOUSE_STEPS
+            if (s.step.type == ACTION_STEP and s.plan is not None)
+            or s.step.type in MOUSE_STEPS
+            or (s.step.type in TEXT_STEPS and s.runnable)
         )
 
     @property
@@ -127,6 +140,12 @@ def plan_sequence(
             from dudecmd.sequences.mouse import describe
 
             out.append(PlannedStep(i, step, describe(step)))
+            continue
+        if step.type in TEXT_STEPS:
+            from dudecmd.sequences.mouse import describe
+
+            problem = "" if step.text.strip() else "no text to look for"
+            out.append(PlannedStep(i, step, describe(step), problem=problem))
             continue
         if step.action_id == GENERIC:
             label = f"Press {key_label(step.bind_choice)}"
@@ -188,7 +207,10 @@ def run_sequence(
     on_step: Callable[[PlannedStep], None] | None = None,
     rng: random.Random | None = None,
     on_message: Callable[[SequenceStep], None] | None = None,
+    finder=None,
 ) -> SequenceResult:
+    """`finder` looks for text in the game window for text steps (a TextFinder from
+    dudecmd.ocr.find); None while Optical Character Recognition is off."""
     result = SequenceResult(OK)
     result.skipped = [f"{s.number}. {s.label}: {s.problem}" for s in sp.skipped]
     if sp.too_long:
@@ -215,6 +237,7 @@ def run_sequence(
             on_step,
             rng,
             on_message,
+            finder,
         )
     finally:
         for keys in reversed(list(kept.values())):  # never leave a key down
@@ -231,8 +254,47 @@ def _held_id(step: SequenceStep) -> str:
     return step.action_id or ""
 
 
+def _run_text_step(step, sender, finder, guard, abort, sleep, clock) -> tuple[str, str]:
+    """Look for the step's text until it shows or its time is up; Click Text then clicks
+    it. Returns (status, reason)."""
+    from dudecmd.store.commands import CLICK_STEP, CLICK_TEXT_STEP
+
+    if finder is None or not finder.ready:
+        return GUARD_FAILED, OCR_OFF
+    end = clock() + step.wait_ms / 1000
+    while True:
+        if guard is not None and (why := guard()):
+            return GUARD_FAILED, why
+        at = finder.find(step.text)
+        if at is not None:
+            break
+        if clock() >= end:
+            return GUARD_FAILED, f"“{step.text}” didn't show up on screen."
+        if not sleep(LOOK_AGAIN_S, abort):
+            return ABORTED, "Aborted."
+    if step.type != CLICK_TEXT_STEP:
+        return OK, ""
+    from dudecmd.sequences.mouse import run_mouse_step
+
+    click = SequenceStep(CLICK_STEP, x=at[0], y=at[1])
+    return run_mouse_step(click, sender, guard=guard, abort=abort, sleep=sleep)
+
+
 def _run_steps(
-    sp, sender, result, held, kept, guard, abort, sleep, clock, deadline, on_step, rng, on_message
+    sp,
+    sender,
+    result,
+    held,
+    kept,
+    guard,
+    abort,
+    sleep,
+    clock,
+    deadline,
+    on_step,
+    rng,
+    on_message,
+    finder=None,
 ) -> None:
     for ps in sp.steps:
         if not ps.runnable:
@@ -254,7 +316,9 @@ def _run_steps(
             if on_message is not None:
                 on_message(ps.step)
             continue
-        if ps.step.type in MOUSE_STEPS:
+        if ps.step.type in TEXT_STEPS:
+            status, reason = _run_text_step(ps.step, sender, finder, guard, abort, sleep, clock)
+        elif ps.step.type in MOUSE_STEPS:
             from dudecmd.sequences.mouse import run_mouse_step
 
             status, reason = run_mouse_step(ps.step, sender, guard=guard, abort=abort, sleep=sleep)

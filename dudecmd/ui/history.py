@@ -31,6 +31,7 @@ class Snapshot:
         self.commands = _copy(cs.commands)
         self.sequences = _copy(cs.sequences)
         self.groups = list(cs.sequence_groups)
+        self.layout = list(cs.top_level())
         self.mode = cs.mode
 
     def __eq__(self, other) -> bool:
@@ -40,6 +41,7 @@ class Snapshot:
             and self.commands == other.commands
             and self.sequences == other.sequences
             and self.groups == other.groups
+            and self.layout == other.layout
         )
 
 
@@ -108,6 +110,7 @@ class History(QObject):
         cs.commands = copy.deepcopy(snap.commands)
         cs.sequences = copy.deepcopy(snap.sequences)
         cs.sequence_groups = list(snap.groups)
+        cs.set_layout(snap.layout)
         cs.mode = snap.mode
         for c in (*cs.commands, *cs.sequences):
             c.uses = uses.get(c.id, 0)

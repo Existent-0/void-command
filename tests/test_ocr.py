@@ -450,7 +450,7 @@ def test_settings_ocr_starts_off_and_links_from_mining_signatures(qapp, tmp_path
     d.scr_enabled.setChecked(True)
     assert d.scr_scan_row.isEnabled()
     for row, button in rows:
-        assert button.isEnabled() and row.hint() == "Interprets scan signatures."
+        assert button.isEnabled() and row.hint() == ""
     d.scr_scan.setChecked(True)
     assert d.result_config()["screen"] == {"enabled": True, "scan": True}
     d.reject()

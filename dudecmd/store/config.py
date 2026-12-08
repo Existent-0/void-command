@@ -52,7 +52,7 @@ DEFAULTS: dict = {
         "record_mouse_spots": True,
         "combine_word": "and",
         "mute_hotkeys": [],  # any of these turns voice commands off and on
-        "overlay_hotkey": None,  # shows the overlay's drag-and-resize mode
+        "overlay_hotkey": None,  # no longer used: the Arrange overlay key was taken out
     },
     # Your own default timings, used wherever a hold or wait hasn't been set by hand.
     "preferences": {

@@ -319,7 +319,10 @@ def _run_steps(
             result.status, result.reason = ABORTED, "Aborted."
             break
         if clock() > deadline:
-            result.status, result.reason = ABORTED, "Stopped at the 60 s limit."
+            result.status, result.reason = (
+                ABORTED,
+                f"Stopped at the {MAX_RUNTIME_MS // 1000} s limit.",
+            )
             break
         if on_step is not None:
             on_step(ps)

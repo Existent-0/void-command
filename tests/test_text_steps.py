@@ -15,7 +15,6 @@ from dudecmd.sequences.runner import OCR_OFF, plan_sequence, run_sequence
 from dudecmd.store.commands import (
     CLICK_STEP,
     CLICK_TEXT_STEP,
-    MAX_MOUSE_STEPS,
     MAX_TEXT_WAIT_MS,
     WAIT_TEXT_STEP,
     Sequence,
@@ -59,11 +58,11 @@ def test_text_steps_save_and_load():
 
 
 def test_click_text_counts_as_a_mouse_step():
-    steps = [click_text().to_json() for _ in range(MAX_MOUSE_STEPS)]
+    steps = [click_text().to_json() for _ in range(12)]
     steps.append({"type": "click", "x": 1, "y": 1})
     steps.append({"type": "wait_text", "text": "Docked"})  # waits don't click
     seq = Sequence.from_json({"id": "s", "name": "S", "steps": steps})
-    assert seq.mouse_count == MAX_MOUSE_STEPS and seq.steps[-1].type == WAIT_TEXT_STEP
+    assert seq.mouse_count == 13 and seq.steps[-1].type == WAIT_TEXT_STEP
 
 
 def test_text_matches_the_whole_thing_not_a_word_of_it():

@@ -96,13 +96,18 @@ def paint_group(
     font: QFont,
     depth: int = 0,
     left: int | None = None,
+    fill: bool = True,
 ) -> None:
     """One group heading, filling rect. counts: (voiced, total), or a plain number. left:
-    where the column's text starts (the box lines up with it); 16 px in by default."""
+    where the column's text starts (the box lines up with it); 16 px in by default. fill:
+    paint its own background and the line under it (off where something else has)."""
     painter.save()
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    painter.fillRect(rect, _c("surface" if hover else "background", "#0E0C14"))
-    painter.fillRect(QRect(rect.left(), rect.bottom(), rect.width(), 1), _c("hairline", "#221D2E"))
+    if fill:
+        painter.fillRect(rect, _c("surface" if hover else "background", "#0E0C14"))
+        painter.fillRect(
+            QRect(rect.left(), rect.bottom(), rect.width(), 1), _c("hairline", "#221D2E")
+        )
     x = (rect.left() + metrics.PAD if left is None else left) + depth * metrics.PAD
     cy = rect.top() + rect.height() / 2
     box = QRectF(x + 0.5, cy - metrics.FOLD / 2 + 0.5, metrics.FOLD - 1, metrics.FOLD - 1)

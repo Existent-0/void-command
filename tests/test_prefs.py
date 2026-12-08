@@ -163,12 +163,10 @@ def test_settings_pages_hold_the_right_settings(service, qapp):  # noqa: F811
     assert {"Abort keys", "Mute keys", "Game folders"} <= names("General")
     assert "Keep running in system tray when closed" in names("General")
     assert "Automatic updates" in names("General")
-    assert "Arrange overlay key" in names("Overlay") and "Arrange overlay key" not in names(
-        "General"
-    )
+    assert "Arrange overlay key" not in names("Overlay")  # taken out
     assert {
         "Only execute commands while game is in focus",
-        "Allow overlapping commands",
+        "Allow concurrent commands",
         "Chain commands",
         "Confirm risky commands",
         "Confirmation phrase",
@@ -193,9 +191,7 @@ def test_settings_pages_hold_the_right_settings(service, qapp):  # noqa: F811
     assert not fb["aborted_on"] and not fb["unavailable_on"]
     # Hints say what the user asked for.
     hints = {r.name: r.hint() for r, _w in d._rows["Commands"]}
-    assert (
-        hints["Allow overlapping commands"] == "Execute additional commands while a sequence runs"
-    )
+    assert hints["Allow concurrent commands"] == "Execute additional commands while a sequence runs"
     assert hints["Chain commands"] == "Gear down <b>and</b> lights on."
     d.combine_word.setText("then")
     assert "<b>then</b>" in d.chain_row.hint()

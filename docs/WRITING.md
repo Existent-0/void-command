@@ -51,7 +51,7 @@ The app already sounds the way it should in most places. Copy that voice:
   placeholder ("Add a command…").
 - **Section and card titles:** a noun, Title Case. "Key Presses", "Overlapping Commands".
 - **Setting names:** two to four words that say what the setting controls, so the name
-  works without its hint. "Allow overlapping commands", not "Run at the same time" (what
+  works without its hint. "Allow concurrent commands", not "Run at the same time" (what
   runs? at the same time as what?). If a name only makes sense after reading its hint,
   rename it.
 - **Hints under a setting:** only when the name can't say it alone. Ten words at most, one

@@ -269,7 +269,6 @@ class MainWindow(QMainWindow):
         bridge.seq_message.connect(self._seq_message)
         bridge.state.connect(self.overlay.set_state)
         bridge.entry.connect(self.overlay.show_entry)
-        bridge.overlay_hotkey.connect(self._overlay_hotkey)
         bridge.caption.connect(self.overlay.show_caption)
         bridge.prompt.connect(self._prompt)
         bridge.app.connect(self.app_command)
@@ -868,12 +867,6 @@ class MainWindow(QMainWindow):
             return
         self._message("Checking for updates…")
         self.update_banner.check(silent=False, report=self._message)
-
-    def _overlay_hotkey(self) -> None:
-        if not self.overlay.enabled:
-            self._message("The overlay is off. Turn it on in Settings › Overlay.")
-            return
-        self.overlay.toggle_arrange()
 
     def quick_search(self) -> None:
         from dudecmd.ui.quick_search import QuickSearch

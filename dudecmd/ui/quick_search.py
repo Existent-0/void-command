@@ -23,11 +23,11 @@ SETTINGS_PAGES = {
     "audio device, reply voice, volume, miss volume, samples, when to speak, recognized, "
     "aborted, not understood, no keybind, custom voices, your own voices, make a voice",
     "Commands": "only execute commands while game is in focus, focus, tap length, "
-    "overlapping commands, chain commands, joining word, "
+    "concurrent commands, overlapping commands, chain commands, joining word, "
     "risky commands, confirm, confirmation phrase, self destruct, default timings, hold "
     "time, wait, pause",
     "Overlay": "on-screen overlay, transcription, text size, color, background, display "
-    "time, position, arrange, large and clear, arrange overlay key, command overlay, "
+    "time, position, arrange, large and clear, command overlay, "
     "custom messages, message overlay",
     "Accessibility": "accessibility, "
     "patient listening, stutter, repeated words, voice control, repeat that, release, "

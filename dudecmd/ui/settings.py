@@ -61,7 +61,6 @@ from dudecmd.ui.widgets.settings_rows import (
 )
 from dudecmd.ui.widgets.triggers import (
     SIDE_BUTTON_WIDTH,
-    HotkeyField,
     TriggerDialog,
     TriggerList,
 )
@@ -184,7 +183,6 @@ RESET = {
                 "linger_s",
             )
         ),
-        ("behavior", "overlay_hotkey"),
     ],
     "Optical Character Recognition": [("screen", "enabled"), ("screen", "scan")],
     "Stream Deck": [("streamdeck", "enabled")],
@@ -1547,14 +1545,14 @@ class SettingsDialog(QDialog):
         g.row("Tap length", "Raise it if the game misses taps.", _width(self.tap, NUMBER_W))
 
         g = self._group(lay, "Running Commands")
-        self.concurrent = Switch("Allow overlapping commands", bool(b.get("concurrent", True)))
+        self.concurrent = Switch("Allow concurrent commands", bool(b.get("concurrent", True)))
         self.concurrent.setToolTip(
             "Up to three at once. Off: each one waits for the last to finish. If two need the "
             "same key at once, Void Command waits up to three seconds for it, then presses it "
             "anyway."
         )
         g.row(
-            "Allow overlapping commands",
+            "Allow concurrent commands",
             "Execute additional commands while a sequence runs",
             self.concurrent,
             keywords="same time parallel together",
@@ -1584,7 +1582,7 @@ class SettingsDialog(QDialog):
         self.access_page.risky_rows(g)
         g.note(
             label(
-                "⚠ Overlapping commands that need the same key at once may not do what you meant.",
+                "⚠ Concurrent commands that need the same key at once may not do what you meant.",
                 "warnText",
                 wrap=True,
             )
@@ -1712,7 +1710,7 @@ class SettingsDialog(QDialog):
         arrange.clicked.connect(self._arrange_overlay)
         g.row(
             "Command Overlay",
-            "Shows what you said and the command it ran.",
+            "",
             arrange,
             keywords="move resize",
         )
@@ -1725,22 +1723,11 @@ class SettingsDialog(QDialog):
         arrange_msg.clicked.connect(self._arrange_message_overlay)
         g.row(
             "Custom Messages",
-            "Shows the text from a Sequence's Message steps.",
+            "",
             arrange_msg,
             keywords="message overlay sequence move resize",
         )
         self._mining_row(g)
-        self.overlay_key = HotkeyField(
-            self.service,
-            self.cfg["behavior"].get("overlay_hotkey"),
-            "Press the key or button that lets you arrange the overlay.",
-        )
-        g.row(
-            "Arrange overlay key",
-            "Lets you move the Command Overlay without leaving the game.",
-            _width(self.overlay_key, 300),
-            keywords="hotkey",
-        )
         self.overlay_warn = g.note(label("", "errorText", wrap=True))
         self.overlay_warn.setVisible(False)
         lay.addStretch(1)
@@ -1810,7 +1797,7 @@ class SettingsDialog(QDialog):
         for row, button in self.__dict__.get("_mining_rows", []):
             button.setEnabled(on)
             if on:
-                row.set_hint("Interprets scan signatures.")
+                row.set_hint("")
             else:
                 row.set_hint(
                     'Requires <a href="ocr">Optical Character Recognition</a> to be enabled.'
@@ -2012,7 +1999,6 @@ class SettingsDialog(QDialog):
         and what's wrong ("" when nothing is)."""
         ptt = set(self.triggers.texts()) | set(self._om_keys or [])
         aborts, mutes = self.abort_keys.texts(), self.mute_keys.texts()
-        o = self.overlay_key.value()
         for v in aborts:
             if v in ptt:
                 return "General", f"Abort key {trigger_label(v)} is also a push-to-talk key."
@@ -2021,12 +2007,6 @@ class SettingsDialog(QDialog):
         for v in mutes:
             if v in ptt:
                 return "General", f"Mute key {trigger_label(v)} is also a push-to-talk key."
-        if o and o in ptt:
-            return "Overlay", f"Arrange overlay key {trigger_label(o)} is also a push-to-talk key."
-        if o and o in aborts:
-            return "Overlay", f"{trigger_label(o)} is also an Abort key."
-        if o and o in mutes:
-            return "Overlay", f"{trigger_label(o)} is also a Mute key."
         return "", ""
 
     # -- apply --
@@ -2087,7 +2067,7 @@ class SettingsDialog(QDialog):
         c["behavior"].pop("abort_hotkey", None)
         c["behavior"]["mute_hotkeys"] = self.mute_keys.texts()
         c["behavior"].pop("mute_hotkey", None)
-        c["behavior"]["overlay_hotkey"] = self.overlay_key.value()
+        c["behavior"]["overlay_hotkey"] = None  # the Arrange overlay key is gone
         o = c["overlay"]
         o["enabled"] = self.ov_enabled.isChecked()
         o["show_listening"] = self.ov_listening.isChecked()

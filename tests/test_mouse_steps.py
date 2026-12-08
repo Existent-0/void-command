@@ -15,7 +15,6 @@ from dudecmd.sequences.mouse import describe, duration_ms, path, run_mouse_step
 from dudecmd.sequences.runner import plan_sequence, run_sequence
 from dudecmd.store.commands import (
     CLICK_STEP,
-    MAX_MOUSE_STEPS,
     MIN_MOUSE_GAP_MS,
     SLIDE_STEP,
     Sequence,
@@ -40,9 +39,9 @@ def test_mouse_steps_save_and_load():
     assert st.delay_after_ms == MIN_MOUSE_GAP_MS and st.x == 32_000 and st.y == 0
 
 
-def test_a_sequence_keeps_at_most_ten_mouse_steps():
-    d = {"id": "s", "name": "S", "steps": [click().to_json() for _ in range(MAX_MOUSE_STEPS + 3)]}
-    assert Sequence.from_json(d).mouse_count == MAX_MOUSE_STEPS
+def test_a_sequence_has_no_limit_on_mouse_steps():
+    d = {"id": "s", "name": "S", "steps": [click().to_json() for _ in range(40)]}
+    assert Sequence.from_json(d).mouse_count == 40
 
 
 def test_a_slide_goes_along_x_then_y():

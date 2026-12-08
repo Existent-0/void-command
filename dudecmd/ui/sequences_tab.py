@@ -62,7 +62,6 @@ from dudecmd.store.commands import (
     MAX_ACTIONS,
     MAX_GROUP_NAME,
     MAX_MESSAGE_LEN,
-    MAX_MOUSE_STEPS,
     MAX_RUNTIME_MS,
     MAX_STEPS,
     MAX_TEXT_LEN,
@@ -785,7 +784,8 @@ class SequenceEditor(FitScroll):
         n = self.seq.action_count
         text = f"Runs in about {sp.total_ms / 1000:.1f} s · {n} of {MAX_ACTIONS} actions"
         if self.seq.mouse_count:
-            text += f" · {self.seq.mouse_count} of {MAX_MOUSE_STEPS} mouse steps"
+            m = self.seq.mouse_count
+            text += f" · {m} mouse step{'' if m == 1 else 's'}"
         color = PALETTE["muted"]
         if sp.too_long:
             text += f" · over the {MAX_RUNTIME_MS // 1000} s limit, it won't run"
@@ -1109,7 +1109,6 @@ class SequenceEditor(FitScroll):
     def _insert(self, steps: list[SequenceStep], defaults: bool = True) -> None:
         room = MAX_STEPS - len(self.seq.steps)
         action_room = MAX_ACTIONS - self.seq.action_count
-        mouse_room = MAX_MOUSE_STEPS - self.seq.mouse_count
         kept, dropped = [], 0
         for st in steps[:room]:
             if st.type == ACTION_STEP:
@@ -1117,18 +1116,13 @@ class SequenceEditor(FitScroll):
                     dropped += 1
                     continue
                 action_room -= 1
-            if st.uses_mouse:
-                if mouse_room <= 0:
-                    dropped += 1
-                    continue
-                mouse_room -= 1
             kept.append(st)
         steps = kept
         if dropped:
             self.msg.setStyleSheet(f"color: {PALETTE['warning']};")
             self.msg.setText(
-                f"A sequence can have up to {MAX_ACTIONS} actions and {MAX_MOUSE_STEPS} mouse "
-                f"steps; {dropped} weren't added."
+                f"A sequence can have up to {MAX_ACTIONS} actions and {MAX_STEPS} steps; "
+                f"{dropped} weren't added."
             )
             self.msg.setVisible(True)
         if not steps:
@@ -1434,11 +1428,61 @@ ON_ROLE = Qt.ItemDataRole.UserRole + 52
 KIND_ROLE = Qt.ItemDataRole.UserRole + 53  # "group" on a group's heading
 FOLDED_ROLE = Qt.ItemDataRole.UserRole + 54  # a heading whose group is folded away
 NEEDS_OCR_ROLE = Qt.ItemDataRole.UserRole + 55  # has text steps, and OCR is off
+IN_ROLE = Qt.ItemDataRole.UserRole + 56  # a sequence row: the folder it's in ("" for none)
 NO_GROUP = "No Folder"
+END = "end"  # KIND_ROLE of the row that closes a folder: its panel's bottom edge
+INSET = 8  # a folder's panel, in from each side of the list
+INDENT = 8  # a sequence in a folder, in from the panel's edge
+HEAD_LEFT = INSET + metrics.PAD + 6  # a folder heading's [−]/[+] box, clear of its grip
+ABOVE, BELOW = 6, 6  # room above a folder's panel and below it
+EMPTY_FOLDER = "Empty. Drag sequences here."
 
 
 def is_heading(it) -> bool:
     return it is not None and it.data(0, KIND_ROLE) == "group"
+
+
+def is_end(it) -> bool:
+    return it is not None and it.data(0, KIND_ROLE) == END
+
+
+def is_sequence(it) -> bool:
+    return it is not None and it.data(0, KIND_ROLE) not in ("group", END)
+
+
+def body_rect(r: QRect, inside: bool) -> QRect:
+    """Where a sequence row's own content goes: the whole row, or inside its folder's
+    panel."""
+    return r.adjusted(INSET + INDENT, 0, -INSET, 0) if inside else QRect(r)
+
+
+def item_body(view, it) -> QRect:
+    return body_rect(view.visualItemRect(it), bool(it.data(0, IN_ROLE)))
+
+
+def paint_panel(p: QPainter, view, r: QRect, part: str, fill: str = "surface") -> None:
+    """The part of a folder's panel in row r: "top" (rounded, under the heading),
+    "middle" (its sides), or "bottom" (rounded)."""
+    w = view.viewport().width()
+    left, right, big = INSET + 0.5, w - INSET - 0.5, 10_000.0
+    if part == "top":
+        card = QRectF(left, r.top() + ABOVE + 0.5, right - left, big)
+    elif part == "bottom":
+        card = QRectF(left, r.bottom() - BELOW - big + 0.5, right - left, big)
+    else:
+        card = QRectF(left, r.top() - big, right - left, 3 * big)
+    from PySide6.QtGui import QPainterPath
+
+    path = QPainterPath()
+    path.addRoundedRect(card, 8, 8)
+    p.save()
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setClipRect(QRect(0, r.top(), w, r.height()))
+    p.fillPath(path, QColor(PALETTE[fill]))
+    p.setPen(QPen(QColor(PALETTE["border"]), 1))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawPath(path)
+    p.restore()
 
 
 class SequenceRow(QStyledItemDelegate):
@@ -1488,7 +1532,10 @@ class SequenceRow(QStyledItemDelegate):
     def sizeHint(self, option, index) -> QSize:  # noqa: N802
         fm = QFontMetrics(option.font)
         if index.data(KIND_ROLE) == "group":
-            return QSize(200, max(metrics.GROUP, fm.height() + 12))
+            return QSize(200, ABOVE + max(metrics.GROUP, fm.height() + 12))
+        if index.data(KIND_ROLE) == END:
+            empty = not index.data(COUNT_ROLE)
+            return QSize(200, BELOW + (max(30, fm.height() + 14) if empty else 6))
         return QSize(200, max(52, 11 + 18 + 4 + fm.height() + 11))
 
     def createEditor(self, parent, option, index):  # noqa: N802
@@ -1499,9 +1546,9 @@ class SequenceRow(QStyledItemDelegate):
         return editor
 
     def updateEditorGeometry(self, editor, option, index) -> None:  # noqa: N802
-        r = option.rect
-        x = metrics.PAD + metrics.FOLD + 6
-        w = max(120, r.width() - x - metrics.PAD - 24)
+        r = option.rect.adjusted(0, ABOVE, 0, 0)
+        x = HEAD_LEFT + metrics.FOLD + 6
+        w = max(120, r.width() - x - INSET - metrics.PAD - 24)
         editor.setGeometry(QRect(x, r.top() + 3, w, r.height() - 6))
 
     def paint(self, p: QPainter, option, index) -> None:
@@ -1509,35 +1556,61 @@ class SequenceRow(QStyledItemDelegate):
         from dudecmd.ui.widgets.rows import _edge, _plain_background
 
         view = option.widget
+        inside = bool(index.data(IN_ROLE))
         if getattr(view, "_dragging", None) is not None and index.row() == view._slot:
-            self.paint_slot(p, option.rect)
+            if inside:
+                paint_panel(p, view, option.rect, "middle")
+            self.paint_slot(p, body_rect(option.rect, inside).adjusted(-INDENT // 2, 0, 0, 0))
+            return
+        if index.data(KIND_ROLE) == END:
+            paint_panel(p, view, option.rect, "bottom")
+            if not index.data(COUNT_ROLE):
+                p.save()
+                p.setFont(option.font)
+                p.setPen(QColor(PALETTE["muted"]))
+                r = option.rect.adjusted(INSET + metrics.PAD, 0, -INSET, -BELOW)
+                p.drawText(r, int(Qt.AlignmentFlag.AlignVCenter), EMPTY_FOLDER)
+                p.restore()
             return
         if index.data(KIND_ROLE) == "group":
             item = view.itemFromIndex(index)
             # lit while a sequence is held over it, waiting to open it
             hover = bool(option.state & QStyle.StateFlag.State_MouseOver) or item is view._waiting
             r = option.rect
+            paint_panel(p, view, r, "top", "raised")
+            w = view.viewport().width()
+            head = QRect(INSET + 1, r.top() + ABOVE + 1, w - 2 * INSET - 2, r.height() - ABOVE - 1)
             paint_group(
                 p,
-                QRect(0, r.top(), view.viewport().width(), r.height()),
+                head,
                 index.data() or "",
                 index.data(COUNT_ROLE),
                 view.is_folded(item),
                 hover,
                 option.font,
+                fill=False,
+                left=HEAD_LEFT,
             )
             if view._draggable:
                 level = 2 if hover and view.grip_hover else 1 if hover else 0
-                self.paint_grip(p, self.grip_rect(r), level)
+                self.paint_grip(p, self.grip_rect(head), level)
             return
-        _plain_background(self, p, option, index)
-        r = option.rect
+        if inside:
+            paint_panel(p, view, option.rect, "middle")
+            p.save()
+            p.setClipRect(body_rect(option.rect, True).adjusted(-INDENT + 1, 0, 0, 0))
+            _plain_background(self, p, option, index)
+            p.restore()
+        else:
+            _plain_background(self, p, option, index)
+        r = body_rect(option.rect, inside)
         on = bool(index.data(ON_ROLE))
         selected = bool(option.state & QStyle.StateFlag.State_Selected)
         faint = QColor(PALETTE.get("faint", PALETTE["muted"]))
         p.save()
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.fillRect(QRect(r.left(), r.bottom(), r.width(), 1), QColor(PALETTE["hairline"]))
+        line = r.adjusted(-INDENT + 1, 0, -1, 0) if inside else r
+        p.fillRect(QRect(line.left(), r.bottom(), line.width(), 1), QColor(PALETTE["hairline"]))
         sw = self.switch_rect(r)
         steps = index.data(STEPS_ROLE) or 0
         small = QFont(option.font)
@@ -1594,7 +1667,15 @@ class SequenceRow(QStyledItemDelegate):
             hover = bool(option.state & QStyle.StateFlag.State_MouseOver)
             level = 2 if hover and view.grip_hover else 1 if hover or selected else 0
             self.paint_grip(p, self.grip_rect(r), level)
-        _edge(p, option)
+        if inside and option.state & QStyle.StateFlag.State_Selected:
+            p.save()
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(PALETTE["accent_light"]))
+            p.drawRoundedRect(QRectF(INSET + 2, r.top() + 3, 3, r.height() - 6), 1.5, 1.5)
+            p.restore()
+        elif not inside:
+            _edge(p, option)
 
 
 class _Ghost(QWidget):
@@ -1628,9 +1709,11 @@ class _Ghost(QWidget):
 
 
 class SequenceList(QTreeWidget):
-    """The sequences, in your order, under the headings of any groups you've made. Drag a
-    sequence by its grip to move it up or down or into another group; drag a heading by
-    its grip to move the whole group. A click on a heading folds it, and the heading of
+    """The sequences, in your order, with any folders you've made among them. A folder is a
+    panel: its heading, its sequences, and a row for its bottom edge. Drag a sequence by
+    its grip to move it anywhere: let go above a folder's bottom edge and it goes in,
+    below it and it stays out. Drag a heading by its grip to move the whole folder to any
+    spot that isn't inside another folder. A click on a heading folds it, and the heading of
     the group you're scrolling through stays pinned to the top. Ctrl or Shift and click
     picks several. Pressing and dragging anywhere else never selects a run of rows.
 
@@ -1639,8 +1722,9 @@ class SequenceList(QTreeWidget):
     drop runs the system's drag loop and repainted the whole list on every move, which
     stuttered.)"""
 
-    moved = Signal(list, str)  # [(sequence id, group)] in their new order; the one dragged
-    groups_moved = Signal(list)  # the group names in their new order
+    # [(sequence id, folder)] in their new order, the top level (see CommandSet.top_level),
+    # and the sequence dragged ("" for a folder)
+    moved = Signal(list, list, str)
     folded = Signal(str, bool)  # group, folded
 
     EDGE = 24  # near the top or bottom edge while dragging: the list scrolls
@@ -1681,7 +1765,9 @@ class SequenceList(QTreeWidget):
         self.addTopLevelItem(it)
 
     def heading_of(self, it: QTreeWidgetItem) -> QTreeWidgetItem | None:
-        """The heading of the group a row is in (a heading is its own)."""
+        """The heading of the folder a row is in (a heading is its own), or None."""
+        if it is None or (is_sequence(it) and not it.data(0, IN_ROLE)):
+            return None
         i = self.indexOfTopLevelItem(it)
         while i >= 0:
             entry = self.topLevelItem(i)
@@ -1691,13 +1777,21 @@ class SequenceList(QTreeWidget):
         return None
 
     def members(self, head: QTreeWidgetItem) -> list[QTreeWidgetItem]:
+        """A folder's sequence rows (not its bottom edge)."""
         out = []
         for i in range(self.indexOfTopLevelItem(head) + 1, self.topLevelItemCount()):
             entry = self.topLevelItem(i)
-            if is_heading(entry):
+            if not is_sequence(entry):
                 break
             out.append(entry)
         return out
+
+    def end_of(self, head: QTreeWidgetItem) -> QTreeWidgetItem | None:
+        for i in range(self.indexOfTopLevelItem(head) + 1, self.topLevelItemCount()):
+            entry = self.topLevelItem(i)
+            if not is_sequence(entry):
+                return entry if is_end(entry) else None
+        return None
 
     def is_folded(self, head: QTreeWidgetItem) -> bool:
         return bool(head.data(0, FOLDED_ROLE)) and not self.searching
@@ -1717,13 +1811,17 @@ class SequenceList(QTreeWidget):
         self.viewport().update()
 
     def order_by_group(self) -> list[tuple[str, str]]:
-        """(sequence id, group) for every row, in list order."""
-        out, group = [], ""
-        for entry in self.items():
-            if is_heading(entry):
-                group = entry.data(0, ROLE)
-            else:
-                out.append((entry.data(0, ROLE), group))
+        """(sequence id, folder) for every sequence row, in list order."""
+        return [(e.data(0, ROLE), e.data(0, IN_ROLE) or "") for e in self.items() if is_sequence(e)]
+
+    def layout(self) -> list[tuple[str, str]]:
+        """The top level, in list order: ("g", folder) and ("s", id) of loose sequences."""
+        out = []
+        for e in self.items():
+            if is_heading(e):
+                out.append(("g", e.data(0, ROLE)))
+            elif is_sequence(e) and not e.data(0, IN_ROLE):
+                out.append(("s", e.data(0, ROLE)))
         return out
 
     def paintEvent(self, event) -> None:  # noqa: N802
@@ -1752,16 +1850,25 @@ class SequenceList(QTreeWidget):
         below = self.itemAt(QPoint(4, h + 1))  # the next heading pushes it up as it arrives
         if is_heading(below) and below is not head:
             top = min(0, self.visualItemRect(below).top() - h)
-        self._pin_rect = QRect(0, top, self.viewport().width(), h)
+        w = self.viewport().width()
+        self._pin_rect = QRect(0, top, w, h)
         p = QPainter(self.viewport())
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.fillRect(self._pin_rect, QColor(PALETTE["background"]))
+        card = QRectF(INSET + 0.5, top + 0.5, w - 2 * INSET - 1, h - 1)
+        p.setPen(QPen(QColor(PALETTE["border"]), 1))
+        p.setBrush(QColor(PALETTE["raised"]))
+        p.drawRoundedRect(card, 8, 8)
         paint_group(
             p,
-            self._pin_rect,
+            card.toRect().adjusted(1, 1, -1, -1),
             head.text(0),
             head.data(0, COUNT_ROLE),
             self.is_folded(head),
             self._pin_hover,
             self.font(),
+            left=HEAD_LEFT,
+            fill=False,
         )
         p.end()
 
@@ -1779,10 +1886,21 @@ class SequenceList(QTreeWidget):
         super().leaveEvent(event)
 
     # -- mouse and keys --
+    def grip_of(self, it: QTreeWidgetItem) -> QRect:
+        """Where a row's grip is (an empty rect for a folder's bottom edge)."""
+        r = self.visualItemRect(it)
+        if is_heading(it):
+            return SequenceRow.grip_rect(
+                QRect(INSET + 1, r.top() + ABOVE, r.width(), r.height() - ABOVE)
+            )
+        if is_sequence(it):
+            return SequenceRow.grip_rect(item_body(self, it))
+        return QRect()
+
     def _on_grip(self, pos) -> QTreeWidgetItem | None:
         it = self.itemAt(pos)
         if it is not None and self.can_drag() and not self._pin_rect.contains(pos):
-            if SequenceRow.grip_rect(self.visualItemRect(it)).contains(pos):
+            if self.grip_of(it).contains(pos):
                 return it
         return None
 
@@ -1847,8 +1965,9 @@ class SequenceList(QTreeWidget):
         pix = self.viewport().grab(rect)  # the row as it looks now, picked
         self._dragging = it
         self._tucked = []
-        if heading:  # a group moves as one: its rows step aside until it's put down
-            self._tucked = [r for r in self.members(it) if not r.isHidden()]
+        if heading:  # a folder moves as one: its rows step aside until it's put down
+            end = self.end_of(it)
+            self._tucked = [r for r in [*self.members(it), end] if r and not r.isHidden()]
             for r in self._tucked:
                 r.setHidden(True)
         self._slot = self._from = self.indexOfTopLevelItem(it)
@@ -1861,9 +1980,9 @@ class SequenceList(QTreeWidget):
 
     def _spot(self, item: QTreeWidgetItem, top: int) -> int:
         """Where the dragged row would go with its top edge at `top`: the gap between
-        two shown rows nearest to it. A group can only go before another group's
-        heading or at the bottom. Rows of a folded group are passed over, so a sequence
-        let go just under a folded heading joins the end of that group."""
+        two shown rows nearest to it. A folder can go in any gap that isn't inside
+        another folder. Rows of a folded folder are passed over, so a sequence let go
+        between a folded heading and its bottom edge joins the end of that folder."""
         rows = self.items()
         order = [r for r in rows if r is not item]
         shown = [r for r in order if not r.isHidden()]
@@ -1872,7 +1991,11 @@ class SequenceList(QTreeWidget):
         heading = is_heading(item)
         best, best_d = len(shown), None
         for k in range(len(shown) + 1):
-            if not heading or k == len(shown) or is_heading(shown[k]):
+            prev = shown[k - 1] if k else None
+            outside = (
+                prev is None or is_end(prev) or (is_sequence(prev) and not prev.data(0, IN_ROLE))
+            )
+            if not heading or outside:
                 d = abs(top - y)
                 if best_d is None or d < best_d:
                     best, best_d = k, d
@@ -1906,7 +2029,14 @@ class SequenceList(QTreeWidget):
         self.takeTopLevelItem(old)
         self.insertTopLevelItem(at, item)
         self._slot = at
-        if not is_heading(item):
+        if is_sequence(item):  # in the folder it's now in, if any
+            before = self.topLevelItem(at - 1) if at > 0 else None
+            if is_heading(before):
+                item.setData(0, IN_ROLE, before.data(0, ROLE))
+            elif is_sequence(before):
+                item.setData(0, IN_ROLE, before.data(0, IN_ROLE) or "")
+            else:
+                item.setData(0, IN_ROLE, "")
             auto = self.hasAutoScroll()
             self.setAutoScroll(False)  # don't jump the list to the row
             self.setCurrentItem(item)
@@ -1997,10 +2127,8 @@ class SequenceList(QTreeWidget):
         self._put_down()
         if not moved:
             return
-        if is_heading(item):
-            self.groups_moved.emit([r.data(0, ROLE) for r in self.items() if is_heading(r)])
-        else:
-            self.moved.emit(self.order_by_group(), item.data(0, ROLE))
+        dragged = "" if is_heading(item) else item.data(0, ROLE)
+        self.moved.emit(self.order_by_group(), self.layout(), dragged)
 
 
 class SequencesTab(QWidget):
@@ -2035,7 +2163,6 @@ class SequencesTab(QWidget):
         ll.addWidget(search_bar)
         self.list = SequenceList()
         self.list.moved.connect(self._moved)
-        self.list.groups_moved.connect(self._groups_moved)
         self.list.folded.connect(self._folded)
         self.list.itemChanged.connect(self._heading_edited)
         self.list.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -2157,6 +2284,7 @@ class SequencesTab(QWidget):
         it.setData(0, PHRASES_ROLE, ", ".join(s.phrases))
         it.setData(0, STEPS_ROLE, len(s.steps))
         it.setData(0, ON_ROLE, s.enabled)
+        it.setData(0, IN_ROLE, s.group)
         tip = f"{s.name}\nCommands: {', '.join(s.phrases) or 'none yet'}"
         if not self.service.ocr_on() and any(
             st.enabled and st.type in TEXT_STEPS for st in s.steps
@@ -2176,22 +2304,32 @@ class SequencesTab(QWidget):
         self.list.blockSignals(True)
         self.list.clear()
         pick = None
-        rows = [(s, False) for s in cs.sequences if not s.group]
-        for g in cs.sequence_groups:
-            members = [s for s in cs.sequences if s.group == g]
-            head = QTreeWidgetItem([g])
-            head.setData(0, ROLE, g)
+        by_id = {s.id: s for s in cs.sequences}
+        rows = []
+        for kind, key in cs.top_level():
+            if kind == "s":
+                rows.append((by_id[key], False))
+                continue
+            members = [s for s in cs.sequences if s.group == key]
+            head = QTreeWidgetItem([key])
+            head.setData(0, ROLE, key)
             head.setData(0, KIND_ROLE, "group")
             head.setData(0, COUNT_ROLE, len(members))
-            head.setData(0, FOLDED_ROLE, g in folded)
+            head.setData(0, FOLDED_ROLE, key in folded)
             head.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsEditable)
             rows.append((head, False))
-            rows += [(s, g in folded) for s in members]
+            rows += [(s, key in folded) for s in members]
+            end = QTreeWidgetItem([""])
+            end.setData(0, ROLE, key)
+            end.setData(0, KIND_ROLE, END)
+            end.setData(0, COUNT_ROLE, len(members))
+            end.setFlags(Qt.ItemFlag.NoItemFlags)
+            rows.append((end, False))
         for thing, hidden in rows:
             it = thing if isinstance(thing, QTreeWidgetItem) else self._row(thing)
             self.list.add(it)
             it.setHidden(hidden)
-            if not is_heading(it) and it.data(0, ROLE) == cur:
+            if is_sequence(it) and it.data(0, ROLE) == cur:
                 pick = it
         self.list.blockSignals(False)
         n = len(cs.sequences)
@@ -2214,10 +2352,10 @@ class SequencesTab(QWidget):
         for hook in self.service.change_hooks:
             hook()
 
-    def _moved(self, rows: list, dragged: str = "") -> None:
-        """A sequence was dragged to a new place, maybe into another group: keep that."""
+    def _moved(self, rows: list, layout: list | None = None, dragged: str = "") -> None:
+        """A sequence or folder was dragged to a new place: keep that."""
         commands = self.service.commands
-        before = [(s.id, s.group) for s in commands.sequences]
+        before = ([(s.id, s.group) for s in commands.sequences], commands.top_level())
         by_id = {s.id: s for s in commands.sequences}
         order = []
         for sid, group in rows:
@@ -2227,7 +2365,9 @@ class SequencesTab(QWidget):
                 order.append(s)
         order += [s for s in commands.sequences if s not in order]
         commands.sequences[:] = order
-        if [(s.id, s.group) for s in order] == before:
+        if layout is not None:
+            commands.set_layout([tuple(e) for e in layout])
+        if ([(s.id, s.group) for s in order], commands.top_level()) == before:
             return
         seq = by_id.get(dragged)
         if seq is not None and seq.group:
@@ -2236,17 +2376,6 @@ class SequencesTab(QWidget):
         self.refresh()
         if seq is not None:
             self._select(seq.id)
-
-    def _groups_moved(self, names: list[str]) -> None:
-        cs = self.service.commands
-        order = [g for g in names if g in cs.sequence_groups]
-        order += [g for g in cs.sequence_groups if g not in order]
-        if order == cs.sequence_groups:
-            return
-        cs.sequence_groups[:] = order
-        cs.sequences[:] = cs.grouped_sequences()
-        self._saved()
-        self.refresh()
 
     def _folded(self, group: str, folded: bool) -> None:
         """Remember which groups are folded."""
@@ -2263,10 +2392,14 @@ class SequencesTab(QWidget):
     def _filter(self, *_args) -> None:
         words = self.search.text().lower().split()
         self.list.searching = bool(words)
-        head, hits = None, set()
+        head, hits, ends = None, set(), []
         for it in self.list.items():
             if is_heading(it):
                 head = it
+                continue
+            if is_end(it):
+                ends.append((it, head))
+                head = None
                 continue
             hay = f"{it.text(0)} {it.data(0, PHRASES_ROLE)}".lower()
             match = all(w in hay for w in words)
@@ -2279,6 +2412,8 @@ class SequencesTab(QWidget):
         for it in self.list.items():
             if is_heading(it):
                 it.setHidden(bool(words) and id(it) not in hits)
+        for end, head in ends:
+            end.setHidden(head is None or head.isHidden())
         self.list.viewport().update()
 
     # -- groups --
@@ -2287,9 +2422,25 @@ class SequencesTab(QWidget):
         return next((it for it in heads if it.data(0, ROLE) == group), None)
 
     def new_group(self, seqs: list[Sequence] | None = None) -> str:
-        """A new group at the bottom, its name ready to type over. `seqs` move into it."""
+        """A new folder, its name ready to type over: just under the sequence or folder
+        picked (at the bottom if none is). `seqs` move into it, and it takes the place of
+        the first of them."""
         self.search.clear()
-        group = self.service.commands.new_group()
+        cs = self.service.commands
+        entries = cs.top_level()
+        first = seqs[0] if seqs else self.editor.seq
+        it = self.list.currentItem()
+        anchor = None
+        if seqs or (it is not None and is_sequence(it)):
+            if first is not None and first in cs.sequences:
+                anchor = ("g", first.group) if first.group else ("s", first.id)
+        elif is_heading(it):
+            anchor = ("g", it.data(0, ROLE))
+        group = cs.new_group()
+        if anchor in entries:
+            at = entries.index(anchor) + (0 if seqs and anchor[0] == "s" else 1)
+            entries.insert(at, ("g", group))
+            cs.set_layout(entries)
         if seqs:
             self.move_to_group(seqs, group)
         else:
@@ -2337,7 +2488,7 @@ class SequencesTab(QWidget):
         self._select(seqs[0].id)
 
     def delete_group(self, group: str) -> None:
-        """Its sequences stay, at the top of the list. Ctrl+Z brings the group back."""
+        """Its sequences stay, where the folder was. Ctrl+Z brings the folder back."""
         self.service.commands.remove_group(group)
         self._folded(group, False)
         self._saved()
@@ -2352,8 +2503,8 @@ class SequencesTab(QWidget):
             it = self.list.itemAt(pos)
             if (
                 it is not None
-                and not is_heading(it)
-                and SequenceRow.switch_rect(self.list.visualItemRect(it)).contains(pos)
+                and is_sequence(it)
+                and SequenceRow.switch_rect(item_body(self.list, it)).contains(pos)
             ):
                 seq = self.service.commands.sequence(it.data(0, ROLE))
                 if seq is not None:
@@ -2363,7 +2514,7 @@ class SequencesTab(QWidget):
 
     def _selected(self) -> None:
         it = self.list.currentItem()
-        if is_heading(it):
+        if it is not None and not is_sequence(it):
             return
         seq = self.service.commands.sequence(it.data(0, ROLE)) if it else None
         if seq is not self.editor.seq:
@@ -2385,14 +2536,17 @@ class SequencesTab(QWidget):
         self.service.commands_changed()
         self.refresh()
         for i in range(self.list.topLevelItemCount()):
-            if self.list.topLevelItem(i).data(0, ROLE) == seq.id:
+            if (
+                is_sequence(self.list.topLevelItem(i))
+                and self.list.topLevelItem(i).data(0, ROLE) == seq.id
+            ):
                 self.list.setCurrentItem(self.list.topLevelItem(i))
         self.editor.name.setFocus()
         self.editor.name.selectAll()
 
     # -- sharing --
     def _selected_sequences(self) -> list[Sequence]:
-        ids = [it.data(0, ROLE) for it in self.list.selectedItems() if not is_heading(it)]
+        ids = [it.data(0, ROLE) for it in self.list.selectedItems() if is_sequence(it)]
         seqs = [self.service.commands.sequence(i) for i in ids]
         return [s for s in seqs if s is not None]
 
@@ -2539,6 +2693,8 @@ class SequencesTab(QWidget):
         if is_heading(it):
             self._group_menu(it, pos)
             return
+        if not is_sequence(it):
+            return
         if not it.isSelected():
             self.list.setCurrentItem(it)
         seqs = self._selected_sequences()
@@ -2631,7 +2787,7 @@ class SequencesTab(QWidget):
     def _select(self, seq_id: str) -> None:
         """Pick a sequence in the list, opening its group if it's folded away."""
         for it in self.list.items():
-            if is_heading(it) or it.data(0, ROLE) != seq_id:
+            if not is_sequence(it) or it.data(0, ROLE) != seq_id:
                 continue
             head = self.list.heading_of(it)
             if head is not None and self.list.is_folded(head):

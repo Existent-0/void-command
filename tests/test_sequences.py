@@ -14,6 +14,8 @@ from dudecmd.pipeline import EXECUTE, NOT_AVAILABLE
 from dudecmd.sequences.runner import TOO_LONG, plan_sequence, run_sequence
 from dudecmd.store.commands import (
     ACTION_STEP,
+    MAX_ACTIONS,
+    MAX_RUNTIME_MS,
     MAX_STEPS,
     WAIT_STEP,
     Command,
@@ -81,11 +83,11 @@ def test_only_action_and_wait_steps_load_and_steps_are_capped():
         {"type": "sequence", "sequence_id": "s_01"},
         {"type": "repeat"},
         {"type": "wait", "wait_ms": 10_000_000},
-    ] + [{"type": "wait", "wait_ms": 1}] * 100
+    ] + [{"type": "wait", "wait_ms": 1}] * (MAX_STEPS + 50)
     seq = Sequence.from_json({"id": "s_01", "name": "x", "steps": steps})
     assert {s.type for s in seq.steps} == {ACTION_STEP, WAIT_STEP}
     assert len(seq.steps) == MAX_STEPS
-    assert seq.steps[1].wait_ms == 60_000  # clamped
+    assert seq.steps[1].wait_ms == MAX_RUNTIME_MS  # clamped
 
 
 # -- runner -----------------------------------------------------------------------------------
@@ -143,7 +145,7 @@ def test_disabled_steps_do_not_run(index):  # noqa: F811
 
 
 def test_too_long_sequences_never_start(index):  # noqa: F811
-    seq = Sequence("s_01", "x", steps=[act(GEAR)] + [SequenceStep(WAIT_STEP, wait_ms=30_000)] * 3)
+    seq = Sequence("s_01", "x", steps=[act(GEAR)] + [SequenceStep(WAIT_STEP, wait_ms=30_000)] * 7)
     sp = plan_sequence(seq, actions(index), index.activation_modes)
     assert sp.too_long
     sender = RecordingSender()
@@ -485,7 +487,7 @@ def test_sequences_tab_edits_and_enforces_hold_minimum(service, qapp):
     assert seq.steps[0].hold_ms is None  # back to the game's own timing
     ed._add_wait()
     assert [s.type for s in seq.steps] == [ACTION_STEP, WAIT_STEP, ACTION_STEP]
-    assert "of 30 actions" in ed.total.text()
+    assert f"of {MAX_ACTIONS} actions" in ed.total.text()
     # A quick-tap action can be held down too, up to 30 s (like holding forward).
     ed.steps.setCurrentRow(2)
     assert ed.hold_row.isVisibleTo(ed) and ed.hold.specialValueText() == "Quick tap"
@@ -961,7 +963,7 @@ def test_sequence_groups_fold_drag_and_move(service, qapp):
 
     from dudecmd.ui.bridge import Bridge
     from dudecmd.ui.history import History
-    from dudecmd.ui.sequences_tab import SequenceRow, SequencesTab, is_heading
+    from dudecmd.ui.sequences_tab import SequencesTab, is_end, is_heading
 
     tab = SequencesTab(service, Bridge(service))
     history = History(service)
@@ -980,17 +982,17 @@ def test_sequence_groups_fold_drag_and_move(service, qapp):
 
     def rows():
         return [
-            f"#{it.text(0)}" if is_heading(it) else it.text(0)
+            f"#{it.text(0)}" if is_heading(it) else "]" if is_end(it) else it.text(0)
             for it in lst.items()
             if not it.isHidden()
         ]
 
-    assert rows() == ["Alpha", "#Combat", "Bravo", "Charlie", "#Mining", "Delta"]
+    assert rows() == ["Alpha", "#Combat", "Bravo", "Charlie", "]", "#Mining", "Delta", "]"]
     lst.toggle(tab._heading("Mining"))
-    assert rows() == ["Alpha", "#Combat", "Bravo", "Charlie", "#Mining"]
+    assert rows() == ["Alpha", "#Combat", "Bravo", "Charlie", "]", "#Mining", "]"]
     assert service.config["ui"]["folded_sequence_groups"] == ["Mining"]
     tab.refresh()
-    assert rows()[-1] == "#Mining"  # still folded after a refresh
+    assert rows()[-2:] == ["#Mining", "]"]  # still folded after a refresh
 
     vp = lst.viewport()
     left, none = Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton
@@ -1003,26 +1005,28 @@ def test_sequence_groups_fold_drag_and_move(service, qapp):
         qapp.sendEvent(vp, ev)
 
     def drag(item, to_y):
-        grip = SequenceRow.grip_rect(lst.visualItemRect(item)).center()
+        grip = lst.grip_of(item).center()
         send(QEvent.Type.MouseButtonPress, grip, left, left)
         send(QEvent.Type.MouseMove, QPoint(grip.x(), grip.y() + 5), none, left)
         send(QEvent.Type.MouseMove, QPoint(grip.x(), to_y), none, left)
         send(QEvent.Type.MouseButtonRelease, QPoint(grip.x(), to_y), left, none)
 
-    # Alpha, let go just under the folded Mining heading, joins Mining at the end.
+    # Alpha, let go between the folded Mining heading and its bottom edge, joins Mining
+    # at the end. (Alpha is lifted off the top, so the rows under it move up a row.)
     alpha = lst.items()[0]
     mining = lst.visualItemRect(tab._heading("Mining"))
-    drag(alpha, mining.bottom() + 20)
+    drag(alpha, mining.bottom() - 30)
     assert a.group == "Mining" and [s.name for s in cs.grouped_sequences()][-2:] == [
         "Delta",
         "Alpha",
     ]
-    assert rows() == ["#Combat", "Bravo", "Charlie", "#Mining", "Delta", "Alpha"]  # opened
+    opened = ["#Combat", "Bravo", "Charlie", "]", "#Mining", "Delta", "Alpha", "]"]
+    assert rows() == opened
     assert tab.editor.seq is a and tab.editor.group.currentText() == "Mining"
     # The Mining heading, dragged above Combat, takes its sequences with it.
     drag(tab._heading("Mining"), lst.visualItemRect(tab._heading("Combat")).top() + 2)
     assert cs.sequence_groups == ["Mining", "Combat"]
-    assert rows() == ["#Mining", "Delta", "Alpha", "#Combat", "Bravo", "Charlie"]
+    assert rows() == ["#Mining", "Delta", "Alpha", "]", "#Combat", "Bravo", "Charlie", "]"]
     assert not reloads  # moving things around doesn't reload the speech phrases
 
     # The editor's Group drop-down moves the sequence too.
@@ -1042,7 +1046,7 @@ def test_sequence_groups_fold_drag_and_move(service, qapp):
     # Searching opens every group with a match and hides the rest; no dragging then.
     lst.toggle(tab._heading("Combat"))
     tab.search.setText("charl")
-    assert rows() == ["#Combat", "Charlie"] and not lst.can_drag()
+    assert rows() == ["#Combat", "Charlie", "]"] and not lst.can_drag()
     tab.search.clear()
     assert "Charlie" not in rows()  # folded again
 
@@ -1109,3 +1113,68 @@ def test_holding_a_sequence_over_a_folded_group_opens_it(service, qapp):
     assert [s.name for s in cs.grouped_sequences()] == ["Bravo", "Alpha", "Charlie"]
     assert a.group == "Mining" and not lst._open.isActive()
     tab.close()
+
+
+def test_folders_can_sit_anywhere_among_loose_sequences(service, qapp):
+    """A folder dragged by its heading can land between two loose sequences, a deleted
+    folder leaves its sequences where it was, and the order is kept in the file."""
+    from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+
+    from dudecmd.store.commands import CommandSet
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.sequences_tab import SequencesTab
+
+    tab = SequencesTab(service, Bridge(service))
+    cs = service.commands
+    a, b, c = (cs.add_sequence(n) for n in ("Alpha", "Bravo", "Charlie"))
+    tab.move_to_group([c], "Mining")
+    assert cs.top_level() == [("s", a.id), ("s", b.id), ("g", "Mining")]
+    tab.resize(800, 700)
+    tab.show()
+    qapp.processEvents()
+    lst = tab.list
+    vp = lst.viewport()
+    left, none = Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton
+
+    def send(kind, pos, button, buttons):
+        p = QPointF(pos)
+        ev = QMouseEvent(
+            kind, p, vp.mapToGlobal(p), button, buttons, Qt.KeyboardModifier.NoModifier
+        )
+        qapp.sendEvent(vp, ev)
+
+    head = tab._heading("Mining")
+    grip = lst.grip_of(head).center()
+    grab = grip.y() - lst.visualItemRect(head).top()
+    alpha = lst.visualItemRect(lst.items()[0])
+    to_y = alpha.top() + alpha.height() + grab  # its top on the gap under Alpha
+    send(QEvent.Type.MouseButtonPress, grip, left, left)
+    send(QEvent.Type.MouseMove, QPoint(grip.x(), grip.y() - 5), none, left)
+    send(QEvent.Type.MouseMove, QPoint(grip.x(), to_y), none, left)
+    send(QEvent.Type.MouseButtonRelease, QPoint(grip.x(), to_y), left, none)
+    assert cs.top_level() == [("s", a.id), ("g", "Mining"), ("s", b.id)]
+    assert c.group == "Mining" and a.group == b.group == ""
+    assert [s.name for s in cs.grouped_sequences()] == ["Alpha", "Charlie", "Bravo"]
+    back = CommandSet.from_json(cs.to_json())
+    assert back.top_level() == cs.top_level()
+    # Deleting the folder leaves Charlie where the folder was.
+    tab.delete_group("Mining")
+    assert cs.top_level() == [("s", a.id), ("s", c.id), ("s", b.id)]
+    tab.close()
+
+
+def test_an_old_file_shows_loose_sequences_above_folders():
+    from dudecmd.store.commands import CommandSet
+
+    data = {
+        "sequences": [
+            {"id": "s_01", "name": "A", "group": "Mining"},
+            {"id": "s_02", "name": "B"},
+        ],
+        "sequence_groups": ["Mining"],
+    }
+    cs = CommandSet.from_json(data)
+    assert cs.top_level() == [("s", "s_02"), ("g", "Mining")]
+    new = cs.add_sequence("C")  # a new loose one lands after the last loose one
+    assert cs.top_level() == [("s", "s_02"), ("s", new.id), ("g", "Mining")]

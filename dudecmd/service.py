@@ -137,7 +137,6 @@ class VoiceService:
         self.on_index: list[Callable[[ActionIndex], None]] = []
         self.on_message: list[Callable[[str], None]] = []
         self.on_muted: list[Callable[[bool], None]] = []
-        self.on_overlay_hotkey: list[Callable[[object], None]] = []  # arrange the overlay
         self.on_app: list[Callable[[str], None]] = []  # spoken app commands: pages, show, mute
         self.on_caption: list[Callable[[str], None]] = []  # what the voice just said
         self.on_prompt: list[Callable[[str], None]] = []  # "Say confirm to run X"
@@ -520,14 +519,10 @@ class VoiceService:
         b = self.config["behavior"]
         abort = parse_triggers(b.get("abort_hotkeys") or [], self.message)
         mute = parse_triggers(b.get("mute_hotkeys") or [], self.message)
-        arrange = parse_triggers(
-            [b["overlay_hotkey"]] if b.get("overlay_hotkey") else [], self.message
-        )
         states = [
             PushToTalkState(ptt, self._ptt_down, self._ptt_up),
             HotkeyState(abort, self.abort),
             HotkeyState(mute, lambda: self.set_muted(not self.muted)),
-            HotkeyState(arrange, lambda: self._emit(self.on_overlay_hotkey, None)),
         ]
         if self.router is None:
             self.router = TriggerRouter(states)
@@ -542,7 +537,7 @@ class VoiceService:
                 # Joystick push-to-talk can still work, so carry on.
                 log.warning("Can't watch the keyboard: %s", exc)
                 self.message(str(exc))
-        wants_joy = any(t.joy is not None for t in [*ptt, *abort, *mute, *arrange])
+        wants_joy = any(t.joy is not None for t in [*ptt, *abort, *mute])
         if wants_joy and self.joy_source is None:
             from dudecmd.triggers.joystick import JoystickTriggerSource
 
@@ -663,7 +658,7 @@ class VoiceService:
             self.open_mic()
         else:
             self.set_open_mic()
-        hotkeys = ("abort_hotkeys", "mute_hotkeys", "overlay_hotkey")
+        hotkeys = ("abort_hotkeys", "mute_hotkeys")
         if old["push_to_talk"] != new["push_to_talk"] or any(
             old["behavior"].get(k) != new["behavior"].get(k) for k in hotkeys
         ):

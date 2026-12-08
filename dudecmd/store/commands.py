@@ -100,7 +100,6 @@ MAX_TYPE_LEN = 120
 # An action step can also press its key and keep it down while the next steps run, then a
 # later step lets go: holding F to interact while clicking, say.
 HOLD_DOWN, LET_GO = "down", "up"
-MAX_MOUSE_STEPS = 10  # per sequence
 MIN_MOUSE_GAP_MS = 150  # the shortest wait after a mouse step
 SCREEN_LIMIT = 32_000  # pixels either way: room for any row of monitors
 MAX_MESSAGE_LEN = 80
@@ -122,9 +121,9 @@ MESSAGE_ICONS = {
     "📦": "Cargo",
     "⏱️": "Timer",
 }
-MAX_STEPS = 60  # waits included
-MAX_ACTIONS = 30  # action steps per sequence
-MAX_RUNTIME_MS = 60_000
+MAX_STEPS = 150  # waits included
+MAX_ACTIONS = 100  # action steps per sequence
+MAX_RUNTIME_MS = 180_000
 MAX_HOLD_MS = 30_000  # one step can hold its key this long, e.g. moving forward
 DEFAULT_DELAY_MS = 150
 
@@ -182,7 +181,7 @@ class SequenceStep:
 
     @property
     def uses_mouse(self) -> bool:
-        """Counts against MAX_MOUSE_STEPS: it clicks."""
+        """It clicks (shown in the editor's count of mouse steps)."""
         return self.type in (*MOUSE_STEPS, CLICK_TEXT_STEP)
 
     def to_json(self) -> dict:
@@ -323,7 +322,7 @@ class Sequence:
     def from_json(cls, d) -> Sequence | None:
         if not isinstance(d, dict) or not d.get("id"):
             return None
-        steps, actions, mouse = [], 0, 0
+        steps, actions = [], 0
         raw = d.get("steps")
         for st in map(SequenceStep.from_json, raw if isinstance(raw, list) else []):
             if st is None:
@@ -332,10 +331,6 @@ class Sequence:
                 if actions >= MAX_ACTIONS:
                     continue
                 actions += 1
-            if st.uses_mouse:
-                if mouse >= MAX_MOUSE_STEPS:
-                    continue
-                mouse += 1
             steps.append(st)
         return cls(
             str(d["id"]),
@@ -388,8 +383,12 @@ class CommandSet:
     sequences: list[Sequence] = field(default_factory=list)
     name: str = "My Commands"
     mode: str = STANDARD
-    # The groups on the Sequences page, in order. Each sequence names its own (or none).
+    # The groups (folders) on the Sequences page, in order. Each sequence names its own
+    # (or none).
     sequence_groups: list[str] = field(default_factory=list)
+    # The top level of the Sequences list, in order: folders ("g:" + name) and sequences in
+    # no folder ("s:" + id), so a folder can sit anywhere among them. See top_level().
+    sequence_layout: list[str] = field(default_factory=list)
 
     def for_action(self, action_id: str) -> Command | None:
         return next((c for c in self.commands if c.action_id == action_id), None)
@@ -449,6 +448,37 @@ class CommandSet:
         self.sequence_groups.append(name)
         return name
 
+    def top_level(self) -> list[tuple[str, str]]:
+        """The Sequences list's top level, in order: ("g", folder name) and ("s", id of a
+        sequence in no folder). Anything sequence_layout doesn't place yet keeps its place
+        among the others: a sequence goes just after the loose sequence before it in
+        `sequences` (or first), a folder at the bottom. A file from before folders could
+        sit anywhere has every loose sequence above the folders, as it always showed."""
+        loose = [s.id for s in self.sequences if not s.group]
+        known = {("g", g) for g in self.sequence_groups} | {("s", i) for i in loose}
+        out: list[tuple[str, str]] = []
+        for token in self.sequence_layout:
+            kind, _, key = token.partition(":")
+            entry = (kind, key)
+            if entry in known and entry not in out:
+                out.append(entry)
+        placed = {key for kind, key in out if kind == "s"}
+        before = -1  # where the loose sequence before this one is
+        for sid in loose:
+            if sid in placed:
+                before = out.index(("s", sid))
+                continue
+            before += 1
+            out.insert(before, ("s", sid))
+        out += [("g", g) for g in self.sequence_groups if ("g", g) not in out]
+        return out
+
+    def set_layout(self, entries: list[tuple[str, str]]) -> None:
+        """Keep the top-level order (see top_level), and the folders in that order."""
+        self.sequence_layout = [f"{kind}:{key}" for kind, key in entries]
+        order = [key for kind, key in entries if kind == "g" and key in self.sequence_groups]
+        self.sequence_groups = order + [g for g in self.sequence_groups if g not in order]
+
     def rename_group(self, old: str, new: str) -> bool:
         """Rename a group and move its sequences with it. False if the new name is empty
         or another group already has it."""
@@ -459,23 +489,37 @@ class CommandSet:
         if other is not None and other != old:
             return False
         self.sequence_groups[self.sequence_groups.index(old)] = new
+        self.sequence_layout = [f"g:{new}" if t == f"g:{old}" else t for t in self.sequence_layout]
         for s in self.sequences:
             if s.group == old:
                 s.group = new
         return True
 
     def remove_group(self, name: str) -> None:
-        """Delete a group. Its sequences are kept and no longer in any group."""
+        """Delete a group. Its sequences are kept, no longer in any group, where the folder
+        was."""
+        entries = self.top_level()
+        members = [("s", s.id) for s in self.sequences if s.group == name]
+        if ("g", name) in entries:
+            at = entries.index(("g", name))
+            entries[at : at + 1] = members
         self.sequence_groups = [g for g in self.sequence_groups if g != name]
         for s in self.sequences:
             if s.group == name:
                 s.group = ""
+        self.set_layout(entries)
 
     def grouped_sequences(self) -> list[Sequence]:
-        """The sequences in the order the list shows them: those in no group first, then
-        each group's, in group order."""
-        rank = {g: i for i, g in enumerate(self.sequence_groups)}
-        return sorted(self.sequences, key=lambda s: rank.get(s.group, -1) if s.group else -1)
+        """The sequences in the order the list shows them: the top level in order (see
+        top_level), each folder's sequences where the folder is."""
+        by_id = {s.id: s for s in self.sequences}
+        out: list[Sequence] = []
+        for kind, key in self.top_level():
+            if kind == "s":
+                out.append(by_id[key])
+            else:
+                out += [s for s in self.sequences if s.group == key]
+        return out
 
     def _voiced(self) -> list:
         return [*self.commands, *self.sequences]
@@ -515,6 +559,11 @@ class CommandSet:
             "commands": [c.to_json() for c in self.commands],
             "sequences": [s.to_json() for s in self.sequences],
             **({"sequence_groups": list(self.sequence_groups)} if self.sequence_groups else {}),
+            **(
+                {"sequence_layout": [f"{k}:{v}" for k, v in self.top_level()]}
+                if self.sequence_groups
+                else {}
+            ),
         }
 
     @classmethod
@@ -547,6 +596,7 @@ class CommandSet:
             cs.ensure_group(g)
         for s in sequences:  # a group only a sequence names is added at the bottom
             s.group = cs.ensure_group(s.group)
+        cs.sequence_layout = [str(t) for t in items(data.get("sequence_layout"))]
         return cs
 
 

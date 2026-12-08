@@ -13,7 +13,6 @@ class Bridge(QObject):
     index = Signal(object)  # ActionIndex
     message = Signal(str)
     muted = Signal(bool)
-    overlay_hotkey = Signal()  # the Arrange Overlay key was pressed
     app = Signal(str)  # a spoken app command: commands, settings, show, mute...
     caption = Signal(str)  # what the voice just said
     prompt = Signal(str)  # "Say confirm to run X"
@@ -29,7 +28,6 @@ class Bridge(QObject):
         service.on_index.append(self.index.emit)
         service.on_message.append(self.message.emit)
         service.on_muted.append(self.muted.emit)
-        service.on_overlay_hotkey.append(lambda _v: self.overlay_hotkey.emit())
         service.on_app.append(self.app.emit)
         service.on_caption.append(self.caption.emit)
         service.on_seq_message.append(self.seq_message.emit)

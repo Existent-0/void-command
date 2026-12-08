@@ -58,7 +58,7 @@ from dudecmd.ui.widgets.common import PALETTE
 
 MIN_W, MIN_H = 180, 64
 DEFAULT_W, DEFAULT_H = 440, 104
-SCAN_H = 340  # the Scan Results box at first; it grows and shrinks to fit what it shows
+SCAN_H = 240  # the Scan Results box at first; it grows and shrinks to fit what it shows
 GRIP = 10  # px from an edge that resizes instead of moves
 RADIUS = 10
 FADE_MS = 800  # appears at once; fades out gently in under a second
@@ -815,17 +815,6 @@ def _scan_preview() -> list:
     return [Scan(12000, tuple(identify(12000)))]
 
 
-def _wrap(text: str, fm: QFontMetrics, width: float) -> list[str]:
-    """Break "A · B · C" between names to fit `width`. Every name shows."""
-    lines: list[str] = []
-    for part in text.split(" · "):
-        if lines and fm.horizontalAdvance(lines[-1] + " · " + part) <= width:
-            lines[-1] += " · " + part
-        else:
-            lines.append(part)
-    return lines
-
-
 class _ScanLayout:
     """Where everything in Scan Results goes, for one width and text size. The box grows
     to fit it all, so every option always shows."""
@@ -843,14 +832,12 @@ class _ScanLayout:
         self.value = font(title_font, 1.15)
         self.name = font(title_font, 0.86)
         self.small = font(title_font, 0.52, spaced=True)
-        self.detail = font(body_font, 0.66, demi=False)
         self.fm_value, self.fm_name = QFontMetrics(self.value), QFontMetrics(self.name)
-        self.fm_small, self.fm_detail = QFontMetrics(self.small), QFontMetrics(self.detail)
+        self.fm_small = QFontMetrics(self.small)
         self.count_w = self.fm_name.horizontalAdvance("×15") + 12
         self.text_w = max(40.0, width - self.count_w)
-        self.rows: list[tuple[str, object, float, list[str]]] = []
+        self.rows: list[tuple[str, object, float]] = []
         for kind, item in scan_rows(scans):
-            lines: list[str] = []
             if kind == "value":
                 h = self.fm_value.height() + 4
             elif kind == "or":
@@ -858,11 +845,9 @@ class _ScanLayout:
             elif kind == "gap":
                 h = 22.0
             else:
-                lines = _wrap(item.detail, self.fm_detail, self.text_w) if item.detail else []
-                h = self.fm_name.height() + len(lines) * self.fm_detail.height()
-                h += 4 if lines else 0
-            self.rows.append((kind, item, h, lines))
-        self.height = sum(h for _k, _i, h, _l in self.rows)
+                h = self.fm_name.height()
+            self.rows.append((kind, item, h))
+        self.height = sum(h for _k, _i, h in self.rows)
 
     def tag(self, m) -> tuple[str, QColor]:
         if not m.rarity:
@@ -884,7 +869,7 @@ def _draw_scans_impl(p: QPainter, lay: _ScanLayout, left: float, y: float, color
         p.setPen(pen)
         p.drawText(QRectF(x, top, w, h), side | flags, text)
 
-    for kind, item, h, lines in lay.rows:
+    for kind, item, h in lay.rows:
         if kind == "gap":
             p.setPen(QPen(line, 1))
             p.drawLine(QPointF(left, y + h / 2), QPointF(right, y + h / 2))
@@ -913,12 +898,6 @@ def _draw_scans_impl(p: QPainter, lay: _ScanLayout, left: float, y: float, color
             if tag:
                 right_side = Qt.AlignmentFlag.AlignRight
                 draw(tag, lay.small, tag_color, text_x, y, lay.text_w, name_h, right_side)
-            ty = y + name_h + 2
-            soft = QColor(color)
-            soft.setAlphaF(0.8)
-            for t in lines:
-                draw(t, lay.detail, soft, text_x, ty, lay.text_w, lay.fm_detail.height())
-                ty += lay.fm_detail.height()
         y += h
 
 

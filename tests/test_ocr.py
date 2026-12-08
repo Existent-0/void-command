@@ -162,22 +162,10 @@ def test_round_values_list_everything_they_could_be():
     from dudecmd.ocr.signatures import identify
 
     assert [m.text for m in identify(12000)] == [
-        "ROC Minable × 3",
-        "Hand Minable × 4",
+        "ROC Mineable × 3",
+        "FPS Mineable × 4",
         "Salvage × 6",
     ]
-
-
-def test_gem_deposits_list_every_gem_they_could_be():
-    from dudecmd.ocr.signatures import identify
-
-    roc, hand = identify(4000)[0], identify(3000)[0]
-    assert roc.name == "ROC Minable" and hand.name == "Hand Minable"
-    for gem in ("Beradom", "Feynmaline", "Glacosite", "Carinite", "Jaclium", "Saldynium"):
-        assert gem in roc.detail
-    for gem in ("Aphorite", "Dolivine", "Hadanite", "Janalite", "Sadaryx", "Carinite"):
-        assert gem in hand.detail
-    assert "Aphorite" not in roc.could_be  # hand only
 
 
 def test_ship_ores_never_share_a_value():
@@ -318,9 +306,9 @@ def test_scan_results_put_or_between_the_things_a_value_could_be():
         ("match", "Quantainium × 2"),
         ("gap", None),
         ("value", "12,000"),
-        ("match", "ROC Minable × 3"),
+        ("match", "ROC Mineable × 3"),
         ("or", None),
-        ("match", "Hand Minable × 4"),
+        ("match", "FPS Mineable × 4"),
         ("or", None),
         ("match", "Salvage × 6"),
     ]
@@ -340,9 +328,9 @@ def test_scan_results_grow_to_show_every_option(qapp, tmp_path, monkeypatch):
     box.show_scan([Scan(12000, tuple(identify(12000)))])
     tall = box.height()
     assert tall == box._scan_height(box.width())
-    box.resize(300, 120)  # narrower: the gems wrap onto more lines, and it grows to fit
+    box.resize(300, 60)  # too short: it grows back to fit
     qapp.processEvents()
-    assert box.width() == 300 and box.height() == box._scan_height(300) > tall
+    assert box.width() == 300 and box.height() == tall
     box.show_scan([Scan(6340, tuple(identify(6340)))])  # one line: it shrinks again
     assert box.height() < tall
     box.close()

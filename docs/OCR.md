@@ -78,7 +78,9 @@ Mineable and FPS Mineable.
   a search pass takes about 390 ms and a locked pass about 22 ms. Both read the game at
   full size, where reading the whole screen meant shrinking it to fit first.
 - One pass a second, start to start, either way. Every pass that sees the value sends it
-  on, which keeps Scan Results up; it fades 2 seconds after the last one, and a
+  on, and the first pass that doesn't says it's gone. Mining Signatures stays up for as
+  long as the value is on screen, with no time limit, and fades 2 seconds after it's
+  gone. A missed read that comes back within those 2 seconds doesn't take it down. A
   different value replaces it straight away.
 - Only 139 values below 30,000 are real scans, so a misread digit almost never lands on
   one. The reader ignores anything that isn't in the table.
@@ -92,7 +94,8 @@ after a patch; a missing value means the table needs updating.
 Each pass of the reader: grab the game window, find the lines of text, keep the short ones
 (no wider than 6 times their height: values, not sentences), read those as numbers only,
 keep reads the reader is at least 60% sure of, and look each number up. Results go to the
-Scan Results overlay, again every 2 seconds while they're still on screen so it stays up.
+Mining Signatures overlay on every pass that sees them, so it stays up while they're on
+screen.
 A pass runs about once a second while the game is in front.
 
 ## Trying It in the Game

@@ -11,8 +11,9 @@ finds a value it locks on to a small box around it and reads just that; if the b
 nothing in it, the next pass searches the whole area again, so a scan somewhere new is
 still found. After a while with no scan at all it lets go of the lock.
 
-It reads once a second either way, and passes the value on every time it sees it: Scan
-Results stays up while the scan does, and fades soon after it goes.
+It reads once a second either way, and passes the value on every time it sees it, then
+says once when it's gone (`on_gone`): Mining Signatures stays up while the scan does, and
+fades 2 seconds after it goes.
 
 The game shows one scan at a time. If more than one number fits, yellow text wins, then
 the tallest.
@@ -54,8 +55,11 @@ class ScreenReader:
         hide: Callable[[], tuple[int, ...]] = tuple,
         on_problem: Callable[[str], None] | None = None,
         engine=None,
+        on_gone: Callable[[], None] | None = None,
     ) -> None:
         self.on_scan = on_scan
+        self.on_gone = on_gone or (lambda: None)  # the scan it last passed on has left
+        self._showing = False
         self.hide = hide  # the overlays' window ids, painted over before reading
         self.on_problem = on_problem or (lambda _text: None)
         self._engine = engine
@@ -108,6 +112,7 @@ class ScreenReader:
         area = self.lock if locked else SEARCH_AREA
         grabbed = system.grab_game_window(tuple(self.hide()), area)
         if grabbed is None:
+            self._gone()  # the game isn't in front: the scan isn't on screen either
             return False
         image, _origin, size = grabbed
         t = time.perf_counter()
@@ -120,12 +125,19 @@ class ScreenReader:
                 self.lock = None
             # Locked and nothing there: look over the whole area next time, then back.
             self._search_next = self.lock is not None and locked
+            self._gone()
             return True
         scan, box = found
         self.lock = _lock_around(box, area, size)
         self._seen, self._search_next = now, False
-        self.on_scan(scan)  # every time: it keeps Scan Results up while the scan is there
+        self._showing = True
+        self.on_scan(scan)  # every time: it keeps Mining Signatures up while the scan is there
         return True
+
+    def _gone(self) -> None:
+        if self._showing:
+            self._showing = False
+            self.on_gone()
 
     def scan_in(self, image):
         """(the scan value in a picture, where it is), or None. If more than one number is

@@ -58,7 +58,8 @@ from dudecmd.ui.widgets.common import PALETTE
 
 MIN_W, MIN_H = 180, 64
 DEFAULT_W, DEFAULT_H = 440, 104
-SCAN_LINGER_S = 2  # Scan Results fades this long after the scan leaves the screen
+SCAN_LINGER_S = 2  # Mining Signatures fades this long after the scan leaves the screen
+SCAN_HOLD_S = 8  # ...or this long after the reader last said anything (it stopped)
 SCAN_H = 240  # the Scan Results box at first; it grows and shrinks to fit what it shows
 GRIP = 10  # px from an edge that resizes instead of moves
 RADIUS = 10
@@ -413,19 +414,28 @@ class Overlay(QWidget):
         self.linger.start(int(float(self.cfg.get("linger_s", 4)) * 1000))
 
     def show_scan(self, scan) -> None:
-        """What the mining scan value on screen means (Settings › Screen Reading). The
-        reader sends it every second while the game shows it; SCAN_LINGER_S after the
-        last one it fades, and a different value replaces it straight away."""
-        if self.arranging or scan is None:
+        """What the mining scan value on screen means (Settings › Optical Character
+        Recognition). The reader sends it every second while the game shows it, and None
+        once it's gone: it stays up as long as the scan does, and fades SCAN_LINGER_S
+        after. A different value replaces it straight away."""
+        if self.arranging:
+            return
+        if scan is None:  # gone from the screen
+            if (
+                self.status == SCAN
+                and self.isVisible()
+                and self.fade.state() != (QPropertyAnimation.State.Running)
+            ):
+                self.linger.start(SCAN_LINGER_S * 1000)
             return
         same = self.status == SCAN and self.isVisible() and self.scan == scan
         self.scan = scan
         if same and self.fade.state() != QPropertyAnimation.State.Running:
-            self.linger.start(SCAN_LINGER_S * 1000)  # still there: just stay up
+            self.linger.start(SCAN_HOLD_S * 1000)  # still there: stay up
             return
         self._show(SCAN, "", "", "")
         self.fit_scans()
-        self.linger.start(SCAN_LINGER_S * 1000)
+        self.linger.start(SCAN_HOLD_S * 1000)
 
     def show_entry(self, e) -> None:
         if self.messages_only or not self.enabled or self.arranging:

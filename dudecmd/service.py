@@ -332,6 +332,7 @@ class VoiceService:
 
             reader = ScreenReader(
                 lambda scan: self._emit(self.on_scan, scan),
+                on_gone=lambda: self._emit(self.on_scan, None),
                 hide=lambda: self.overlay_windows,
                 on_problem=self.message,
                 engine=self.ocr_engine(),

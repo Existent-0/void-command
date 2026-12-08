@@ -229,18 +229,20 @@ def test_the_reader_finds_scan_values_and_skips_sentences(monkeypatch):
     monkeypatch.setattr(
         system, "grab_game_window", lambda hide=(), area=None: (picture, (0, 0), (400, 200))
     )
-    got = []
+    got, gone = [], []
     boxes = [(10, 10, 60, 20), (10, 40, 380, 20)]  # a value, and a long line of text
     fake = FakeEngine(boxes, [("6,340", 0.95), ("4,300", 0.95)])
-    r = reader.ScreenReader(got.append, engine=fake)
+    r = reader.ScreenReader(got.append, engine=fake, on_gone=lambda: gone.append(1))
     assert r.read_once() is True
     assert fake.allowed == NUMBERS
     assert [s.value for s in got] == [6340]  # the sentence is skipped
-    r.read_once()  # still there: sent again, which keeps Scan Results up
-    assert len(got) == 2
+    r.read_once()  # still there: sent again, which keeps Mining Signatures up
+    assert len(got) == 2 and not gone
     fake.texts = [("6,340", 0.3)]  # unsure reads don't count
     r.read_once()
-    assert len(got) == 2
+    assert len(got) == 2 and gone == [1]  # gone: said once, so the box can fade
+    r.read_once()
+    assert gone == [1]
 
 
 def test_the_reader_passes_one_scan_the_biggest_number_on_screen(monkeypatch):
@@ -400,7 +402,7 @@ def test_the_scan_overlay_shows_results_and_its_own_place(qapp, tmp_path, monkey
     monkeypatch.setenv("DUDECMD_HOME", str(tmp_path / "home"))
     from dudecmd.ocr.signatures import Scan, identify
     from dudecmd.store.config import load_config
-    from dudecmd.ui.overlay import SCAN, SCAN_H, SCAN_LINGER_S, Overlay
+    from dudecmd.ui.overlay import SCAN, SCAN_H, SCAN_HOLD_S, SCAN_LINGER_S, Overlay
 
     class Svc:
         config = load_config()
@@ -416,11 +418,16 @@ def test_the_scan_overlay_shows_results_and_its_own_place(qapp, tmp_path, monkey
     box.grab()  # draws without trouble
     box.show_entry(object())  # a voice result never lands here
     assert box.status == SCAN
-    # Sent again each second while the scan is on screen: it just stays up, for
-    # SCAN_LINGER_S after the last one.
+    # Sent again each second while the scan is on screen: it stays up however long that
+    # is (a missed read or a slow pass doesn't take it down), and fades SCAN_LINGER_S
+    # after the reader says it's gone.
     box.linger.stop()
     box.show_scan(Scan(12000, tuple(identify(12000))))
+    assert box.linger.isActive() and box.linger.interval() == SCAN_HOLD_S * 1000
+    box.show_scan(None)
     assert box.linger.isActive() and box.linger.interval() == SCAN_LINGER_S * 1000
+    box.show_scan(Scan(12000, tuple(identify(12000))))  # back after a flicker: stays
+    assert box.linger.interval() == SCAN_HOLD_S * 1000 and box.isVisible()
     box.clear()
     assert not box.isVisible()
     main.close()

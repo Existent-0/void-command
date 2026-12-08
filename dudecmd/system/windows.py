@@ -264,6 +264,39 @@ def cursor_position() -> tuple[int, int] | None:
     return ws.cursor_position()
 
 
+# -- pictures of the game, for screen reading ---------------------------------------------
+
+
+def screen_capture_available() -> bool:
+    return True
+
+
+def grab_game_window(hide: tuple[int, ...] = ()):
+    """(picture, (x, y)) of the game window's inside, if the game is the active window.
+    The windows in `hide` (the overlays) are painted over, so they're never read."""
+    from dudecmd.system import windows_capture as wc
+
+    if not game_focused():
+        return None
+    rect = wc.client_rect(wc.foreground_window())
+    if rect is None:
+        return None
+    x, y, w, h = rect
+    image = wc.grab(x, y, w, h)
+    if image is None:
+        return None
+    for hwnd in hide:
+        r = wc.window_rect(hwnd)
+        if r is None:
+            continue
+        rx, ry, rw, rh = r
+        x0, y0 = max(0, rx - x), max(0, ry - y)
+        x1, y1 = min(w, rx - x + rw), min(h, ry - y + rh)
+        if x1 > x0 and y1 > y0:
+            image[y0:y1, x0:x1] = 0
+    return image, (x, y)
+
+
 def input_hooks(callback):
     from dudecmd.system.windows_hooks import LowLevelHooks
 

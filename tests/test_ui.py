@@ -756,6 +756,7 @@ def test_settings_pages_and_random_samples(service, qapp, monkeypatch):
         "Sound",
         "Commands",
         "Overlay",
+        "Screen Reading",
         "Stream Deck",
         "Accessibility",
     ]
@@ -1018,7 +1019,7 @@ def test_settings_opens_with_one_page_and_builds_the_rest(service, qapp):
     assert d.stack.currentIndex() == d.pages["Overlay"]
     d.show()
     _wait(qapp, 600)  # the rest arrive one at a time once the window is up
-    assert len(d._built) == 7
+    assert len(d._built) == 8
     # A setting on a page that isn't built yet is still there when you ask for it.
     e = SettingsDialog(service, None, "General")
     assert e.tap.value() == service.config["behavior"]["tap_ms"]

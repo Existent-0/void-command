@@ -108,6 +108,17 @@ DEFAULTS: dict = {
     "updates": {"check_on_start": True, "skipped": None},
     # Settings › Stream Deck: let the Void Command plug-in press keybinds and run Sequences.
     "streamdeck": {"enabled": False},
+    # Settings › Screen Reading: off until the user turns it on. Reads only while Star
+    # Citizen is the active window. "scan": identify mining scan signatures.
+    "screen": {"enabled": False, "scan": False},
+    # The third overlay: what a mining scan's signature means.
+    "scan_overlay": {
+        "font_size": 18,
+        "color": "#ECE8F4",
+        "opacity": 0.85,
+        "linger_s": 6,
+        "geometry": None,  # None = under the other two
+    },
     # The command-set file in use; None means commands.json in the data folder.
     "command_set": None,
     "ui": {

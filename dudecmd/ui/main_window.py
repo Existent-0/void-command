@@ -249,6 +249,20 @@ class MainWindow(QMainWindow):
         self.message_overlay.arranged.connect(
             lambda: self._message("Custom Messages position saved.")
         )
+        self.scan_overlay = Overlay(
+            service,
+            save=lambda: save_config(service.config),
+            title_font=theme.title_font if theme else "",
+            body_font=theme.font if theme else "",
+            key="scan_overlay",
+        )
+        self.scan_overlay.arranged.connect(lambda: self._message("Scan Results position saved."))
+        bridge.scans.connect(self._scans)
+        # The screen reader paints over the overlays before reading, so it never reads its
+        # own results back.
+        service.overlay_windows = tuple(
+            int(box.winId()) for box in (self.overlay, self.message_overlay, self.scan_overlay)
+        )
         bridge.seq_message.connect(self._seq_message)
         bridge.state.connect(self.overlay.set_state)
         bridge.entry.connect(self.overlay.show_entry)
@@ -773,17 +787,22 @@ class MainWindow(QMainWindow):
             else:
                 self._reload_pages()
             self.overlay.settings_changed()
+            s = self.service.config.get("screen", {})
+            if not (s.get("enabled") and s.get("scan")) and not self.scan_overlay.arranging:
+                self.scan_overlay.clear()  # turned off: take any results down too
             if dlg.access_page.restart_now:
                 self.restart()
 
     def _arrange_then_settings(self, key: str, draft: dict) -> None:
         """An Arrange button in Settings: show that overlay to move, then open Settings
         again on the Overlay page, with the changes you hadn't saved still there."""
-        box = self.message_overlay if key == "message_overlay" else self.overlay
+        box = {"message_overlay": self.message_overlay, "scan_overlay": self.scan_overlay}.get(
+            key, self.overlay
+        )
 
         def back() -> None:
             box.arranged.disconnect(back)
-            for k in ("overlay", "message_overlay"):  # the new position, and the look
+            for k in ("overlay", "message_overlay", "scan_overlay"):  # place, and the look
                 if k in self.service.config:
                     draft[k] = copy.deepcopy(self.service.config[k])
             QTimer.singleShot(0, lambda: self.open_settings("Overlay", draft))
@@ -799,6 +818,12 @@ class MainWindow(QMainWindow):
         step, name = payload
         box = self.message_overlay if step.overlay == OWN_OVERLAY else self.overlay
         box.show_message(step.message, step.icon, step.color, name)
+
+    def _scans(self, scans) -> None:
+        """Mining scan values the screen reader found: show what they mean."""
+        s = self.service.config.get("screen", {})
+        if s.get("enabled") and s.get("scan"):
+            self.scan_overlay.show_scan(scans)
 
     def _prompt(self, text: str) -> None:
         self.overlay.show_prompt(text)
@@ -944,7 +969,7 @@ class MainWindow(QMainWindow):
         if self.service is not None:
             from dudecmd.store.config import save_config
 
-            for box in (self.overlay, self.message_overlay):
+            for box in (self.overlay, self.message_overlay, self.scan_overlay):
                 box.end_arrange()
                 box.close()
                 if box.bar is not None:

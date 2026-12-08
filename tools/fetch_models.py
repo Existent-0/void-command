@@ -2,7 +2,7 @@
 
     python tools/fetch_models.py               # tiny.en and base.en (what the installer ships)
     python tools/fetch_models.py small.en      # also the Accurate tier
-    python tools/fetch_models.py ocr           # the OCR models (experimental), about 13 MB
+    python tools/fetch_models.py ocr           # the Screen Reading models, about 13 MB
 
 Speech models come from Hugging Face (Systran/faster-whisper-<name>, MIT); the OCR models
 from PaddlePaddle's own ONNX copies there (Apache-2.0). They are never committed to git.

@@ -1,9 +1,9 @@
 """Settings dialog. Works on a copy of the config; Save applies it through the service.
 
-Seven pages (General, Voice, Sound, Commands, Overlay, Stream Deck, Accessibility), each
-a few quiet groups of rows: a setting's name, an optional one-line hint, and its control
-on the right. A row with › opens a smaller page of its own (Game Folders, Default
-Timings, Risky Commands). The search box above the pages finds any setting.
+Eight pages (General, Voice, Sound, Commands, Overlay, Screen Reading, Stream Deck,
+Accessibility), each a few quiet groups of rows: a setting's name, an optional one-line
+hint, and its control on the right. A row with › opens a smaller page of its own (Game
+Folders, Default Timings, Risky Commands). The search box above the pages finds any setting.
 """
 
 from __future__ import annotations
@@ -104,6 +104,7 @@ PAGES = (
     ("Sound", "volume"),
     ("Commands", "keyboard"),
     ("Overlay", "overlay"),
+    ("Screen Reading", "scan"),
     ("Stream Deck", "streamdeck"),
     ("Accessibility", "accessibility"),
 )
@@ -184,6 +185,7 @@ RESET = {
         ),
         ("behavior", "overlay_hotkey"),
     ],
+    "Screen Reading": [("screen", "enabled"), ("screen", "scan")],
     "Stream Deck": [("streamdeck", "enabled")],
     "Accessibility": [
         ("access", k)
@@ -339,7 +341,7 @@ class SettingsDialog(QDialog):
         self.service = service
         # draft: unsaved changes from before an Arrange button closed it for a moment.
         self.cfg = copy.deepcopy(draft if draft is not None else service.config)
-        self.arrange_target = ""  # "overlay" or "message_overlay" when ARRANGE
+        self.arrange_target = ""  # "overlay", "message_overlay", or "scan_overlay" when ARRANGE
         self.draft: dict | None = None
         self._rng = random.SystemRandom()  # sample buttons: OS randomness
         self._player = None
@@ -410,6 +412,7 @@ class SettingsDialog(QDialog):
             "Sound": self._sound,
             "Commands": self._commands,
             "Overlay": self._overlay,
+            "Screen Reading": self._screen,
             "Stream Deck": self._streamdeck,
             "Accessibility": self.access_page.build,
         }
@@ -1714,6 +1717,12 @@ class SettingsDialog(QDialog):
             arrange_msg,
             keywords="message overlay sequence move resize",
         )
+        g.row(
+            "Scan Results",
+            "What a mining scan found, from Screen Reading.",
+            self._scan_arrange_button(),
+            keywords="mining scan signature overlay move resize",
+        )
         self.overlay_key = HotkeyField(
             self.service,
             self.cfg["behavior"].get("overlay_hotkey"),
@@ -1729,6 +1738,86 @@ class SettingsDialog(QDialog):
         self.overlay_warn.setVisible(False)
         lay.addStretch(1)
         return w
+
+    # -- Screen Reading --
+    def _screen(self) -> QWidget:
+        w, lay = page(
+            "Screen Reading",
+            "Void Command can read Star Citizen's screen to make some features work better, "
+            "like telling you what a mining scan found.",
+        )
+        sc = self.cfg.get("screen", {})
+        g = self._group(lay, "Reading the Game")
+        self.scr_enabled = Switch("Read the game's screen", bool(sc.get("enabled")))
+        self.scr_enabled.setToolTip("Reads numbers and labels in the Star Citizen window")
+        g.row(
+            "Read the game's screen",
+            "Only while Star Citizen is the active window.",
+            self.scr_enabled,
+            keywords="ocr screen reading text recognition",
+        )
+        g.note(
+            label(
+                "Needs the game in Borderless or Windowed mode. It's off until you turn it on.",
+                "rowHint",
+                wrap=True,
+            )
+        )
+        reading = g
+
+        g = self._group(lay, "Mining Scans")
+        self.scr_scan = Switch("Identify mining scans", bool(sc.get("scan")))
+        self.scr_scan.setToolTip(
+            "Reads the signature value a scan shows and tells you which ore, and how many "
+            "rocks, it means"
+        )
+        g.row(
+            "Identify mining scans",
+            "Shows what a scan signature means.",
+            self.scr_scan,
+            keywords="mining scan signature ore rock rs quantainium",
+        )
+        g.row(
+            "Scan Results",
+            "Where scan results show up.",
+            self._scan_arrange_button(),
+            keywords="overlay move resize",
+        )
+        g.note(
+            label(
+                "When a value fits more than one thing, each one is listed with “or” between "
+                "them, like ROC deposit × 3 or Salvage × 6.",
+                "rowHint",
+                wrap=True,
+            )
+        )
+        scans = g
+
+        if not system.screen_capture_available():
+            for grp in (reading, scans):
+                grp.set_dim(True)
+            lay.addWidget(
+                label(
+                    "⚠ Screen reading only works on Windows for now.",
+                    "warnText",
+                    wrap=True,
+                )
+            )
+        else:
+            self.scr_enabled.toggled.connect(lambda on: scans.set_dim(not on))
+            scans.set_dim(not self.scr_enabled.isChecked())
+        lay.addStretch(1)
+        return w
+
+    def _scan_arrange_button(self) -> QPushButton:
+        b = QPushButton("Arrange")
+        b.setAccessibleName("Arrange Scan Results")
+        b.setToolTip(
+            "Shows the Scan Results box so you can move it, resize it, and set its text "
+            "size, background, and how long it stays. Settings comes back when you're done."
+        )
+        b.clicked.connect(lambda: self._arrange("scan_overlay"))
+        return b
 
     # -- Stream Deck --
     def _streamdeck(self) -> QWidget:
@@ -1989,6 +2078,7 @@ class SettingsDialog(QDialog):
         o["opacity"] = self.ov_opacity.value() / 100
         o["linger_s"] = self.ov_linger.value()
         c["streamdeck"] = {"enabled": self.sd_enabled.isChecked()}
+        c["screen"] = {"enabled": self.scr_enabled.isChecked(), "scan": self.scr_scan.isChecked()}
         c.setdefault("updates", {})["check_on_start"] = self.check_updates.isChecked()
         ui = c.setdefault("ui", {})
         ui["whats_new"] = self.show_whats_new.isChecked()

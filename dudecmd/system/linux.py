@@ -271,6 +271,17 @@ def cursor_position() -> tuple[int, int] | None:
     return linux_x11.pointer_position()
 
 
+# -- pictures of the game, for screen reading ---------------------------------------------
+
+
+def screen_capture_available() -> bool:
+    return False  # not yet: X11 could, Wayland doesn't let apps see other windows
+
+
+def grab_game_window(hide: tuple[int, ...] = ()):
+    return None
+
+
 def input_hooks(callback):
     from dudecmd.system.linux_input import EvdevHooks
 

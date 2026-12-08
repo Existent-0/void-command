@@ -152,6 +152,9 @@ class VoiceService:
         self._detector = None  # Open Mic UtteranceDetector, when on
         self.ui_focused = False  # Void Command's own window is in front (set by the UI)
         self.streamdeck = None  # the link Stream Deck buttons talk to, while it's allowed
+        self.screen = None  # the screen reader, while Settings › Screen Reading has it on
+        self.on_scans: list[Callable[[list], None]] = []  # mining scan values read on screen
+        self.overlay_windows: tuple[int, ...] = ()  # the overlays, never read (set by the UI)
 
     @staticmethod
     def _keep_damaged(path: Path) -> None:
@@ -264,6 +267,7 @@ class VoiceService:
         self.start_triggers()
         self.watch_binds()
         self.apply_streamdeck()
+        self.apply_screen()
 
     def set_streamdeck(self, on: bool) -> None:
         """Turn Stream Deck buttons on or off straight away (Install Plug-in does this)."""
@@ -287,6 +291,25 @@ class VoiceService:
         elif not on and self.streamdeck is not None:
             self.streamdeck.stop()
             self.streamdeck = None
+
+    def apply_screen(self) -> None:
+        """Settings › Screen Reading: run the screen reader only while it's turned on and
+        something uses it. Off, it stops and lets its models go."""
+        s = self.config.get("screen", {})
+        on = bool(s.get("enabled") and s.get("scan")) and system.screen_capture_available()
+        if on and self.screen is None:
+            from dudecmd.ocr.reader import ScreenReader
+
+            reader = ScreenReader(
+                lambda scans: self._emit(self.on_scans, scans),
+                hide=lambda: self.overlay_windows,
+                on_problem=self.message,
+            )
+            if reader.start():
+                self.screen = reader
+        elif not on and self.screen is not None:
+            self.screen.stop()
+            self.screen = None
 
     def _sender(self):
         try:
@@ -569,6 +592,9 @@ class VoiceService:
         if self.streamdeck is not None:
             self.streamdeck.stop()
             self.streamdeck = None
+        if self.screen is not None:
+            self.screen.stop()
+            self.screen = None
         if self.source is not None:
             self.source.stop()
             self.source = None
@@ -594,6 +620,7 @@ class VoiceService:
         if self.pipeline is None:
             return
         self.apply_streamdeck()
+        self.apply_screen()
         rec_o, rec_n = old["recognition"], new["recognition"]
         if rec_o["tier"] != rec_n["tier"]:
             threading.Thread(target=self._reload_engine, daemon=True).start()

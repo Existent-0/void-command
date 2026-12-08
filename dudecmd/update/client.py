@@ -98,12 +98,16 @@ class Offer:
         return f"{mb:.1f} MB" if mb >= 0.1 else "under 0.1 MB"
 
 
+ALWAYS = {"model-ocr"}  # model components every install gets, not a tier you pick
+
+
 def changed_components(manifest: dict, install: dict | None) -> list[str]:
-    """Components whose content differs. A model tier the user doesn't have is skipped."""
+    """Components whose content differs. A speech model tier the user doesn't have is
+    skipped; the screen-reading models (model-ocr) come to everyone."""
     have = (install or {}).get("components", {})
     out = []
     for name, comp in sorted(manifest.get("components", {}).items()):
-        if name.startswith("model-") and name not in have:
+        if name.startswith("model-") and name not in ALWAYS and name not in have:
             continue
         if have.get(name, {}).get("sha256") != comp["sha256"]:
             out.append(name)

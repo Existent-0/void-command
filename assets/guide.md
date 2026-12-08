@@ -165,7 +165,7 @@ If a tip doesn't apply to you, click the **✕** in its corner to hide it. Hidde
 
 ## Settings
 
-Settings has seven pages. Each setting has its name on the left and its switch or box on the right, and rows with **›** open a page of their own. Type in **Search settings** at the top left to find any setting by name. **Reset This Page** at the bottom puts the page you're on back to how it started. Nothing changes until you press **Save**.
+Settings has eight pages. Each setting has its name on the left and its switch or box on the right, and rows with **›** open a page of their own. Type in **Search settings** at the top left to find any setting by name. **Reset This Page** at the bottom puts the page you're on back to how it started. Nothing changes until you press **Save**.
 
 ### General
 
@@ -267,7 +267,18 @@ To move it, press your **Arrange overlay key** or click **Arrange** next to **Co
 
 **Custom Messages** are the lines your sequences show with **Add Message** steps. They show on the Command Overlay, even with it turned off, or pick **Custom Messages** for a step to use a second box with its own place, size, text size, background, and stay time. Click **Arrange** next to **Custom Messages** in **Settings › Overlay** to set it up. Settings opens again when you press **Done**. On the main overlay, a message stays up its full time, even when the sequence finishes first.
 
+**Scan Results** is the third box, for **Screen Reading** (below). Arrange it here or on that page.
+
 Star Citizen needs to be in Borderless or Windowed mode for the overlay to show on top. In exclusive Fullscreen the game hides it.
+
+### Screen Reading
+
+Void Command can read Star Citizen's screen to make some features work better. Right now it tells you what a mining scan found. It's off until you turn it on in **Settings › Screen Reading**, and you can turn it off again at any time.
+
+- **Read the game's screen** is the main switch. It only reads while Star Citizen is the active window, and the game needs to be in Borderless or Windowed mode.
+- **Identify mining scans** reads the signature value a scan shows, like 6,340, and shows what it means on a third overlay, **Scan Results**: *Quantainium × 2*, which is two Quantainium rocks. Click **Arrange** next to **Scan Results** to place it and set its text size, background, and how long it stays.
+
+Each ore has its own signature for one rock, and a scan shows that times the number of rocks. Round values can mean more than one thing. Then each one is listed with **or** between them, for example *12,000: ROC deposit × 3 or Hand mining deposit × 4 or Salvage × 6*. You'll know which from what you're flying or holding.
 
 ### Stream Deck
 
@@ -363,6 +374,8 @@ Changes are saved as you go, so there's no need to press Save unless you want to
 
 **A Stream Deck button shows a warning triangle.** Click the button in Stream Deck to see why in the panel under it. Usually Void Command isn't running, **Allow Stream Deck buttons** is off in Settings › Stream Deck, or the Sequence is turned off.
 
+**Scan Results never shows up.** Check that both switches are on in Settings › Screen Reading and that the game is in Borderless or Windowed mode. It only reads while Star Citizen is the active window, and only values that match a real scan.
+
 **Commands feel slow.** Try the Light speech model in Settings › Voice, and run the Speed Test to compare.
 
 ## Linux Setup
@@ -383,3 +396,5 @@ On Wayland desktops, Void Command can't tell which window is in front, so **Only
 Void Command listens only while you hold push-to-talk, or all the time if you pick Open Mic or Voice Activated. Audio is checked in memory and thrown away straight after. Nothing you say is recorded, saved, or sent anywhere. The only time Void Command goes online is to check for updates, and you can turn that off in Settings › General.
 
 With **Allow Stream Deck buttons** on, Void Command listens for the Stream Deck plug-in on this PC only. Other computers can't reach it, and the plug-in proves who it is with a code that changes every time Void Command starts and that only your Windows account can read. Websites open in your browser can't use it.
+
+With **Read the game's screen** on, Void Command looks at the Star Citizen window while it's the active window, about once a second. Each picture is read in memory and thrown away straight after. Nothing is saved or sent anywhere, and it never looks at other windows or while the game isn't in front.

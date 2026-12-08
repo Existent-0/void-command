@@ -62,6 +62,12 @@ make_sender = _impl.make_sender  # (only_when_game_focused) -> (sender, guard, t
 input_hooks = _impl.input_hooks  # (callback(HookEvent)) -> object with start()/stop()
 cursor_position = _impl.cursor_position  # () -> (x, y) screen pixels, or None
 
+# -- pictures of the game window (screen reading) --
+screen_capture_available = _impl.screen_capture_available
+# (hide=overlay window ids) -> (RGB picture, (x, y) on screen), or None if the game isn't
+# the active window. Safe from any thread.
+grab_game_window = _impl.grab_game_window
+
 
 def recognition_threads() -> int:
     """4, or half the physical cores, whichever is lower."""

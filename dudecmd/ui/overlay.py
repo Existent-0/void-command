@@ -57,6 +57,7 @@ from dudecmd.ui.widgets.common import PALETTE
 
 MIN_W, MIN_H = 180, 64
 DEFAULT_W, DEFAULT_H = 440, 104
+SCAN_H = 190  # the Scan Results box: room for a value and two "or" lines
 GRIP = 10  # px from an edge that resizes instead of moves
 RADIUS = 10
 FADE_MS = 800  # appears at once; fades out gently in under a second
@@ -73,6 +74,7 @@ FONT_RANGE = (9, 48)
 OK, MISS, FAIL = "ok", "miss", "fail"
 PROMPT = "prompt"  # a risky command is waiting for "confirm"
 MESSAGE = "message"  # a sequence's message step
+SCAN = "scan"  # what a mining scan's signature means
 CONFIRM_LINGER_S = 10
 CAPTION_FRESH_S = 4.0  # a voice caption belongs with the result shown around the same time
 
@@ -107,21 +109,21 @@ def status_color(status: str) -> str:
     }.get(status, PALETTE["accent_light"])
 
 
-def default_geometry(below: int = 0) -> QRect:
+def default_geometry(below: int = 0, height: int = DEFAULT_H) -> QRect:
     """Top center of the main screen; `below` moves it down (the message overlay sits
-    under the main one, so both can show at once)."""
+    under the main one, and Scan Results under that, so all can show at once)."""
     screen = QGuiApplication.primaryScreen()
     area = screen.availableGeometry() if screen else QRect(0, 0, 1920, 1080)
     top = area.top() + 80 + below
-    return QRect(area.center().x() - DEFAULT_W // 2, top, DEFAULT_W, DEFAULT_H)
+    return QRect(area.center().x() - DEFAULT_W // 2, top, DEFAULT_W, height)
 
 
-def fit_on_screen(r: QRect, below: int = 0) -> QRect:
+def fit_on_screen(r: QRect, below: int = 0, height: int = DEFAULT_H) -> QRect:
     """Keep a saved box on a screen that still exists (monitors come and go)."""
     for screen in QGuiApplication.screens():
         if screen.availableGeometry().intersects(r):
             return r
-    return default_geometry(below)
+    return default_geometry(below, height)
 
 
 class ColorButton(QPushButton):
@@ -250,6 +252,8 @@ class Overlay(QWidget):
         self.service = service
         self.key = key  # "message_overlay": the second box, for sequence messages only
         self.messages_only = key != "overlay"
+        self.scan_mode = key == "scan_overlay"  # the third: mining scan results only
+        self.scans: list = []  # signatures.Scan, while showing them
         self.msg_color = ""
         self.title_font = title_font or "Segoe UI"
         self.body_font = body_font or "Segoe UI"
@@ -299,7 +303,13 @@ class Overlay(QWidget):
 
     @property
     def _below(self) -> int:
+        if self.scan_mode:
+            return 2 * (DEFAULT_H + 16)
         return DEFAULT_H + 16 if self.messages_only else 0
+
+    @property
+    def _height(self) -> int:
+        return SCAN_H if self.scan_mode else DEFAULT_H
 
     @property
     def _access(self) -> dict:
@@ -314,15 +324,15 @@ class Overlay(QWidget):
         g = self.cfg.get("geometry")
         if isinstance(g, (list, tuple)) and len(g) == 4:
             r = QRect(int(g[0]), int(g[1]), max(MIN_W, int(g[2])), max(MIN_H, int(g[3])))
-            return fit_on_screen(r, self._below)
-        return default_geometry(self._below)
+            return fit_on_screen(r, self._below, self._height)
+        return default_geometry(self._below, self._height)
 
     def set_style(self, **values) -> None:
         self.cfg.update(values)
         self.update()
 
     def reset_geometry(self) -> None:
-        self.setGeometry(default_geometry(self._below))
+        self.setGeometry(default_geometry(self._below, self._height))
         if self.bar is not None:
             self.bar.follow(self.geometry())
 
@@ -378,6 +388,14 @@ class Overlay(QWidget):
         line = f"{icon} {text}".strip() if icon else text
         self._show(MESSAGE, name or "Sequence", "", line)
         self.linger.start(int(float(self.cfg.get("linger_s", 4)) * 1000))
+
+    def show_scan(self, scans) -> None:
+        """What the mining scan values on screen mean (Settings › Screen Reading)."""
+        if self.arranging or not scans:
+            return
+        self.scans = list(scans)
+        self._show(SCAN, "Scan Results", "", "")
+        self.linger.start(int(float(self.cfg.get("linger_s", 6)) * 1000))
 
     def show_entry(self, e) -> None:
         if self.messages_only or not self.enabled or self.arranging:
@@ -453,6 +471,10 @@ class Overlay(QWidget):
     def _faded(self) -> None:
         if self.windowOpacity() <= 0.01 and not self.arranging:
             self._hide_now()
+
+    def clear(self) -> None:
+        """Take down whatever it shows, straight away."""
+        self._hide_now()
 
     def _hide_now(self) -> None:
         self.pulse.stop()
@@ -552,6 +574,11 @@ class Overlay(QWidget):
             self.end_arrange()
 
     # -- drawing --
+    def _draw_scans(self, p, left, y, width, bottom, size, color) -> None:
+        scans = _scan_preview() if self.arranging else self.scans
+        fonts = (self.title_font, self.body_font, size)
+        _draw_scans_impl(p, scans, fonts, left, y, width, bottom, color)
+
     def _draw_levels(self, p: QPainter, area: QRectF, color: QColor) -> None:
         """Bars showing the live microphone level: proof it can hear you."""
         h = min(area.height(), 34.0)
@@ -585,7 +612,10 @@ class Overlay(QWidget):
         p.setBrush(bg)
         p.drawRoundedRect(r, RADIUS, RADIUS)
 
-        status = self.status if not self.arranging else (MESSAGE if self.messages_only else OK)
+        if self.arranging:
+            status = SCAN if self.scan_mode else MESSAGE if self.messages_only else OK
+        else:
+            status = self.status
         message = status == MESSAGE
         if message:
             preview = self.arranging and not self.msg_color
@@ -621,7 +651,9 @@ class Overlay(QWidget):
         width = r.width() - 30
         y = r.top() + 10
 
-        if self.arranging and self.messages_only:
+        if status == SCAN:
+            caption, heard, command = "Scan Results", "", ""
+        elif self.arranging and self.messages_only:
             caption, heard, command = "Message preview", "", "🚀 Reload missiles"
         elif self.arranging:
             caption, heard, command = "Overlay preview", "landing gear", "Landing System (Toggle)"
@@ -694,6 +726,9 @@ class Overlay(QWidget):
             )
             y += fm.height() + 2
 
+        if status == SCAN:
+            self._draw_scans(p, left, y, width, r.bottom() - 4, size, text_color)
+
         if self.arranging:
             hint = QFont(body_family, 8)
             p.setFont(hint)
@@ -714,6 +749,69 @@ class Overlay(QWidget):
             ):
                 p.drawEllipse(QRectF(cx - 4, cy - 4, 8, 8))
         p.end()
+
+
+def scan_rows(scans) -> list[tuple[str, str]]:
+    """(left, right) for each line of Scan Results: the value beside its first match, then
+    "or" beside each other thing it could be."""
+    rows = []
+    for s in scans:
+        for i, m in enumerate(s.matches):
+            rows.append((s.value_text if i == 0 else "or", m.text))
+    return rows
+
+
+def _scan_preview() -> list:
+    from dudecmd.ocr.signatures import Scan, identify
+
+    return [Scan(12000, tuple(identify(12000)))]
+
+
+def _draw_scans_impl(
+    p: QPainter, scans, fonts: tuple, left: float, y: float, width: float, bottom: float, color
+) -> None:
+    title_font, body_font, size = fonts
+    value_font = QFont(title_font, size)
+    value_font.setWeight(QFont.Weight.DemiBold)
+    or_font = QFont(body_font, max(8, round(size * 0.8)))
+    name_font = QFont(title_font, size)
+    name_font.setWeight(QFont.Weight.DemiBold)
+    vfm, nfm = QFontMetrics(value_font), QFontMetrics(name_font)
+    rows = scan_rows(scans)
+    col = max((vfm.horizontalAdvance(a) for a, _b in rows), default=0) + 14
+    muted = QColor(PALETTE["muted"])
+    line_h = max(vfm.height(), nfm.height())
+    for i, (lead, name) in enumerate(rows):
+        if i and lead != "or":
+            y += 6  # a little room between different values
+        left_over = len(rows) - i - 1
+        if y + line_h > bottom:
+            break
+        if left_over and y + 2 * line_h + 2 > bottom:
+            # No room for the rest: say how many there are instead of cutting them off.
+            p.setFont(or_font)
+            p.setPen(muted)
+            p.drawText(
+                QRectF(left + col, y, width - col, line_h),
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                f"and {left_over + 1} more",
+            )
+            break
+        p.setFont(or_font if lead == "or" else value_font)
+        p.setPen(muted)
+        p.drawText(
+            QRectF(left, y, col - 8, line_h),
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+            lead,
+        )
+        p.setFont(name_font)
+        p.setPen(color)
+        p.drawText(
+            QRectF(left + col, y, width - col, line_h),
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+            nfm.elidedText(name, Qt.TextElideMode.ElideRight, int(width - col)),
+        )
+        y += line_h + 2
 
 
 def resize_rect(g: QRect, edge: str, dx: int, dy: int) -> QRect:

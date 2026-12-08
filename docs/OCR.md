@@ -1,16 +1,36 @@
-# Reading the Screen (OCR, Experimental)
+# Reading the Screen (OCR)
 
-Void Command can read text on screen: menu items and buttons to click by name, and values
-like a mining scanner's readings. Nothing in the app uses it yet. This page covers the
-engine, how to try it in the game, and what it costs.
+Void Command can read text in the game: mining scan values now, and later menu items and
+buttons to click by name. The player turns it on in **Settings › Screen Reading**. This
+page covers the engine, when it runs, mining scans, how to try it in the game, and what it
+costs.
+
+## When It Runs
+
+- **Off by default.** `config["screen"]` is `{"enabled": False, "scan": False}`. Off means
+  off: no thread, no models loaded, no pictures taken.
+- **Something has to use it.** `VoiceService.apply_screen` starts the reader only when the
+  main switch *and* a feature that needs it (`scan`) are on, and stops it, models and all,
+  when either goes off.
+- **Only the game, only in front.** Every pass starts with `system.grab_game_window`, which
+  returns nothing unless Star Citizen is the active window, and then grabs only the game
+  window's inside. Nothing else on screen is ever captured.
+- **Never its own overlays.** The three overlays' windows are painted over in the picture
+  before reading (`service.overlay_windows`), so Scan Results can't read itself back.
+- **Windows only, for now.** On Linux `screen_capture_available()` is False and the page
+  says so.
 
 ## The Pieces
 
 | Piece | What it does |
 |---|---|
 | `dudecmd/ocr/engine.py` | `Ocr`: finds lines of text in a picture and reads them. `best_match` picks the line that reads like a phrase. |
-| `dudecmd/ocr/capture.py` | Grabs the screen or part of it, opens and saves pictures. Uses Qt. |
-| `tools/fetch_models.py ocr` | Downloads the two models into `models/ocr/` (about 13 MB, never committed). |
+| `dudecmd/ocr/capture.py` | Grabs the screen or part of it, opens and saves pictures (tools). Uses Qt. |
+| `dudecmd/ocr/reader.py` | `ScreenReader`: the background thread that reads scan values while the game is in front. |
+| `dudecmd/ocr/signatures.py` | The mining scan table: what a value means. |
+| `dudecmd/system/windows_capture.py` | The game window's picture, with GDI. Safe from any thread. |
+| `tools/check_signatures.py` | After a patch: is every value in the table still in the game's data? |
+| `tools/fetch_models.py ocr` | Downloads the two models into `models/ocr/` (about 13 MB, never committed; releases ship them). |
 | `tools/ocr_bench.py` | Accuracy and speed on made-up game text, on this PC. |
 | `tools/ocr_try.py` | Reads the real screen, part of it, or saved screenshots. |
 | `tests/test_ocr.py` | The pieces, and one real read when the models are there. |
@@ -33,6 +53,31 @@ Two things in `engine.py` differ from PaddleOCR's own pipeline:
   PaddleOCR handles aren't needed, and the box finding is about 60 lines of numpy.
 - `allowed` limits what the reader can answer: `NUMBERS` for scanner values. Each step
   picks the likeliest allowed character, so a smudged 5 can't come back as an S.
+
+## Mining Scans
+
+A scan shows one rock's signature times the number of rocks. Each ore has its own value
+for one rock (Quantainium 3,170, Ice 4,300), and its rarity caps the rocks in a cluster:
+Legendary 2, Epic 3, Rare 4, Uncommon 5, Common 6. ROC deposits are 4,000 each, hand
+mining deposits 3,000, and salvage 2,000.
+
+- Ship ores never share a value, so a good read has one answer.
+- Round values can: 12,000 is ROC deposit × 3, Hand mining deposit × 4, or Salvage × 6.
+  Scan Results lists each, with "or" between them.
+- Only 139 values below 30,000 are real scans, so a misread digit almost never lands on
+  one. The reader ignores anything that isn't in the table.
+
+The table is typed in (`signatures.py`, from game version 4.10.3). The values rarely
+change, and reading them out of the game's data properly means a reader for its whole
+format. Instead, `tools/check_signatures.py` looks for each value as a number in
+`Game2.dcb` inside `Data.p4k`. In 4.10.3 every ore's value appears exactly twice. Run it
+after a patch; a missing value means the table needs updating.
+
+Each pass of the reader: grab the game window, find the lines of text, keep the short ones
+(no wider than 6 times their height: values, not sentences), read those as numbers only,
+keep reads the reader is at least 60% sure of, and look each number up. Results go to the
+Scan Results overlay, again every 2 seconds while they're still on screen so it stays up.
+A pass runs about once a second while the game is in front.
 
 ## Trying It in the Game
 

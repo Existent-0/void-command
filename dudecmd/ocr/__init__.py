@@ -1,4 +1,4 @@
-"""Reading text on screen (experimental, opt-in).
+"""Reading text in the game (Settings › Screen Reading, off until the user turns it on).
 
 PaddleOCR's PP-OCRv5 mobile models (Apache-2.0) run on the onnxruntime Void Command
 already ships for speech, with numpy around them: no OpenCV, no PaddlePaddle. One model

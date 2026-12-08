@@ -143,3 +143,210 @@ def test_the_models_read_and_find_text(qapp):
     assert hit is not None
     cx, cy = hit.center
     assert 300 <= cx <= 300 + w and 150 <= cy <= 150 + h
+
+
+# -- mining scan signatures ----------------------------------------------------------------
+
+
+def test_a_scan_value_names_the_ore_and_how_many_rocks():
+    from dudecmd.ocr.signatures import identify
+
+    assert [m.text for m in identify(6340)] == ["Quantainium × 2"]
+    assert [m.text for m in identify(4300)] == ["Ice × 1"]
+    # Quantainium is Legendary: never more than 2 rocks, so 3 of them isn't a scan.
+    assert identify(3170 * 3) == []
+    assert identify(3171) == []  # a misread digit lands nowhere
+
+
+def test_round_values_list_everything_they_could_be():
+    from dudecmd.ocr.signatures import identify
+
+    assert [m.text for m in identify(12000)] == [
+        "ROC deposit × 3",
+        "Hand mining deposit × 4",
+        "Salvage × 6",
+    ]
+
+
+def test_ship_ores_never_share_a_value():
+    from dudecmd.ocr.signatures import ORES, TABLE
+
+    ship = {name for name, _v, _r in ORES}
+    for value, matches in TABLE.items():
+        ours = [m for m in matches if m.name in ship]
+        assert len(ours) <= 1, (value, ours)
+
+
+def test_numbers_come_out_of_a_line_however_they_are_written():
+    from dudecmd.ocr.signatures import numbers_in, scans_in
+
+    assert numbers_in("RS 6,340") == [6340]
+    assert numbers_in("6340  6 340") == [6340, 6340]
+    assert numbers_in("12.35%") == [] and numbers_in("145.21") == []
+    assert numbers_in("1,245,300") == []  # part of a bigger number isn't a scan
+    scans = scans_in(["6,340", "6340", "Accept", "12,000", "4,371"])
+    assert [s.value for s in scans] == [6340, 12000]  # once each, and only real ones
+    assert scans[1].value_text == "12,000"
+
+
+# -- the screen reader ---------------------------------------------------------------------
+
+
+class FakeEngine:
+    def __init__(self, boxes, texts):
+        self.boxes, self.texts = boxes, texts
+        self.finds = 0
+
+    def find(self, image, max_side=1920):
+        self.finds += 1
+        return self.boxes
+
+    def read_lines(self, crops, allowed=None):
+        self.allowed = allowed
+        return [Line(t, s) for t, s in self.texts[: len(crops)]]
+
+
+def test_the_reader_reads_nothing_unless_the_game_is_in_front(monkeypatch):
+    from dudecmd import system
+    from dudecmd.ocr.reader import ScreenReader
+
+    got, hidden = [], []
+    fake = FakeEngine([(10, 10, 60, 20)], [("6,340", 0.95)])
+    r = ScreenReader(got.append, hide=lambda: (7, 8), engine=fake)
+
+    def grab(hide=()):
+        hidden.append(hide)
+        return None  # the game isn't the active window
+
+    monkeypatch.setattr(system, "grab_game_window", grab)
+    assert r.read_once() is False and fake.finds == 0 and not got
+    assert hidden == [(7, 8)]  # the overlays are always painted over
+
+
+def test_the_reader_finds_scan_values_and_skips_sentences(monkeypatch):
+    from dudecmd import system
+    from dudecmd.ocr import reader
+    from dudecmd.ocr.engine import NUMBERS
+
+    picture = np.zeros((100, 400, 3), np.uint8)
+    monkeypatch.setattr(system, "grab_game_window", lambda hide=(): (picture, (0, 0)))
+    got = []
+    boxes = [(10, 10, 60, 20), (10, 40, 380, 20)]  # a value, and a long line of text
+    fake = FakeEngine(boxes, [("6,340", 0.95), ("4,300", 0.95)])
+    r = reader.ScreenReader(got.append, engine=fake)
+    assert r.read_once() is True
+    assert fake.allowed == NUMBERS
+    assert [[s.value for s in scans] for scans in got] == [[6340]]  # the sentence is skipped
+    r.read_once()  # the same again straight away: not sent twice
+    assert len(got) == 1
+    r._last = ([6340], 0.0)  # long enough ago: sent again, so the overlay stays up
+    r.read_once()
+    assert len(got) == 2
+    fake.texts = [("6,340", 0.3)]  # unsure reads don't count
+    r._last = ([], 0.0)
+    r.read_once()
+    assert len(got) == 2
+
+
+def test_the_reader_says_so_when_its_models_are_missing(monkeypatch):
+    from dudecmd.ocr import engine, reader
+
+    monkeypatch.setattr(engine, "installed", lambda root=None: False)
+    problems = []
+    r = reader.ScreenReader(lambda s: None, on_problem=problems.append)
+    assert r.start() is False and not r.running
+    assert problems == [reader.MISSING]
+
+
+def test_screen_reading_is_off_until_both_switches_are_on(tmp_path, monkeypatch):
+    from dudecmd import system
+    from dudecmd.ocr import reader
+    from dudecmd.store.config import DEFAULTS
+
+    monkeypatch.setenv("DUDECMD_HOME", str(tmp_path / "home"))
+    assert DEFAULTS["screen"] == {"enabled": False, "scan": False}
+    started = []
+    monkeypatch.setattr(reader.ScreenReader, "start", lambda self: started.append(self) or True)
+    monkeypatch.setattr(reader.ScreenReader, "stop", lambda self: started.remove(self))
+    monkeypatch.setattr(system, "screen_capture_available", lambda: True)
+    from dudecmd.service import VoiceService
+    from dudecmd.store.config import load_config
+
+    s = VoiceService(load_config())
+    s.apply_screen()
+    assert s.screen is None and not started
+    s.config["screen"] = {"enabled": True, "scan": False}  # nothing uses it yet
+    s.apply_screen()
+    assert s.screen is None
+    s.config["screen"] = {"enabled": False, "scan": True}  # the main switch rules
+    s.apply_screen()
+    assert s.screen is None
+    s.config["screen"] = {"enabled": True, "scan": True}
+    s.apply_screen()
+    assert s.screen is not None and started == [s.screen]
+    s.config["screen"]["enabled"] = False  # turned off: it stops
+    s.apply_screen()
+    assert s.screen is None and not started
+
+
+# -- Scan Results and Settings › Screen Reading --------------------------------------------
+
+
+def test_scan_results_put_or_between_the_things_a_value_could_be():
+    from dudecmd.ocr.signatures import Scan, identify
+    from dudecmd.ui.overlay import scan_rows
+
+    scans = [Scan(6340, tuple(identify(6340))), Scan(12000, tuple(identify(12000)))]
+    assert scan_rows(scans) == [
+        ("6,340", "Quantainium × 2"),
+        ("12,000", "ROC deposit × 3"),
+        ("or", "Hand mining deposit × 4"),
+        ("or", "Salvage × 6"),
+    ]
+
+
+def test_the_scan_overlay_shows_results_and_its_own_place(qapp, tmp_path, monkeypatch):
+    monkeypatch.setenv("DUDECMD_HOME", str(tmp_path / "home"))
+    from dudecmd.ocr.signatures import Scan, identify
+    from dudecmd.store.config import load_config
+    from dudecmd.ui.overlay import DEFAULT_H, SCAN, SCAN_H, Overlay
+
+    class Svc:
+        config = load_config()
+        muted = False
+
+    main = Overlay(Svc())
+    box = Overlay(Svc(), key="scan_overlay")
+    assert box.saved_geometry().height() == SCAN_H
+    assert box.saved_geometry().top() == main.saved_geometry().top() + 2 * (DEFAULT_H + 16)
+    box.show_scan([Scan(12000, tuple(identify(12000)))])
+    assert box.isVisible() and box.status == SCAN
+    box.grab()  # draws without trouble
+    box.show_entry(object())  # a voice result never lands here
+    assert box.status == SCAN
+    box.clear()
+    assert not box.isVisible()
+    main.close()
+    box.close()
+
+
+def test_settings_screen_reading_starts_off_and_dims_scans(qapp, tmp_path, monkeypatch):
+    monkeypatch.setenv("DUDECMD_HOME", str(tmp_path / "home"))
+    from dudecmd import system
+    from dudecmd.service import VoiceService
+    from dudecmd.store.config import load_config
+    from dudecmd.ui.settings import SettingsDialog
+
+    monkeypatch.setattr(system, "screen_capture_available", lambda: True)
+    s = VoiceService(load_config())
+    d = SettingsDialog(s, start_page="Screen Reading")
+    assert not d.scr_enabled.isChecked() and not d.scr_scan.isChecked()
+    scans = d.scr_scan.parent()
+    while scans is not None and not hasattr(scans, "set_dim"):
+        scans = scans.parent()
+    assert scans is not None and scans.property("dim") is True
+    d.scr_enabled.setChecked(True)
+    assert scans.property("dim") is False
+    d.scr_scan.setChecked(True)
+    assert d.result_config()["screen"] == {"enabled": True, "scan": True}
+    d.reject()

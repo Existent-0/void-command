@@ -524,3 +524,19 @@ def test_appimage_restart_waits_and_starts_clean(monkeypatch, tmp_path):
     env = started["env"]
     assert "APPDIR" not in env and env["LD_LIBRARY_PATH"] == "/usr/local/lib"
     assert "LD_LIBRARY_PATH_ORIG" not in env and started["start_new_session"]
+
+
+def test_screen_reading_models_come_to_every_install():
+    """A speech tier you don't have stays away; the OCR models come along regardless."""
+    manifest = {
+        "components": {
+            "app": {"sha256": "a2"},
+            "model-small.en": {"sha256": "s1"},
+            "model-ocr": {"sha256": "o1"},
+        }
+    }
+    install = {"components": {"app": {"sha256": "a1"}}}
+    assert client.changed_components(manifest, install) == ["app", "model-ocr"]
+    install["components"]["model-ocr"] = {"sha256": "o1"}
+    assert client.changed_components(manifest, install) == ["app"]
+    assert component_of("models/ocr/en_PP-OCRv5_mobile_rec_onnx/inference.onnx") == "model-ocr"

@@ -105,6 +105,13 @@ def cmd_stage(args) -> None:
         shutil.copytree(
             src, stage / "models" / name, ignore=shutil.ignore_patterns(".cache", ".gitattributes")
         )
+    # Screen Reading's two small text models (about 13 MB). Off until the user turns it on.
+    sys.path.insert(0, str(ROOT))
+    from dudecmd.ocr.engine import installed
+
+    if not installed(models / "ocr"):
+        sys.exit("Missing the OCR models. Run: python tools/fetch_models.py ocr")
+    shutil.copytree(models / "ocr", stage / "models" / "ocr")
     shutil.copy2(ROOT / "LICENSE", stage / "LICENSE.txt")
     write_notices(stage / "THIRD_PARTY_NOTICES.txt")
     record = install_record(__version__, scan(stage))
@@ -126,6 +133,11 @@ Saira Semi Condensed font (themes/void/fonts)
 Whisper speech models (tiny.en, base.en; CTranslate2 conversions by Systran)
   Copyright (c) 2022 OpenAI. MIT License (text below under "MIT License").
   https://github.com/openai/whisper  https://huggingface.co/Systran
+
+PP-OCRv5 text models (models/ocr: PP-OCRv5_mobile_det, en_PP-OCRv5_mobile_rec)
+  Copyright (c) PaddlePaddle Authors. Apache License 2.0.
+  https://www.apache.org/licenses/LICENSE-2.0
+  https://github.com/PaddlePaddle/PaddleOCR  https://huggingface.co/PaddlePaddle
 
 PortAudio (bundled inside sounddevice)
   Copyright (c) 1999-2011 Ross Bencina and Phil Burk. MIT-style license.

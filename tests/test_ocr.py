@@ -178,15 +178,12 @@ def test_ship_ores_never_share_a_value():
 
 
 def test_numbers_come_out_of_a_line_however_they_are_written():
-    from dudecmd.ocr.signatures import numbers_in, scans_in
+    from dudecmd.ocr.signatures import numbers_in
 
     assert numbers_in("RS 6,340") == [6340]
     assert numbers_in("6340  6 340") == [6340, 6340]
     assert numbers_in("12.35%") == [] and numbers_in("145.21") == []
     assert numbers_in("1,245,300") == []  # part of a bigger number isn't a scan
-    scans = scans_in(["6,340", "6340", "Accept", "12,000", "4,371"])
-    assert [s.value for s in scans] == [6340, 12000]  # once each, and only real ones
-    assert scans[1].value_text == "12,000"
 
 
 # -- the screen reader ---------------------------------------------------------------------
@@ -236,16 +233,31 @@ def test_the_reader_finds_scan_values_and_skips_sentences(monkeypatch):
     r = reader.ScreenReader(got.append, engine=fake)
     assert r.read_once() is True
     assert fake.allowed == NUMBERS
-    assert [[s.value for s in scans] for scans in got] == [[6340]]  # the sentence is skipped
+    assert [s.value for s in got] == [6340]  # the sentence is skipped
     r.read_once()  # the same again straight away: not sent twice
     assert len(got) == 1
-    r._last = ([6340], 0.0)  # long enough ago: sent again, so the overlay stays up
+    r._last = (6340, 0.0)  # long enough ago: sent again, so the overlay stays up
     r.read_once()
     assert len(got) == 2
     fake.texts = [("6,340", 0.3)]  # unsure reads don't count
-    r._last = ([], 0.0)
+    r._last = (0, 0.0)
     r.read_once()
     assert len(got) == 2
+
+
+def test_the_reader_passes_one_scan_the_biggest_number_on_screen(monkeypatch):
+    from dudecmd import system
+    from dudecmd.ocr import reader
+
+    picture = np.zeros((200, 400, 3), np.uint8)
+    monkeypatch.setattr(system, "grab_game_window", lambda hide=(): (picture, (0, 0)))
+    got = []
+    boxes = [(10, 10, 60, 14), (10, 40, 90, 32), (10, 90, 60, 14)]  # the middle one is big
+    texts = [("4,300", 0.99), ("12,000", 0.9), ("123", 0.99)]
+    r = reader.ScreenReader(got.append, engine=FakeEngine(boxes, texts))
+    r.read_once()
+    assert [s.value for s in got] == [12000]
+    assert [m.text for m in got[0].matches][0] == "ROC Mineable × 3"
 
 
 def test_the_reader_says_so_when_its_models_are_missing(monkeypatch):
@@ -296,16 +308,12 @@ def test_scan_results_put_or_between_the_things_a_value_could_be():
     from dudecmd.ocr.signatures import Scan, identify
     from dudecmd.ui.overlay import scan_rows
 
-    scans = [Scan(6340, tuple(identify(6340))), Scan(12000, tuple(identify(12000)))]
-    rows = [
-        (kind, item if kind == "value" else getattr(item, "text", None))
-        for kind, item in scan_rows(scans)
-    ]
-    assert rows == [
-        ("value", "6,340"),
-        ("match", "Quantainium × 2"),
-        ("gap", None),
-        ("value", "12,000"),
+    def rows(value):
+        scan = Scan(value, tuple(identify(value)))
+        return [(kind, getattr(item, "text", None)) for kind, item in scan_rows(scan)]
+
+    assert rows(6340) == [("match", "Quantainium × 2")]
+    assert rows(12000) == [
         ("match", "ROC Mineable × 3"),
         ("or", None),
         ("match", "FPS Mineable × 4"),
@@ -325,13 +333,13 @@ def test_scan_results_grow_to_show_every_option(qapp, tmp_path, monkeypatch):
         muted = False
 
     box = Overlay(Svc(), key="scan_overlay")
-    box.show_scan([Scan(12000, tuple(identify(12000)))])
+    box.show_scan(Scan(12000, tuple(identify(12000))))
     tall = box.height()
     assert tall == box._scan_height(box.width())
     box.resize(300, 60)  # too short: it grows back to fit
     qapp.processEvents()
     assert box.width() == 300 and box.height() == tall
-    box.show_scan([Scan(6340, tuple(identify(6340)))])  # one line: it shrinks again
+    box.show_scan(Scan(6340, tuple(identify(6340))))  # one line: it shrinks again
     assert box.height() < tall
     box.close()
 
@@ -351,7 +359,7 @@ def test_the_scan_overlay_shows_results_and_its_own_place(qapp, tmp_path, monkey
     assert box.saved_geometry().height() == SCAN_H
     # On the right, clear of the middle of the screen where the game shows scans.
     assert box.saved_geometry().left() > main.saved_geometry().left()
-    box.show_scan([Scan(12000, tuple(identify(12000)))])
+    box.show_scan(Scan(12000, tuple(identify(12000))))
     assert box.isVisible() and box.status == SCAN
     box.grab()  # draws without trouble
     box.show_entry(object())  # a voice result never lands here

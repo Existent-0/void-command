@@ -278,7 +278,7 @@ Void Command can read Star Citizen's screen to make some features work better. R
 - **Read the game's screen** is the main switch. It only reads while Star Citizen is the active window, and the game needs to be in Borderless or Windowed mode.
 - **Identify mining scans** reads the signature value a scan shows, like 6,340, and shows what it means on a third overlay, **Scan Results**: *Quantainium × 2*, which is two Quantainium rocks. Click **Arrange** next to **Scan Results** to place it and set its text size, background, and how long it stays.
 
-Each ship ore has its own signature for one rock, and a scan shows that times the number of rocks. Gems work differently: every ROC mineable deposit shows 4,000 and every FPS mineable deposit 3,000, whatever gem is in it. Those show as **ROC Mineable** or **FPS Mineable**. Round values can mean more than one thing. Then each one is listed with **or** between them, for example *12,000: ROC Mineable × 3 or FPS Mineable × 4 or Salvage × 6*. The box grows to fit, so every option always shows.
+Gem deposits show as **ROC Mineable** or **FPS Mineable**, since every gem of a kind gives the same signature. A few round values, like 12,000, fit more than one thing, so each one is listed with **or** between them.
 
 ### Stream Deck
 

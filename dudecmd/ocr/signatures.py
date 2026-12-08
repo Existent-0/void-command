@@ -109,15 +109,3 @@ class Scan:
     @property
     def value_text(self) -> str:
         return f"{self.value:,}"
-
-
-def scans_in(lines: list[str]) -> list[Scan]:
-    """Every scan value in some lines of text, once each, in the order they came."""
-    seen: dict[int, Scan] = {}
-    for line in lines:
-        for v in numbers_in(line):
-            if v not in seen:
-                found = identify(v)
-                if found:
-                    seen[v] = Scan(v, tuple(found))
-    return list(seen.values())

@@ -256,7 +256,7 @@ class Overlay(QWidget):
         self.key = key  # "message_overlay": the second box, for sequence messages only
         self.messages_only = key != "overlay"
         self.scan_mode = key == "scan_overlay"  # the third: mining scan results only
-        self.scans: list = []  # signatures.Scan, while showing them
+        self.scan = None  # the signatures.Scan it shows
         self.msg_color = ""
         self.title_font = title_font or "Segoe UI"
         self.body_font = body_font or "Segoe UI"
@@ -393,12 +393,12 @@ class Overlay(QWidget):
         self._show(MESSAGE, name or "Sequence", "", line)
         self.linger.start(int(float(self.cfg.get("linger_s", 4)) * 1000))
 
-    def show_scan(self, scans) -> None:
+    def show_scan(self, scan) -> None:
         """What the mining scan values on screen mean (Settings › Screen Reading)."""
-        if self.arranging or not scans:
+        if self.arranging or scan is None:
             return
-        self.scans = list(scans)
-        self._show(SCAN, "Scan Results", "", "")
+        self.scan = scan
+        self._show(SCAN, "", "", "")
         self.fit_scans()
         self.linger.start(int(float(self.cfg.get("linger_s", 6)) * 1000))
 
@@ -581,11 +581,11 @@ class Overlay(QWidget):
 
     # -- drawing --
     def _scan_layout(self, width: float | None = None) -> _ScanLayout:
-        scans = _scan_preview() if self.arranging else self.scans
+        scan = _scan_preview() if self.arranging else self.scan
         size = int(self.cfg.get("font_size", 15))
         if width is None:
             width = self.width() - 2 - 30
-        return _ScanLayout(scans, self.title_font, self.body_font, size, width)
+        return _ScanLayout(scan, self.title_font, size, width)
 
     def _scan_height(self, width: int) -> int:
         """How tall Scan Results has to be at this width to show everything."""
@@ -685,7 +685,9 @@ class Overlay(QWidget):
         y = r.top() + 10
 
         if status == SCAN:
-            caption, heard, command = "Scan Results", "", ""
+            scan = _scan_preview() if self.arranging else self.scan
+            caption = f"Signature {scan.value_text}" if scan else "Scan Results"
+            heard = command = ""
         elif self.arranging and self.messages_only:
             caption, heard, command = "Message preview", "", "🚀 Reload missiles"
         elif self.arranging:
@@ -793,60 +795,40 @@ RARITY_COLORS = {
 }
 
 
-def scan_rows(scans) -> list[tuple[str, object]]:
-    """The parts of Scan Results, top to bottom: ("value", "12,000") for each scan, then
-    ("match", Match) for each thing it could be with ("or", None) between them, and
-    ("gap", None) between scans."""
+def scan_rows(scan) -> list[tuple[str, object]]:
+    """The lines of Scan Results: ("match", Match) for each thing the value could be, with
+    ("or", None) between them. Nearly every value is just one thing."""
     rows: list[tuple[str, object]] = []
-    for n, s in enumerate(scans):
-        if n:
-            rows.append(("gap", None))
-        rows.append(("value", s.value_text))
-        for i, m in enumerate(s.matches):
-            if i:
-                rows.append(("or", None))
-            rows.append(("match", m))
+    for i, m in enumerate(scan.matches):
+        if i:
+            rows.append(("or", None))
+        rows.append(("match", m))
     return rows
 
 
-def _scan_preview() -> list:
+def _scan_preview():
     from dudecmd.ocr.signatures import Scan, identify
 
-    return [Scan(12000, tuple(identify(12000)))]
+    return Scan(6340, tuple(identify(6340)))
 
 
 class _ScanLayout:
     """Where everything in Scan Results goes, for one width and text size. The box grows
     to fit it all, so every option always shows."""
 
-    def __init__(self, scans, title_font: str, body_font: str, size: int, width: float) -> None:
-        def font(family: str, scale: float, demi=True, spaced=False) -> QFont:
-            f = QFont(family, max(7, round(size * scale)))
-            if demi:
-                f.setWeight(QFont.Weight.DemiBold)
-            if spaced:
-                f.setLetterSpacing(QFont.SpacingType.PercentageSpacing, 112)
-            return f
-
-        self.scans, self.width = scans, width
-        self.value = font(title_font, 1.15)
-        self.name = font(title_font, 0.86)
-        self.small = font(title_font, 0.52, spaced=True)
-        self.fm_value, self.fm_name = QFontMetrics(self.value), QFontMetrics(self.name)
-        self.fm_small = QFontMetrics(self.small)
-        self.count_w = self.fm_name.horizontalAdvance("×15") + 12
-        self.text_w = max(40.0, width - self.count_w)
-        self.rows: list[tuple[str, object, float]] = []
-        for kind, item in scan_rows(scans):
-            if kind == "value":
-                h = self.fm_value.height() + 4
-            elif kind == "or":
-                h = max(18.0, size * 1.5)
-            elif kind == "gap":
-                h = 22.0
-            else:
-                h = self.fm_name.height()
-            self.rows.append((kind, item, h))
+    def __init__(self, scan, title_font: str, size: int, width: float) -> None:
+        self.width = width
+        self.name = QFont(title_font, max(8, round(size * 1.15)))
+        self.name.setWeight(QFont.Weight.DemiBold)
+        self.small = QFont(title_font, max(7, round(size * 0.52)))
+        self.small.setWeight(QFont.Weight.DemiBold)
+        self.small.setLetterSpacing(QFont.SpacingType.PercentageSpacing, 112)
+        self.fm_name, self.fm_small = QFontMetrics(self.name), QFontMetrics(self.small)
+        or_h = max(18.0, size * 1.3)
+        self.rows = [
+            (kind, item, or_h if kind == "or" else float(self.fm_name.height()))
+            for kind, item in (scan_rows(scan) if scan else [])
+        ]
         self.height = sum(h for _k, _i, h in self.rows)
 
     def tag(self, m) -> tuple[str, QColor]:
@@ -861,7 +843,7 @@ def _draw_scans_impl(p: QPainter, lay: _ScanLayout, left: float, y: float, color
     line = QColor(PALETTE["muted"])
     line.setAlphaF(0.35)
     accent = QColor(PALETTE["accent_light"])
-    text_x, right = left + lay.count_w, left + lay.width
+    right = left + lay.width
     flags = Qt.AlignmentFlag.AlignVCenter
 
     def draw(text, font, pen, x, top, w, h, side=Qt.AlignmentFlag.AlignLeft) -> None:
@@ -870,34 +852,25 @@ def _draw_scans_impl(p: QPainter, lay: _ScanLayout, left: float, y: float, color
         p.drawText(QRectF(x, top, w, h), side | flags, text)
 
     for kind, item, h in lay.rows:
-        if kind == "gap":
-            p.setPen(QPen(line, 1))
-            p.drawLine(QPointF(left, y + h / 2), QPointF(right, y + h / 2))
-        elif kind == "value":
-            draw(item, lay.value, color, left, y, lay.width, h)
-            many = next((len(s.matches) for s in lay.scans if s.value_text == item), 1)
-            if many > 1:
-                right_side = Qt.AlignmentFlag.AlignRight
-                draw(f"{many} MATCHES", lay.small, muted, left, y, lay.width, h, right_side)
-        elif kind == "or":
+        if kind == "or":
             # OR ─────────  between the things one value can be
             label_w = lay.fm_small.horizontalAdvance("OR")
-            mid = y + h / 2 + 2  # a touch low: the name below has room above it built in
-            draw("OR", lay.small, muted, text_x, mid - h / 2, label_w + 2, h)
+            draw("OR", lay.small, muted, left, y, label_w + 2, h)
             p.setPen(QPen(line, 1))
-            p.drawLine(QPointF(text_x + label_w + 10, mid), QPointF(right, mid))
+            p.drawLine(QPointF(left + label_w + 10, y + h / 2), QPointF(right, y + h / 2))
         else:
-            m, name_h = item, lay.fm_name.height()
-            draw(f"×{m.count}", lay.name, accent, left, y, lay.count_w - 12, name_h)
+            # Quantainium × 2, with the rarity on the right
+            m = item
             tag, tag_color = lay.tag(m)
-            tag_w = lay.fm_small.horizontalAdvance(tag) + 12 if tag else 0
-            name = lay.fm_name.elidedText(
-                m.name, Qt.TextElideMode.ElideRight, int(lay.text_w - tag_w)
-            )
-            draw(name, lay.name, color, text_x, y, lay.text_w - tag_w, name_h)
+            tag_w = lay.fm_small.horizontalAdvance(tag) + 14 if tag else 0
+            count = f" × {m.count}"
+            room = lay.width - tag_w - lay.fm_name.horizontalAdvance(count)
+            name = lay.fm_name.elidedText(m.name, Qt.TextElideMode.ElideRight, int(room))
+            name_w = lay.fm_name.horizontalAdvance(name)
+            draw(name, lay.name, color, left, y, name_w + 2, h)
+            draw(count, lay.name, accent, left + name_w, y, lay.width - name_w, h)
             if tag:
-                right_side = Qt.AlignmentFlag.AlignRight
-                draw(tag, lay.small, tag_color, text_x, y, lay.text_w, name_h, right_side)
+                draw(tag, lay.small, tag_color, left, y, lay.width, h, Qt.AlignmentFlag.AlignRight)
         y += h
 
 

@@ -66,7 +66,10 @@ Mineable and FPS Mineable.
 
 - Ship ores never share a value, so a good read has one answer.
 - Round values can: 12,000 is ROC Mineable × 3, FPS Mineable × 4, or Salvage × 6.
-  Scan Results lists each, with "or" between them, and grows to fit them all.
+  Scan Results lists each, with "or" between them, and grows to fit them all. Only 10
+  values do this, all ROC Mineable, FPS Mineable, and Salvage multiples.
+- The game shows one scan at a time, so the reader passes one value a pass. If more than
+  one number on screen is a real scan value, the tallest text wins.
 - Only 139 values below 30,000 are real scans, so a misread digit almost never lands on
   one. The reader ignores anything that isn't in the table.
 

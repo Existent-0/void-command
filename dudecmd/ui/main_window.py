@@ -257,7 +257,7 @@ class MainWindow(QMainWindow):
             key="scan_overlay",
         )
         self.scan_overlay.arranged.connect(lambda: self._message("Scan Results position saved."))
-        bridge.scans.connect(self._scans)
+        bridge.scan.connect(self._scan)
         # The screen reader paints over the overlays before reading, so it never reads its
         # own results back.
         service.overlay_windows = tuple(
@@ -819,11 +819,11 @@ class MainWindow(QMainWindow):
         box = self.message_overlay if step.overlay == OWN_OVERLAY else self.overlay
         box.show_message(step.message, step.icon, step.color, name)
 
-    def _scans(self, scans) -> None:
-        """Mining scan values the screen reader found: show what they mean."""
+    def _scan(self, scan) -> None:
+        """A mining scan value the screen reader found: show what it means."""
         s = self.service.config.get("screen", {})
         if s.get("enabled") and s.get("scan"):
-            self.scan_overlay.show_scan(scans)
+            self.scan_overlay.show_scan(scan)
 
     def _prompt(self, text: str) -> None:
         self.overlay.show_prompt(text)

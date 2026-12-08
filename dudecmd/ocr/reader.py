@@ -2,8 +2,9 @@
 reads while Star Citizen is the active window.
 
 One background thread. Each pass grabs the game window, finds the short lines of text
-(numbers, not sentences), reads them as numbers, and passes any mining scan values to
-`on_scans`. Turned off, it stops the thread and lets the models go.
+(numbers, not sentences), reads them as numbers, and passes the mining scan value to
+`on_scan`. The game shows one scan at a time; if more than one number fits, the biggest
+text on screen wins. Turned off, it stops the thread and lets the models go.
 """
 
 from __future__ import annotations
@@ -31,18 +32,18 @@ MISSING = "Screen reading can't start: its files are missing. Reinstall Void Com
 class ScreenReader:
     def __init__(
         self,
-        on_scans: Callable[[list[signatures.Scan]], None],
+        on_scan: Callable[[signatures.Scan], None],
         hide: Callable[[], tuple[int, ...]] = tuple,
         on_problem: Callable[[str], None] | None = None,
         engine=None,
     ) -> None:
-        self.on_scans = on_scans
+        self.on_scan = on_scan
         self.hide = hide  # the overlays' window ids, painted over before reading
         self.on_problem = on_problem or (lambda _text: None)
         self._engine = engine
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
-        self._last: tuple[list[int], float] = ([], 0.0)
+        self._last: tuple[int, float] = (0, 0.0)
         self.passes = 0
         self.last_pass_ms = 0.0
 
@@ -86,23 +87,33 @@ class ScreenReader:
             return False
         image, _origin = grabbed
         t = time.perf_counter()
-        scans = self.scans_in(image)
+        scan = self.scan_in(image)
         self.last_pass_ms = (time.perf_counter() - t) * 1000
         self.passes += 1
-        values = [s.value for s in scans]
-        if scans:
+        if scan is not None:
             before, when = self._last
-            if values != before or time.monotonic() - when >= REPEAT_S:
-                self._last = (values, time.monotonic())
-                self.on_scans(scans)
+            if scan.value != before or time.monotonic() - when >= REPEAT_S:
+                self._last = (scan.value, time.monotonic())
+                self.on_scan(scan)
         return True
 
-    def scans_in(self, image) -> list[signatures.Scan]:
+    def scan_in(self, image) -> signatures.Scan | None:
+        """The scan value on screen, or None. If more than one number is a real scan
+        value, the tallest text wins (then the surest read)."""
         from dudecmd.ocr.engine import NUMBERS
 
         boxes = [b for b in self._engine.find(image, FINDER_SIDE) if b[2] <= NUMBER_SHAPE * b[3]]
         if not boxes:
-            return []
+            return None
         crops = [image[y : y + h, x : x + w] for x, y, w, h in boxes]
         lines = self._engine.read_lines(crops, NUMBERS)
-        return signatures.scans_in([line.text for line in lines if line.score >= SURE])
+        best: tuple[float, float, int] | None = None
+        for (_x, _y, _w, h), line in zip(boxes, lines, strict=False):
+            if line.score < SURE:
+                continue
+            for value in signatures.numbers_in(line.text):
+                if signatures.identify(value) and (best is None or (h, line.score) > best[:2]):
+                    best = (h, line.score, value)
+        if best is None:
+            return None
+        return signatures.Scan(best[2], tuple(signatures.identify(best[2])))

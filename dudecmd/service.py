@@ -153,7 +153,7 @@ class VoiceService:
         self.ui_focused = False  # Void Command's own window is in front (set by the UI)
         self.streamdeck = None  # the link Stream Deck buttons talk to, while it's allowed
         self.screen = None  # the screen reader, while Settings › Screen Reading has it on
-        self.on_scans: list[Callable[[list], None]] = []  # mining scan values read on screen
+        self.on_scan: list[Callable[[object], None]] = []  # a mining scan value read on screen
         self.overlay_windows: tuple[int, ...] = ()  # the overlays, never read (set by the UI)
 
     @staticmethod
@@ -301,7 +301,7 @@ class VoiceService:
             from dudecmd.ocr.reader import ScreenReader
 
             reader = ScreenReader(
-                lambda scans: self._emit(self.on_scans, scans),
+                lambda scan: self._emit(self.on_scan, scan),
                 hide=lambda: self.overlay_windows,
                 on_problem=self.message,
             )

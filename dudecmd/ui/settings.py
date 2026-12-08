@@ -1783,13 +1783,6 @@ class SettingsDialog(QDialog):
             self._scan_arrange_button(),
             keywords="overlay move resize",
         )
-        g.note(
-            label(
-                "When a value fits more than one thing, each one is listed with “or” between them.",
-                "rowHint",
-                wrap=True,
-            )
-        )
         scans = g
 
         if not system.screen_capture_available():

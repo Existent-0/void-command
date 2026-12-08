@@ -42,7 +42,9 @@ FINDER_SIDE = 1920  # the finder's picture size; small HUD numbers need the deta
 NUMBER_SHAPE = 6.0  # wider than this many times its height: a sentence, not a value
 SURE = 0.6  # less sure than this of a read: ignore it
 
-MISSING = "Screen reading can't start: its files are missing. Reinstall Void Command."
+MISSING = (
+    "Optical character recognition can't start: its files are missing. Reinstall Void Command."
+)
 
 
 class ScreenReader:

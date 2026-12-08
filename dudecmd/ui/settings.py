@@ -1,6 +1,6 @@
 """Settings dialog. Works on a copy of the config; Save applies it through the service.
 
-Eight pages (General, Voice, Sound, Commands, Overlay, Screen Reading, Stream Deck,
+Eight pages (General, Voice, Sound, Commands, Overlay, Optical Character Recognition, Stream Deck,
 Accessibility), each a few quiet groups of rows: a setting's name, an optional one-line
 hint, and its control on the right. A row with › opens a smaller page of its own (Game
 Folders, Default Timings, Risky Commands). The search box above the pages finds any setting.
@@ -104,7 +104,7 @@ PAGES = (
     ("Sound", "volume"),
     ("Commands", "keyboard"),
     ("Overlay", "overlay"),
-    ("Screen Reading", "scan"),
+    ("Optical Character Recognition", "scan"),
     ("Stream Deck", "streamdeck"),
     ("Accessibility", "accessibility"),
 )
@@ -116,6 +116,7 @@ OLD_NAMES = {
     "Keybinds": "General",
     "Game": "General",
     "Preferences": "Commands",
+    "Screen Reading": "Optical Character Recognition",
 }
 # What Reset This Page puts back, per page (section, key) in the config.
 RESET = {
@@ -185,7 +186,7 @@ RESET = {
         ),
         ("behavior", "overlay_hotkey"),
     ],
-    "Screen Reading": [("screen", "enabled"), ("screen", "scan")],
+    "Optical Character Recognition": [("screen", "enabled"), ("screen", "scan")],
     "Stream Deck": [("streamdeck", "enabled")],
     "Accessibility": [
         ("access", k)
@@ -412,7 +413,7 @@ class SettingsDialog(QDialog):
             "Sound": self._sound,
             "Commands": self._commands,
             "Overlay": self._overlay,
-            "Screen Reading": self._screen,
+            "Optical Character Recognition": self._screen,
             "Stream Deck": self._streamdeck,
             "Accessibility": self.access_page.build,
         }
@@ -1648,8 +1649,8 @@ class SettingsDialog(QDialog):
 
         w, lay = page(
             "Overlay",
-            "The Command Overlay shows what you said. Custom Messages show what your "
-            "sequences tell you.",
+            "The Command Overlay shows what you said and what it ran. Custom Messages show "
+            "the text from your Sequences.",
         )
         o = self.cfg["overlay"]
 
@@ -1659,7 +1660,11 @@ class SettingsDialog(QDialog):
             "Green means the command ran, amber means it didn't catch you, and red means it "
             "couldn't run. Clicks pass straight through it."
         )
-        g.row("Show overlay", "Over the game in Borderless or Windowed mode.", self.ov_enabled)
+        g.row(
+            "Show overlay",
+            "Works with the game in Borderless or Windowed mode.",
+            self.ov_enabled,
+        )
         self.ov_listening = Switch("Show while listening", bool(o.get("show_listening", True)))
         g.row("Show while listening", "", self.ov_listening)
         self.ov_show = QComboBox()
@@ -1686,7 +1691,11 @@ class SettingsDialog(QDialog):
         self.ov_linger.setRange(1, 30)
         self.ov_linger.setSuffix(" s")
         self.ov_linger.setValue(int(o.get("linger_s", 4)))
-        g.row("Display time", "How long a result stays up.", _width(self.ov_linger, NUMBER_W))
+        g.row(
+            "Display time",
+            "How long each result stays on screen.",
+            _width(self.ov_linger, NUMBER_W),
+        )
         clear = QPushButton("Large and Clear")
         clear.setToolTip("Big text, a solid background, and it stays up longer")
         clear.clicked.connect(self._large_and_clear)
@@ -1702,7 +1711,10 @@ class SettingsDialog(QDialog):
         )
         arrange.clicked.connect(self._arrange_overlay)
         g.row(
-            "Command Overlay", "What you said, and whether it ran.", arrange, keywords="move resize"
+            "Command Overlay",
+            "Shows what you said and the command it ran.",
+            arrange,
+            keywords="move resize",
         )
         arrange_msg = QPushButton("Arrange")
         arrange_msg.setAccessibleName("Arrange Custom Messages")
@@ -1713,16 +1725,11 @@ class SettingsDialog(QDialog):
         arrange_msg.clicked.connect(self._arrange_message_overlay)
         g.row(
             "Custom Messages",
-            "Sequences show these with a Message step.",
+            "Shows the text from a Sequence's Message steps.",
             arrange_msg,
             keywords="message overlay sequence move resize",
         )
-        g.row(
-            "Scan Results",
-            "What a mining scan found, from Screen Reading.",
-            self._scan_arrange_button(),
-            keywords="mining scan signature overlay move resize",
-        )
+        self._mining_row(g)
         self.overlay_key = HotkeyField(
             self.service,
             self.cfg["behavior"].get("overlay_hotkey"),
@@ -1730,7 +1737,7 @@ class SettingsDialog(QDialog):
         )
         g.row(
             "Arrange overlay key",
-            "Move and resize the Command Overlay during a game.",
+            "Lets you move the Command Overlay without leaving the game.",
             _width(self.overlay_key, 300),
             keywords="hotkey",
         )
@@ -1739,77 +1746,97 @@ class SettingsDialog(QDialog):
         lay.addStretch(1)
         return w
 
-    # -- Screen Reading --
+    # -- Optical Character Recognition --
     def _screen(self) -> QWidget:
         w, lay = page(
-            "Screen Reading",
-            "Void Command can read Star Citizen's screen to make some features work better, "
-            "like telling you what a mining scan found.",
+            "Optical Character Recognition",
+            "Void Command can use optical character recognition (OCR) to read Star Citizen "
+            "text on-screen, which can be used to enhance Sequence features. This feature "
+            "supports a built-in mining signature identifier, which can translate mining "
+            "signatures on-screen through an overlay message.",
         )
         sc = self.cfg.get("screen", {})
-        g = self._group(lay, "Reading the Game")
-        self.scr_enabled = Switch("Read the game's screen", bool(sc.get("enabled")))
-        self.scr_enabled.setToolTip("Reads numbers and labels in the Star Citizen window")
+        g = self._group(lay, "")
+        self.scr_enabled = Switch("Enable optical character recognition", bool(sc.get("enabled")))
+        self.scr_enabled.setToolTip("Reads text in the Star Citizen window while it's in front")
         g.row(
-            "Read the game's screen",
-            "Only while Star Citizen is the active window.",
+            "Enable optical character recognition",
+            "Requires the game to be in Borderless or Windowed Mode.",
             self.scr_enabled,
             keywords="ocr screen reading text recognition",
         )
-        g.note(
-            label(
-                "Needs the game in Borderless or Windowed mode. It's off until you turn it on.",
-                "rowHint",
-                wrap=True,
-            )
-        )
-        reading = g
-
-        g = self._group(lay, "Mining Scans")
         self.scr_scan = Switch("Identify mining scans", bool(sc.get("scan")))
         self.scr_scan.setToolTip(
             "Reads the signature value a scan shows and tells you which ore, and how many "
             "rocks, it means"
         )
-        g.row(
+        self.scr_scan_row = g.row(
             "Identify mining scans",
-            "Shows what a scan signature means.",
+            "",
             self.scr_scan,
             keywords="mining scan signature ore rock rs quantainium",
         )
-        g.row(
-            "Scan Results",
-            "Where scan results show up.",
-            self._scan_arrange_button(),
-            keywords="overlay move resize",
-        )
-        scans = g
+        reading = g
+
+        g = self._group(lay, "Position on Screen")
+        self._mining_row(g)
 
         if not system.screen_capture_available():
-            for grp in (reading, scans):
-                grp.set_dim(True)
+            reading.set_dim(True)
+            self.scr_enabled.setChecked(False)
             lay.addWidget(
                 label(
-                    "⚠ Screen reading only works on Windows for now.",
+                    "⚠ Optical character recognition only works on Windows for now.",
                     "warnText",
                     wrap=True,
                 )
             )
         else:
-            self.scr_enabled.toggled.connect(lambda on: scans.set_dim(not on))
-            scans.set_dim(not self.scr_enabled.isChecked())
+            self.scr_enabled.toggled.connect(self._ocr_changed)
+        self._ocr_changed(self.scr_enabled.isChecked())
         lay.addStretch(1)
         return w
 
-    def _scan_arrange_button(self) -> QPushButton:
+    def _ocr_on(self) -> bool:
+        """Is OCR switched on? Asks the page if it's been built, otherwise the config."""
+        sw = self.__dict__.get("scr_enabled")
+        if sw is not None:
+            return sw.isChecked()
+        return bool(self.cfg.get("screen", {}).get("enabled")) and system.screen_capture_available()
+
+    def _ocr_changed(self, on: bool) -> None:
+        if "scr_scan_row" in self.__dict__:
+            self.scr_scan_row.setEnabled(on)
+        for row, button in self.__dict__.get("_mining_rows", []):
+            button.setEnabled(on)
+            if on:
+                row.set_hint("Interprets scan signatures.")
+            else:
+                row.set_hint(
+                    'Requires <a href="ocr">Optical Character Recognition</a> to be enabled.'
+                )
+
+    def _mining_row(self, g) -> None:
+        """The Mining Signatures overlay's Arrange row (on the Overlay page and the OCR
+        page). Off while OCR is off, with a link to where it's turned on."""
         b = QPushButton("Arrange")
-        b.setAccessibleName("Arrange Scan Results")
+        b.setAccessibleName("Arrange Mining Signatures")
         b.setToolTip(
-            "Shows the Scan Results box so you can move it, resize it, and set its text "
-            "size, background, and how long it stays. Settings comes back when you're done."
+            "Shows the Mining Signatures box so you can move it and set its text size and "
+            "background. Settings comes back when you're done."
         )
         b.clicked.connect(lambda: self._arrange("scan_overlay"))
-        return b
+        row = g.row(
+            "Mining Signatures",
+            "",
+            b,
+            keywords="mining scan signature overlay move resize ocr",
+        )
+        row.hint_label.linkActivated.connect(
+            lambda _href: self.nav_to("Optical Character Recognition")
+        )
+        self.__dict__.setdefault("_mining_rows", []).append((row, b))
+        self._ocr_changed(self._ocr_on())
 
     # -- Stream Deck --
     def _streamdeck(self) -> QWidget:

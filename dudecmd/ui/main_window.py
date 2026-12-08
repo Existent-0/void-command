@@ -256,7 +256,9 @@ class MainWindow(QMainWindow):
             body_font=theme.font if theme else "",
             key="scan_overlay",
         )
-        self.scan_overlay.arranged.connect(lambda: self._message("Scan Results position saved."))
+        self.scan_overlay.arranged.connect(
+            lambda: self._message("Mining Signatures position saved.")
+        )
         bridge.scan.connect(self._scan)
         # The screen reader paints over the overlays before reading, so it never reads its
         # own results back.

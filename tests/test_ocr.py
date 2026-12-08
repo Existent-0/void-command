@@ -427,7 +427,7 @@ def test_the_scan_overlay_shows_results_and_its_own_place(qapp, tmp_path, monkey
     box.close()
 
 
-def test_settings_screen_reading_starts_off_and_dims_scans(qapp, tmp_path, monkeypatch):
+def test_settings_ocr_starts_off_and_links_from_mining_signatures(qapp, tmp_path, monkeypatch):
     monkeypatch.setenv("DUDECMD_HOME", str(tmp_path / "home"))
     from dudecmd import system
     from dudecmd.service import VoiceService
@@ -436,14 +436,21 @@ def test_settings_screen_reading_starts_off_and_dims_scans(qapp, tmp_path, monke
 
     monkeypatch.setattr(system, "screen_capture_available", lambda: True)
     s = VoiceService(load_config())
-    d = SettingsDialog(s, start_page="Screen Reading")
+    d = SettingsDialog(s, start_page="Optical Character Recognition")
     assert not d.scr_enabled.isChecked() and not d.scr_scan.isChecked()
-    scans = d.scr_scan.parent()
-    while scans is not None and not hasattr(scans, "set_dim"):
-        scans = scans.parent()
-    assert scans is not None and scans.property("dim") is True
+    assert not d.scr_scan_row.isEnabled()
+    # Mining Signatures, here and on the Overlay page: off, with a link to turn OCR on.
+    d.nav_to("Overlay")
+    rows = d._mining_rows
+    assert len(rows) == 2
+    for row, button in rows:
+        assert not button.isEnabled() and "Requires" in row.hint() and "href" in row.hint()
+    rows[1][0].hint_label.linkActivated.emit("ocr")
+    assert d.nav.currentRow() == d.pages["Optical Character Recognition"]
     d.scr_enabled.setChecked(True)
-    assert scans.property("dim") is False
+    assert d.scr_scan_row.isEnabled()
+    for row, button in rows:
+        assert button.isEnabled() and row.hint() == "Interprets scan signatures."
     d.scr_scan.setChecked(True)
     assert d.result_config()["screen"] == {"enabled": True, "scan": True}
     d.reject()

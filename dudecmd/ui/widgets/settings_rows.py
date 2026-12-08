@@ -170,7 +170,7 @@ class SettingRow(QFrame):
         self.below = below
 
     def set_hint(self, text: str) -> None:
-        rich = "<b>" in text
+        rich = "<b>" in text or "<a " in text
         self.hint_label.setTextFormat(Qt.TextFormat.RichText if rich else Qt.TextFormat.PlainText)
         self.hint_label.setText(text)
         self.hint_label.setVisible(bool(text))

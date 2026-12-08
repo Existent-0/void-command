@@ -756,7 +756,7 @@ def test_settings_pages_and_random_samples(service, qapp, monkeypatch):
         "Sound",
         "Commands",
         "Overlay",
-        "Screen Reading",
+        "Optical Character Recognition",
         "Stream Deck",
         "Accessibility",
     ]

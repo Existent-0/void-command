@@ -694,7 +694,7 @@ class Overlay(QWidget):
 
         if status == SCAN:
             scan = _scan_preview() if self.arranging else self.scan
-            caption = f"Signature {scan.value_text}" if scan else "Scan Results"
+            caption = f"Signature {scan.value_text}" if scan else "Mining Signatures"
             heard = command = ""
         elif self.arranging and self.messages_only:
             caption, heard, command = "Message preview", "", "🚀 Reload missiles"

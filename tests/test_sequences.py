@@ -915,17 +915,17 @@ def test_sequence_groups_are_saved_and_kept_tidy():
     assert cs.ensure_group("combat ready") == "Combat Ready" and cs.sequence_groups == [
         "Combat Ready"
     ]
-    assert cs.new_group() == "New Group" and cs.new_group() == "New Group 2"
+    assert cs.new_group() == "New Folder" and cs.new_group() == "New Folder 2"
     b.group = "Combat Ready"
     assert [s.name for s in cs.grouped_sequences()] == ["Alpha", "Charlie", "Bravo"]
-    assert not cs.rename_group("New Group", "COMBAT READY")  # another group has it
-    assert not cs.rename_group("New Group", "   ")
+    assert not cs.rename_group("New Folder", "COMBAT READY")  # another group has it
+    assert not cs.rename_group("New Folder", "   ")
     assert cs.rename_group("Combat Ready", "Dogfight") and b.group == "Dogfight"
     data = cs.to_json()
-    assert data["sequence_groups"] == ["Dogfight", "New Group", "New Group 2"]
+    assert data["sequence_groups"] == ["Dogfight", "New Folder", "New Folder 2"]
     data["sequences"][2]["group"] = "Mining"  # named by a sequence only
     back = CommandSet.from_json(data)
-    assert back.sequence_groups == ["Dogfight", "New Group", "New Group 2", "Mining"]
+    assert back.sequence_groups == ["Dogfight", "New Folder", "New Folder 2", "Mining"]
     assert [s.group for s in back.sequences] == ["", "Dogfight", "Mining"]
     back.remove_group("Dogfight")  # its sequences stay, in no group
     assert back.sequence("s_02").group == "" and "Dogfight" not in back.sequence_groups

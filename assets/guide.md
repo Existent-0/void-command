@@ -103,18 +103,18 @@ A sequence presses several actions in order from one command. For example, "atta
 - **Record** turns the keys you press into steps. Click **Record**, press your keys the way you would in the game, then come back and click **Stop**. You can switch to Star Citizen while it records: switching windows (Alt+Tab, the taskbar, the click on Stop) isn't recorded, and once you've pressed anything in the game, only what you pressed there is kept. A quick press is a tap. Hold a key for 350 ms or longer and it's held. Left clicks and drags keep their spot on screen and become **Click At** and **Slide** steps. Each key becomes a step for the action it's bound to, held as long as you held it, with the pause you left before the next key. Where one key does several things in the game, pick the one you meant. Keys show up in the list as you press them. Pick **Generic Key** for a key that isn't a keybind, like Enter in a menu or a number key: it's pressed as it is. Keys that aren't bound to anything start as **Leave Out**. Once you stop, you can change how long each key is held and the wait after it right there, one at a time or all at once with **Set All Timings**.
 - Right-click a sequence in the list to enable, disable, duplicate, export, or delete it. Select several with Ctrl or Shift to do the same to all of them at once.
 
-### Groups
+### Folders
 
-As your list grows, sort sequences into groups like "Combat" or "Mining". Groups are optional: sequences that aren't in one stay at the top of the list.
+As your list grows, sort sequences into folders like "Combat" or "Mining". Folders are optional: sequences that aren't in one stay at the top of the list.
 
-- Click the folder button under the list to add a group, then type its name.
-- Drag a sequence by its grip into a group. Let go just under a folded heading to add it to the end of that group, or hold it over the heading for a moment to open the group.
-- Or right-click a sequence and pick **Move to Group**, or use the **Group** box in the editor.
-- Click a heading to fold the group away. Folded groups stay folded the next time you open Void Command.
-- Drag a heading by its grip to move the whole group.
-- Double-click a heading to rename it. Right-click it to turn every sequence in it on or off, or to delete the group. Deleting a group keeps its sequences: they move to the top of the list.
-- A new sequence goes into the same group as the one you have picked.
-- Export keeps each sequence's group, and Import adds it to the group with the same name or makes one.
+- Click the folder button under the list to create a folder, then type its name.
+- Drag a sequence by its grip into a folder. Let go just under a closed folder to add it to the end, or hold it over the folder's name for a moment to open it.
+- Or right-click a sequence and pick **Move to Folder**, or use the **Folder** box in the editor.
+- Click a folder's name to close it. Closed folders stay closed the next time you open Void Command.
+- Drag a folder by its grip to move it with everything in it.
+- Double-click a folder's name to rename it. Right-click it to turn every sequence in it on or off, or to delete the folder. Deleting a folder keeps its sequences: they move to the top of the list.
+- A new sequence goes into the same folder as the one you have picked.
+- Export keeps each sequence's folder, and Import adds it to the folder with the same name or makes one.
 
 To try a sequence out, say its command in the game, or on the Diagnostics page with Test Mode on.
 
@@ -267,16 +267,16 @@ To move it, press your **Arrange overlay key** or click **Arrange** next to **Co
 
 **Custom Messages** are the lines your sequences show with **Add Message** steps. They show on the Command Overlay, even with it turned off, or pick **Custom Messages** for a step to use a second box with its own place, size, text size, background, and stay time. Click **Arrange** next to **Custom Messages** in **Settings › Overlay** to set it up. Settings opens again when you press **Done**. On the main overlay, a message stays up its full time, even when the sequence finishes first.
 
-**Scan Results** is the third box, for **Screen Reading** (below). Arrange it here or on that page.
+**Mining Signatures** is the third box, for **Optical Character Recognition** (below). Arrange it here or on that page.
 
 Star Citizen needs to be in Borderless or Windowed mode for the overlay to show on top. In exclusive Fullscreen the game hides it.
 
-### Screen Reading
+### Optical Character Recognition
 
-Void Command can read Star Citizen's screen to make some features work better. Right now it tells you what a mining scan found. It's off until you turn it on in **Settings › Screen Reading**, and you can turn it off again at any time.
+Void Command can use optical character recognition (OCR) to read Star Citizen's text on screen. Right now it tells you what a mining scan found. It's off until you turn it on in **Settings › Optical Character Recognition**, and you can turn it off again at any time.
 
-- **Read the game's screen** is the main switch. It only reads while Star Citizen is the active window, and the game needs to be in Borderless or Windowed mode.
-- **Identify mining scans** reads the signature value a scan shows, like 6,340, and shows what it means on a third overlay, **Scan Results**: *Quantainium × 2*, which is two Quantainium rocks. It stays up while the scan is on screen and fades 2 seconds after. Click **Arrange** next to **Scan Results** to place it and set its text size and background.
+- **Enable optical character recognition** is the main switch. It only reads while Star Citizen is the active window, and the game needs to be in Borderless or Windowed mode.
+- **Identify mining scans** reads the signature value a scan shows, like 6,340, and shows what it means on a third overlay, **Mining Signatures**: *Quantainium × 2*, which is two Quantainium rocks. It stays up while the scan is on screen and fades 2 seconds after. Click **Arrange** next to **Mining Signatures** to place it and set its text size and background.
 
 Gem deposits show as **ROC Mineable** or **FPS Mineable**, since every gem of a kind gives the same signature. A few round values, like 12,000, fit more than one thing, so each one is listed with **or** between them.
 
@@ -288,7 +288,7 @@ Put your keybinds and Sequences on Elgato Stream Deck buttons. Stream Deck runs 
 2. In Stream Deck, find **Void Command** in the actions list on the right. Drag **Keybinds** or **Sequences** onto a key.
 3. Pick what the key does in the panel under it:
    - **Keybinds**: choose **Categorized** or **In-Game** (the same two views as the Commands page), then a category and a keybind. The line under it shows the key it presses.
-   - **Sequences**: choose a Sequence. They're listed under the same groups as the Sequences page.
+   - **Sequences**: choose a Sequence. They're listed under the same folders as the Sequences page.
    - **Name on key** puts the name on the button. Turn it off to use your own title.
 
 A button presses a keybind the same way its voice command does, with the same key and hold time, and a Sequence runs just as if you'd said it, without the spoken reply. **Only execute commands while game is in focus** still applies, and Abort stops a Sequence started from a button. The Diagnostics page lists button presses as *(Stream Deck)*.
@@ -374,7 +374,7 @@ Changes are saved as you go, so there's no need to press Save unless you want to
 
 **A Stream Deck button shows a warning triangle.** Click the button in Stream Deck to see why in the panel under it. Usually Void Command isn't running, **Allow Stream Deck buttons** is off in Settings › Stream Deck, or the Sequence is turned off.
 
-**Scan Results never shows up.** Check that both switches are on in Settings › Screen Reading and that the game is in Borderless or Windowed mode. It only reads while Star Citizen is the active window, and only values that match a real scan.
+**Mining Signatures never shows up.** Check that both switches are on in Settings › Optical Character Recognition and that the game is in Borderless or Windowed mode. It only reads while Star Citizen is the active window, and only values that match a real scan.
 
 **Commands feel slow.** Try the Light speech model in Settings › Voice, and run the Speed Test to compare.
 
@@ -397,4 +397,4 @@ Void Command listens only while you hold push-to-talk, or all the time if you pi
 
 With **Allow Stream Deck buttons** on, Void Command listens for the Stream Deck plug-in on this PC only. Other computers can't reach it, and the plug-in proves who it is with a code that changes every time Void Command starts and that only your Windows account can read. Websites open in your browser can't use it.
 
-With **Read the game's screen** on, Void Command looks at the Star Citizen window while it's the active window, about once a second. Each picture is read in memory and thrown away straight after. Nothing is saved or sent anywhere, and it never looks at other windows or while the game isn't in front.
+With **Enable optical character recognition** on, Void Command looks at the Star Citizen window while it's the active window, about once a second. Each picture is read in memory and thrown away straight after. Nothing is saved or sent anywhere, and it never looks at other windows or while the game isn't in front.

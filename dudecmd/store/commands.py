@@ -396,9 +396,9 @@ class CommandSet:
             found = name
         return found
 
-    def new_group(self, name: str = "New Group") -> str:
+    def new_group(self, name: str = "New Folder") -> str:
         """A new, empty group at the bottom, with a name no other group has."""
-        base, n = group_name(name) or "New Group", 2
+        base, n = group_name(name) or "New Folder", 2
         name = base
         while self.find_group(name) is not None:
             name = f"{base} {n}"

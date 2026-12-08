@@ -268,9 +268,9 @@ class SequenceEditor(FitScroll):
         self.group = QComboBox()
         self.group.setMinimumWidth(180)
         self.group.setMinimumHeight(metrics.CTL)
-        self.group.setToolTip("The group this sequence is listed under")
+        self.group.setToolTip("The folder this sequence is listed under")
         self.group.activated.connect(self._group_picked)
-        group_lbl = field_label("Group")
+        group_lbl = field_label("Folder")
         group_lbl.setBuddy(self.group)
         group_row = QHBoxLayout()
         group_row.setSpacing(metrics.GAP)
@@ -1190,7 +1190,7 @@ STEPS_ROLE = Qt.ItemDataRole.UserRole + 51
 ON_ROLE = Qt.ItemDataRole.UserRole + 52
 KIND_ROLE = Qt.ItemDataRole.UserRole + 53  # "group" on a group's heading
 FOLDED_ROLE = Qt.ItemDataRole.UserRole + 54  # a heading whose group is folded away
-NO_GROUP = "No Group"
+NO_GROUP = "No Folder"
 
 
 def is_heading(it) -> bool:
@@ -1843,8 +1843,8 @@ class SequencesTab(QWidget):
         self.export_btn.clicked.connect(lambda: self.export_sequences())
         self.group_btn = QPushButton()
         set_icon(self.group_btn, "folder-plus")
-        self.group_btn.setAccessibleName("New Group")
-        self.group_btn.setToolTip("New Group: add a group to sort your sequences into")
+        self.group_btn.setAccessibleName("Create Folder")
+        self.group_btn.setToolTip("Create Folder")
         self.group_btn.clicked.connect(lambda: self.new_group())
         fl.addWidget(self.new_btn, 0, Qt.AlignmentFlag.AlignVCenter)
         fl.addStretch(1)
@@ -2291,14 +2291,14 @@ class SequencesTab(QWidget):
             return
         many = len(seqs) > 1
         menu = QMenu(self)
-        move = menu.addMenu("Move to Group")
+        move = menu.addMenu("Move to Folder")
         groups = self.service.commands.sequence_groups
         for g in ("", *groups):
             act = move.addAction(g or NO_GROUP, lambda g=g: self.move_to_group(seqs, g))
             act.setCheckable(True)
             act.setChecked(all(s.group == g for s in seqs))
         move.addSeparator()
-        move.addAction("New Group", lambda: self.new_group(seqs))
+        move.addAction("New Folder", lambda: self.new_group(seqs))
         menu.addSeparator()
         if any(not s.enabled for s in seqs):
             menu.addAction(
@@ -2324,13 +2324,13 @@ class SequencesTab(QWidget):
         cs = self.service.commands
         members = [s for s in cs.sequences if s.group == group]
         menu = QMenu(self)
-        menu.addAction("Rename Group", lambda: self.list.editItem(head, 0))
+        menu.addAction("Rename Folder", lambda: self.list.editItem(head, 0))
         on = menu.addAction("Turn All On", lambda: self.set_enabled(members, True))
         off = menu.addAction("Turn All Off", lambda: self.set_enabled(members, False))
         on.setEnabled(any(not s.enabled for s in members))
         off.setEnabled(any(s.enabled for s in members))
         menu.addSeparator()
-        menu.addAction("Delete Group", lambda: self.delete_group(group))
+        menu.addAction("Delete Folder", lambda: self.delete_group(group))
         menu.exec(self.list.viewport().mapToGlobal(pos))
 
     def set_enabled(self, seqs: list[Sequence], on: bool) -> None:

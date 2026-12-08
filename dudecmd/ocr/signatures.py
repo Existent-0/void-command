@@ -1,8 +1,11 @@
 """What a mining scan's signature value means.
 
-A scan shows one rock's signature times the number of rocks. Each ore has its own value
-for one rock, and its rarity caps how many rocks a cluster can have. ROC deposits, hand
-mining deposits, and salvage have round values of their own.
+A scan shows one rock's signature times the number of rocks. Each ship ore has its own
+value for one rock, and its rarity caps how many rocks a cluster can have.
+
+Gems are different: every gem the ROC can mine shows 4,000 a deposit, and every gem you
+mine by hand shows 3,000, so the value alone can't say which gem it is. Those list every
+gem they could be. Salvage shows 2,000 a piece.
 
 The values are from Star Citizen 4.10.3. They rarely change; tools/check_signatures.py
 looks for each one in the game's data after a patch.
@@ -47,11 +50,25 @@ ORES: list[tuple[str, int, str]] = [
     ("Ice", 4300, "Common"),
 ]
 
-# (name, one deposit's signature, the most a scan shows), not ship mining.
-OTHERS: list[tuple[str, int, int]] = [
-    ("ROC deposit", 4000, 7),
-    ("Hand mining deposit", 3000, 10),
-    ("Salvage", 2000, 15),
+# Gems a vehicle (the ROC) can mine, and gems mined by hand. Carinite, Jaclium, Sadaryx,
+# and Saldynium come both ways.
+VEHICLE_GEMS = ("Beradom", "Carinite", "Feynmaline", "Glacosite", "Jaclium", "Sadaryx", "Saldynium")
+HAND_GEMS = (
+    "Aphorite",
+    "Carinite",
+    "Dolivine",
+    "Hadanite",
+    "Jaclium",
+    "Janalite",
+    "Sadaryx",
+    "Saldynium",
+)
+
+# (name, one deposit's signature, the most a scan shows, what it can be).
+DEPOSITS: list[tuple[str, int, int, tuple[str, ...]]] = [
+    ("ROC Minable", 4000, 7, VEHICLE_GEMS),
+    ("Hand Minable", 3000, 10, HAND_GEMS),
+    ("Salvage", 2000, 15, ()),
 ]
 
 
@@ -60,10 +77,15 @@ class Match:
     name: str
     count: int
     rarity: str = ""  # ship ores only
+    could_be: tuple[str, ...] = ()  # every gem it could be
 
     @property
     def text(self) -> str:
         return f"{self.name} × {self.count}"
+
+    @property
+    def detail(self) -> str:
+        return " · ".join(self.could_be)
 
 
 def _table() -> dict[int, list[Match]]:
@@ -71,9 +93,9 @@ def _table() -> dict[int, list[Match]]:
     for name, value, rarity in ORES:
         for n in range(1, RARITY_MAX[rarity] + 1):
             table.setdefault(value * n, []).append(Match(name, n, rarity))
-    for name, value, most in OTHERS:
+    for name, value, most, could_be in DEPOSITS:
         for n in range(1, most + 1):
-            table.setdefault(value * n, []).append(Match(name, n))
+            table.setdefault(value * n, []).append(Match(name, n, could_be=could_be))
     return table
 
 

@@ -25,6 +25,7 @@ from collections import deque
 from PySide6.QtCore import (
     QEasingCurve,
     QPoint,
+    QPointF,
     QPropertyAnimation,
     QRect,
     QRectF,
@@ -57,7 +58,7 @@ from dudecmd.ui.widgets.common import PALETTE
 
 MIN_W, MIN_H = 180, 64
 DEFAULT_W, DEFAULT_H = 440, 104
-SCAN_H = 190  # the Scan Results box: room for a value and two "or" lines
+SCAN_H = 340  # the Scan Results box at first; it grows and shrinks to fit what it shows
 GRIP = 10  # px from an edge that resizes instead of moves
 RADIUS = 10
 FADE_MS = 800  # appears at once; fades out gently in under a second
@@ -109,21 +110,23 @@ def status_color(status: str) -> str:
     }.get(status, PALETTE["accent_light"])
 
 
-def default_geometry(below: int = 0, height: int = DEFAULT_H) -> QRect:
+def default_geometry(below: int = 0, height: int = DEFAULT_H, right: bool = False) -> QRect:
     """Top center of the main screen; `below` moves it down (the message overlay sits
-    under the main one, and Scan Results under that, so all can show at once)."""
+    under the main one, so both can show at once). `right` puts it on the right side
+    instead, clear of the middle where the game shows scans."""
     screen = QGuiApplication.primaryScreen()
     area = screen.availableGeometry() if screen else QRect(0, 0, 1920, 1080)
     top = area.top() + 80 + below
-    return QRect(area.center().x() - DEFAULT_W // 2, top, DEFAULT_W, height)
+    x = area.right() - DEFAULT_W - 40 if right else area.center().x() - DEFAULT_W // 2
+    return QRect(x, top, DEFAULT_W, height)
 
 
-def fit_on_screen(r: QRect, below: int = 0, height: int = DEFAULT_H) -> QRect:
+def fit_on_screen(r: QRect, below: int = 0, height: int = DEFAULT_H, right: bool = False) -> QRect:
     """Keep a saved box on a screen that still exists (monitors come and go)."""
     for screen in QGuiApplication.screens():
         if screen.availableGeometry().intersects(r):
             return r
-    return default_geometry(below, height)
+    return default_geometry(below, height, right)
 
 
 class ColorButton(QPushButton):
@@ -304,7 +307,7 @@ class Overlay(QWidget):
     @property
     def _below(self) -> int:
         if self.scan_mode:
-            return 2 * (DEFAULT_H + 16)
+            return 160
         return DEFAULT_H + 16 if self.messages_only else 0
 
     @property
@@ -324,15 +327,16 @@ class Overlay(QWidget):
         g = self.cfg.get("geometry")
         if isinstance(g, (list, tuple)) and len(g) == 4:
             r = QRect(int(g[0]), int(g[1]), max(MIN_W, int(g[2])), max(MIN_H, int(g[3])))
-            return fit_on_screen(r, self._below, self._height)
-        return default_geometry(self._below, self._height)
+            return fit_on_screen(r, self._below, self._height, self.scan_mode)
+        return default_geometry(self._below, self._height, self.scan_mode)
 
     def set_style(self, **values) -> None:
         self.cfg.update(values)
+        self.fit_scans()
         self.update()
 
     def reset_geometry(self) -> None:
-        self.setGeometry(default_geometry(self._below, self._height))
+        self.setGeometry(default_geometry(self._below, self._height, self.scan_mode))
         if self.bar is not None:
             self.bar.follow(self.geometry())
 
@@ -395,6 +399,7 @@ class Overlay(QWidget):
             return
         self.scans = list(scans)
         self._show(SCAN, "Scan Results", "", "")
+        self.fit_scans()
         self.linger.start(int(float(self.cfg.get("linger_s", 6)) * 1000))
 
     def show_entry(self, e) -> None:
@@ -498,6 +503,7 @@ class Overlay(QWidget):
         self.pulse.stop()
         self.setWindowOpacity(1.0)
         self.setGeometry(self.saved_geometry())
+        self.fit_scans()
         self._set_click_through(False)
         self.show()
         self.raise_()
@@ -574,10 +580,37 @@ class Overlay(QWidget):
             self.end_arrange()
 
     # -- drawing --
-    def _draw_scans(self, p, left, y, width, bottom, size, color) -> None:
+    def _scan_layout(self, width: float | None = None) -> _ScanLayout:
         scans = _scan_preview() if self.arranging else self.scans
-        fonts = (self.title_font, self.body_font, size)
-        _draw_scans_impl(p, scans, fonts, left, y, width, bottom, color)
+        size = int(self.cfg.get("font_size", 15))
+        if width is None:
+            width = self.width() - 2 - 30
+        return _ScanLayout(scans, self.title_font, self.body_font, size, width)
+
+    def _scan_height(self, width: int) -> int:
+        """How tall Scan Results has to be at this width to show everything."""
+        size = int(self.cfg.get("font_size", 15))
+        cap = QFontMetrics(QFont(self.title_font, max(8, round(size * 0.62)))).height() + 4
+        hint = 22 if self.arranging else 0
+        return int(2 + 10 + cap + self._scan_layout(width - 2 - 30).height + 14 + hint)
+
+    def fit_scans(self) -> None:
+        """Grow or shrink Scan Results to fit what it shows (its width is yours to set)."""
+        if not self.scan_mode:
+            return
+        need = max(MIN_H, self._scan_height(self.width()))
+        if need != self.height():
+            self.resize(self.width(), need)
+            if self.bar is not None and self.arranging:
+                self.bar.follow(self.geometry())
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().resizeEvent(event)
+        if self.scan_mode and (self.arranging or self.status == SCAN):
+            QTimer.singleShot(0, self.fit_scans)
+
+    def _draw_scans(self, p, left, y, color) -> None:
+        _draw_scans_impl(p, self._scan_layout(), left, y, color)
 
     def _draw_levels(self, p: QPainter, area: QRectF, color: QColor) -> None:
         """Bars showing the live microphone level: proof it can hear you."""
@@ -727,7 +760,7 @@ class Overlay(QWidget):
             y += fm.height() + 2
 
         if status == SCAN:
-            self._draw_scans(p, left, y, width, r.bottom() - 4, size, text_color)
+            self._draw_scans(p, left, y, text_color)
 
         if self.arranging:
             hint = QFont(body_family, 8)
@@ -751,13 +784,28 @@ class Overlay(QWidget):
         p.end()
 
 
-def scan_rows(scans) -> list[tuple[str, str]]:
-    """(left, right) for each line of Scan Results: the value beside its first match, then
-    "or" beside each other thing it could be."""
-    rows = []
-    for s in scans:
+RARITY_COLORS = {
+    "Legendary": "warning",
+    "Epic": "accent_light",
+    "Rare": "#6FA8E8",
+    "Uncommon": "success",
+    "Common": "muted",
+}
+
+
+def scan_rows(scans) -> list[tuple[str, object]]:
+    """The parts of Scan Results, top to bottom: ("value", "12,000") for each scan, then
+    ("match", Match) for each thing it could be with ("or", None) between them, and
+    ("gap", None) between scans."""
+    rows: list[tuple[str, object]] = []
+    for n, s in enumerate(scans):
+        if n:
+            rows.append(("gap", None))
+        rows.append(("value", s.value_text))
         for i, m in enumerate(s.matches):
-            rows.append((s.value_text if i == 0 else "or", m.text))
+            if i:
+                rows.append(("or", None))
+            rows.append(("match", m))
     return rows
 
 
@@ -767,51 +815,111 @@ def _scan_preview() -> list:
     return [Scan(12000, tuple(identify(12000)))]
 
 
-def _draw_scans_impl(
-    p: QPainter, scans, fonts: tuple, left: float, y: float, width: float, bottom: float, color
-) -> None:
-    title_font, body_font, size = fonts
-    value_font = QFont(title_font, size)
-    value_font.setWeight(QFont.Weight.DemiBold)
-    or_font = QFont(body_font, max(8, round(size * 0.8)))
-    name_font = QFont(title_font, size)
-    name_font.setWeight(QFont.Weight.DemiBold)
-    vfm, nfm = QFontMetrics(value_font), QFontMetrics(name_font)
-    rows = scan_rows(scans)
-    col = max((vfm.horizontalAdvance(a) for a, _b in rows), default=0) + 14
+def _wrap(text: str, fm: QFontMetrics, width: float) -> list[str]:
+    """Break "A · B · C" between names to fit `width`. Every name shows."""
+    lines: list[str] = []
+    for part in text.split(" · "):
+        if lines and fm.horizontalAdvance(lines[-1] + " · " + part) <= width:
+            lines[-1] += " · " + part
+        else:
+            lines.append(part)
+    return lines
+
+
+class _ScanLayout:
+    """Where everything in Scan Results goes, for one width and text size. The box grows
+    to fit it all, so every option always shows."""
+
+    def __init__(self, scans, title_font: str, body_font: str, size: int, width: float) -> None:
+        def font(family: str, scale: float, demi=True, spaced=False) -> QFont:
+            f = QFont(family, max(7, round(size * scale)))
+            if demi:
+                f.setWeight(QFont.Weight.DemiBold)
+            if spaced:
+                f.setLetterSpacing(QFont.SpacingType.PercentageSpacing, 112)
+            return f
+
+        self.scans, self.width = scans, width
+        self.value = font(title_font, 1.15)
+        self.name = font(title_font, 0.86)
+        self.small = font(title_font, 0.52, spaced=True)
+        self.detail = font(body_font, 0.66, demi=False)
+        self.fm_value, self.fm_name = QFontMetrics(self.value), QFontMetrics(self.name)
+        self.fm_small, self.fm_detail = QFontMetrics(self.small), QFontMetrics(self.detail)
+        self.count_w = self.fm_name.horizontalAdvance("×15") + 12
+        self.text_w = max(40.0, width - self.count_w)
+        self.rows: list[tuple[str, object, float, list[str]]] = []
+        for kind, item in scan_rows(scans):
+            lines: list[str] = []
+            if kind == "value":
+                h = self.fm_value.height() + 4
+            elif kind == "or":
+                h = max(18.0, size * 1.5)
+            elif kind == "gap":
+                h = 22.0
+            else:
+                lines = _wrap(item.detail, self.fm_detail, self.text_w) if item.detail else []
+                h = self.fm_name.height() + len(lines) * self.fm_detail.height()
+                h += 4 if lines else 0
+            self.rows.append((kind, item, h, lines))
+        self.height = sum(h for _k, _i, h, _l in self.rows)
+
+    def tag(self, m) -> tuple[str, QColor]:
+        if not m.rarity:
+            return "", QColor(PALETTE["muted"])
+        key = RARITY_COLORS.get(m.rarity, "muted")
+        return m.rarity.upper(), QColor(PALETTE.get(key, key))
+
+
+def _draw_scans_impl(p: QPainter, lay: _ScanLayout, left: float, y: float, color) -> None:
     muted = QColor(PALETTE["muted"])
-    line_h = max(vfm.height(), nfm.height())
-    for i, (lead, name) in enumerate(rows):
-        if i and lead != "or":
-            y += 6  # a little room between different values
-        left_over = len(rows) - i - 1
-        if y + line_h > bottom:
-            break
-        if left_over and y + 2 * line_h + 2 > bottom:
-            # No room for the rest: say how many there are instead of cutting them off.
-            p.setFont(or_font)
-            p.setPen(muted)
-            p.drawText(
-                QRectF(left + col, y, width - col, line_h),
-                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                f"and {left_over + 1} more",
+    line = QColor(PALETTE["muted"])
+    line.setAlphaF(0.35)
+    accent = QColor(PALETTE["accent_light"])
+    text_x, right = left + lay.count_w, left + lay.width
+    flags = Qt.AlignmentFlag.AlignVCenter
+
+    def draw(text, font, pen, x, top, w, h, side=Qt.AlignmentFlag.AlignLeft) -> None:
+        p.setFont(font)
+        p.setPen(pen)
+        p.drawText(QRectF(x, top, w, h), side | flags, text)
+
+    for kind, item, h, lines in lay.rows:
+        if kind == "gap":
+            p.setPen(QPen(line, 1))
+            p.drawLine(QPointF(left, y + h / 2), QPointF(right, y + h / 2))
+        elif kind == "value":
+            draw(item, lay.value, color, left, y, lay.width, h)
+            many = next((len(s.matches) for s in lay.scans if s.value_text == item), 1)
+            if many > 1:
+                right_side = Qt.AlignmentFlag.AlignRight
+                draw(f"{many} MATCHES", lay.small, muted, left, y, lay.width, h, right_side)
+        elif kind == "or":
+            # OR ─────────  between the things one value can be
+            label_w = lay.fm_small.horizontalAdvance("OR")
+            mid = y + h / 2 + 2  # a touch low: the name below has room above it built in
+            draw("OR", lay.small, muted, text_x, mid - h / 2, label_w + 2, h)
+            p.setPen(QPen(line, 1))
+            p.drawLine(QPointF(text_x + label_w + 10, mid), QPointF(right, mid))
+        else:
+            m, name_h = item, lay.fm_name.height()
+            draw(f"×{m.count}", lay.name, accent, left, y, lay.count_w - 12, name_h)
+            tag, tag_color = lay.tag(m)
+            tag_w = lay.fm_small.horizontalAdvance(tag) + 12 if tag else 0
+            name = lay.fm_name.elidedText(
+                m.name, Qt.TextElideMode.ElideRight, int(lay.text_w - tag_w)
             )
-            break
-        p.setFont(or_font if lead == "or" else value_font)
-        p.setPen(muted)
-        p.drawText(
-            QRectF(left, y, col - 8, line_h),
-            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-            lead,
-        )
-        p.setFont(name_font)
-        p.setPen(color)
-        p.drawText(
-            QRectF(left + col, y, width - col, line_h),
-            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-            nfm.elidedText(name, Qt.TextElideMode.ElideRight, int(width - col)),
-        )
-        y += line_h + 2
+            draw(name, lay.name, color, text_x, y, lay.text_w - tag_w, name_h)
+            if tag:
+                right_side = Qt.AlignmentFlag.AlignRight
+                draw(tag, lay.small, tag_color, text_x, y, lay.text_w, name_h, right_side)
+            ty = y + name_h + 2
+            soft = QColor(color)
+            soft.setAlphaF(0.8)
+            for t in lines:
+                draw(t, lay.detail, soft, text_x, ty, lay.text_w, lay.fm_detail.height())
+                ty += lay.fm_detail.height()
+        y += h
 
 
 def resize_rect(g: QRect, edge: str, dx: int, dy: int) -> QRect:

@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT))
 def main() -> None:
     from dudecmd.importer.channel import P4K_NAME
     from dudecmd.importer.p4k import P4kArchive
-    from dudecmd.ocr.signatures import GAME_VERSION, ORES, OTHERS
+    from dudecmd.ocr.signatures import DEPOSITS, GAME_VERSION, ORES
 
     if len(sys.argv) > 1:
         channel = Path(sys.argv[1])
@@ -40,7 +40,7 @@ def main() -> None:
     print(f"Reading {entry.name} ({entry.uncompressed_size / 1e6:.0f} MB)...")
     data = archive.read(entry)
     missing = []
-    for name, value, *_ in ORES + OTHERS:
+    for name, value, *_ in ORES + DEPOSITS:
         n = data.count(struct.pack("<f", float(value)))
         print(f"  {name:20} {value:>6,}  {'found' if n else 'MISSING'}")
         if not n:
@@ -48,7 +48,7 @@ def main() -> None:
     if missing:
         print(f"\nNot found: {', '.join(missing)}. The table is from {GAME_VERSION}; update it.")
         sys.exit(1)
-    print(f"\nAll {len(ORES) + len(OTHERS)} values are there (table from {GAME_VERSION}).")
+    print(f"\nAll {len(ORES) + len(DEPOSITS)} values are there (table from {GAME_VERSION}).")
 
 
 if __name__ == "__main__":

@@ -162,10 +162,22 @@ def test_round_values_list_everything_they_could_be():
     from dudecmd.ocr.signatures import identify
 
     assert [m.text for m in identify(12000)] == [
-        "ROC deposit × 3",
-        "Hand mining deposit × 4",
+        "ROC Minable × 3",
+        "Hand Minable × 4",
         "Salvage × 6",
     ]
+
+
+def test_gem_deposits_list_every_gem_they_could_be():
+    from dudecmd.ocr.signatures import identify
+
+    roc, hand = identify(4000)[0], identify(3000)[0]
+    assert roc.name == "ROC Minable" and hand.name == "Hand Minable"
+    for gem in ("Beradom", "Feynmaline", "Glacosite", "Carinite", "Jaclium", "Saldynium"):
+        assert gem in roc.detail
+    for gem in ("Aphorite", "Dolivine", "Hadanite", "Janalite", "Sadaryx", "Carinite"):
+        assert gem in hand.detail
+    assert "Aphorite" not in roc.could_be  # hand only
 
 
 def test_ship_ores_never_share_a_value():
@@ -297,19 +309,50 @@ def test_scan_results_put_or_between_the_things_a_value_could_be():
     from dudecmd.ui.overlay import scan_rows
 
     scans = [Scan(6340, tuple(identify(6340))), Scan(12000, tuple(identify(12000)))]
-    assert scan_rows(scans) == [
-        ("6,340", "Quantainium × 2"),
-        ("12,000", "ROC deposit × 3"),
-        ("or", "Hand mining deposit × 4"),
-        ("or", "Salvage × 6"),
+    rows = [
+        (kind, item if kind == "value" else getattr(item, "text", None))
+        for kind, item in scan_rows(scans)
     ]
+    assert rows == [
+        ("value", "6,340"),
+        ("match", "Quantainium × 2"),
+        ("gap", None),
+        ("value", "12,000"),
+        ("match", "ROC Minable × 3"),
+        ("or", None),
+        ("match", "Hand Minable × 4"),
+        ("or", None),
+        ("match", "Salvage × 6"),
+    ]
+
+
+def test_scan_results_grow_to_show_every_option(qapp, tmp_path, monkeypatch):
+    monkeypatch.setenv("DUDECMD_HOME", str(tmp_path / "home"))
+    from dudecmd.ocr.signatures import Scan, identify
+    from dudecmd.store.config import load_config
+    from dudecmd.ui.overlay import Overlay
+
+    class Svc:
+        config = load_config()
+        muted = False
+
+    box = Overlay(Svc(), key="scan_overlay")
+    box.show_scan([Scan(12000, tuple(identify(12000)))])
+    tall = box.height()
+    assert tall == box._scan_height(box.width())
+    box.resize(300, 120)  # narrower: the gems wrap onto more lines, and it grows to fit
+    qapp.processEvents()
+    assert box.width() == 300 and box.height() == box._scan_height(300) > tall
+    box.show_scan([Scan(6340, tuple(identify(6340)))])  # one line: it shrinks again
+    assert box.height() < tall
+    box.close()
 
 
 def test_the_scan_overlay_shows_results_and_its_own_place(qapp, tmp_path, monkeypatch):
     monkeypatch.setenv("DUDECMD_HOME", str(tmp_path / "home"))
     from dudecmd.ocr.signatures import Scan, identify
     from dudecmd.store.config import load_config
-    from dudecmd.ui.overlay import DEFAULT_H, SCAN, SCAN_H, Overlay
+    from dudecmd.ui.overlay import SCAN, SCAN_H, Overlay
 
     class Svc:
         config = load_config()
@@ -318,7 +361,8 @@ def test_the_scan_overlay_shows_results_and_its_own_place(qapp, tmp_path, monkey
     main = Overlay(Svc())
     box = Overlay(Svc(), key="scan_overlay")
     assert box.saved_geometry().height() == SCAN_H
-    assert box.saved_geometry().top() == main.saved_geometry().top() + 2 * (DEFAULT_H + 16)
+    # On the right, clear of the middle of the screen where the game shows scans.
+    assert box.saved_geometry().left() > main.saved_geometry().left()
     box.show_scan([Scan(12000, tuple(identify(12000)))])
     assert box.isVisible() and box.status == SCAN
     box.grab()  # draws without trouble

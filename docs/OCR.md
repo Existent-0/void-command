@@ -58,12 +58,17 @@ Two things in `engine.py` differ from PaddleOCR's own pipeline:
 
 A scan shows one rock's signature times the number of rocks. Each ore has its own value
 for one rock (Quantainium 3,170, Ice 4,300), and its rarity caps the rocks in a cluster:
-Legendary 2, Epic 3, Rare 4, Uncommon 5, Common 6. ROC deposits are 4,000 each, hand
-mining deposits 3,000, and salvage 2,000.
+Legendary 2, Epic 3, Rare 4, Uncommon 5, Common 6. Salvage is 2,000 a piece.
+
+Gems don't have values of their own. Every gem the ROC can mine (Beradom, Carinite,
+Feynmaline, Glacosite, Jaclium, Sadaryx, Saldynium) shows 4,000 a deposit, and every gem
+mined by hand (Aphorite, Carinite, Dolivine, Hadanite, Jaclium, Janalite, Sadaryx,
+Saldynium) shows 3,000. Scan Results calls these ROC Minable and Hand Minable and lists
+every gem they could be.
 
 - Ship ores never share a value, so a good read has one answer.
-- Round values can: 12,000 is ROC deposit × 3, Hand mining deposit × 4, or Salvage × 6.
-  Scan Results lists each, with "or" between them.
+- Round values can: 12,000 is ROC Minable × 3, Hand Minable × 4, or Salvage × 6.
+  Scan Results lists each, with "or" between them, and grows to fit them all.
 - Only 139 values below 30,000 are real scans, so a misread digit almost never lands on
   one. The reader ignores anything that isn't in the table.
 

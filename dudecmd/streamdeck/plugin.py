@@ -76,12 +76,24 @@ def package_path(target: str = ELGATO) -> Path:
 
 
 def plugin_version(app_version: str | None = None) -> str:
-    """Stream Deck wants four numbers: 0.13.0 -> 0.13.0.0 (anything after them is dropped)."""
+    """Stream Deck wants four numbers: 0.13.0 -> 0.13.0.0 (anything after them is dropped).
+
+    Run from source, the fourth number goes up whenever the plug-in's files change:
+    Stream Deck skips installing a plug-in whose version it already has."""
+    dev = app_version is None and not getattr(sys, "frozen", False)
     if app_version is None:
         from dudecmd import __version__ as app_version
     nums = [int(n) for n in re.findall(r"\d+", app_version.split("-")[0].split("+")[0])[:4]]
     nums += [0] * (4 - len(nums))
+    if dev:
+        nums[3] = _edited()
     return ".".join(map(str, nums))
+
+
+def _edited() -> int:
+    """When the plug-in's files last changed, in minutes since 2026 began."""
+    newest = max((f.stat().st_mtime for f in source_dir().rglob("*") if f.is_file()), default=0)
+    return max(0, int(newest - 1767225600) // 60)
 
 
 def dock_manifest(manifest: dict) -> dict:

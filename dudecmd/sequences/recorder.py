@@ -44,6 +44,7 @@ from dudecmd.store.commands import (
     TEXT_WAIT_MS,
     TYPE_STEP,
     SequenceStep,
+    clean_caption,
 )
 from dudecmd.system.events import HookEvent
 
@@ -256,8 +257,8 @@ class Recorded:
         (x, y), (x2, y2) = self.press.pos_down, self.press.pos_up or self.press.pos_down
         if self.kind == CLICK_STEP and self.as_text and self.text:
             return SequenceStep(CLICK_TEXT_STEP, wait_ms=TEXT_WAIT_MS, text=self.text)
-        if self.kind == CLICK_STEP:
-            return SequenceStep(CLICK_STEP, x=x, y=y)
+        if self.kind == CLICK_STEP:  # the text under it, if any, names it
+            return SequenceStep(CLICK_STEP, x=x, y=y, caption=clean_caption(self.text))
         return SequenceStep(SLIDE_STEP, x=x, y=y, x2=x2, y2=y2)
 
 

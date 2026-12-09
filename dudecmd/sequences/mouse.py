@@ -69,15 +69,16 @@ def describe(step: SequenceStep) -> str:
         return f"Wait for Text “{step.text}”" if step.text else "Wait for Text"
     if step.type == TYPE_STEP:
         return f"Type Text “{step.text}”" if step.text else "Type Text"
+    tag = f" ({step.caption})" if step.caption else ""
     if step.type == CLICK_STEP:
-        return f"Click At {step.x}, {step.y}"
+        return f"Click At {step.x}, {step.y}{tag}"
     dx, dy = distance(step)
     parts = []
     if dx:
         parts.append(f"{abs(dx)} px {'right' if dx > 0 else 'left'}")
     if dy:
         parts.append(f"{abs(dy)} px {'down' if dy > 0 else 'up'}")
-    return f"Slide from {step.x}, {step.y}: " + (", then ".join(parts) or "no distance")
+    return f"Slide from {step.x}, {step.y}{tag}: " + (", then ".join(parts) or "no distance")
 
 
 def _glide(

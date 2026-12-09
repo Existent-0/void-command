@@ -63,7 +63,8 @@ SPOTS_TIP = (
 )
 CLICK_TEXT_TIP = (
     "Click on a button's text and it becomes a Click Text step, which finds the button by "
-    "its text even if it moves. Clicks anywhere else stay Click At steps."
+    "its text even if it moves. Off: clicks stay Click At steps, named after the text "
+    "under them."
 )
 OCR_NEEDED = "Needs Optical Character Recognition, which you can turn on in Settings."
 TYPING_TIP = (
@@ -123,7 +124,7 @@ class RecordDialog(QDialog):
         behavior = service.config["behavior"]
         self.click_text = QCheckBox("Record clicks on text as Click Text steps")
         ocr = service.ocr_on()
-        self.click_text.setChecked(ocr and bool(behavior.get("record_click_text", True)))
+        self.click_text.setChecked(ocr and bool(behavior.get("record_click_text", False)))
         self.click_text.setEnabled(ocr)
         self.click_text.setToolTip(CLICK_TEXT_TIP if ocr else OCR_NEEDED)
         self.click_text.toggled.connect(lambda on: self._option("record_click_text", on))
@@ -296,7 +297,7 @@ class RecordDialog(QDialog):
         box.setAccessibleName("What the click does")
         box.addItem(describe(SequenceStep("click_text", text=r.text)), True)
         x, y = r.press.pos_down
-        box.addItem(describe(SequenceStep(CLICK_STEP, x=x, y=y)), False)
+        box.addItem(describe(SequenceStep(CLICK_STEP, x=x, y=y, caption=r.text)), False)
         box.setCurrentIndex(0 if r.as_text else 1)
         box.currentIndexChanged.connect(
             lambda _i, b=box, r=r: setattr(r, "as_text", bool(b.currentData()))
@@ -386,7 +387,7 @@ class RecordDialog(QDialog):
         self.recorded = []
         self._shots.clear()
         self._texts.clear()
-        if self.click_text.isChecked() and self._pool is None:
+        if self.click_text.isEnabled() and self._pool is None:
             self._pool = ThreadPoolExecutor(1, thread_name_prefix="record-grab")
         try:
             self.hooks = system.input_hooks(self._bridge.event.emit)
@@ -428,7 +429,7 @@ class RecordDialog(QDialog):
         whole game window takes about half a second."""
         times = {p.down_t for p in found if p.token == "mouse1"}
         shots = {t: s for t, s in self._shots.items() if t in times}
-        if not shots or not self.click_text.isChecked():
+        if not shots or not self.click_text.isEnabled():  # read for captions too
             return
         engine = self.service.ocr_engine
         self._reading = True
@@ -477,7 +478,7 @@ class RecordDialog(QDialog):
             self.where.append(where)
             if (
                 self._pool is not None
-                and self.click_text.isChecked()
+                and self.click_text.isEnabled()
                 and e.kind == "mouse"
                 and e.button == 1
                 and e.down

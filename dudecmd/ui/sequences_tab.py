@@ -61,6 +61,7 @@ from dudecmd.store.commands import (
     GENERIC,
     MAIN_OVERLAY,
     MAX_ACTIONS,
+    MAX_CAPTION_LEN,
     MAX_GROUP_NAME,
     MAX_MESSAGE_LEN,
     MAX_RUNTIME_MS,
@@ -79,6 +80,7 @@ from dudecmd.store.commands import (
     WAIT_TEXT_STEP,
     Sequence,
     SequenceStep,
+    clean_caption,
 )
 from dudecmd.ui.commands_tab import ActionPicker
 from dudecmd.ui.message_dialog import MESSAGE_COLORS, MessageDialog, swatch
@@ -731,6 +733,15 @@ class SequenceEditor(FitScroll):
                 spin.valueChanged.connect(self._mouse_changed)
                 grid.addWidget(spin, r, 1 + c)
                 self.mouse_spins.append(spin)
+        cap = field_label("Caption")
+        self.caption = QLineEdit()
+        self.caption.setMaxLength(MAX_CAPTION_LEN)
+        self.caption.setPlaceholderText("For example: Restock")
+        self.caption.setAccessibleName("Caption")
+        self.caption.setToolTip("A name for what's there. It doesn't change where it clicks.")
+        self.caption.textEdited.connect(self._caption_changed)
+        grid.addWidget(cap, 2, 0)
+        grid.addWidget(self.caption, 2, 1, 1, 2)
         grid.setColumnStretch(3, 1)
         mb.addLayout(grid)
         self.mouse_info = label("", "muted", wrap=True)
@@ -1027,6 +1038,7 @@ class SequenceEditor(FitScroll):
                 w.setVisible(slide)
             for spin, v in zip(self.mouse_spins, (st.x, st.y, st.x2, st.y2), strict=True):
                 spin.setValue(v)
+            self.caption.setText(st.caption)
             self._mouse_info(st)
             self._loading = False
             return
@@ -1370,6 +1382,17 @@ class SequenceEditor(FitScroll):
             f"{describe(st)}.{how} It goes to the same spot every time, so keep the game's "
             "window and resolution the same. Record again to put it somewhere new."
         )
+
+    def _caption_changed(self, text: str) -> None:
+        st = self._current_step()
+        if self._loading or st is None or st.type not in MOUSE_STEPS:
+            return
+        st.caption = clean_caption(text)
+        self._save(refill=False)
+        self._mouse_info(st)
+        it = self.steps.currentItem()
+        if it is not None:
+            it.setText(step_text(None, st, self.steps.currentRow() + 1, ""))
 
     def _mouse_changed(self, *_args) -> None:
         st = self._current_step()

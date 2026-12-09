@@ -155,6 +155,7 @@ def test_a_recorded_click_on_text_becomes_click_text():
     rows[0].as_text = False  # picked Click At instead
     st = recorder.to_steps(rows)[0]
     assert (st.type, st.x, st.y) == (CLICK_STEP, 100, 200)
+    assert st.caption == "Accept Contract"  # named after the text under it
 
 
 def test_the_record_dialog_offers_click_text_and_typing(qapp, tmp_path, monkeypatch):  # noqa: F811
@@ -182,3 +183,34 @@ def test_the_record_dialog_offers_click_text_and_typing(qapp, tmp_path, monkeypa
     assert [st.type for st in dlg.steps()] == [CLICK_TEXT_STEP, TYPE_STEP]
     box.setCurrentIndex(1)  # Click At the spot instead
     assert dlg.steps()[0].type == CLICK_STEP
+
+
+def test_mouse_step_captions_are_kept_and_shown(qapp, tmp_path, monkeypatch):  # noqa: F811
+    """A Click At step can carry a caption like "Restock": saved, shown in the step
+    list, and editable, without changing where it clicks."""
+    from dudecmd.sequences.mouse import describe
+    from dudecmd.store.commands import MAX_CAPTION_LEN, SequenceStep
+
+    st = SequenceStep(CLICK_STEP, x=812, y=440, caption="Restock")
+    assert describe(st) == "Click At 812, 440 (Restock)"
+    back = SequenceStep.from_json(st.to_json())
+    assert back.caption == "Restock" and (back.x, back.y) == (812, 440)
+    assert "caption" not in SequenceStep(CLICK_STEP, x=1, y=2).to_json()
+    long = SequenceStep.from_json({"type": CLICK_STEP, "x": 1, "y": 2, "caption": "a " * 80})
+    assert len(long.caption) <= MAX_CAPTION_LEN
+
+    monkeypatch.setenv("DUDECMD_HOME", str(tmp_path / "home"))
+    from dudecmd.service import VoiceService
+    from dudecmd.store.config import load_config
+    from dudecmd.ui.sequences_tab import SequenceEditor
+
+    service = VoiceService(load_config())
+    seq = service.commands.add_sequence("Restock")
+    seq.steps = [SequenceStep(CLICK_STEP, x=812, y=440)]
+    ed = SequenceEditor(service)
+    ed.show_sequence(seq)
+    ed.steps.setCurrentRow(0)
+    ed.caption.setText("Restock")
+    ed.caption.textEdited.emit("Restock")
+    assert seq.steps[0].caption == "Restock"
+    assert "(Restock)" in ed.steps.item(0).text()

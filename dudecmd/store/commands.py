@@ -91,6 +91,7 @@ CLICK_TEXT_STEP = "click_text"
 WAIT_TEXT_STEP = "wait_text"
 TEXT_STEPS = (CLICK_TEXT_STEP, WAIT_TEXT_STEP)
 MAX_TEXT_LEN = 60
+MAX_CAPTION_LEN = 40  # a mouse step's caption, like "Restock"
 TEXT_WAIT_MS = 5_000  # how long a new text step looks
 MAX_TEXT_WAIT_MS = 30_000
 # Types its text into whatever has the keyboard (a text box clicked just before, say),
@@ -149,6 +150,11 @@ def _px(v) -> int:
         return 0
 
 
+def clean_caption(text) -> str:
+    """A mouse step's caption: one line, trimmed to MAX_CAPTION_LEN."""
+    return " ".join(str(text or "").split())[:MAX_CAPTION_LEN]
+
+
 @dataclass
 class SequenceStep:
     # action | wait | message | click | slide | click_text | wait_text | type_text
@@ -178,6 +184,9 @@ class SequenceStep:
     # Text steps: the text to look for (how long to look is wait_ms). Type Text: the text
     # to type.
     text: str = ""
+    # Mouse steps: a short name for what's there, like "Restock". Only shown in the editor,
+    # never used to find the spot. Filled in from the text under a click when recorded.
+    caption: str = ""
 
     @property
     def uses_mouse(self) -> bool:
@@ -191,6 +200,8 @@ class SequenceStep:
             d = {"type": self.type, "x": self.x, "y": self.y}
             if self.type == SLIDE_STEP:
                 d.update(x2=self.x2, y2=self.y2)
+            if self.caption:
+                d["caption"] = self.caption
             d["delay_after_ms"] = self.delay_after_ms
         elif self.type in TEXT_STEPS:
             d = {"type": self.type, "text": self.text, "wait_ms": self.wait_ms}
@@ -239,6 +250,7 @@ class SequenceStep:
                 y=_px(d.get("y")),
                 x2=_px(d.get("x2")) if kind == SLIDE_STEP else 0,
                 y2=_px(d.get("y2")) if kind == SLIDE_STEP else 0,
+                caption=clean_caption(d.get("caption")),
             )
         if d.get("type") in TEXT_STEPS:
             wait = _ms(d.get("wait_ms", TEXT_WAIT_MS), TEXT_WAIT_MS)

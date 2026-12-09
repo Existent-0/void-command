@@ -179,7 +179,9 @@ Stop, a background thread reads each grab and picks the line under the click
 (`find.text_at`): the smallest box the click lands in, give or take a few pixels. It is
 left as Click At when the click wasn't on text, the text is under 2 or over 60 characters,
 or another line on screen reads like it, since Click Text might pick that one instead.
-Each click row then offers Click Text or Click At.
+Each click row then offers Click Text or Click At. Click At is the default (Click Text only
+when "Record clicks on text as Click Text steps" is on), and a Click At made on text keeps
+that text as its `caption`: a label shown in the editor, never used to find the spot.
 
 Typing needs no OCR: quick character keys (Shift at most) straight after a left click are
 merged into one Type Text row (`recorder.merge_typing`), up to the first key that isn't a

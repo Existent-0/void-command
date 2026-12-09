@@ -2,6 +2,20 @@
 
 What's new in each version of Void Command, newest first.
 
+## 0.14.2 · December 9, 2026
+
+Macro Pad buttons look like the game, and are quicker to set up.
+
+### Highlights
+
+- **A symbol on every keybind button.** Each of the 705 keyboard keybinds has a button picture: a symbol for what it does (most are the game's own), a short name like *Gear* or *Boost*, and a badge for toggle, hold, up, down, next, or previous. On and off keybinds have a light that's lit or empty. Sequence buttons show the Sequence's name.
+- **Search in the plug-in.** Type part of a name, like "gear" or "shields", to find a keybind or Sequence without picking a category first.
+- **Text size.** Make the names on your buttons bigger or smaller, from 75% to 200%, on every button at once or one at a time. The symbol shrinks to make room.
+
+### Improvements
+
+- Buttons dim while Void Command isn't running or can't run them.
+
 ## 0.14.1 · December 9, 2026
 
 A tidier Overlays page, a calmer logo, and a quicker way to turn on Optical Character Recognition.

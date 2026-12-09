@@ -339,26 +339,31 @@ def _font(px: int, bold: bool = False):
     return f
 
 
-def _caption_lines(text: str, width: float):
-    """The caption's font and lines: one line as big as fits, else two smaller ones."""
+def _caption_lines(text: str, width: float, scale: float = 1.0):
+    """The caption's font and lines at a text size (1.0 is the usual): one line as big as
+    fits, else two lines, else whatever size keeps the longest line on the key."""
     from PySide6.QtGui import QFontMetricsF
 
-    for px in (36, 34, 32, 30, 28):
-        f = _font(px)
-        if QFontMetricsF(f).horizontalAdvance(text) <= width:
-            return f, [text]
+    def fits(px: int, lines: list[str]) -> bool:
+        fm = QFontMetricsF(_font(px))
+        return all(fm.horizontalAdvance(t) <= width for t in lines)
+
+    one, two = round(36 * scale), round(28 * scale)
+    for px in range(one, round(28 * scale) - 1, -1):
+        if fits(px, [text]):
+            return _font(px), [text]
     words = text.split()
+    lines = [text]
     if len(words) > 1:
         cut = min(
             range(1, len(words)),
             key=lambda i: abs(len(" ".join(words[:i])) - len(" ".join(words[i:]))),
         )
         lines = [" ".join(words[:cut]), " ".join(words[cut:])]
-        for px in (28, 26, 24):
-            f = _font(px)
-            if all(QFontMetricsF(f).horizontalAdvance(t) <= width for t in lines):
-                return f, lines
-    return _font(24), [text]
+    for px in range(two if len(lines) > 1 else round(28 * scale), 11, -1):
+        if fits(px, lines):
+            return _font(px), lines
+    return _font(12), lines
 
 
 def _tile(p, glow: str | None, strength: float) -> None:
@@ -477,8 +482,9 @@ def _png(img, size: int) -> bytes:
     return bytes(data.data())
 
 
-def draw_key(key: Key, *, caption: bool = True):
-    """A keybind key as a QImage, N x N."""
+def draw_key(key: Key, *, caption: bool = True, text_size: int = 100):
+    """A keybind key as a QImage, N x N. text_size is the caption's size in percent: the
+    glyph gets smaller to make room for bigger text."""
     from PySide6.QtCore import QRectF, Qt
     from PySide6.QtGui import QColor, QFontMetricsF, QImage, QPainter, QPen
 
@@ -491,8 +497,11 @@ def draw_key(key: Key, *, caption: bool = True):
     text = key.caption.upper() if caption else ""
     lines: list[str] = []
     if text:
-        font, lines = _caption_lines(text, N - 32)
-        size, cy = (124, 112) if len(lines) < 2 else (108, 100)
+        font, lines = _caption_lines(text, N - 32, text_size / 100)
+        lh = QFontMetricsF(font).height() * 0.92
+        top, bottom = 22, (N - 22) - lh * len(lines) - 6  # the room above the caption
+        size = int(min(132 if len(lines) < 2 else 116, bottom - top))
+        cy = (top + bottom) / 2
     else:
         size, cy = 168, N / 2 + 6
     try:
@@ -503,7 +512,6 @@ def draw_key(key: Key, *, caption: bool = True):
     if lines:
         p.setFont(font)
         p.setPen(QColor(MUTED if key.look == "off" else TEXT))
-        lh = QFontMetricsF(font).height() * 0.92
         top = (N - 22) - lh * len(lines)
         for i, t in enumerate(lines):
             p.drawText(QRectF(12, top + i * lh, N - 24, lh), Qt.AlignmentFlag.AlignCenter, t)
@@ -523,7 +531,7 @@ def draw_key(key: Key, *, caption: bool = True):
     return img
 
 
-def draw_sequence(name: str, on: bool = True):
+def draw_sequence(name: str, on: bool = True, text_size: int = 100):
     """A Sequence key as a QImage, N x N: its name as big as fits, under a small mark."""
     from PySide6.QtCore import QPointF, QRectF, Qt
     from PySide6.QtGui import QColor, QFontMetricsF, QImage, QPainter, QRadialGradient
@@ -549,7 +557,7 @@ def draw_sequence(name: str, on: bool = True):
         p.drawRoundedRect(QRectF(N / 2 - 52 + i * 38, 30, 28, 14), 7, 7)
     words = name.upper().split() or [""]
     box = QRectF(18, 62, N - 36, N - 90)
-    for px in range(64, 23, -2):
+    for px in range(round(64 * text_size / 100), 15, -2):
         f = _font(px, bold=True)
         fm = QFontMetricsF(f)
         lines, cur = [], ""
@@ -577,27 +585,49 @@ def draw_sequence(name: str, on: bool = True):
     return img
 
 
+TEXT_SIZES = range(50, 251)  # percent
+
+
+def text_size(value) -> int:
+    """A text size from the plug-in, in percent: 100 when it isn't a number."""
+    try:
+        n = int(round(float(value)))
+    except (TypeError, ValueError):
+        return 100
+    return min(max(n, TEXT_SIZES.start), TEXT_SIZES.stop - 1)
+
+
 def keybind_png(
-    keybind_id: str, *, caption: bool = True, dim: bool = False, size: int = SIZE
+    keybind_id: str,
+    *,
+    caption: bool = True,
+    dim: bool = False,
+    size: int = SIZE,
+    text: int = 100,
 ) -> bytes | None:
-    """The key picture for a keybind as PNG bytes, or None if it has none."""
+    """The key picture for a keybind as PNG bytes, or None if it has none. text is the
+    caption's size in percent."""
     key = keys().get(keybind_id)
     if key is None:
         return None
-    ck = ("k", keybind_id, caption, dim, size)
-    with _lock:
-        if ck not in _cache:
-            img = draw_key(key, caption=caption)
-            _cache[ck] = _png(_dimmed(img) if dim else img, size)
-        return _cache[ck]
-
-
-def sequence_png(name: str, *, on: bool = True, dim: bool = False, size: int = SIZE) -> bytes:
-    ck = ("s", name, on, dim, size)
+    ck = ("k", keybind_id, caption, dim, size, text)
     with _lock:
         if ck not in _cache:
             if len(_cache) > 4000:
                 _cache.clear()
-            img = draw_sequence(name, on)
+            img = draw_key(key, caption=caption, text_size=text)
+            _cache[ck] = _png(_dimmed(img) if dim else img, size)
+        return _cache[ck]
+
+
+def sequence_png(
+    name: str, *, on: bool = True, dim: bool = False, size: int = SIZE, text: int = 100
+) -> bytes:
+    ck = ("s", name, on, dim, size, text)
+    with _lock:
+        if ck not in _cache:
+            if len(_cache) > 4000:
+                _cache.clear()
+            img = draw_sequence(name, on, text_size=text)
             _cache[ck] = _png(_dimmed(img) if dim else img, size)
         return _cache[ck]

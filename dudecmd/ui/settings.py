@@ -2173,7 +2173,9 @@ class SettingsDialog(QDialog):
         o["color"] = self.ov_color.color
         o["opacity"] = self.ov_opacity.value() / 100
         o["linger_s"] = self.ov_linger.value()
-        c["streamdeck"] = {"enabled": self.sd_enabled.isChecked()}
+        # The rest (the keys' text size) is set from the plug-in, maybe while this is open.
+        sd = dict(self.service.config.get("streamdeck", {}))
+        c["streamdeck"] = {**sd, "enabled": self.sd_enabled.isChecked()}
         c["screen"] = {"enabled": self.scr_enabled.isChecked(), "scan": self.scr_scan.isChecked()}
         c.setdefault("updates", {})["check_on_start"] = self.check_updates.isChecked()
         ui = c.setdefault("ui", {})

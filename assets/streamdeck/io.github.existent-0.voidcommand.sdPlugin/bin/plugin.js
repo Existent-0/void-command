@@ -209,7 +209,12 @@ class Link {
       this.note = OFF_NOTE;
     } else {
       if (!reply.same) {
-        this.catalog = { keybinds: reply.keybinds, sequences: reply.sequences, view: reply.view };
+        this.catalog = {
+          keybinds: reply.keybinds,
+          sequences: reply.sequences,
+          view: reply.view,
+          textSize: reply.textSize || 100,
+        };
         this.rev = reply.rev;
       }
       this.status = reply.ready ? "ready" : "not-ready";
@@ -220,11 +225,23 @@ class Link {
 
   // A key picture Void Command draws: a data URL, null if it has none for this, or
   // undefined if Void Command can't be reached.
-  async art(kind, id, caption, dim) {
-    const q = `kind=${kind}&id=${encodeURIComponent(id)}&caption=${caption ? 1 : 0}&dim=${dim ? 1 : 0}`;
+  async art(kind, id, caption, dim, text) {
+    const q =
+      `kind=${kind}&id=${encodeURIComponent(id)}&caption=${caption ? 1 : 0}` +
+      `&dim=${dim ? 1 : 0}&text=${text || 100}`;
     const reply = await this.request("GET", `/v1/art?${q}`);
     if (!reply) return undefined;
     return reply.image || null;
+  }
+
+  // The text size for keys without one of their own, in percent.
+  async setTextSize(size) {
+    const reply = await this.request("POST", "/v1/text-size", { size });
+    return reply ? reply.size : null;
+  }
+
+  textSize() {
+    return (this.catalog && this.catalog.textSize) || 100;
   }
 
   item(kind, id) {
@@ -290,7 +307,7 @@ class Plugin {
   constructor(args) {
     this.args = args;
     this.link = new Link();
-    this.art = new Map(); // "kind|id|name|caption|dim" -> data URL, or null for none
+    this.art = new Map(); // "kind|id|name|on|caption|text|dim" -> data URL, or null for none
     this.fetching = new Set();
     this.keys = new Map(); // context -> {action, kind, settings, error, image, title}
     this.panel = null; // context whose settings panel is open
@@ -356,7 +373,12 @@ class Plugin {
         if (this.panel === context) this.panel = null;
         return;
       case "sendToPlugin":
-        if (payload.type === "refresh") {
+        if (payload.type === "textSize") {
+          await this.link.setTextSize(payload.size);
+          await this.link.refresh();
+          this.paintAll();
+          this.tellPanel(true);
+        } else if (payload.type === "refresh") {
           await this.link.refresh();
           this.paintAll();
           this.tellPanel(true);
@@ -409,10 +431,13 @@ class Plugin {
     if (s.id && drawn) {
       const dim = !(ready && item);
       const caption = key.kind === "keybind" && showName;
-      const id = `${key.kind}|${s.id}|${name}|${item ? item.on : ""}|${caption}`;
+      const text = s.textSize || this.link.textSize(); // its own size, or every key's
+      const id = `${key.kind}|${s.id}|${name}|${item ? item.on : ""}|${caption}|${text}`;
       url = this.art.get(`${id}|${dim}`);
       if (url === undefined && dim) url = this.art.get(`${id}|false`); // seen lit, not dimmed
-      if (ready && item && !this.art.has(`${id}|${dim}`)) this.fetchArt(key.kind, s.id, id, caption);
+      if (ready && item && !this.art.has(`${id}|${dim}`)) {
+        this.fetchArt(key.kind, s.id, id, caption, text);
+      }
     }
     if (url) {
       this.show(context, key, `art:${url.length}:${url.slice(-32)}`, url, null);
@@ -436,12 +461,12 @@ class Plugin {
   }
 
   // Ask Void Command for a key's picture, lit and dimmed, then paint the keys again.
-  async fetchArt(kind, itemId, id, caption) {
+  async fetchArt(kind, itemId, id, caption, text) {
     if (this.fetching.has(id)) return;
     this.fetching.add(id);
     try {
       for (const dim of [false, true]) {
-        const url = await this.link.art(kind, itemId, caption, dim);
+        const url = await this.link.art(kind, itemId, caption, dim, text);
         if (url === undefined) return; // not reachable: try again on the next paint
         this.art.set(`${id}|${dim}`, url);
       }

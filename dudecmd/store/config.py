@@ -110,7 +110,7 @@ DEFAULTS: dict = {
     # One GET to GitHub Releases on start; nothing is sent about the user.
     "updates": {"check_on_start": True, "skipped": None},
     # Settings › Macro Pad: let the Void Command plug-in press keybinds and run Sequences.
-    "streamdeck": {"enabled": False},
+    "streamdeck": {"enabled": False, "text_size": 100},
     # Settings › Screen Reading: off until the user turns it on. Reads only while Star
     # Citizen is the active window. "scan": identify mining scan signatures.
     "screen": {"enabled": False, "scan": False},

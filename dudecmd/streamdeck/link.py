@@ -2,9 +2,10 @@
 
     GET  /v1/catalog[?rev=R]  the keybinds and Sequences a button can pick, and whether
                               Void Command is ready ({"rev": R, "same": true} if unchanged)
-    GET  /v1/art?kind=K&id=I[&caption=0][&dim=1]
+    GET  /v1/art?kind=K&id=I[&caption=0][&dim=1][&text=125]
                               a key picture: {"image": "data:image/png;base64,..."}
     POST /v1/run              {"kind": "keybind" | "sequence", "id": ...} -> {"ok": ...}
+    POST /v1/text-size        {"size": 125}: the keys' text size, in percent
 
 Every request needs "Authorization: Bearer <token>". The token changes each time the link
 starts and is only written to the link file, which sits in this Windows user's own
@@ -118,6 +119,7 @@ def catalog(service) -> dict:
             "items": seq_items,
             "groups": [{"name": k, "ids": v} for k, v in seq_groups.items()],
         },
+        "textSize": text_size(service),
         "view": ui.get("category_view")
         if ui.get("category_view") in (CATEGORIZED, IN_GAME)
         else CATEGORIZED,
@@ -132,17 +134,34 @@ def catalog(service) -> dict:
     return data
 
 
-def art(service, kind: str, item_id: str, caption: bool = True, dim: bool = False) -> bytes | None:
+def art(
+    service, kind: str, item_id: str, caption: bool = True, dim: bool = False, text: int = 100
+) -> bytes | None:
     """The picture for a button as PNG bytes, or None when it has none: a keybind with no
-    picture in keys.txt, or a Sequence that's gone."""
+    picture in keys.txt, or a Sequence that's gone. text: the text size, in percent."""
     if kind == "keybind":
-        return keyart.keybind_png(item_id, caption=caption, dim=dim)
+        return keyart.keybind_png(item_id, caption=caption, dim=dim, text=text)
     if kind == "sequence":
         seq = service.commands.sequence(item_id)
         if seq is None:
             return None
-        return keyart.sequence_png(seq.name, on=bool(seq.enabled), dim=dim)
+        return keyart.sequence_png(seq.name, on=bool(seq.enabled), dim=dim, text=text)
     return None
+
+
+def text_size(service) -> int:
+    """The keys' text size, in percent, for keys without a size of their own."""
+    return keyart.text_size(service.config.get("streamdeck", {}).get("text_size", 100))
+
+
+def set_text_size(service, size) -> int:
+    """Set the keys' text size from the plug-in, and save it."""
+    from dudecmd.store.config import save_config
+
+    value = keyart.text_size(size)
+    service.config.setdefault("streamdeck", {})["text_size"] = value
+    save_config(service.config)
+    return value
 
 
 def readiness(service) -> tuple[bool, str]:
@@ -234,7 +253,11 @@ class _Handler(BaseHTTPRequestHandler):
 
         try:
             png = self.link.art(
-                one("kind"), one("id"), one("caption", "1") != "0", one("dim") == "1"
+                one("kind"),
+                one("id"),
+                one("caption", "1") != "0",
+                one("dim") == "1",
+                keyart.text_size(one("text", "100")),
             )
         except Exception:
             log.exception("Stream Deck: couldn't draw the key for %s", one("id"))
@@ -248,7 +271,8 @@ class _Handler(BaseHTTPRequestHandler):
         if not self._allowed():
             self._reply(403, {"error": "forbidden"})
             return
-        if urlsplit(self.path).path != "/v1/run":
+        route = urlsplit(self.path).path
+        if route not in ("/v1/run", "/v1/text-size"):
             self._reply(404, {"error": "not found"})
             return
         try:
@@ -260,6 +284,9 @@ class _Handler(BaseHTTPRequestHandler):
             return
         try:
             body = json.loads(self.rfile.read(size))
+            if route == "/v1/text-size":
+                self._reply(200, {"size": self.link.set_text_size(body["size"])})
+                return
             kind, item_id = str(body["kind"]), str(body["id"])
         except (ValueError, KeyError, TypeError):
             self._reply(400, {"error": "bad request"})
@@ -297,9 +324,15 @@ class StreamDeckLink:
     def run(self, kind: str, item_id: str) -> str | None:
         return run(self.service, kind, item_id)
 
-    def art(self, kind: str, item_id: str, caption: bool = True, dim: bool = False) -> bytes | None:
+    def art(
+        self, kind: str, item_id: str, caption: bool = True, dim: bool = False, text: int = 100
+    ) -> bytes | None:
         with self._lock:  # one at a time: it may read the Sequences the window is changing
-            return art(self.service, kind, item_id, caption, dim)
+            return art(self.service, kind, item_id, caption, dim, text)
+
+    def set_text_size(self, size) -> int:
+        with self._lock:
+            return set_text_size(self.service, size)
 
     def seen(self) -> None:
         self.last_seen = time.monotonic()

@@ -2,6 +2,20 @@
 
 What's new in each version of Void Command, newest first.
 
+## 0.14.1 · December 9, 2026
+
+A tidier Overlays page, a calmer logo, and a quicker way to turn on Optical Character Recognition.
+
+### Highlights
+
+- **Overlay Preferences.** Settings › Overlays has one group for where the overlays sit and how they look, with the Arrange buttons at the top so you don't have to scroll to them.
+- **Turn on Optical Character Recognition from the tour.** Its stop has a Turn On button that switches on Optical Character Recognition and mining scans.
+- **A calmer logo.** The black hole breathes as a plain circle, without the wavy edge.
+
+### Improvements
+
+- The tour's lit boxes sit further from the window's edges, and the last one frames the logo evenly.
+
 ## 0.14.0 · December 9, 2026
 
 Void Command can read the game's screen, your Sequences go in folders, and your keybinds go on a macro pad.

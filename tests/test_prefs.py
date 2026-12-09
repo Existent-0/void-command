@@ -161,7 +161,7 @@ def test_settings_pages_hold_the_right_settings(service, qapp):  # noqa: F811
     assert {"Push-to-Talk", "Open Mic", "Recognition", "Abort"} <= groups("Voice")
     assert {"Microphone", "Audio Output", "Reply voice", "Miss volume"} <= names("Sound")
     assert {"Mute keys", "Game folders"} <= names("General")
-    assert "Abort Hotkey" in names("Voice")
+    assert "Abort Hotkey" in names("Voice") and "Abort Hotkey" in names("General")
     assert "Keep running in system tray when closed" in names("General")
     assert "Automatic updates" in names("General")
     assert "Arrange overlay key" not in names("Overlays")  # taken out
@@ -322,7 +322,7 @@ def test_new_settings_survive_a_later_save_from_an_old_reference(tmp_path, monke
 
 
 def test_abort_hotkey_warns_about_overlaps_straight_away(qapp, service):  # noqa: F811
-    """Settings › Voice › Abort Hotkey: a key that's also push-to-talk, or bound in Star
+    """Settings › General › Abort Hotkey: a key that's also push-to-talk, or bound in Star
     Citizen, is pointed out as soon as it's added."""
     from dudecmd.ui.settings import SettingsDialog
 
@@ -339,3 +339,14 @@ def test_abort_hotkey_warns_about_overlaps_straight_away(qapp, service):  # noqa
     d.abort_keys.texts = lambda: []
     d._abort_overlaps()
     assert d.abort_warn.isHidden()
+
+
+def test_voice_page_links_to_the_abort_hotkey(qapp, service):  # noqa: F811
+    from dudecmd.ui.settings import PAGES, SettingsDialog
+    from dudecmd.ui.widgets.settings_rows import LinkButton
+
+    d = SettingsDialog(service, None, "Voice")
+    d.ensure_all()
+    row = next(r for r, _w in d._rows["Voice"] if r.name == "Abort Hotkey")
+    row.findChild(LinkButton).click()
+    assert PAGES[d.nav.currentRow()] == "General" or d.nav.currentRow() == d.pages["General"]

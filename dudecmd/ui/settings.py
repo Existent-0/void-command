@@ -125,6 +125,7 @@ RESET = {
         ("ui", "start_with_windows"),
         ("ui", "whats_new"),
         ("updates", "check_on_start"),
+        ("behavior", "abort_hotkeys"),
         ("behavior", "mute_hotkeys"),
     ],
     "Voice": [
@@ -142,7 +143,6 @@ RESET = {
         ("recognition", "tier"),
         ("recognition", "sensitivity"),
         ("recognition", "fillers"),
-        ("behavior", "abort_hotkeys"),
         ("behavior", "voice_abort"),
         ("behavior", "abort_phrases"),
     ],
@@ -752,6 +752,15 @@ class SettingsDialog(QDialog):
         self._fill_active()
 
         g = self._group(lay, "Hotkeys")
+        self.abort_keys = TriggerList(
+            self.service, b.get("abort_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add"
+        )
+        self.abort_row = g.row(
+            "Abort Hotkey", "", below=self.abort_keys, keywords="abort sequence stop key"
+        )
+        self.abort_warn = g.note(label("", "warnText", wrap=True))
+        self.abort_warn.setVisible(False)
+        self.abort_keys.changed.connect(self._abort_overlaps)
         self.mute_keys = TriggerList(
             self.service, b.get("mute_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add"
         )
@@ -763,6 +772,8 @@ class SettingsDialog(QDialog):
         )
         self.hotkey_warn = g.note(label("", "errorText", wrap=True))
         self.hotkey_warn.setVisible(False)
+        self.mute_keys.changed.connect(self._abort_overlaps)
+        self._abort_overlaps()
 
         g = self._group(lay, "Your Files")
         links = []
@@ -799,6 +810,8 @@ class SettingsDialog(QDialog):
         return w
 
     def nav_to(self, name: str) -> None:
+        if name == "General" and "abort_warn" in self.__dict__:
+            self._abort_overlaps()  # push-to-talk keys may have changed on Voice
         row = self.pages[name]
         if self.nav.currentRow() == row:
             self.stack.setCurrentIndex(row)
@@ -1063,6 +1076,7 @@ class SettingsDialog(QDialog):
         self._check_wake()
         self.om_ptt.toggled.connect(lambda _on: self._om_refresh())
         self.triggers.changed.connect(self._om_refresh)
+        self.triggers.changed.connect(self._abort_overlaps)
         self._om_refresh()
 
         g = self._group(lay, "Recognition")
@@ -1114,17 +1128,9 @@ class SettingsDialog(QDialog):
         )
 
         g = self._group(lay, "Abort")
-        self.abort_keys = TriggerList(
-            self.service,
-            self.cfg["behavior"].get("abort_hotkeys") or [],
-            KEY_LIST_HEIGHT,
-            add_text="Add",
-        )
-        g.row("Abort Hotkey", "", below=self.abort_keys, keywords="abort sequence stop key")
-        self.abort_warn = g.note(label("", "warnText", wrap=True))
-        self.abort_warn.setVisible(False)
-        self.abort_keys.changed.connect(self._abort_overlaps)
-        self._abort_overlaps()
+        go = LinkButton("Settings › General", "Set your Abort Hotkey")
+        go.clicked.connect(lambda: self.show_row(self.abort_row))
+        g.row("Abort Hotkey", "Set under General, with the other hotkeys.", go)
         self.voice_abort = Switch(
             "Voice abort", bool(self.cfg["behavior"].get("voice_abort", True))
         )
@@ -2004,6 +2010,8 @@ class SettingsDialog(QDialog):
     def _abort_overlaps(self) -> None:
         """Say straight away when an Abort Hotkey is also another key: one of Void
         Command's own, or a Star Citizen keybind (pressing it does both)."""
+        if "abort_warn" not in self.__dict__:
+            return  # General isn't built yet
         lines = []
         own = {
             "a push-to-talk key": set(
@@ -2041,9 +2049,12 @@ class SettingsDialog(QDialog):
         aborts, mutes = self.abort_keys.texts(), self.mute_keys.texts()
         for v in aborts:
             if v in ptt:
-                return "Voice", f"Abort Hotkey {trigger_label(v)} is also a push-to-talk key."
+                return "General", f"Abort Hotkey {trigger_label(v)} is also a push-to-talk key."
             if v in mutes:
-                return "Voice", f"{trigger_label(v)} can't be both an Abort Hotkey and a Mute key."
+                return (
+                    "General",
+                    f"{trigger_label(v)} can't be both an Abort Hotkey and a Mute key.",
+                )
         for v in mutes:
             if v in ptt:
                 return "General", f"Mute key {trigger_label(v)} is also a push-to-talk key."
@@ -2142,9 +2153,7 @@ class SettingsDialog(QDialog):
         where, clash = self._hotkey_clash()
         if clash:
             self.nav_to(where)
-            warn = {"Overlays": self.overlay_warn, "Voice": self.abort_warn}.get(
-                where, self.hotkey_warn
-            )
+            warn = self.overlay_warn if where == "Overlays" else self.hotkey_warn
             warn.setText(clash)
             warn.setVisible(True)
             return

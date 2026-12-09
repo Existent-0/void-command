@@ -17,8 +17,10 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QPushButton, QVBoxLayout, QWi
 from dudecmd.ui.widgets.common import PALETTE, label
 
 CARD_W = 340
-PAD = 4  # room around what a stop lights up
 EDGE = 8  # the lit box stays this far inside the window, clear of its edge
+# ...but only this far from the top: the top bar sits under the title bar, and the logo
+# fills it, so a deeper margin would cut into the logo.
+TOP_EDGE = 3
 GAP = 14  # between the lit box and the card
 
 
@@ -32,6 +34,7 @@ class Stop:
     page: str | None = None  # "commands" | "sequences" | "diagnostics"
     settings: str | None = None  # a Settings page name: the stop opens Settings there
     turn_on: bool = False  # offers Turn On, which switches the page's feature on for you
+    pad: int = 4  # room around what it lights up; less hugs a button with its own margin
 
 
 STOPS = (
@@ -155,6 +158,7 @@ STOPS = (
         "anything, and the User Guide (F1) explains every feature. That's the tour. "
         "Enjoy the flight!",
         ("file_btn",),
+        pad=-1,  # the logo button has room around the tile already
     ),
 )
 
@@ -361,8 +365,8 @@ class Tour(QWidget):
                 box = box.united(QRect(w.mapTo(self.window_, QPoint(0, 0)), w.size()))
         if box.isNull():
             return box
-        inside = self.rect().adjusted(EDGE, EDGE, -EDGE, -EDGE)
-        return box.adjusted(-PAD, -PAD, PAD, PAD).intersected(inside)
+        inside = self.rect().adjusted(EDGE, TOP_EDGE, -EDGE, -EDGE)
+        return box.adjusted(-stop.pad, -stop.pad, stop.pad, stop.pad).intersected(inside)
 
     def _place(self) -> None:
         stop = STOPS[self.index]

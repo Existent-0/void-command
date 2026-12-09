@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QGraphicsOpacityEffect,
     QHBoxLayout,
     QPushButton,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -198,14 +199,28 @@ class SettingsGroup(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(6)
         self.heading = label(title, "groupTitle")
-        # Beside the heading while the group is folded away: why it's not shown.
+        # While the group doesn't apply: a chevron to fold it away or open it to look,
+        # and a short caption beside the heading saying why.
+        self.fold_btn = QToolButton(self)
+        self.fold_btn.setObjectName("foldButton")
+        self.fold_btn.setAutoRaise(True)
+        self.fold_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.fold_btn.setArrowType(Qt.ArrowType.RightArrow)
+        self.fold_btn.setFixedSize(16, 16)
+        self.fold_btn.setAccessibleName(f"Show {title}")
+        self.fold_btn.clicked.connect(self._toggle_open)
+        self.fold_btn.setVisible(False)
+        self._folded = ""  # the caption while this group doesn't apply
+        self._open = False
         self.caption = label("", "muted")
         self.caption.setVisible(False)
         head = QHBoxLayout()
         head.setContentsMargins(0, 0, 0, 0)
-        head.setSpacing(10)
-        head.addWidget(self.heading)
-        head.addWidget(self.caption, 0, Qt.AlignmentFlag.AlignBottom)
+        head.setSpacing(6)
+        head.addWidget(self.fold_btn, 0, Qt.AlignmentFlag.AlignVCenter)
+        head.addWidget(self.heading, 0, Qt.AlignmentFlag.AlignVCenter)
+        head.addSpacing(4)
+        head.addWidget(self.caption, 0, Qt.AlignmentFlag.AlignVCenter)
         head.addStretch(1)
         lay.addLayout(head)
         self.heading.setVisible(bool(title))
@@ -239,28 +254,51 @@ class SettingsGroup(QWidget):
 
     def set_dim(self, dim: bool, folded: str = "") -> None:
         """Grayed out and switched off: the current choice doesn't use these. With
-        `folded`, the rows are folded away instead, leaving the heading and that short
-        caption beside it ("Not available with Open Mic")."""
+        `folded`, the rows also fold away under the heading, with that short caption
+        beside it ("Not available with Open Mic mode") and a chevron to open them and
+        look (still grayed out)."""
         self.box.setEnabled(not dim)
-        fold = dim and bool(folded)
-        self.box.setVisible(not fold)
-        self._after_box.setVisible(not fold)
-        self.caption.setText(folded if fold else "")
-        self.caption.setVisible(fold)
-        if fold:
-            self.setGraphicsEffect(None)
-            self.heading.setEnabled(False)
-            self.setProperty("dim", dim)
-            return
-        self.heading.setEnabled(True)
-        if dim:
-            if not isinstance(self.graphicsEffect(), QGraphicsOpacityEffect):
-                fade = QGraphicsOpacityEffect(self)
-                fade.setOpacity(DIM)
-                self.setGraphicsEffect(fade)
-        else:
-            self.setGraphicsEffect(None)
         self.setProperty("dim", dim)
+        self._folded = folded if dim else ""
+        self.fold_btn.setVisible(bool(self._folded))
+        self.caption.setText(self._folded)
+        self.caption.setVisible(bool(self._folded))
+        self._show_fold()
+
+    def mousePressEvent(self, e) -> None:  # noqa: N802 - Qt name
+        """A folded group opens from its heading too, not only the chevron."""
+        if self._folded and e.position().y() <= self.heading.geometry().bottom():
+            self._toggle_open()
+            return
+        super().mousePressEvent(e)
+
+    def _toggle_open(self) -> None:
+        self._open = not self._open
+        self._show_fold()
+
+    def is_open(self) -> bool:
+        return not self._folded or self._open
+
+    def _show_fold(self) -> None:
+        shown = self.is_open()
+        self.box.setVisible(shown)
+        self._after_box.setVisible(shown)
+        self.fold_btn.setArrowType(Qt.ArrowType.DownArrow if shown else Qt.ArrowType.RightArrow)
+        word = "Hide" if shown else "Show"
+        self.fold_btn.setToolTip(f"{word} these settings")
+        self.fold_btn.setAccessibleName(f"{word} {self.title}")
+        self.heading.setEnabled(not self._folded)
+        hand = Qt.CursorShape.PointingHandCursor if self._folded else Qt.CursorShape.ArrowCursor
+        self.heading.setCursor(hand)
+        self.caption.setCursor(hand)
+        # Grayed out: the whole group, or just the rows when the heading stays clear.
+        self.setGraphicsEffect(None)
+        self.box.setGraphicsEffect(None)
+        if self.is_dim():
+            target = self.box if self._folded else self
+            fade = QGraphicsOpacityEffect(target)
+            fade.setOpacity(DIM)
+            target.setGraphicsEffect(fade)
 
     def is_dim(self) -> bool:
         return bool(self.property("dim"))

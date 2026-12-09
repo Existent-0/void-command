@@ -1637,10 +1637,11 @@ class SequenceRow(QStyledItemDelegate):
 
     SW_W, SW_H = 30, 18
     GRIP_W = 13  # the strip on the left you drag a sequence by
+    NUDGE = 3  # the grip and the name sit this far in from the row's left edge
 
     @classmethod
     def grip_rect(cls, r) -> QRect:
-        return QRect(r.left(), r.top(), cls.GRIP_W, r.height())
+        return QRect(r.left() + cls.NUDGE, r.top(), cls.GRIP_W, r.height())
 
     @staticmethod
     def paint_grip(p: QPainter, r: QRect, level: int) -> None:
@@ -1778,7 +1779,7 @@ class SequenceRow(QStyledItemDelegate):
         if needs_ocr:
             steps_text = f"Requires OCR · {steps_text}"
         steps_w = sfm.horizontalAdvance(steps_text)
-        line1 = QRect(r.left() + metrics.PAD, sw.top(), 0, sw.height())
+        line1 = QRect(r.left() + metrics.PAD + self.NUDGE, sw.top(), 0, sw.height())
         p.setFont(small)
         p.setPen(QColor(PALETTE["error" if needs_ocr else "muted"]))
         p.drawText(

@@ -26,7 +26,7 @@ SETTINGS_PAGES = {
     "concurrent commands, overlapping commands, chain commands, joining word, "
     "risky commands, confirm, confirmation phrase, self destruct, default timings, hold "
     "time, wait, pause",
-    "Overlay": "on-screen overlay, transcription, text size, color, background, display "
+    "Overlays": "on-screen overlay, transcription, text size, color, background, display "
     "time, position, arrange, large and clear, command overlay, "
     "custom messages, message overlay",
     "Accessibility": "accessibility, "

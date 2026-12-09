@@ -447,7 +447,7 @@ def test_settings_ocr_starts_off_and_links_from_mining_signatures(qapp, tmp_path
     assert not d.scr_enabled.isChecked() and not d.scr_scan.isChecked()
     assert not d.scr_scan_row.isEnabled()
     # Mining Signatures, here and on the Overlay page: off, with a link to turn OCR on.
-    d.nav_to("Overlay")
+    d.nav_to("Overlays")
     rows = d._mining_rows
     assert len(rows) == 2
     for row, button in rows:

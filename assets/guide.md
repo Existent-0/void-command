@@ -257,18 +257,18 @@ When an action has both a keyboard and a mouse bind, Void Command uses the keybo
 
 ### Overlay
 
-The **Command Overlay** is a small box over the game showing what you said and whether it worked. Turn it on in **Settings › Overlay**.
+The **Command Overlay** is a small box over the game showing what you said and whether it worked. Turn it on in **Settings › Overlays**.
 
 - It appears the moment you hold push-to-talk, with a live microphone level so you can see it hearing you. The words show up as you talk, updated about twice a second. Turn that off with **Show words as you talk**. The command itself always comes from everything you said once you let go.
 - Then it shows what was heard and the command it matched. A **green** edge means the command ran, **amber** means it didn't catch what you said, and **red** means it heard you but couldn't run it, for example because the action has no keybind.
 - It stays up for as long as you choose (four seconds to start with), then fades out in under a second.
 - Clicks go straight through it to the game, and it never takes focus, so your keys keep reaching Star Citizen.
 
-To move it, click **Arrange** next to **Command Overlay** in **Settings › Overlay** (under **Position on Screen**). Drag the box to move it, and drag any edge or corner to resize it. The toolbar underneath sets the text size, text color, background strength, and how long it stays up. Press **Done** or Esc to save.
+To move it, click **Arrange** next to **Command Overlay** in **Settings › Overlays** (under **Position on Screen**). Drag the box to move it, and drag any edge or corner to resize it. The toolbar underneath sets the text size, text color, background strength, and how long it stays up. Press **Done** or Esc to save.
 
 **Large and Clear** sets big text, a solid background, and a longer stay in one click.
 
-**Custom Messages** are the lines your sequences show with **Message** steps. They show on the Command Overlay, even with it turned off, or pick **Custom Messages** for a step to use a second box with its own place, size, text size, background, and stay time. Click **Arrange** next to **Custom Messages** in **Settings › Overlay** to set it up. Settings opens again when you press **Done**. On the main overlay, a message stays up its full time, even when the sequence finishes first.
+**Custom Messages** are the lines your sequences show with **Message** steps. They show on the Command Overlay, even with it turned off, or pick **Custom Messages** for a step to use a second box with its own place, size, text size, background, and stay time. Click **Arrange** next to **Custom Messages** in **Settings › Overlays** to set it up. Settings opens again when you press **Done**. On the main overlay, a message stays up its full time, even when the sequence finishes first.
 
 **Mining Signatures** is the third box, for **Optical Character Recognition** (below). Arrange it here or on that page.
 

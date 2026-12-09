@@ -119,11 +119,11 @@ STOPS = (
         settings="Sound",
     ),
     Stop(
-        "Overlay",
+        "Overlays",
         "A small box over the game that shows when you're talking and what was heard. Turn "
         "it on here and place it with Arrange.",
         None,
-        settings="Overlay",
+        settings="Overlays",
     ),
     Stop(
         "Accessibility",

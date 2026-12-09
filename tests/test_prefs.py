@@ -163,7 +163,7 @@ def test_settings_pages_hold_the_right_settings(service, qapp):  # noqa: F811
     assert {"Abort keys", "Mute keys", "Game folders"} <= names("General")
     assert "Keep running in system tray when closed" in names("General")
     assert "Automatic updates" in names("General")
-    assert "Arrange overlay key" not in names("Overlay")  # taken out
+    assert "Arrange overlay key" not in names("Overlays")  # taken out
     assert {
         "Only execute commands while game is in focus",
         "Allow concurrent commands",
@@ -172,10 +172,10 @@ def test_settings_pages_hold_the_right_settings(service, qapp):  # noqa: F811
         "Confirmation phrase",
         "Hold time",
     } <= names("Commands")
-    assert groups("Overlay") == {"Command Overlay", "", "Position on Screen"}
+    assert groups("Overlays") == {"Command Overlay", "", "Position on Screen"}
     # Both overlays are arranged from rows side by side.
     assert {"Arrange Command Overlay", "Arrange Custom Messages"} <= {
-        b.accessibleName() for r, _w in d._rows["Overlay"] for b in r.findChildren(QPushButton)
+        b.accessibleName() for r, _w in d._rows["Overlays"] for b in r.findChildren(QPushButton)
     }
     assert "Confirm risky commands" not in names("Accessibility")
     # Push-to-talk keys are only on the Voice page now.
@@ -192,9 +192,9 @@ def test_settings_pages_hold_the_right_settings(service, qapp):  # noqa: F811
     # Hints say what the user asked for.
     hints = {r.name: r.hint() for r, _w in d._rows["Commands"]}
     assert hints["Allow concurrent commands"] == "Execute additional commands while a sequence runs"
-    assert hints["Chain commands"] == "For example, gear down <b>and</b> lights on."
+    assert hints["Chain commands"] == "For example, gear down <b><u>and</u></b> lights on."
     d.combine_word.setText("then")
-    assert "<b>then</b>" in d.chain_row.hint()
+    assert "<b><u>then</u></b>" in d.chain_row.hint()
     assert d.result_config()["preferences"]["prefer_device"] == "keyboard"
 
 
@@ -272,7 +272,7 @@ def test_arrange_keeps_settings_open_and_saves_nothing_else(service, qapp):  # n
 
     service.config.setdefault("message_overlay", {})
     before = service.config["push_to_talk"].get("wake_grace_s")
-    d = SettingsDialog(service, None, "Overlay")
+    d = SettingsDialog(service, None, "Overlays")
     d.ensure_all()
     d.wake_grace.setValue(9)  # an unsaved change on another page
     d.ov_size.setValue(21)
@@ -283,7 +283,7 @@ def test_arrange_keeps_settings_open_and_saves_nothing_else(service, qapp):  # n
     assert d.draft["push_to_talk"]["wake_grace_s"] == 9
     assert service.config["push_to_talk"].get("wake_grace_s") == before  # not saved yet
     assert service.config["overlay"]["font_size"] == 21  # the overlay shows its new look
-    again = SettingsDialog(service, None, "Overlay", d.draft)
+    again = SettingsDialog(service, None, "Overlays", d.draft)
     again.ensure_all()
     assert again.wake_grace.value() == 9  # still there when Settings comes back
 

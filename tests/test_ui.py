@@ -755,7 +755,7 @@ def test_settings_pages_and_random_samples(service, qapp, monkeypatch):
         "Voice",
         "Sound",
         "Commands",
-        "Overlay",
+        "Overlays",
         "Optical Character Recognition",
         "Stream Deck",
         "Accessibility",
@@ -1014,9 +1014,9 @@ def _wait(qapp, ms: int) -> None:
 def test_settings_opens_with_one_page_and_builds_the_rest(service, qapp):
     from dudecmd.ui.settings import SettingsDialog
 
-    d = SettingsDialog(service, None, "Overlay")
-    assert d._built == {d.pages["Overlay"]}  # only the page you open, at first
-    assert d.stack.currentIndex() == d.pages["Overlay"]
+    d = SettingsDialog(service, None, "Overlays")
+    assert d._built == {d.pages["Overlays"]}  # only the page you open, at first
+    assert d.stack.currentIndex() == d.pages["Overlays"]
     d.show()
     _wait(qapp, 600)  # the rest arrive one at a time once the window is up
     assert len(d._built) == 8

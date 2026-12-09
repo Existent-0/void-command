@@ -233,6 +233,16 @@ def note(name: str | None = "muted", wrap: bool = True) -> NoteLabel:
     return w
 
 
+def info_mark(text: str) -> QLabel:
+    """A small ⓘ beside a heading: hover it for what the part is for."""
+    mark = label("ⓘ", "muted")
+    mark.setToolTip(text)
+    mark.setAccessibleName("About this")
+    mark.setAccessibleDescription(text)
+    mark.setCursor(Qt.CursorShape.WhatsThisCursor)
+    return mark
+
+
 def editor_card(title: str, aside: QWidget | None = None) -> tuple[QFrame, QVBoxLayout]:
     """One part of an editor (Commands, Press, Reply) in its own box: a heading, an
     optional small note or control on the right, then whatever goes in the returned

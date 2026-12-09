@@ -4,7 +4,7 @@ Normally the box is see-through to the mouse and never takes focus, so the game 
 getting your keys. It appears while you hold push-to-talk (if wanted), shows the result
 with a colored edge, then fades away.
 
-The Arrange Overlay hotkey (or Settings › Overlay › Arrange) turns on arrange mode: the
+The Arrange Overlay hotkey (or Settings › Overlays › Arrange) turns on arrange mode: the
 box takes the mouse, shows drag handles on every edge and corner, and a small toolbar
 underneath sets the text size, text color and background. Done, Esc or the hotkey again
 saves it.
@@ -81,7 +81,7 @@ SCAN = "scan"  # what a mining scan's signature means
 CONFIRM_LINGER_S = 10
 CAPTION_FRESH_S = 4.0  # a voice caption belongs with the result shown around the same time
 
-# Settings › Overlay › Large and Clear
+# Settings › Overlays › Large and Clear
 LARGE_AND_CLEAR = {"font_size": 26, "opacity": 0.95, "show": "both", "linger_s": 7}
 
 

@@ -56,6 +56,7 @@ from dudecmd.ui.widgets.common import (
     FlowLayout,
     editor_card,
     empty_hint,
+    info_mark,
     join_segments,
     label,
 )
@@ -309,7 +310,8 @@ class CommandEditor(FitScroll):
         self.lay.addWidget(self.notice)
 
         # Commands: the phrases as chips, then a box to add one.
-        box, cl = editor_card("Commands", label("Say any of these", "muted"))
+        box, cl = editor_card("Commands")
+        box.head.insertWidget(1, info_mark("Voice commands you speak that execute the keybind."))
         self.lay.addWidget(box)
         self.phrases = ChipList()
         empty_hint(self.phrases, "No commands yet. Type one below, or pick a suggestion.")
@@ -343,7 +345,7 @@ class CommandEditor(FitScroll):
         cl.addWidget(self.feedback)
 
         # Press: the binds, which one voice uses, and how it's pressed.
-        box, pl = editor_card("Press")
+        box, pl = editor_card("Keybind(s)")
         self.press_card = box
         self.lay.addWidget(box)
         self.binds = KeycapLabel()  # the action's binds, as keycaps

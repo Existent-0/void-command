@@ -3,21 +3,57 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import (
+    QApplication,
     QDialog,
     QDialogButtonBox,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
     QPushButton,
+    QStyle,
+    QStyledItemDelegate,
     QVBoxLayout,
 )
 
-from dudecmd.ui.widgets.common import label, row
+from dudecmd.ui.widgets.common import PALETTE, label, row
 
 INDEX_ROLE = Qt.ItemDataRole.UserRole
 SEARCH_ROLE = Qt.ItemDataRole.UserRole + 1
 TEXT_ROLE = Qt.ItemDataRole.UserRole + 2
+
+
+TAG = "   · added "
+
+
+class OrderTag(QStyledItemDelegate):
+    """Draws "added 1st" after a ticked sequence's name in the accent color, so the
+    order stands out."""
+
+    def paint(self, p, option, index) -> None:
+        text = index.data(Qt.ItemDataRole.DisplayRole) or ""
+        name, _, rest = text.partition("\n")
+        if TAG not in name:
+            super().paint(p, option, index)
+            return
+        plain, _, when = name.partition(TAG)
+        opt = type(option)(option)
+        self.initStyleOption(opt, index)
+        opt.text = plain + "\n" + rest if rest else plain
+        style = opt.widget.style() if opt.widget else QApplication.style()
+        style.drawControl(QStyle.ControlElement.CE_ItemViewItem, opt, p, opt.widget)
+        r = style.subElementRect(QStyle.SubElement.SE_ItemViewItemText, opt, opt.widget)
+        fm = opt.fontMetrics
+        x = r.left() + 4 + fm.horizontalAdvance(plain) + fm.horizontalAdvance("   ")
+        p.save()
+        f = QFont(opt.font)
+        f.setWeight(QFont.Weight.DemiBold)
+        p.setFont(f)
+        p.setPen(QColor(PALETTE.get("accent_light", PALETTE["text"])))
+        top = r.top() + (r.height() - fm.height() * (2 if rest else 1)) // 2
+        p.drawText(x, top + fm.ascent(), f"added {when}")
+        p.restore()
 
 
 def ordinal(n: int) -> str:
@@ -60,6 +96,8 @@ class SequenceChooser(QDialog):
         lay.addWidget(self.search)
         self.list = QListWidget()
         self.list.setObjectName("keyList")
+        if ordered:
+            self.list.setItemDelegate(OrderTag(self.list))
         for i, name in enumerate(names):
             extra = details[i] if details and i < len(details) else ""
             it = QListWidgetItem(f"{name}\n{extra}" if extra else name)
@@ -137,7 +175,7 @@ class SequenceChooser(QDialog):
             text = it.data(TEXT_ROLE)
             if idx in self.order:
                 name, _, rest = text.partition("\n")
-                text = f"{name}   · added {ordinal(self.order.index(idx) + 1)}" + (
+                text = f"{name}{TAG}{ordinal(self.order.index(idx) + 1)}" + (
                     f"\n{rest}" if rest else ""
                 )
             it.setText(text)

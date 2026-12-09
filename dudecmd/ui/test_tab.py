@@ -420,7 +420,7 @@ class TestTab(QWidget):
         )
         text += (
             "Each attempt shows what was heard, which command it matched, and how long every "
-            "step took. Hover over any heading for details."
+            "step took."
         )
         if mode:
             text += f" {mode} is on, so the commands it runs are listed here" + (

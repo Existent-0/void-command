@@ -93,6 +93,7 @@ from dudecmd.ui.widgets.common import (
     editor_card,
     empty_hint,
     field_label,
+    info_mark,
     keep_scroll,
     label,
     row,
@@ -457,7 +458,8 @@ class SequenceEditor(FitScroll):
         bl.addLayout(group_row)
 
         # phrases
-        box, cl = editor_card("Commands", label("Say any of these", "muted"))
+        box, cl = editor_card("Commands")
+        box.head.insertWidget(1, info_mark("Voice commands you speak that execute the sequence."))
         bl.addWidget(box)
         from dudecmd.ui.widgets.phrase_chips import ChipList, add_field
 
@@ -484,11 +486,7 @@ class SequenceEditor(FitScroll):
         self.total = label("", "muted", wrap=True)
         box, sl0 = editor_card("Steps", self.total)
         bl.addWidget(box)
-        info = label("ⓘ", "muted")
-        info.setToolTip(MINIMUM_NOTE)
-        info.setAccessibleName("About hold times")
-        info.setAccessibleDescription(MINIMUM_NOTE)
-        box.head.insertWidget(1, info)
+        box.head.insertWidget(1, info_mark(MINIMUM_NOTE))
         self.steps = StepList()
         self.steps.note_clicked.connect(lambda _row: self.open_settings.emit(OCR_PAGE))
         self.steps.reordered.connect(self._reordered)
@@ -530,10 +528,10 @@ class SequenceEditor(FitScroll):
         set_icon(self.record, "record")
         self.record.setToolTip("Press keys the way you would in the game and turn them into steps.")
         self.record.clicked.connect(self._record)
-        self.set_all = QPushButton("Set All Timings")
-        self.set_all.setObjectName("rowLink")
-        self.set_all.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.set_all.setToolTip("Change the hold and wait times of every step at once.")
+        self.set_all = QPushButton()
+        set_icon(self.set_all, "clock")
+        self.set_all.setAccessibleName("Set All Timings")
+        self.set_all.setToolTip("Set All Timings: the hold and wait times of every step at once")
         self.set_all.clicked.connect(self._set_all)
         adders = QWidget()
         add_row = FlowLayout(adders)  # wraps when the editor is narrow
@@ -569,6 +567,7 @@ class SequenceEditor(FitScroll):
         self.del_step.setToolTip("Remove this step (Delete)")
         self.del_step.clicked.connect(self._remove_step)
         for b, name in (
+            (self.set_all, "Set All Timings"),
             (self.up_btn, "Move Up"),
             (self.down_btn, "Move Down"),
             (self.dup, "Duplicate"),
@@ -579,11 +578,6 @@ class SequenceEditor(FitScroll):
         sl0.addLayout(tools)
         sl0.addWidget(self.steps)
         sl0.addWidget(BoxGrip(self.steps, "sequence_steps", service.config, 260))
-        foot = QHBoxLayout()
-        foot.setContentsMargins(0, 0, 0, 0)
-        foot.addWidget(self.set_all)
-        foot.addStretch(1)
-        sl0.addLayout(foot)
         self.msg = label("", wrap=True)
         self.msg.setVisible(False)
         sl0.addWidget(self.msg)
@@ -680,7 +674,7 @@ class SequenceEditor(FitScroll):
         self.msg_where.addItem("Custom Messages", OWN_OVERLAY)
         self.msg_where.setToolTip(
             "Custom Messages is a second box with its own place, size, and look. "
-            "Arrange it in Settings › Overlay."
+            "Arrange it in Settings › Overlays."
         )
         self.msg_where.currentIndexChanged.connect(self._message_changed)
         self.msg_box = QWidget()

@@ -70,7 +70,7 @@ __all__ = ["DEFAULT", "TIER_TEXT", "SettingsDialog", "TriggerDialog"]
 DEFAULT = "System default"
 
 PTT, OPEN, VOICE = "ptt", "open", "voice"
-PTT_TEXT = "Hold your push-to-talk key while you speak. Nothing else you say can set off a command."
+PTT_TEXT = "Press a key to issue commands."
 OPEN_TEXT = (
     "Void Command listens all the time and runs any command it's sure about, so you never "
     "touch a key."
@@ -102,7 +102,7 @@ PAGES = (
     ("Voice", "mic"),
     ("Sound", "volume"),
     ("Commands", "keyboard"),
-    ("Overlay", "overlay"),
+    ("Overlays", "overlay"),
     ("Optical Character Recognition", "scan"),
     ("Stream Deck", "streamdeck"),
     ("Accessibility", "accessibility"),
@@ -170,7 +170,7 @@ RESET = {
         ("access", "confirm_actions"),
         ("access", "confirm_phrase"),
     ],
-    "Overlay": [
+    "Overlays": [
         *(
             ("overlay", k)
             for k in (
@@ -411,7 +411,7 @@ class SettingsDialog(QDialog):
             "Voice": self._voice,
             "Sound": self._sound,
             "Commands": self._commands,
-            "Overlay": self._overlay,
+            "Overlays": self._overlay,
             "Optical Character Recognition": self._screen,
             "Stream Deck": self._streamdeck,
             "Accessibility": self.access_page.build,
@@ -1368,7 +1368,7 @@ class SettingsDialog(QDialog):
         self.repeat_volume.sliderMoved.connect(lambda _v: setattr(self, "_repeat_linked", False))
         g.row(
             "Miss volume",
-            "“Say again” and “no keybind”.",
+            "Volume for failed commands",
             _width(self.repeat_volume, SLIDER_W),
             keywords="repeat didn't catch that",
         )
@@ -1640,16 +1640,15 @@ class SettingsDialog(QDialog):
         from html import escape
 
         word = " ".join(self.combine_word.text().lower().split()) or "and"
-        self.chain_row.set_hint(f"For example, gear down <b>{escape(word)}</b> lights on.")
+        self.chain_row.set_hint(f"For example, gear down <b><u>{escape(word)}</u></b> lights on.")
 
     # -- Overlay --
     def _overlay(self) -> QWidget:
         from dudecmd.ui.overlay import FONT_RANGE, SHOW_CHOICES, ColorButton
 
         w, lay = page(
-            "Overlay",
-            "The Command Overlay shows what you said and what it ran. Custom Messages show "
-            "the text from your Sequences.",
+            "Overlays",
+            "Customize your overlay preferences.",
         )
         o = self.cfg["overlay"]
 
@@ -2107,7 +2106,7 @@ class SettingsDialog(QDialog):
         where, clash = self._hotkey_clash()
         if clash:
             self.nav_to(where)
-            warn = self.overlay_warn if where == "Overlay" else self.hotkey_warn
+            warn = self.overlay_warn if where == "Overlays" else self.hotkey_warn
             warn.setText(clash)
             warn.setVisible(True)
             return

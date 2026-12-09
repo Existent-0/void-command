@@ -815,7 +815,7 @@ class MainWindow(QMainWindow):
             for k in ("overlay", "message_overlay", "scan_overlay"):  # place, and the look
                 if k in self.service.config:
                     draft[k] = copy.deepcopy(self.service.config[k])
-            QTimer.singleShot(0, lambda: self.open_settings("Overlay", draft))
+            QTimer.singleShot(0, lambda: self.open_settings("Overlays", draft))
 
         box.arranged.connect(back)
         self.overlay.settings_changed()

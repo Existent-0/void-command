@@ -181,7 +181,7 @@ class MessageDialog(QDialog):
                     OWN_OVERLAY,
                     "Custom Messages",
                     "A second box with its own place, size, and look. Arrange it in "
-                    "Settings › Overlay.",
+                    "Settings › Overlays.",
                 ),
             )
         ):

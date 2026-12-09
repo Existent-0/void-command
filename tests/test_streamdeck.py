@@ -226,8 +226,10 @@ def qapp():
 
 
 def test_settings_page_installs_and_turns_buttons_on(service, qapp, tmp_path, monkeypatch):
+    from dudecmd import system
     from dudecmd.ui.settings import SettingsDialog
 
+    monkeypatch.setattr(system, "IS_WINDOWS", True)  # elsewhere the page is grayed out
     monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
     opened = []
     monkeypatch.setattr(plugin.os, "startfile", opened.append, raising=False)

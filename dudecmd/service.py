@@ -154,7 +154,7 @@ class VoiceService:
         self._lock = threading.Lock()
         self._detector = None  # Open Mic UtteranceDetector, when on
         self.ui_focused = False  # Void Command's own window is in front (set by the UI)
-        self.streamdeck = None  # the link Stream Deck buttons talk to, while it's allowed
+        self.streamdeck = None  # the link Macro Pad buttons talk to, while it's allowed
         self.screen = None  # the mining scan reader, while it's turned on in Settings
         self._ocr = None  # the OCR engine, while Optical Character Recognition is on
         self._ocr_lock = threading.Lock()
@@ -278,14 +278,14 @@ class VoiceService:
         self.apply_screen()
 
     def set_streamdeck(self, on: bool) -> None:
-        """Turn Stream Deck buttons on or off straight away (Install Plug-in does this)."""
+        """Turn Macro Pad buttons on or off straight away (Install Plug-in does this)."""
         self.config.setdefault("streamdeck", {})["enabled"] = bool(on)
         save_config(self.config)
         if self.pipeline is not None:
             self.apply_streamdeck()
 
     def apply_streamdeck(self) -> None:
-        """Settings › Stream Deck: open or close the link the plug-in talks to."""
+        """Settings › Macro Pad: open or close the link the plug-in talks to."""
         on = bool(self.config.get("streamdeck", {}).get("enabled"))
         if on and self.streamdeck is None:
             from dudecmd.streamdeck.link import StreamDeckLink

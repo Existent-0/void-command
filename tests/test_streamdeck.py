@@ -232,7 +232,7 @@ def test_settings_page_installs_and_turns_buttons_on(service, qapp, tmp_path, mo
     opened = []
     monkeypatch.setattr(plugin.os, "startfile", opened.append, raising=False)
     d = SettingsDialog(service, start_page="Stream Deck")
-    assert d.current_page() == "Stream Deck"
+    assert d.current_page() == "Macro Pad"  # the old name still opens it
     assert not d.sd_enabled.isChecked()
     assert d.sd_status.text() == "Off"
     assert d.sd_plugin_row.hint() in (
@@ -245,7 +245,7 @@ def test_settings_page_installs_and_turns_buttons_on(service, qapp, tmp_path, mo
     assert service.streamdeck is not None and service.streamdeck.running  # on straight away
     assert d.sd_note.isVisible() or not d.isVisible()
     d._sd_refresh()
-    assert d.sd_status.text() == "Waiting for Stream Deck"
+    assert d.sd_status.text() == "Waiting for a macro pad"
     service.streamdeck.seen()
     d._sd_refresh()
     assert d.sd_status.text() == "Connected"
@@ -269,10 +269,125 @@ def test_the_plug_in_file_goes_in_its_own_folder_beside_the_app(tmp_path, monkey
     monkeypatch.setattr(plugin, "_base", lambda: tmp_path / "app")
     (tmp_path / "app").mkdir()
     assert plugin.package_path() == tmp_path / "app" / plugin.PLUGIN_DIR / plugin.FILE_NAME
+    assert plugin.package_path(plugin.DOCK).name == "Void Command for VSD Stream Dock.sdPlugin"
     ran = []
-    monkeypatch.setattr(plugin, "build", lambda: plugin.package_path())
+    monkeypatch.setattr(plugin, "build", lambda target="elgato": plugin.package_path(target))
     monkeypatch.setattr(plugin.subprocess, "Popen", ran.append)
     path = plugin.show_file()
     # Quoted after the comma: Explorer opens Documents instead when a path with a space
     # comes quoted as a whole.
     assert ran == [f'explorer /select,"{path}"']
+
+
+def _echo_server():
+    """A bare WebSocket server on 127.0.0.1 that sends back every text frame (unmasked,
+    as servers do), in two pieces to test reassembly."""
+    import base64
+    import hashlib
+    import socket
+    import threading
+
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(1)
+
+    def serve():
+        conn, _ = srv.accept()
+        req = b""
+        while b"\r\n\r\n" not in req:
+            req += conn.recv(4096)
+        key = next(
+            line.split(b":", 1)[1].strip()
+            for line in req.split(b"\r\n")
+            if line.lower().startswith(b"sec-websocket-key")
+        )
+        accept = base64.b64encode(
+            hashlib.sha1(key + b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest()
+        )
+        conn.sendall(
+            b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n"
+            b"Connection: Upgrade\r\nSec-WebSocket-Accept: " + accept + b"\r\n\r\n"
+        )
+        buf = b""
+        while True:
+            chunk = conn.recv(65536)
+            if not chunk:
+                return
+            buf += chunk
+            while len(buf) >= 2:
+                n, at = buf[1] & 0x7F, 2
+                if n == 126:
+                    n, at = int.from_bytes(buf[2:4], "big"), 4
+                elif n == 127:
+                    n, at = int.from_bytes(buf[2:10], "big"), 10
+                if len(buf) < at + 4 + n:
+                    break
+                mask, data = buf[at : at + 4], buf[at + 4 : at + 4 + n]
+                buf = buf[at + 4 + n :]
+                text = bytes(b ^ mask[i % 4] for i, b in enumerate(data))
+                if text == b"bye":
+                    conn.sendall(b"\x88\x00")
+                    conn.close()
+                    return
+                half = len(text) // 2
+                for fin, op, part in ((0, 1, text[:half]), (0x80, 0, text[half:])):
+                    m = len(part)
+                    head = bytes([fin | op])
+                    if m < 126:
+                        head += bytes([m])
+                    else:
+                        head += bytes([126]) + m.to_bytes(2, "big")
+                    conn.sendall(head + part)
+
+    threading.Thread(target=serve, daemon=True).start()
+    return srv.getsockname()[1]
+
+
+def test_the_plug_ins_own_websocket_works_on_node_without_one():
+    """VSD Craft runs plug-ins on Node.js 20, which has no WebSocket built in."""
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    from dudecmd.streamdeck import plugin
+
+    found = [
+        Path(r"C:\Program Files (x86)\VSD Craft\node\node20.exe"),  # the one that matters
+        *Path(r"C:\Program Files\Elgato\StreamDeck").glob("nodejs/*/node.exe"),
+    ]
+    node = next((str(f) for f in found if f.is_file()), None) or shutil.which("node")
+    if node is None:
+        pytest.skip("no Node.js here")
+    port = _echo_server()
+    script = (
+        "const { LiteSocket } = require(process.argv[1]);"
+        "const ws = new LiteSocket(`ws://127.0.0.1:${process.argv[2]}`);"
+        "const got = [];"
+        "ws.addEventListener('open', () => { ws.send('héllo'); ws.send('x'.repeat(70000)); });"
+        "ws.addEventListener('message', (e) => { got.push(e.data.length);"
+        " if (got.length === 2) ws.send('bye'); });"
+        "ws.addEventListener('close', () => { console.log(JSON.stringify(got)); });"
+    )
+    out = subprocess.run(  # noqa: S603
+        [node, "-e", script, str(plugin.source_dir() / "bin" / "plugin.js"), str(port)],
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    assert out.stdout.strip() == "[5,70000]", out.stderr
+
+
+def test_the_stream_dock_plug_in_has_its_own_manifest_and_png_pictures(tmp_path, qapp):
+    """VSD Stream Dock: the older SDK, Node.js 20, and PNG pictures it finds by name."""
+    path = plugin.build(tmp_path / "dock.sdPlugin", app_version="0.13.0", target=plugin.DOCK)
+    with zipfile.ZipFile(path) as z:
+        names = set(z.namelist())
+        root = f"{PLUGIN_UUID}.sdPlugin/"
+        m = json.loads(z.read(root + "manifest.json"))
+    assert m["SDKVersion"] == 1 and m["Nodejs"] == {"Version": "20"}
+    assert m["CodePathWin"] == "bin/plugin.js" and root + m["CodePathWin"] in names
+    assert "Stream Dock" in m["Description"] and "$schema" not in m
+    pictures = [m["Icon"], m["CategoryIcon"]]
+    for a in m["Actions"]:
+        pictures += [a["Icon"], *(st["Image"] for st in a["States"])]
+    assert all(root + pic + ".png" in names for pic in pictures)

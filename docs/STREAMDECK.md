@@ -1,21 +1,41 @@
-# Stream Deck Plug-in
+# Macro Pad Plug-ins
 
-Void Command ships an Elgato Stream Deck plug-in with two actions, **Keybinds** and
-**Sequences**. Players install it from **Settings › Stream Deck**. This page is for working
-on it.
+Void Command ships one plug-in, with two actions, **Keybinds** and **Sequences**, for two
+macro pads: **Elgato Stream Deck** and **VSD Stream Dock** (MiraBox's, run by the VSD Craft
+app). Players install them from **Settings › Macro Pad** (the page and the config key are
+still `streamdeck` in the code). This page is for working on them.
+
+## One folder, two packages
+
+Both apps load the same `.sdPlugin` folder and start `bin/plugin.js` with the same
+arguments (`-port -pluginUUID -registerEvent -info`). `dudecmd/streamdeck/plugin.py` packs
+it twice, into the **Macro Pad Plug-ins** folder beside the app:
+
+| | Elgato Stream Deck | VSD Stream Dock |
+| --- | --- | --- |
+| File | `Void Command for Elgato Stream Deck.streamDeckPlugin` | `Void Command for VSD Stream Dock.sdPlugin` |
+| Manifest | as in the folder: SDK 2, Node.js 24 | made by `dock_manifest()`: SDK 1, `CodePathWin`, Node.js 20, VSD Craft 3.10+ |
+| Pictures | SVG, plus the PNG plug-in icon | PNG copies of every SVG, drawn by Qt when packing |
+| Installed in | `%APPDATA%\Elgato\StreamDeck\Plugins` | `%APPDATA%\HotSpot\StreamDock\plugins` |
+| Log | `%APPDATA%\Elgato\StreamDeck\logs` | `%APPDATA%\HotSpot\StreamDock\logs` |
+
+Double-clicking either file hands it to its app, which installs it. VSD Craft's Node.js
+20.8 has no built-in WebSocket, so `plugin.js` carries a small one (`LiteSocket`: connect,
+text frames, fragments, ping and close) and uses it when `globalThis.WebSocket` is missing.
+The key pictures it sends at run time are SVG data URLs, which both apps show.
 
 ## Pieces
 
 | Where | What |
 | --- | --- |
 | `assets/streamdeck/io.github.existent-0.voidcommand.sdPlugin/` | The plug-in folder, as Stream Deck loads it |
-| `  manifest.json` | Elgato manifest: SDK 2, Stream Deck 7.1+, Node.js 24, Windows only |
+| `  manifest.json` | Elgato manifest: SDK 2, Stream Deck 7.1+, Node.js 24, Windows only (Stream Dock's is made from it) |
 | `  bin/plugin.js` | The background part. Plain Node.js (Stream Deck brings Node 24, which has `WebSocket` and `fetch`), so there are no packages and no build step |
 | `  ui/keybind.html`, `ui/sequence.html`, `ui/panel.js`, `ui/panel.css` | The settings panel under a key, in the Void theme's colors |
 | `  imgs/` | Made by `tools/make_streamdeck_images.py`; run it again after changing the theme or icons |
-| `dudecmd/streamdeck/plugin.py` | Packs the folder into `Void Command.streamDeckPlugin` (a zip of the folder, with an entry for every folder), stamps the app's version into the manifest, and adds the theme's fonts |
+| `dudecmd/streamdeck/plugin.py` | Packs the folder into each app's file (a zip of the folder, with an entry for every folder), stamps the app's version into the manifest, and adds the theme's fonts |
 | `dudecmd/streamdeck/link.py` | The local link the plug-in talks to |
-| `dudecmd/ui/settings.py` (`_streamdeck`) | Settings › Stream Deck: Install, Show Plug-in File, and the on/off switch |
+| `dudecmd/ui/settings.py` (`_streamdeck`) | Settings › Macro Pad: Install for each app, Show Plug-in Files, and the on/off switch |
 
 The plug-in's version is always the app's (`0.13.0` becomes `0.13.0.0`), so a Void Command
 update brings a plug-in update, and the Settings page offers **Update Plug-in** while the
@@ -23,7 +43,7 @@ installed one is older.
 
 ## The link
 
-While **Allow Stream Deck buttons** is on, Void Command runs a small JSON web server on
+While **Allow Macro Pad buttons** is on, Void Command runs a small JSON web server on
 `127.0.0.1` (a random free port) and writes `%LOCALAPPDATA%\VoidCommand\streamdeck.json`:
 
 ```json
@@ -46,7 +66,7 @@ than `127.0.0.1` / `localhost` (DNS rebinding).
 Keybinds lists every action with a keyboard or mouse bind, under the same headings as the
 Commands page. A button press goes through the same executor as voice
 (`VoicePipeline.queue_action` / `queue_sequence`), so the focus check, Abort, overlapping
-commands, and the Diagnostics log all apply. Its "heard" text is `(Stream Deck)`. If the
+commands, and the Diagnostics log all apply. Its "heard" text is `(Macro Pad)`. If the
 action has a voice command, that command's key choice, hold time, and sticky hold are used.
 
 ## The plug-in

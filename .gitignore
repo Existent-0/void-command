@@ -15,5 +15,5 @@ voice-lines/*/recordings/
 packaging/version_info.txt
 voice-lines/*/paste/
 promo/
-# The packed Stream Deck plug-in (made by Show Plug-in File / Install)
-Stream Deck Plug-in/
+# The packed macro pad plug-ins (made by Show Plug-in Files / Install)
+Macro Pad Plug-ins/

@@ -1,6 +1,6 @@
 """Settings dialog. Works on a copy of the config; Save applies it through the service.
 
-Eight pages (General, Voice, Sound, Commands, Overlay, Optical Character Recognition, Stream Deck,
+Eight pages (General, Voice, Sound, Commands, Overlay, Optical Character Recognition, Macro Pad,
 Accessibility), each a few quiet groups of rows: a setting's name, an optional one-line
 hint, and its control on the right. A row with › opens a smaller page of its own (Game
 Folders, Default Timings, Risky Commands). The search box above the pages finds any setting.
@@ -105,11 +105,12 @@ PAGES = (
     ("Commands", "keyboard"),
     ("Overlays", "overlay"),
     ("Optical Character Recognition", "scan"),
-    ("Stream Deck", "streamdeck"),
+    ("Macro Pad", "macro-pad"),
     ("Accessibility", "accessibility"),
 )
 # Older page names (the tour, Quick Search, other windows) open the page that has them now.
 OLD_NAMES = {
+    "Stream Deck": "Macro Pad",
     "Dictation": "Voice",
     "Audio": "Sound",
     "Vocal Feedback": "Sound",
@@ -188,7 +189,7 @@ RESET = {
         ),
     ],
     "Optical Character Recognition": [("screen", "enabled"), ("screen", "scan")],
-    "Stream Deck": [("streamdeck", "enabled")],
+    "Macro Pad": [("streamdeck", "enabled")],
     "Accessibility": [
         ("access", k)
         for k in (
@@ -417,7 +418,7 @@ class SettingsDialog(QDialog):
             "Commands": self._commands,
             "Overlays": self._overlay,
             "Optical Character Recognition": self._screen,
-            "Stream Deck": self._streamdeck,
+            "Macro Pad": self._streamdeck,
             "Accessibility": self.access_page.build,
         }
         # Only the page you open is built straight away; the rest follow one at a time
@@ -478,7 +479,7 @@ class SettingsDialog(QDialog):
             timer.start()
 
     def hideEvent(self, e) -> None:  # noqa: N802 - Qt override
-        # A closed window builds nothing more and stops checking on Stream Deck.
+        # A closed window builds nothing more and stops checking on the macro pads.
         super().hideEvent(e)
         self._fill.stop()
         if timer := self.__dict__.get("_sd_timer"):
@@ -1853,61 +1854,83 @@ class SettingsDialog(QDialog):
         self.__dict__.setdefault("_mining_rows", []).append((row, b))
         self._ocr_changed(self._ocr_on())
 
-    # -- Stream Deck --
+    # -- Macro Pad --
     def _streamdeck(self) -> QWidget:
+        from dudecmd.streamdeck import plugin
+
         w, lay = page(
-            "Stream Deck",
-            "Press your keybinds and run your Sequences from Stream Deck buttons.",
+            "Macro Pad",
+            "Press your keybinds and run your Sequences from macro pad buttons.",
+        )
+        lay.addWidget(
+            label(
+                "Void Command has plug-ins for two macro pads: Elgato Stream Deck and VSD "
+                "Stream Dock. Use either one, or both.",
+                "rowHint",
+                wrap=True,
+            )
         )
         sd = self.cfg.get("streamdeck", {})
-        g = self._group(lay, "Stream Deck Buttons")
+        g = self._group(lay, "Macro Pad Buttons")
         groups = [g]
-        self.sd_enabled = Switch("Allow Stream Deck buttons", bool(sd.get("enabled")))
+        self.sd_enabled = Switch("Allow Macro Pad buttons", bool(sd.get("enabled")))
         g.row(
-            "Allow Stream Deck buttons",
-            "Lets the plug-in press your keybinds and run your Sequences.",
+            "Allow Macro Pad buttons",
+            "Lets the plug-ins press your keybinds and run your Sequences.",
             self.sd_enabled,
-            keywords="elgato plugin plug-in streamdeck",
+            keywords="elgato stream deck vsd stream dock plugin plug-in streamdeck",
         )
-        self.sd_install = QPushButton("Install Plug-in")
-        self.sd_install.setToolTip("Hands the plug-in to Stream Deck, which asks to install it")
-        self.sd_install.clicked.connect(self._sd_install)
-        self.sd_plugin_row = g.row("Plug-in", "", self.sd_install, keywords="elgato install")
         self.sd_status = label("", "muted")
         self.sd_status_row = g.row("Connection", "", self.sd_status)
         self.sd_note = g.note(label("", "okText", wrap=True))
         self.sd_note.setVisible(False)
 
+        self.sd_installs: dict[str, QPushButton] = {}
+        self.sd_rows: dict = {}
+        for target, title, app, words in (
+            (plugin.ELGATO, "Elgato Stream Deck Plug-in", "Stream Deck", "elgato"),
+            (plugin.DOCK, "VSD Stream Dock Plug-in", "VSD Craft", "vsd mirabox stream dock"),
+        ):
+            g = self._group(lay, title)
+            groups.append(g)
+            button = QPushButton("Install Plug-in")
+            button.setToolTip(f"Hands the plug-in to {app}, which installs it")
+            button.clicked.connect(lambda _=False, t=target: self._sd_install(t))
+            self.sd_installs[target] = button
+            self.sd_rows[target] = g.row("Plug-in", "", button, keywords=f"{words} install")
+        self.sd_install = self.sd_installs[plugin.ELGATO]
+        self.sd_plugin_row = self.sd_rows[plugin.ELGATO]
+
         g = self._group(lay, "Install It Yourself")
         groups.append(g)
         steps = label(
-            "1. Click Show Plug-in File.<br>"
-            "2. Double-click <b>Void Command.streamDeckPlugin</b> and click Install when "
-            "Stream Deck asks.<br>"
-            "3. In Stream Deck, find Void Command in the actions list on the right and drag "
+            "1. Click Show Plug-in Files.<br>"
+            "2. Double-click the one for your macro pad: <b>Void Command for Elgato Stream "
+            "Deck</b> or <b>Void Command for VSD Stream Dock</b>. Click Install if asked.<br>"
+            "3. In the macro pad's app, find Void Command in the actions list and drag "
             "Keybinds or Sequences onto a key.<br><br>"
-            "If it doesn't show up, quit Stream Deck from the system tray and open it again.",
+            "If it doesn't show up, quit the macro pad's app from the system tray and open "
+            "it again.",
             "rowHint",
             wrap=True,
         )
         steps.setTextFormat(Qt.TextFormat.RichText)
-        show = QPushButton("Show Plug-in File")
-        show.setToolTip("Opens the folder with the plug-in file in File Explorer")
+        show = QPushButton("Show Plug-in Files")
+        show.setToolTip("Opens the folder with both plug-ins in File Explorer")
         show.clicked.connect(self._sd_show_file)
         g.row(
-            "Plug-in file",
-            "If Install doesn't work, add it by hand.",
+            "Plug-in files",
+            "If Install doesn't work, add one by hand.",
             show,
             below=steps,
-            keywords="manual elgato",
+            keywords="manual elgato vsd folder",
         )
         if not system.IS_WINDOWS:
             for grp in groups:
                 grp.set_dim(True)
             lay.addWidget(
                 label(
-                    "⚠ Elgato's Stream Deck app runs on Windows and macOS, so Stream Deck "
-                    "buttons only work with Void Command on Windows.",
+                    "⚠ Macro Pad buttons only work with Void Command on Windows.",
                     "warnText",
                     wrap=True,
                 )
@@ -1923,48 +1946,54 @@ class SettingsDialog(QDialog):
         return w
 
     def _sd_refresh(self) -> None:
-        """What the plug-in row and the connection say. Changes the screen only when the
+        """What the plug-in rows and the connection say. Changes the screen only when the
         answer changes."""
         from dudecmd.streamdeck import plugin
 
-        version = plugin.installed_version()
-        if version is None:
-            hint = "Not installed yet."
-            if system.IS_WINDOWS and not plugin.stream_deck_installed():
-                hint = "Stream Deck isn't installed on this PC."
-            button = "Install Plug-in"
-        elif plugin.is_older(version):
-            hint, button = "Installed. Void Command has a newer version.", "Update Plug-in"
-        else:
-            hint, button = "Installed.", "Reinstall Plug-in"
+        rows = []
+        for target in plugin.TARGETS:
+            app = "Stream Deck" if target == plugin.ELGATO else "VSD Craft"
+            version = plugin.installed_version(target)
+            if version is None:
+                hint = "Not installed yet."
+                if system.IS_WINDOWS and not plugin.app_installed(target):
+                    hint = f"{app} isn't installed on this PC."
+                button = "Install Plug-in"
+            elif plugin.is_older(version):
+                hint, button = "Installed. Void Command has a newer version.", "Update Plug-in"
+            else:
+                hint, button = "Installed.", "Reinstall Plug-in"
+            rows.append((target, hint, button))
         link = self.service.streamdeck
         if link is None:
             status, style = "Off", "muted"
         elif link.connected():
             status, style = "Connected", "okText"
         else:
-            status, style = "Waiting for Stream Deck", "muted"
-        shown = (hint, button, status, style)
+            status, style = "Waiting for a macro pad", "muted"
+        shown = (tuple(rows), status, style)
         if shown == self._sd_shown:
             return
         self._sd_shown = shown
-        self.sd_plugin_row.set_hint(hint)
-        self.sd_install.setText(button)
+        for target, hint, button in rows:
+            self.sd_rows[target].set_hint(hint)
+            self.sd_installs[target].setText(button)
         self.sd_status.setText(status)
         if self.sd_status.objectName() != style:
             self.sd_status.setObjectName(style)
             self.sd_status.style().unpolish(self.sd_status)
             self.sd_status.style().polish(self.sd_status)
 
-    def _sd_install(self) -> None:
+    def _sd_install(self, target: str = "elgato") -> None:
         from dudecmd.streamdeck import plugin
 
+        app = "Stream Deck" if target == plugin.ELGATO else "VSD Craft"
         try:
-            plugin.install()
+            plugin.install(target)
         except OSError:
             self._sd_say(
-                "⚠ Windows couldn't open the plug-in with Stream Deck. Install it yourself "
-                "with the steps below.",
+                f"⚠ Windows couldn't open the plug-in with {app}. Install it yourself with "
+                "the steps below.",
                 "warnText",
             )
             return
@@ -1974,8 +2003,8 @@ class SettingsDialog(QDialog):
         self.cfg.setdefault("streamdeck", {})["enabled"] = True
         self.service.set_streamdeck(True)
         self._sd_say(
-            "Stream Deck asks to install it. Then drag Keybinds or Sequences from Void "
-            "Command in its actions list onto a key.",
+            f"{app} installs it. Then drag Keybinds or Sequences from Void Command in its "
+            "actions list onto a key.",
             "okText",
         )
         self._sd_refresh()
@@ -1986,7 +2015,7 @@ class SettingsDialog(QDialog):
         try:
             plugin.show_file()
         except OSError as exc:
-            self._sd_say(f"⚠ Couldn't make the plug-in file: {exc}", "warnText")
+            self._sd_say(f"⚠ Couldn't make the plug-in files: {exc}", "warnText")
 
     def _sd_say(self, text: str, style: str) -> None:
         self.sd_note.setText(text)

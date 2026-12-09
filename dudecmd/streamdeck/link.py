@@ -31,7 +31,7 @@ log = logging.getLogger(__name__)
 
 LINK_FILE = "streamdeck.json"
 API = 1
-SOURCE = "(Stream Deck)"  # shows as what was "heard" on the Diagnostics page
+SOURCE = "(Macro Pad)"  # shows as what was "heard" on the Diagnostics page
 SEEN_S = 15.0  # the plug-in asks every few seconds; quiet for this long means it's gone
 MAX_BODY = 4096
 
@@ -274,7 +274,7 @@ class StreamDeckLink:
             server = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
         except OSError as exc:
             log.warning("Stream Deck: couldn't start the link: %s", exc)
-            return f"Stream Deck buttons can't reach Void Command: {exc}"
+            return f"Macro Pad buttons can't reach Void Command: {exc}"
         server.daemon_threads = True
         server.link = self  # type: ignore[attr-defined]
         self.port = server.server_address[1]
@@ -283,7 +283,7 @@ class StreamDeckLink:
         except OSError as exc:
             server.server_close()
             log.warning("Stream Deck: couldn't write %s: %s", self.path, exc)
-            return f"Stream Deck buttons can't reach Void Command: {exc}"
+            return f"Macro Pad buttons can't reach Void Command: {exc}"
         self._server = server
         self._thread = threading.Thread(target=server.serve_forever, name="streamdeck", daemon=True)
         self._thread.start()

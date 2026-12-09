@@ -1,14 +1,18 @@
 // Void Command for Stream Deck: the part that runs in the background.
 //
-// Stream Deck starts this with its own Node.js (24 or newer, which has WebSocket and
-// fetch built in, so there are no packages to install). It talks to two things:
-//   - Stream Deck, over the WebSocket whose port Stream Deck passes in, and
-//   - Void Command, over the small local link Void Command opens when Stream Deck is
-//     turned on in its Settings. The link's port and token are in
+// Elgato Stream Deck and VSD Stream Dock both start this with their own Node.js (24 for
+// Stream Deck, 20 for Stream Dock), with the same arguments. Node has fetch built in, and
+// WebSocket from 22 on; for older ones there's a small one below, so there are no
+// packages to install. It talks to two things:
+//   - the macro pad app, over the WebSocket whose port it passes in, and
+//   - Void Command, over the small local link Void Command opens when Macro Pad buttons
+//     are allowed in its Settings. The link's port and token are in
 //     %LOCALAPPDATA%\VoidCommand\streamdeck.json, which only this Windows user can read.
 "use strict";
 
+const crypto = require("node:crypto");
 const fs = require("node:fs");
+const http = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
 
@@ -22,7 +26,8 @@ const LINK_FILE = path.join(
 const POLL_MS = 4000; // how often to look for renamed, added or turned-off items
 const TIMEOUT_MS = 3000;
 const IMAGES = path.join(__dirname, "..", "imgs", "actions");
-const OFF_NOTE = "Void Command isn't running, or Stream Deck is turned off in its Settings.";
+const OFF_NOTE =
+  "Void Command isn't running, or Macro Pad buttons are turned off in its Settings.";
 
 // -- command line: -port 28196 -pluginUUID X -registerEvent registerPlugin -info {...} --
 function parseArgs(argv) {
@@ -32,6 +37,123 @@ function parseArgs(argv) {
   }
   return out;
 }
+
+// -- a WebSocket for older Node.js ----------------------------------------------------------
+// VSD Craft (Stream Dock) runs plug-ins on Node.js 20, which has no WebSocket built in. This
+// is just enough of one for the local link to the app: connect, send and receive text,
+// answer pings, and notice the close.
+class LiteSocket {
+  constructor(url) {
+    this.readyState = 0;
+    this.listeners = { open: [], message: [], close: [] };
+    this.buf = Buffer.alloc(0);
+    this.parts = [];
+    const { hostname, port, pathname } = new URL(url);
+    const req = http.request({
+      host: hostname,
+      port,
+      path: pathname || "/",
+      headers: {
+        Connection: "Upgrade",
+        Upgrade: "websocket",
+        "Sec-WebSocket-Key": crypto.randomBytes(16).toString("base64"),
+        "Sec-WebSocket-Version": "13",
+      },
+    });
+    req.on("upgrade", (_res, sock, head) => {
+      this.sock = sock;
+      sock.setNoDelay(true);
+      sock.on("data", (d) => this.feed(d));
+      sock.on("close", () => this.closed());
+      sock.on("error", () => this.closed());
+      this.readyState = 1;
+      this.emit("open", {});
+      if (head && head.length) this.feed(head);
+    });
+    req.on("error", () => this.closed());
+    req.on("response", () => this.closed()); // answered, but not upgraded
+    req.end();
+  }
+
+  addEventListener(type, fn) {
+    if (this.listeners[type]) this.listeners[type].push(fn);
+  }
+
+  emit(type, e) {
+    for (const fn of this.listeners[type]) fn(e);
+  }
+
+  frame(opcode, data) {
+    const mask = crypto.randomBytes(4);
+    const n = data.length;
+    const head = n < 126 ? Buffer.alloc(2) : n < 65536 ? Buffer.alloc(4) : Buffer.alloc(10);
+    head[0] = 0x80 | opcode;
+    if (n < 126) head[1] = 0x80 | n;
+    else if (n < 65536) {
+      head[1] = 0x80 | 126;
+      head.writeUInt16BE(n, 2);
+    } else {
+      head[1] = 0x80 | 127;
+      head.writeBigUInt64BE(BigInt(n), 2);
+    }
+    const body = Buffer.alloc(n);
+    for (let i = 0; i < n; i++) body[i] = data[i] ^ mask[i % 4];
+    this.sock.write(Buffer.concat([head, mask, body]));
+  }
+
+  send(text) {
+    if (this.readyState === 1) this.frame(0x1, Buffer.from(String(text), "utf8"));
+  }
+
+  feed(chunk) {
+    this.buf = Buffer.concat([this.buf, chunk]);
+    for (;;) {
+      if (this.buf.length < 2) return;
+      const fin = (this.buf[0] & 0x80) !== 0;
+      const opcode = this.buf[0] & 0x0f;
+      const masked = (this.buf[1] & 0x80) !== 0;
+      let n = this.buf[1] & 0x7f;
+      let at = 2;
+      if (n === 126) {
+        if (this.buf.length < 4) return;
+        n = this.buf.readUInt16BE(2);
+        at = 4;
+      } else if (n === 127) {
+        if (this.buf.length < 10) return;
+        n = Number(this.buf.readBigUInt64BE(2));
+        at = 10;
+      }
+      const maskAt = at;
+      if (masked) at += 4;
+      if (this.buf.length < at + n) return;
+      let data = this.buf.subarray(at, at + n);
+      if (masked) {
+        const m = this.buf.subarray(maskAt, maskAt + 4);
+        data = Buffer.from(data.map((b, i) => b ^ m[i % 4]));
+      }
+      this.buf = this.buf.subarray(at + n);
+      if (opcode === 0x8) return this.closed();
+      if (opcode === 0x9) this.frame(0xa, data); // ping: pong
+      else if (opcode === 0x1 || opcode === 0x0) {
+        this.parts.push(Buffer.from(data));
+        if (fin) {
+          const text = Buffer.concat(this.parts).toString("utf8");
+          this.parts = [];
+          this.emit("message", { data: text });
+        }
+      }
+    }
+  }
+
+  closed() {
+    if (this.readyState === 3) return;
+    this.readyState = 3;
+    if (this.sock) this.sock.destroy();
+    this.emit("close", {});
+  }
+}
+LiteSocket.OPEN = 1;
+const Socket = globalThis.WebSocket || LiteSocket;
 
 // -- the link to Void Command ---------------------------------------------------------------
 class Link {
@@ -165,7 +287,7 @@ class Plugin {
   }
 
   start() {
-    const ws = new WebSocket(`ws://127.0.0.1:${this.args.port}`);
+    const ws = new Socket(`ws://127.0.0.1:${this.args.port}`);
     this.socket = ws;
     ws.addEventListener("open", () => {
       this.send({ event: this.args.registerEvent, uuid: this.args.pluginUUID });
@@ -180,11 +302,11 @@ class Plugin {
       }
       this.handle(msg).catch((err) => this.log(`${msg.event} failed: ${err && err.stack}`));
     });
-    ws.addEventListener("close", () => process.exit(0)); // Stream Deck is closing
+    ws.addEventListener("close", () => process.exit(0)); // the macro pad app is closing
   }
 
   send(msg) {
-    if (this.socket && this.socket.readyState === WebSocket.OPEN) {
+    if (this.socket && this.socket.readyState === Socket.OPEN) {
       this.socket.send(JSON.stringify(msg));
     }
   }
@@ -323,4 +445,4 @@ if (require.main === module) {
   new Plugin(parseArgs(process.argv.slice(2))).start();
 }
 
-module.exports = { keyTitle, parseArgs, Link };
+module.exports = { keyTitle, parseArgs, Link, LiteSocket };

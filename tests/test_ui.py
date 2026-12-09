@@ -757,7 +757,7 @@ def test_settings_pages_and_random_samples(service, qapp, monkeypatch):
         "Commands",
         "Overlays",
         "Optical Character Recognition",
-        "Stream Deck",
+        "Macro Pad",
         "Accessibility",
     ]
     # Older page names still open the page that has those settings now.

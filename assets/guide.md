@@ -284,22 +284,22 @@ Void Command can use optical character recognition (OCR) to read Star Citizen's 
 
 Gem deposits show as **ROC Mineable** or **FPS Mineable**, since every gem of a kind gives the same signature. A few round values, like 12,000, fit more than one thing, so each one is listed with **or** between them.
 
-### Stream Deck
+### Macro Pad
 
-Put your keybinds and Sequences on Elgato Stream Deck buttons. Stream Deck runs on Windows, so this works with Void Command on Windows.
+Put your keybinds and Sequences on macro pad buttons. Void Command has plug-ins for two: **Elgato Stream Deck** and **VSD Stream Dock**. Use either one, or both. This works with Void Command on Windows.
 
-1. Open **Settings › Stream Deck** (or **Stream Deck…** in the menu) and click **Install Plug-in**. Stream Deck asks whether to install it: click **Install**. This also turns on **Allow Stream Deck buttons**.
-2. In Stream Deck, find **Void Command** in the actions list on the right. Drag **Keybinds** or **Sequences** onto a key.
+1. Open **Settings › Macro Pad** (or **Macro Pad…** in the menu) and click **Install Plug-in** under your macro pad. Its app installs it; Stream Deck asks first, so click **Install**. This also turns on **Allow Macro Pad buttons**.
+2. In the macro pad's app (Stream Deck, or VSD Craft for Stream Dock), find **Void Command** in the actions list. Drag **Keybinds** or **Sequences** onto a key.
 3. Pick what the key does in the panel under it:
    - **Keybinds**: choose **Categorized** or **In-Game** (the same two views as the Commands page), then a category and a keybind. The line under it shows the key it presses.
    - **Sequences**: choose a Sequence. They're listed under the same folders as the Sequences page.
    - **Name on key** puts the name on the button. Turn it off to use your own title.
 
-A button presses a keybind the same way its voice command does, with the same key and hold time, and a Sequence runs just as if you'd said it, without the spoken reply. **Only execute commands while game is in focus** still applies, and Abort stops a Sequence started from a button. The Diagnostics page lists button presses as *(Stream Deck)*.
+A button presses a keybind the same way its voice command does, with the same key and hold time, and a Sequence runs just as if you'd said it, without the spoken reply. **Only execute commands while game is in focus** still applies, and Abort stops a Sequence started from a button. The Diagnostics page lists button presses as *(Macro Pad)*.
 
-Void Command has to be running for the buttons to work. While it isn't, or while a Sequence is turned off, the button's symbol turns gray, and pressing it shows Stream Deck's warning triangle. The panel says why. Renaming a Sequence or changing a keybind in the game updates the button on its own.
+Void Command has to be running for the buttons to work. While it isn't, or while a Sequence is turned off, the button's symbol turns gray, and pressing it shows a warning. The panel says why. Renaming a Sequence or changing a keybind in the game updates the button on its own.
 
-If **Install Plug-in** doesn't work, use **Show Plug-in File** under **Install It Yourself** and double-click the file. If Void Command still doesn't appear in Stream Deck, quit Stream Deck from the system tray and open it again. When Void Command updates, the page offers **Update Plug-in**.
+If **Install Plug-in** doesn't work, click **Show Plug-in Files** under **Install It Yourself**. The **Macro Pad Plug-ins** folder beside Void Command has one file for each: **Void Command for Elgato Stream Deck** and **Void Command for VSD Stream Dock**. Double-click yours. If Void Command still doesn't appear, quit the macro pad's app from the system tray and open it again. When Void Command updates, the page offers **Update Plug-in**.
 
 ### Accessibility
 
@@ -377,7 +377,7 @@ Changes are saved as you go, so there's no need to press Save unless you want to
 
 **On Linux, it says it can't read or press keys.** Do the steps in *Linux Setup* below, then log out and back in.
 
-**A Stream Deck button shows a warning triangle.** Click the button in Stream Deck to see why in the panel under it. Usually Void Command isn't running, **Allow Stream Deck buttons** is off in Settings › Stream Deck, or the Sequence is turned off.
+**A macro pad button shows a warning.** Click the button in the macro pad's app to see why in the panel under it. Usually Void Command isn't running, **Allow Macro Pad buttons** is off in Settings › Macro Pad, or the Sequence is turned off.
 
 **Mining Signatures never shows up.** Check that both switches are on in Settings › Optical Character Recognition and that the game is in Borderless or Windowed mode. It only reads while Star Citizen is the active window, and only values that match a real scan.
 
@@ -400,6 +400,6 @@ On Wayland desktops, Void Command can't tell which window is in front, so **Only
 
 Void Command listens only while you hold push-to-talk, or all the time if you pick Open Mic or Voice Activated. Audio is checked in memory and thrown away straight after. Nothing you say is recorded, saved, or sent anywhere. The only time Void Command goes online is to check for updates, and you can turn that off in Settings › General.
 
-With **Allow Stream Deck buttons** on, Void Command listens for the Stream Deck plug-in on this PC only. Other computers can't reach it, and the plug-in proves who it is with a code that changes every time Void Command starts and that only your Windows account can read. Websites open in your browser can't use it.
+With **Allow Macro Pad buttons** on, Void Command listens for the macro pad plug-ins on this PC only. Other computers can't reach it, and the plug-in proves who it is with a code that changes every time Void Command starts and that only your Windows account can read. Websites open in your browser can't use it.
 
 With **Optical Character Recognition** on, Void Command looks at the Star Citizen window while it's the active window, about once a second. Each picture is read in memory and thrown away straight after. Nothing is saved or sent anywhere, and it never looks at other windows or while the game isn't in front.

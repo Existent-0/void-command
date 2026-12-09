@@ -14,7 +14,7 @@ const STATUS_TEXT = {
   off: "Void Command not found",
 };
 const OFF_HELP =
-  "Open Void Command, then turn on Stream Deck buttons in Settings › Stream Deck. " +
+  "Open Void Command, then turn on Macro Pad buttons in Settings › Macro Pad. " +
   'This panel finds it on its own. <a id="retry">Look again</a>';
 
 let socket = null;

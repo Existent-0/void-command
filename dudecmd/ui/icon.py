@@ -66,6 +66,42 @@ def _disk(p: QPainter, c: QPointF, s: float, color: str, front: bool, small: boo
     p.restore()
 
 
+# The hole's breath: how far it swells, and the ripples in its edge at the fullest
+# (times around the edge, how far out, how fast they travel round).
+SWELL = 0.12
+RIPPLES = ((3, 0.075, 0.9), (5, 0.05, -1.5), (7, 0.035, 2.3))
+
+
+def breath_amount(breath: float) -> float:
+    """0 at the start and end of a breath, 1 at its fullest: an unhurried swell."""
+    return math.sin(math.pi * (breath % 1.0)) ** 2
+
+
+def _hole_path(c: QPointF, r: float, b: float, breath: float) -> QPainterPath:
+    """The event horizon as a closed outline. Mid-breath it swells and its edge goes
+    wavy, differently each breath, then settles back to a circle."""
+    path = QPainterPath()
+    if b <= 0.001:
+        path.addEllipse(c, r, r)
+        return path
+    phase = breath % 1.0
+    turn = math.floor(breath)  # each breath ripples its own way
+    steps = 120
+    for i in range(steps + 1):
+        a = 2 * math.pi * i / steps
+        k = 1 + SWELL * b
+        for n, (times, depth, speed) in enumerate(RIPPLES):
+            offset = (turn * 2.39996 * (n + 1) + n * 1.7) % (2 * math.pi)
+            k += b * depth * math.sin(times * a + offset + 2 * math.pi * speed * phase)
+        pt = QPointF(c.x() + r * k * math.cos(a), c.y() + r * k * math.sin(a))
+        if i:
+            path.lineTo(pt)
+        else:
+            path.moveTo(pt)
+    path.closeSubpath()
+    return path
+
+
 def paint_icon(
     p: QPainter,
     size: float,
@@ -80,12 +116,13 @@ def paint_icon(
     """Draw on a size x size canvas (256-unit design, scaled). `bars`: the disk color.
 
     For the menu button's hover: `lit` (0..1) brightens the glow; `ripple` (a phase, 0..1)
-    fades the still sound waves into ones that ripple outward; `breath` (a phase, 0..1)
-    makes the hole breathe instead: it swells a little and its glow and ring brighten.
+    fades the still sound waves into ones that ripple outward; `breath` (breaths so far:
+    the fraction is how far into this one) makes the hole itself breathe instead: it
+    swells unevenly, its edge going wavy, then settles back. The glow stays still.
     `hole` draws the hole and its glow larger (1.0 is the app icon) without the disk.
     """
-    b = 0.0 if breath is None else (0.5 - 0.5 * math.cos(2 * math.pi * breath)) * lit
-    hr = HOLE_R * hole * (1 + 0.08 * b)
+    b = 0.0 if breath is None else breath_amount(breath) * lit
+    hr = HOLE_R * hole
     s = size / 256.0
     small = size <= 24  # fewer, bolder strokes so it still reads at taskbar size
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -126,11 +163,9 @@ def paint_icon(
         clip.addRoundedRect(QRectF(8 * s, 8 * s, 240 * s, 240 * s), 52 * s, 52 * s)
         p.setClipPath(clip)
     p.setPen(Qt.PenStyle.NoPen)
-    gr = hr * (2.2 + 0.25 * b) * s
+    gr = hr * 2.2 * s
     glow = QRadialGradient(c, gr)
-    glow.setColorAt(
-        0.35, _color(GLOW, 0.7 + 0.3 * lit - 0.15 * lit * (1 - b) * (breath is not None))
-    )
+    glow.setColorAt(0.35, _color(GLOW, 0.7 + 0.3 * lit))
     glow.setColorAt(1.0, _color(GLOW, 0.0))
     p.setBrush(glow)
     p.drawEllipse(c, gr, gr)
@@ -139,16 +174,16 @@ def paint_icon(
     _disk(p, c, s, bars, front=False, small=small)
     # Light bent over the top of the hole.
     for width, alpha, grow in ((10, 0.25, 1.22), (4, 0.75, 1.13)):
-        r = hr * grow * s
-        pen = QPen(_color(LIGHT, alpha + 0.2 * b), (width + (3 if small else 0)) * s)
+        r = hr * (grow + SWELL * b) * s
+        pen = QPen(_color(LIGHT, alpha), (width + (3 if small else 0)) * s)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         p.setPen(pen)
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawArc(QRectF(c.x() - r, c.y() - r, 2 * r, 2 * r), 20 * 16, 140 * 16)
     # Event horizon with its photon ring.
-    p.setPen(QPen(_color(LIGHT, 0.95), (4 if small else 2.6 + 1.2 * b) * s))
+    p.setPen(QPen(_color(LIGHT, 0.95), (4 if small else 2.6) * s))
     p.setBrush(QColor("#000000"))
-    p.drawEllipse(c, hr * s, hr * s)
+    p.drawPath(_hole_path(c, hr * s, b, breath or 0.0))
     _disk(p, c, s, bars, front=True, small=small)
 
 

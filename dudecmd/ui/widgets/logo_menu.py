@@ -1,8 +1,9 @@
 """The logo in the top bar, which is also the menu button.
 
-On hover the logo lights up and the black hole breathes: it swells a little as its glow
-and ring brighten, then eases back, until the pointer leaves. With Reduce Motion on, only
-the glow changes. The hole is drawn a bit larger here than in the app icon.
+On hover the logo lights up and the black hole breathes, slowly: it swells unevenly, its
+edge going wavy, then settles back to a circle, a little differently each time, until the
+pointer leaves. With Reduce Motion on, only the glow changes. The hole is drawn a bit
+larger here than in the app icon.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from dudecmd.ui.icon import icon_pixmap
 
 FRAME_MS = 33  # about 30 frames a second
 EASE_S = 0.25  # how long the light takes to come up or go down
-CYCLE_S = 2.2  # one breath, in and out
+CYCLE_S = 6.0  # one breath, from still to its fullest and back
 HOLE = 1.12  # the hole's size against the app icon's
 
 
@@ -62,7 +63,7 @@ class LogoMenuButton(QToolButton):
         dt, self._last = now - self._last, now
         step = dt / EASE_S
         self._lit = min(1.0, self._lit + step) if self._hover else max(0.0, self._lit - step)
-        self._phase = (self._phase + dt / CYCLE_S) % 1.0
+        self._phase += dt / CYCLE_S  # breaths so far: each ripples its own way
         self._draw()
         if not self._hover and self._lit == 0.0:
             self._timer.stop()

@@ -2,6 +2,8 @@
 
     GET  /v1/catalog[?rev=R]  the keybinds and Sequences a button can pick, and whether
                               Void Command is ready ({"rev": R, "same": true} if unchanged)
+    GET  /v1/art?kind=K&id=I[&caption=0][&dim=1]
+                              a key picture: {"image": "data:image/png;base64,..."}
     POST /v1/run              {"kind": "keybind" | "sequence", "id": ...} -> {"ok": ...}
 
 Every request needs "Authorization: Bearer <token>". The token changes each time the link
@@ -12,6 +14,7 @@ than this PC are turned away, so a website can't press keys through it.
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import json
@@ -26,6 +29,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from dudecmd import system
 from dudecmd.importer.groups import CATEGORIZED, IN_GAME, OTHER, common_category
+from dudecmd.streamdeck import keyart
 
 log = logging.getLogger(__name__)
 
@@ -82,7 +86,7 @@ def catalog(service) -> dict:
         bind = choose_bind(a, cmd.bind_choice if cmd else None, prefer)
         if bind is None:
             continue  # joystick-only or unbound: a button can't press it
-        items[a.id] = {"name": a.label, "keys": keys_text(bind)}
+        items[a.id] = {"name": a.label, "keys": keys_text(bind), "art": keyart.has_key(a.id)}
         pressable.append(a)
 
     def grouped(view: str, actions: list) -> list[dict]:
@@ -123,6 +127,19 @@ def catalog(service) -> dict:
 
     data.update(app="Void Command", version=__version__, api=API)
     return data
+
+
+def art(service, kind: str, item_id: str, caption: bool = True, dim: bool = False) -> bytes | None:
+    """The picture for a button as PNG bytes, or None when it has none: a keybind with no
+    picture in keys.txt, or a Sequence that's gone."""
+    if kind == "keybind":
+        return keyart.keybind_png(item_id, caption=caption, dim=dim)
+    if kind == "sequence":
+        seq = service.commands.sequence(item_id)
+        if seq is None:
+            return None
+        return keyart.sequence_png(seq.name, on=bool(seq.enabled), dim=dim)
+    return None
 
 
 def readiness(service) -> tuple[bool, str]:
@@ -190,6 +207,9 @@ class _Handler(BaseHTTPRequestHandler):
             self._reply(403, {"error": "forbidden"})
             return
         url = urlsplit(self.path)
+        if url.path == "/v1/art":
+            self._art(parse_qs(url.query))
+            return
         if url.path != "/v1/catalog":
             self._reply(404, {"error": "not found"})
             return
@@ -204,6 +224,22 @@ class _Handler(BaseHTTPRequestHandler):
         if rev and rev == data["rev"]:
             data = {"rev": rev, "same": True, "ready": data["ready"], "note": data["note"]}
         self._reply(200, data)
+
+    def _art(self, q: dict) -> None:
+        def one(name: str, default: str = "") -> str:
+            return q.get(name, [default])[0]
+
+        try:
+            png = self.link.art(
+                one("kind"), one("id"), one("caption", "1") != "0", one("dim") == "1"
+            )
+        except Exception:
+            log.exception("Stream Deck: couldn't draw the key for %s", one("id"))
+            png = None
+        if png is None:
+            self._reply(404, {"error": "no picture"})
+            return
+        self._reply(200, {"image": "data:image/png;base64," + base64.b64encode(png).decode()})
 
     def do_POST(self) -> None:  # noqa: N802 - http.server's name
         if not self._allowed():
@@ -257,6 +293,10 @@ class StreamDeckLink:
 
     def run(self, kind: str, item_id: str) -> str | None:
         return run(self.service, kind, item_id)
+
+    def art(self, kind: str, item_id: str, caption: bool = True, dim: bool = False) -> bytes | None:
+        with self._lock:  # one at a time: it may read the Sequences the window is changing
+            return art(self.service, kind, item_id, caption, dim)
 
     def seen(self) -> None:
         self.last_seen = time.monotonic()

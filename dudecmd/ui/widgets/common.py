@@ -24,6 +24,7 @@ from dudecmd.ui.theme import FALLBACK_PALETTE, derived_colors
 PALETTE = dict(FALLBACK_PALETTE)  # replaced by the active theme at startup
 PALETTE.update({k: v for k, v in derived_colors(FALLBACK_PALETTE).items() if k not in PALETTE})
 FONTS = {"title": ""}  # the theme's title font, for widgets that paint their own text
+MOTION = {"reduced": False}  # Settings › Accessibility › Reduce motion, for painted widgets
 
 
 def set_palette(palette: dict[str, str]) -> None:

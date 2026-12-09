@@ -317,3 +317,25 @@ def test_a_folded_group_opens_to_look(service, qapp):  # noqa: F811
     assert not g.banner.isHidden()  # stays on top, to fold it again
     g.fold_btn.click()
     assert g.body.isHidden()
+
+
+def test_switches_glide_unless_motion_is_reduced(qapp):
+    from PySide6.QtCore import QVariantAnimation
+
+    from dudecmd.ui.widgets.common import MOTION
+    from dudecmd.ui.widgets.settings_rows import Switch
+
+    s = Switch("Test")
+    s.show()
+    MOTION["reduced"] = False
+    s.setChecked(True)
+    assert s._slide.state() == QVariantAnimation.State.Running and s._pos < 1.0
+    s._slide.setCurrentTime(s.SLIDE_MS)
+    assert s._pos == 1.0
+    MOTION["reduced"] = True
+    s.setChecked(False)
+    assert s._slide.state() != QVariantAnimation.State.Running and s._pos == 0.0
+    MOTION["reduced"] = False
+    s.hide()
+    s.setChecked(True)  # not on screen: no animation to watch
+    assert s._pos == 1.0

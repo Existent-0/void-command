@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from PySide6.QtCore import QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QEasingCurve, QRectF, QSize, Qt, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from dudecmd.ui.widgets.common import PALETTE, join_segments, label
+from dudecmd.ui.widgets.common import MOTION, PALETTE, join_segments, label
 from dudecmd.ui.widgets.rows import icon_size, set_icon, size_icon
 
 ROW_MARGINS = (14, 9, 14, 9)
@@ -37,9 +37,22 @@ def _color(key: str, fallback: str) -> QColor:
     return QColor(derived_colors(PALETTE).get(key, fallback))
 
 
+def _mix(a: QColor, b: QColor, t: float) -> QColor:
+    return QColor.fromRgbF(
+        a.redF() + (b.redF() - a.redF()) * t,
+        a.greenF() + (b.greenF() - a.greenF()) * t,
+        a.blueF() + (b.blueF() - a.blueF()) * t,
+        a.alphaF() + (b.alphaF() - a.alphaF()) * t,
+    )
+
+
 class Switch(QCheckBox):
     """An on/off switch. Underneath it's a tick box, so isChecked, toggled and screen
-    readers all work as before; it only draws itself as a sliding switch."""
+    readers all work as before; it only draws itself as a sliding switch. The knob glides
+    across and the colors blend when it changes, unless Reduce motion is on or it isn't
+    on screen."""
+
+    SLIDE_MS = 160
 
     def __init__(self, name: str = "", checked: bool = False, parent=None) -> None:
         super().__init__(parent)
@@ -48,6 +61,27 @@ class Switch(QCheckBox):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         # Tab reaches it; a click doesn't leave a focus ring behind.
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self._pos = 1.0 if checked else 0.0  # where the knob is drawn: 0 off, 1 on
+        self._slide = QVariantAnimation(self)
+        self._slide.setDuration(self.SLIDE_MS)
+        self._slide.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._slide.valueChanged.connect(self._moved)
+        self.toggled.connect(self._glide)
+
+    def _moved(self, value) -> None:
+        self._pos = float(value)
+        self.update()
+
+    def _glide(self, on: bool) -> None:
+        end = 1.0 if on else 0.0
+        self._slide.stop()
+        if MOTION["reduced"] or not self.isVisible():
+            self._pos = end
+            self.update()
+            return
+        self._slide.setStartValue(self._pos)
+        self._slide.setEndValue(end)
+        self._slide.start()
 
     def _track(self) -> QSize:
         h = max(20, round(self.fontMetrics().height() * 1.25))
@@ -72,26 +106,28 @@ class Switch(QCheckBox):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         if not self.isEnabled():
             p.setOpacity(0.45)
-        on = self.isChecked()
+        if self._slide.state() != QVariantAnimation.State.Running:
+            # Changed with its signals blocked, or settled: draw where it really is.
+            self._pos = 1.0 if self.isChecked() else 0.0
+        k = self._pos
         hot = self.underMouse() and self.isEnabled()
         radius = r.height() / 2
         if self.hasFocus():
             p.setPen(QPen(_color("accent_light", "#B497E0"), 2))
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawRoundedRect(r.adjusted(-2.5, -2.5, 2.5, 2.5), radius + 2.5, radius + 2.5)
-        if on:
-            fill = _color("accent", "#7851A9")
-            edge = _color("accent_light", "#B497E0") if hot else fill
-        else:
-            fill = _color("raised", "#221D2E")
-            edge = _color("accent", "#7851A9") if hot else _color("field_border", "#665E7A")
-        p.setPen(QPen(edge, 1))
-        p.setBrush(fill)
+        on_fill = _color("accent", "#7851A9")
+        on_edge = _color("accent_light", "#B497E0") if hot else on_fill
+        off_fill = _color("raised", "#221D2E")
+        off_edge = _color("accent", "#7851A9") if hot else _color("field_border", "#665E7A")
+        p.setPen(QPen(_mix(off_edge, on_edge, k), 1))
+        p.setBrush(_mix(off_fill, on_fill, k))
         p.drawRoundedRect(r.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius)
         d = r.height() - 6
-        x = r.right() - 3 - d if on else r.left() + 3
+        left, right = r.left() + 3, r.right() - 3 - d
+        x = left + (right - left) * k
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor("#FFFFFF") if on else _color("muted", "#9D96AE"))
+        p.setBrush(_mix(_color("muted", "#9D96AE"), QColor("#FFFFFF"), k))
         p.drawEllipse(QRectF(x, r.top() + 3, d, d))
         p.end()
 

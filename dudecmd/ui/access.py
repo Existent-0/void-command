@@ -199,6 +199,9 @@ def apply_appearance(app, theme, config: dict) -> None:
     wheel.install(app)
     set_palette(t.palette)
     FONTS["title"] = t.title_font
+    from dudecmd.ui.widgets.common import MOTION
+
+    MOTION["reduced"] = reduce_motion(config)
     app.setPalette(qt_palette(t.palette))
     factor = TEXT_SIZES.get(access(config).get("text_size", "normal"), 1.0)
     f = QFont(app.font())

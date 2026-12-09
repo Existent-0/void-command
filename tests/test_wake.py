@@ -319,7 +319,7 @@ def test_a_folded_group_opens_to_look(service, qapp):  # noqa: F811
     assert g.body.isHidden()
 
 
-def test_switches_glide_unless_motion_is_reduced(qapp):
+def test_switches_glide_unless_motion_is_reduced(qapp):  # noqa: F811
     from PySide6.QtCore import QVariantAnimation
 
     from dudecmd.ui.widgets.common import MOTION

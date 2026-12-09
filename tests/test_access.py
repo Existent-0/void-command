@@ -464,7 +464,7 @@ def test_when_to_speak_switches_are_separate_and_old_settings_carry_over(tmp_pat
     assert player._path_for(ABORTED) is None and player._path_for(UNAVAILABLE) is None
 
 
-def test_color_vision_swaps_the_status_colors(qapp):
+def test_color_vision_swaps_the_status_colors(qapp):  # noqa: F811
     from dudecmd.ui import access
     from dudecmd.ui.theme import load_theme
 

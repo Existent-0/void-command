@@ -102,7 +102,11 @@ def hole_path(c: QPointF, r: float, b: float, breath: float) -> QPainterPath:
 # square like other apps' icons do (the disk runs to the tile's edges). The tray icon has
 # no tile to fill, so its own zoom just lets the disk's tips reach the edge. The menu logo
 # keeps 1.0.
-ICON_ZOOM = 1.7
+ICON_ZOOM = 1.85
+SMALL_ZOOM = 2.1  # taskbar and title-bar sizes: the hole fills more of the tile
+# The tile fills its square but for a hair, like other apps' icons in the taskbar.
+TILE_M = 3
+TILE_R = 48
 TRAY_ZOOM = 1.6
 
 # Matter falling in on hover: how many streaks, how long one takes from the edge of the
@@ -148,6 +152,10 @@ def _infall(p: QPainter, c: QPointF, s: float, hr: float, t: float, amount: floa
     p.restore()
 
 
+def _tile_rect(s: float) -> QRectF:
+    return QRectF(TILE_M * s, TILE_M * s, (256 - 2 * TILE_M) * s, (256 - 2 * TILE_M) * s)
+
+
 def paint_icon(
     p: QPainter,
     size: float,
@@ -178,19 +186,19 @@ def paint_icon(
     p.setPen(Qt.PenStyle.NoPen)
     if tile:
         p.setBrush(QColor(TILE))
-        p.drawRoundedRect(QRectF(8 * s, 8 * s, 240 * s, 240 * s), 52 * s, 52 * s)
+        p.drawRoundedRect(_tile_rect(s), TILE_R * s, TILE_R * s)
         haze = QRadialGradient(c, 118 * s)
         haze.setColorAt(0.0, _color("#5B2E9E", 0.6))
         haze.setColorAt(0.5, _color("#3A1C6B", 0.3))
         haze.setColorAt(1.0, _color(TILE, 0.0))
         p.setBrush(haze)
-        p.drawRoundedRect(QRectF(8 * s, 8 * s, 240 * s, 240 * s), 52 * s, 52 * s)
+        p.drawRoundedRect(_tile_rect(s), TILE_R * s, TILE_R * s)
 
     # Everything else stays inside the tile, at its zoom.
     p.save()
     if tile:
         clip = QPainterPath()
-        clip.addRoundedRect(QRectF(8 * s, 8 * s, 240 * s, 240 * s), 52 * s, 52 * s)
+        clip.addRoundedRect(_tile_rect(s), TILE_R * s, TILE_R * s)
         p.setClipPath(clip)
     s *= zoom
     # Glow around the hole.
@@ -207,14 +215,6 @@ def paint_icon(
     _disk(p, c, s, bars, front=False, small=small)
     if infall is not None and lit > 0:
         _infall(p, c, s, hr, infall, lit, back=True)
-    # Light bent over the top of the hole.
-    for width, alpha, grow in ((10, 0.25, 1.22), (4, 0.75, 1.13)):
-        r = hr * (grow + SWELL * b) * s
-        pen = QPen(_color(LIGHT, alpha), (width + (3 if small else 0)) * s)
-        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-        p.setPen(pen)
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        p.drawArc(QRectF(c.x() - r, c.y() - r, 2 * r, 2 * r), 20 * 16, 140 * 16)
     # Event horizon with its photon ring.
     p.setPen(QPen(_color(LIGHT, 0.95), (4 if small else 2.6) * s))
     p.setBrush(QColor("#000000"))
@@ -234,8 +234,10 @@ def icon_pixmap(
     breath: float | None = None,
     hole: float = 1.0,
     infall: float | None = None,
-    zoom: float = ICON_ZOOM,
+    zoom: float | None = None,
 ) -> QPixmap:
+    if zoom is None:
+        zoom = SMALL_ZOOM if size <= 48 else ICON_ZOOM
     pm = QPixmap(size, size)
     pm.fill(Qt.GlobalColor.transparent)
     p = QPainter(pm)

@@ -38,7 +38,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QWidget
 
-from dudecmd.ui.icon import SWELL, breath_amount, hole_path
+from dudecmd.ui.icon import breath_amount, hole_path
 
 W, H = 760, 428
 STARS = 170
@@ -293,14 +293,6 @@ class Splash(QWidget):
         p.setBrush(g)
         p.drawEllipse(HOLE, HOLE_R * 3.4, HOLE_R * 3.4)
         self._disk(p, t, front=False, pulse=pulse)
-        # Light bent over the top and under the bottom of the hole (gravitational lensing).
-        for width, a, grow in ((14, 35, 1.32), (7, 80, 1.24), (3, 210, 1.17)):
-            r = HOLE_R * (grow + SWELL * b)
-            p.setPen(QPen(_c("#E9DCFF", a * pulse), width))
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            p.drawArc(QRectF(HOLE.x() - r, HOLE.y() - r, 2 * r, 2 * r), 15 * 16, 150 * 16)
-            p.setPen(QPen(_c("#E9DCFF", a * 0.45 * pulse), width * 0.7))
-            p.drawArc(QRectF(HOLE.x() - r, HOLE.y() - r, 2 * r, 2 * r), 200 * 16, 140 * 16)
         # Event horizon with a thin photon ring.
         p.setPen(QPen(_c("#F4EDFF", 235 * pulse), 1.6))
         p.setBrush(QColor("#000000"))

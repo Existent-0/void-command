@@ -126,6 +126,21 @@ STOPS = (
         settings="Overlays",
     ),
     Stop(
+        "Optical Character Recognition",
+        "Lets Void Command read the game window. Turn it on to name mining scans "
+        "and to let Sequences click buttons by their text, even when they move. Well "
+        "worth switching on.",
+        None,
+        settings="Optical Character Recognition",
+    ),
+    Stop(
+        "Macro Pad",
+        "Got an Elgato Stream Deck or a VSD Stream Dock? Install the plug-in here to put "
+        "your keybinds and Sequences on its buttons.",
+        None,
+        settings="Macro Pad",
+    ),
+    Stop(
         "Accessibility",
         "Bigger text, high contrast, captions, and more patient listening if talking is "
         "hard. You can even run the app by voice.",

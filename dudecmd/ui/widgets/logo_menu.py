@@ -1,7 +1,7 @@
 """The logo in the top bar, which is also the menu button.
 
-On hover the logo lights up, the sound waves give way to streaks of light spiraling into
-the hole, and the black hole breathes, slowly: it swells unevenly, its
+On hover the logo lights up, streaks of light spiral into the hole, and the black hole
+breathes, slowly: it swells unevenly, its
 edge going wavy, then settles back to a circle, a little differently each time, until the
 pointer leaves. With Reduce Motion on, only the glow changes. The hole is drawn a bit
 larger here than in the app icon.

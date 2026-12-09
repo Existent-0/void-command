@@ -31,11 +31,10 @@ GLYPHS = {
     '<path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
     "sequence": '<path d="M12 3 3 8l9 5 9-5-9-5z"/><path d="m3 13 9 5 9-5"/>',
 }
-# The app icon, drawn in lines: a planet with its ring, between two sound waves.
+# The app icon, drawn in lines: the hole with its disk.
 MARK = (
     '<circle cx="14" cy="14" r="5"/>'
     '<ellipse cx="14" cy="14" rx="9.5" ry="2.6" transform="rotate(-15 14 14)"/>'
-    '<path d="M2.5 9a11 11 0 0 0 0 10M25.5 9a11 11 0 0 1 0 10"/>'
 )
 
 

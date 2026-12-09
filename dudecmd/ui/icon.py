@@ -1,8 +1,8 @@
-"""The app icon: the black hole from the loading screen, echoing sound.
+"""The app icon: the black hole from the loading screen.
 
 A black event horizon with a thin bright photon ring, light bent over its top, and a
 tilted accretion disk whose back half passes behind the hole and front half in front,
-the same as on the splash screen. Sound waves ripple out on both sides. The tile version
+the same as on the splash screen. The tile version
 is the window, taskbar, shortcut and installer icon; the tray version drops the tile and
 colors the disk by state.
 """
@@ -29,12 +29,8 @@ BARS = DISK  # kept for callers that pass a state color
 TILE = "#09070E"
 GLOW = "#8A5CE0"
 LIGHT = "#F1E6FF"
-WAVE = "#9A6BE0"
 HOLE_R = 46
 TILT = -8  # degrees, as on the splash screen
-# Sound waves: (radius, opacity, width) from the hole outward.
-WAVES = ((92, 0.75, 6.0), (108, 0.45, 5.0))
-WAVE_SPAN = 50  # degrees of each arc
 
 
 def _color(hex_: str, alpha: float = 1.0) -> QColor:
@@ -152,19 +148,17 @@ def paint_icon(
     tile: bool = True,
     bars: str = DISK,
     lit: float = 0.0,
-    ripple: float | None = None,
     breath: float | None = None,
     hole: float = 1.0,
     infall: float | None = None,
 ) -> None:
     """Draw on a size x size canvas (256-unit design, scaled). `bars`: the disk color.
 
-    For the menu button's hover: `lit` (0..1) brightens the glow; `ripple` (a phase, 0..1)
-    fades the still sound waves into ones that ripple outward; `breath` (breaths so far:
+    For the menu button's hover: `lit` (0..1) brightens the glow; `breath` (breaths so far:
     the fraction is how far into this one) makes the hole itself breathe instead: it
     swells unevenly, its edge going wavy, then settles back. The glow stays still.
     `hole` draws the hole and its glow larger (1.0 is the app icon) without the disk.
-    `infall` (seconds) draws streaks of light spiraling in, as `lit` fades the waves out.
+    `infall` (seconds) draws streaks of light spiraling in, as strong as `lit`.
     """
     b = 0.0 if breath is None else breath_amount(breath) * lit
     hr = HOLE_R * hole
@@ -182,25 +176,6 @@ def paint_icon(
         haze.setColorAt(1.0, _color(TILE, 0.0))
         p.setBrush(haze)
         p.drawRoundedRect(QRectF(8 * s, 8 * s, 240 * s, 240 * s), 52 * s, 52 * s)
-
-    # Sound waves on both sides.
-    if not small:
-        quiet = ripple is not None or infall is not None  # the waves give way
-        waves = [(r, a * (1 - lit if quiet else 1), w) for r, a, w in WAVES]
-        if ripple is not None:
-            for k in range(3):  # three rings, a third of a cycle apart
-                u = (ripple + k / 3) % 1.0
-                fade = math.sin(math.pi * u) ** 1.5
-                waves.append((80 + 36 * u, 0.85 * fade * lit, 6.0 - 2.0 * u))
-        for r, alpha, width in waves:
-            pen = QPen(_color(WAVE, alpha))
-            pen.setWidthF(width * s)
-            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
-            p.setPen(pen)
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            box = QRectF(c.x() - r * s, c.y() - r * s, 2 * r * s, 2 * r * s)
-            for mid in (0, 180):  # right, left
-                p.drawArc(box, int((mid - WAVE_SPAN / 2) * 16), int(WAVE_SPAN * 16))
 
     # Glow around the hole, kept inside the tile.
     p.save()
@@ -243,7 +218,6 @@ def icon_pixmap(
     tile: bool = True,
     bars: str = DISK,
     lit: float = 0.0,
-    ripple: float | None = None,
     breath: float | None = None,
     hole: float = 1.0,
     infall: float | None = None,
@@ -257,7 +231,6 @@ def icon_pixmap(
         tile=tile,
         bars=bars,
         lit=lit,
-        ripple=ripple,
         breath=breath,
         hole=hole,
         infall=infall,

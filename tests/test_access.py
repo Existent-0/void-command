@@ -83,70 +83,65 @@ def test_abort_lets_go_of_sticky_keys(index, tmp_path):  # noqa: F811
     assert not p.held and any(e.startswith("up") for e in sender.sequence())
 
 
-def test_risky_commands_wait_for_confirm(index, tmp_path):  # noqa: F811
+def test_risky_commands_need_the_phrase_in_the_same_breath(index, tmp_path):  # noqa: F811
     cs = CommandSet(
         [Command("c1", DESTRUCT, ["self destruct"]), Command("c2", GEAR, ["landing gear"])]
     )
     p, sender, fb = make_pipeline(index, "", cs, tmp_path)
-    fb.prompt = lambda: fb.played.append("prompt")
-    prompts = []
-    p.on_prompt = prompts.append
     p.confirm_ids = {DESTRUCT}
     p.reload_phrases()
-    say(p, "self destruct")
-    assert p.pending is not None and p._exec_q.empty()
-    assert prompts and "confirm" in prompts[0] and "prompt" in fb.played
-    say(p, "confirm")
-    assert p.pending is None and not p._exec_q.empty()
+    # On its own: doesn't run, the miss sound plays, and the overlay says why.
+    d = say(p, "self destruct")
+    assert d.kind == EXECUTE and p._exec_q.empty() and fb.played[-1] == "repeat"
+    entry = p.activity.entries[-1]
+    assert entry.kind == "confirm" and "confirmation phrase required" in entry.outcome
+    from dudecmd.ui.overlay import describe
+
+    assert describe(entry)[1] == "Confirmation phrase required"
+    # "Self destruct, confirm": runs, with the usual go-ahead.
+    say(p, "Self destruct, confirm.")
+    assert not p._exec_q.empty() and fb.played[-1] == "confirmed"
     run_queued(p)
     assert sender.sequence()
-    # Anything else cancels it, and is handled as usual.
+    assert "confirm" in p.activity.entries[-1].transcript.lower()  # listed as said
+    # "Confirm" on its own does nothing now, and other commands don't need it.
     sender.events.clear()
-    say(p, "self destruct")
     say(p, "landing gear")
-    assert p.pending is None
     run_queued(p)
-    assert sender.sequence() == ["down lalt", "down g", "up g", "up lalt"]  # only the gear
+    assert sender.sequence() == ["down lalt", "down g", "up g", "up lalt"]
 
 
-def test_risky_commands_wait_for_your_own_phrase(index, tmp_path):  # noqa: F811
+def test_risky_commands_use_your_own_phrase(index, tmp_path):  # noqa: F811
     cs = CommandSet([Command("c1", DESTRUCT, ["self destruct"])])
     p, sender, fb = make_pipeline(index, "", cs, tmp_path)
-    fb.prompt = lambda: None
-    prompts = []
-    p.on_prompt = prompts.append
     p.confirm_ids = {DESTRUCT}
     p.confirm_phrase = "make it so"
     p.reload_phrases()
-    say(p, "self destruct")
-    assert p.pending is not None and "“make it so”" in prompts[0]
-    say(p, "confirm")  # not the phrase any more: cancels
-    assert p.pending is None and p._exec_q.empty()
-    say(p, "self destruct")
-    say(p, "make it so")
-    assert p.pending is None and not p._exec_q.empty()
+    say(p, "self destruct confirm")  # not the phrase any more
+    assert p._exec_q.empty()
+    say(p, "self destruct, make it so")
+    assert not p._exec_q.empty()
 
 
 def test_repeat_and_open_mic_never_skip_confirm(index, tmp_path):  # noqa: F811
     cs = CommandSet([Command("c1", DESTRUCT, ["self destruct"])])
     p, sender, fb = make_pipeline(index, "", cs, tmp_path)
-    fb.prompt = lambda: fb.played.append("prompt")
-    p.on_prompt = lambda _text: None
     p.voice_control = True
     p.confirm_ids = {DESTRUCT}
     p.reload_phrases()
-    say(p, "self destruct")
-    say(p, "confirm")
+    say(p, "self destruct confirm")
     run_queued(p)
     sender.events.clear()
-    say(p, "repeat that")  # asks again instead of running it straight away
-    assert p.pending is not None and p._exec_q.empty()
-    p.pending = None
+    say(p, "repeat that")  # needs the phrase too
+    assert p._exec_q.empty()
+    say(p, "repeat that, confirm")
+    assert not p._exec_q.empty()
+    run_queued(p)
+    sender.events.clear()
 
     p.engine.text = "self destruct"
     p.process(np.zeros(16000, np.float32), 0.0, open_mic=True)
-    assert p.pending is not None and p._exec_q.empty()
-    assert not sender.sequence()
+    assert p._exec_q.empty() and not sender.sequence()
 
 
 def test_voice_control_phrases(index, tmp_path):  # noqa: F811
@@ -333,7 +328,7 @@ def test_accessibility_page_round_trip(service, qapp):  # noqa: F811
     assert a["confirm_phrase"] == "confirm"
     ap.confirm.setChecked(True)
     ap.confirm_phrase.setText("  Do It  Now ")
-    assert "“do it now”" in ap.risky_row.hint()
+    assert "“do it now”" in ap.risky_edit.toolTip()
     assert d.result_config()["access"]["confirm_phrase"] == "do it now"
     ap.confirm_phrase.setText("")
     assert d.result_config()["access"]["confirm_phrase"] == "confirm"

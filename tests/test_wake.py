@@ -93,14 +93,14 @@ def test_only_a_few_tries(index, tmp_path):  # noqa: F811
     assert hear(p, "landing gear").kind == REJECT  # out of tries: needs the wake phrase
 
 
-def test_confirm_needs_no_wake_phrase(index, tmp_path):  # noqa: F811
+def test_confirm_works_after_the_wake_phrase(index, tmp_path):  # noqa: F811
     p, sender, fb, _ = setup(index, tmp_path)
     p.confirm_ids = {DESTRUCT}
     p.reload_phrases()
     hear(p, "computer, self destruct")
-    assert p.pending is not None and p._exec_q.empty()
-    hear(p, "confirm")
-    assert p.pending is None and not p._exec_q.empty()
+    assert p._exec_q.empty()
+    hear(p, "computer, self destruct, confirm")
+    assert not p._exec_q.empty()
 
 
 def test_wake_phrase_uses_normal_sensitivity(index, tmp_path):  # noqa: F811

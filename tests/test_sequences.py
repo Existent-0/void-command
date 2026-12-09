@@ -280,19 +280,18 @@ def test_abort_phrases_are_yours_to_pick(index, tmp_path):  # noqa: F811
     assert p._exec_q.empty() and fb.played[-1] == "aborted"
 
 
-def test_cancel_calls_off_a_command_waiting_for_confirm(index, tmp_path):  # noqa: F811
+def test_risky_sequences_need_the_phrase_too(index, tmp_path):  # noqa: F811
     cs = CommandSet()
     stealth(cs)
     p, sender, fb = make_pipeline(index, "Stealth mode.", cs, tmp_path)
     p.confirm_ids = {GEAR}
     p.reload_phrases()
-    fb.prompt = lambda: None  # the "say confirm" tone
     clip = __import__("numpy").zeros(16000, "float32")
     p.process(clip, 0.0)
-    assert p.pending is not None
-    p.engine.text = "cancel"
+    assert p._exec_q.empty() and fb.played[-1] == "repeat"
+    p.engine.text = "Stealth mode, confirm."
     p.process(clip, 0.0)
-    assert p.pending is None and p._exec_q.empty() and fb.played[-1] == "aborted"
+    assert not p._exec_q.empty()
 
 
 def test_your_own_abort_phrase_wins(index, tmp_path):  # noqa: F811

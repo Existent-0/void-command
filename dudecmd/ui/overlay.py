@@ -98,6 +98,7 @@ def describe(e) -> tuple[str, str] | None:
         "unavailable": "No keybind for that",
         "dropped": "Still busy with the last command",
         "aborted": "Aborted",
+        "confirm": "Confirmation phrase required",
     }.get(kind, "Couldn't run that")
 
 

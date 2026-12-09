@@ -206,10 +206,10 @@ class AccessPage:
         a = {**_defaults(), **(self.dlg.cfg.get("access") or {})}
         self.confirm = Switch("Confirm risky commands", bool(a["confirm_risky"]))
         self.confirm.setToolTip(
-            "A misheard command can't set them off: they wait 10 seconds for the "
-            "confirmation phrase, and anything else cancels."
+            "A misheard command can't set them off: they only run with the confirmation "
+            "phrase said right after them."
         )
-        edit = LinkButton("Edit", "Pick the commands that need confirming")
+        edit = self.risky_edit = LinkButton("Edit", "Pick the commands that need confirming")
         edit.clicked.connect(lambda: self.dlg.open_sub("Risky Commands"))
         self.risky_row = g.row(
             "Confirm risky commands",
@@ -266,8 +266,8 @@ class AccessPage:
         if not names:
             text = "None picked yet. Click Edit to pick some."
         else:
-            text = f"Won't run until you say “{self.phrase()}”: {shown}."
-        self.risky_row.set_hint(text)
+            text = f"Need “{self.phrase()}” after them: {shown}."
+        self.risky_edit.setToolTip(text)  # the row keeps its own description
         self.phrase_row.setEnabled(self.confirm.isChecked())
 
     def _remove_confirm(self) -> None:

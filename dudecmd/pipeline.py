@@ -458,7 +458,7 @@ class VoicePipeline:
         if app_id == "app:release":
             return self.voice_control or any(c.sticky for c in self.commands.commands)
         if app_id == "app:confirm":
-            return bool(self.confirm_ids)
+            return False  # the phrase goes in the same breath: "Eject, confirm"
         if app_id == "app:abort":
             return self.voice_abort
         return self.voice_control
@@ -635,7 +635,10 @@ class VoicePipeline:
             text = self._after_wake(transcript, t_release)
             if text is None:
                 return Decision(REJECT, MatchResult(transcript.text, "", False, reason="no wake"))
-        match = self.matcher.match(text)
+        core, confirmed = self._split_confirm(text)
+        match = self.matcher.match(core)
+        if confirmed:
+            match.transcript = text  # show and list what was said, "confirm" and all
         if open_mic and not addressed and match.accepted and match.score < OPEN_MIC_MIN_SCORE:
             match.accepted = False
             match.reason = (
@@ -648,19 +651,18 @@ class VoicePipeline:
         if match.accepted and (match.command_id or "").startswith(APP):
             if addressed:
                 self._sleep()
-            return self._app(match, pending, t_release, transcript, recognized_ms)
+            return self._app(match, pending, t_release, transcript, recognized_ms, confirmed)
         if pending is not None:  # anything but "confirm" cancels the risky command
             self._log_app(match, pending[0].decision.label, "canceled: not confirmed", **info)
         modes = self.index.activation_modes
         decision = decide(match, self.commands, self.actions, modes, self.timing)
         if self.combine_word:
-            joined = self._joined(text, match, strict=open_mic and not addressed)
+            joined = self._joined(core, match, strict=open_mic and not addressed)
             if joined is not None:
                 decision = joined
-        if decision.kind == EXECUTE and self.needs_confirm(decision):
+        if decision.kind == EXECUTE and not confirmed and self.needs_confirm(decision):
             # Open Mic too: a risky command heard by accident is exactly what this is for.
-            self._ask_confirm(Job(decision, t_release, transcript, recognized_ms))
-            self.on_state(IDLE)
+            self._phrase_required(decision, transcript, recognized_ms, quiet=quiet)
             return decision
         if decision.kind == EXECUTE:
             if addressed:
@@ -765,6 +767,35 @@ class VoicePipeline:
         match = MatchResult(transcript.text, "", False, reason=outcome)
         self._log(Decision(REJECT, match), None, f"Open Mic: {outcome}", transcript=transcript)
 
+    def _split_confirm(self, text: str) -> tuple[str, bool]:
+        """ "Eject, confirm" -> ("eject", True): a risky command needs the confirmation
+        phrase said after it, in the same breath. Without risky commands, or without the
+        phrase at the end, the text is left as it is."""
+        if not self.confirm_ids or not self.confirm_phrase.strip():
+            return text, False
+        from dudecmd.matching.normalize import normalize
+
+        words = normalize(text, ()).split()
+        tail = normalize(self.confirm_phrase, ()).split()
+        if len(words) > len(tail) and words[-len(tail) :] == tail:
+            return " ".join(words[: -len(tail)]), True
+        return text, False
+
+    def _phrase_required(self, d: Decision, transcript, recognized_ms, *, quiet=False) -> None:
+        """A risky command said without the confirmation phrase: it doesn't run."""
+        self.last_transcript = transcript
+        self.feedback.play(REPEAT)
+        if not quiet:
+            self._log(
+                d,
+                None,
+                f"confirmation phrase required: say “{self.confirm_phrase}” after it",
+                kind="confirm",
+                transcript=transcript,
+                recognized_ms=recognized_ms,
+            )
+        self.on_state(IDLE)
+
     def _ask_confirm(self, job: Job) -> None:
         """Hold a risky command until "confirm" (or drop it on anything else / time out)."""
         d = job.decision
@@ -781,7 +812,9 @@ class VoicePipeline:
             recognized_ms=job.recognized_ms,
         )
 
-    def _app(self, match, pending, t_release, transcript, recognized_ms) -> Decision:
+    def _app(
+        self, match, pending, t_release, transcript, recognized_ms, confirmed=False
+    ) -> Decision:
         """One of the built-in phrases that works on Void Command itself."""
         app_id = match.command_id
         info = {"transcript": transcript, "recognized_ms": recognized_ms}
@@ -825,9 +858,8 @@ class VoicePipeline:
             last = self.last_decision
             if last is None:
                 ok, outcome = False, "nothing to repeat yet"
-            elif self.needs_confirm(last):  # repeating never skips "confirm"
-                self._ask_confirm(Job(last, t_release, transcript, recognized_ms))
-                self.on_state(IDLE)
+            elif self.needs_confirm(last) and not confirmed:  # "Repeat that, confirm"
+                self._phrase_required(last, transcript, recognized_ms)
                 return d
             else:
                 try:

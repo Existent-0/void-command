@@ -12,6 +12,11 @@
     </div>
     <div class="group">
       <div class="row">
+        <label for="search">Search</label>
+        <input type="search" id="search" placeholder="Type a Sequence’s name" autocomplete="off" spellcheck="false" aria-controls="results" />
+        <div class="results hidden" id="results" role="listbox" aria-label="Search results"></div>
+      </div>
+      <div class="row">
         <label for="item">Sequence</label>
         <select id="item"></select>
         <div class="hint" id="hint"></div>

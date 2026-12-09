@@ -12,6 +12,11 @@
     </div>
     <div class="group">
       <div class="row">
+        <label for="search">Search</label>
+        <input type="search" id="search" placeholder="Type a keybind, e.g. “gear”" autocomplete="off" spellcheck="false" aria-controls="results" />
+        <div class="results hidden" id="results" role="listbox" aria-label="Search results"></div>
+      </div>
+      <div class="row">
         <span class="name" id="view-label">View</span>
         <div class="segments" role="group" aria-labelledby="view-label">
           <button type="button" id="view-categorized" data-view="categorized" title="Keybinds grouped by what they're for, in alphabetical order">Categorized</button>

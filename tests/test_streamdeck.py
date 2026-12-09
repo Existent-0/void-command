@@ -465,7 +465,10 @@ def test_link_hands_out_key_pictures(service, monkeypatch):
         keyart, "_keys", {GEAR: keyart.Key("icon_common_landing_gear", "toggle", "Gear", "ready")}
     )
     seq = add_sequence(service, "Landing Prep")
-    assert link.catalog(service)["keybinds"]["items"][GEAR]["art"] is True
+    item = link.catalog(service)["keybinds"]["items"][GEAR]
+    assert item["art"] is True and "short" not in item  # "Gear" is in its name already
+    keyart._keys[GEAR] = keyart.Key("icon_common_landing_gear", "", "Wheels", "ready")
+    assert link.catalog(service)["keybinds"]["items"][GEAR]["short"] == "Wheels"  # for Search
     service.config["streamdeck"]["enabled"] = True
     service.apply_streamdeck()
     info = json.loads(service.streamdeck.path.read_text(encoding="utf-8"))

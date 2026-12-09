@@ -102,6 +102,49 @@ def _hole_path(c: QPointF, r: float, b: float, breath: float) -> QPainterPath:
     return path
 
 
+# Matter falling in on hover: how many streaks, how long one takes from the edge of the
+# tile to the hole, and how many times it goes round on the way.
+INFALL = 16
+INFALL_S = 4.5
+INFALL_TURNS = 1.4
+SQUASH = 0.42  # they fall in the disk's plane, seen from just above it
+
+
+def _infall(p: QPainter, c: QPointF, s: float, hr: float, t: float, amount: float, back: bool):
+    """Streaks of light spiraling into the hole, faster as they near it. `back` draws
+    the ones behind the hole (above it in the disk's plane), else the ones in front."""
+    p.save()
+    p.translate(c)
+    p.rotate(TILT)
+    far, near = 122.0, hr * 1.02
+    for i in range(INFALL):
+        start = (i * 2.39996) % (2 * math.pi)  # spread round evenly, never in step
+        u0 = (t / INFALL_S + i / INFALL) % 1.0  # how far in, 0 at the edge, 1 gone
+        trail = []
+        for k in range(7):  # the streak: its head and a fading tail behind it
+            u = u0 - k * 0.022
+            if u < 0:
+                break
+            r = near + (far - near) * (1 - u) ** 1.6
+            a = start + 2 * math.pi * INFALL_TURNS * u**1.8
+            trail.append((u, QPointF(r * math.cos(a) * s, r * math.sin(a) * s * SQUASH)))
+        if len(trail) < 2 or (trail[0][1].y() < 0) != back:
+            continue
+        fade = min(1.0, u0 / 0.25) * min(1.0, (1 - u0) / 0.12)  # in from nothing, out at the hole
+        edge = hr * 1.06 * s  # it vanishes at the horizon: never drawn across the hole
+        for k in range(len(trail) - 1):
+            (u, a_pt), (_u, b_pt) = trail[k], trail[k + 1]
+            if math.hypot(a_pt.x(), a_pt.y()) < edge or math.hypot(b_pt.x(), b_pt.y()) < edge:
+                continue
+            tail = 1 - k / (len(trail) - 1)
+            color = LIGHT if u > 0.6 else DISK
+            pen = QPen(_color(color, 0.9 * fade * tail * amount), (1.2 + 2.2 * u * tail) * s)
+            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            p.setPen(pen)
+            p.drawLine(a_pt, b_pt)
+    p.restore()
+
+
 def paint_icon(
     p: QPainter,
     size: float,
@@ -112,6 +155,7 @@ def paint_icon(
     ripple: float | None = None,
     breath: float | None = None,
     hole: float = 1.0,
+    infall: float | None = None,
 ) -> None:
     """Draw on a size x size canvas (256-unit design, scaled). `bars`: the disk color.
 
@@ -120,6 +164,7 @@ def paint_icon(
     the fraction is how far into this one) makes the hole itself breathe instead: it
     swells unevenly, its edge going wavy, then settles back. The glow stays still.
     `hole` draws the hole and its glow larger (1.0 is the app icon) without the disk.
+    `infall` (seconds) draws streaks of light spiraling in, as `lit` fades the waves out.
     """
     b = 0.0 if breath is None else breath_amount(breath) * lit
     hr = HOLE_R * hole
@@ -140,7 +185,8 @@ def paint_icon(
 
     # Sound waves on both sides.
     if not small:
-        waves = [(r, a * (1 - lit if ripple is not None else 1), w) for r, a, w in WAVES]
+        quiet = ripple is not None or infall is not None  # the waves give way
+        waves = [(r, a * (1 - lit if quiet else 1), w) for r, a, w in WAVES]
         if ripple is not None:
             for k in range(3):  # three rings, a third of a cycle apart
                 u = (ripple + k / 3) % 1.0
@@ -172,6 +218,8 @@ def paint_icon(
     p.restore()
 
     _disk(p, c, s, bars, front=False, small=small)
+    if infall is not None and lit > 0:
+        _infall(p, c, s, hr, infall, lit, back=True)
     # Light bent over the top of the hole.
     for width, alpha, grow in ((10, 0.25, 1.22), (4, 0.75, 1.13)):
         r = hr * (grow + SWELL * b) * s
@@ -185,6 +233,8 @@ def paint_icon(
     p.setBrush(QColor("#000000"))
     p.drawPath(_hole_path(c, hr * s, b, breath or 0.0))
     _disk(p, c, s, bars, front=True, small=small)
+    if infall is not None and lit > 0:
+        _infall(p, c, s, hr, infall, lit, back=False)
 
 
 def icon_pixmap(
@@ -196,11 +246,22 @@ def icon_pixmap(
     ripple: float | None = None,
     breath: float | None = None,
     hole: float = 1.0,
+    infall: float | None = None,
 ) -> QPixmap:
     pm = QPixmap(size, size)
     pm.fill(Qt.GlobalColor.transparent)
     p = QPainter(pm)
-    paint_icon(p, size, tile=tile, bars=bars, lit=lit, ripple=ripple, breath=breath, hole=hole)
+    paint_icon(
+        p,
+        size,
+        tile=tile,
+        bars=bars,
+        lit=lit,
+        ripple=ripple,
+        breath=breath,
+        hole=hole,
+        infall=infall,
+    )
     p.end()
     return pm
 

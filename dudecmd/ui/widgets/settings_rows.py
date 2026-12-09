@@ -295,7 +295,7 @@ class SettingsGroup(QWidget):
         shown = self.is_open()
         self.body.setVisible(shown)
         self._after_box.setVisible(shown)
-        self.fold_btn.setArrowType(Qt.ArrowType.UpArrow if shown else Qt.ArrowType.DownArrow)
+        self.fold_btn.setArrowType(Qt.ArrowType.DownArrow if shown else Qt.ArrowType.RightArrow)
         word = "Hide" if shown else "Show"
         self.fold_btn.setToolTip(f"{word} these settings")
         self.fold_btn.setAccessibleName(f"{word} {self.title}")

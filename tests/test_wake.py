@@ -288,3 +288,14 @@ def test_talking_page_modes_and_override_key(service, qapp):  # noqa: F811
     c = d.result_config()["push_to_talk"]
     assert not c["open_mic"] and not c["wake_enabled"]
     d.reject()
+
+
+def test_a_group_the_mode_does_not_use_folds_away(service, qapp):  # noqa: F811
+    from dudecmd.ui.settings import SettingsDialog
+
+    d = SettingsDialog(service, None, "Voice")
+    d.ensure_all()
+    d.open_mic.setChecked(False)
+    d._show_mode()
+    assert d.open_group.box.isHidden() and "Push-to-Talk" in d.open_group.caption.text()
+    assert not d.ptt_group.box.isHidden()

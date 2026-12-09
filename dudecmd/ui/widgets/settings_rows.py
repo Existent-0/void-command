@@ -198,7 +198,16 @@ class SettingsGroup(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(6)
         self.heading = label(title, "groupTitle")
-        lay.addWidget(self.heading)
+        # Beside the heading while the group is folded away: why it's not shown.
+        self.caption = label("", "muted")
+        self.caption.setVisible(False)
+        head = QHBoxLayout()
+        head.setContentsMargins(0, 0, 0, 0)
+        head.setSpacing(10)
+        head.addWidget(self.heading)
+        head.addWidget(self.caption, 0, Qt.AlignmentFlag.AlignBottom)
+        head.addStretch(1)
+        lay.addLayout(head)
         self.heading.setVisible(bool(title))
         self.box = QFrame(self)
         self.box.setObjectName("settingsGroup")
@@ -207,10 +216,11 @@ class SettingsGroup(QWidget):
         self._rows.setSpacing(0)
         lay.addWidget(self.box)
         self.rows: list[SettingRow] = []
-        self._after = QVBoxLayout()
+        self._after_box = QWidget(self)  # notes under the box; folded away with it
+        self._after = QVBoxLayout(self._after_box)
         self._after.setContentsMargins(2, 0, 2, 0)
         self._after.setSpacing(4)
-        lay.addLayout(self._after)
+        lay.addWidget(self._after_box)
 
     def add(self, row: SettingRow) -> SettingRow:
         row.setProperty("divider", bool(self.rows))
@@ -227,9 +237,22 @@ class SettingsGroup(QWidget):
         self._after.addWidget(widget)
         return widget
 
-    def set_dim(self, dim: bool) -> None:
-        """Grayed out and switched off: the current choice doesn't use these."""
+    def set_dim(self, dim: bool, folded: str = "") -> None:
+        """Grayed out and switched off: the current choice doesn't use these. With
+        `folded`, the rows are folded away instead, leaving the heading and that short
+        caption beside it ("Not available with Open Mic")."""
         self.box.setEnabled(not dim)
+        fold = dim and bool(folded)
+        self.box.setVisible(not fold)
+        self._after_box.setVisible(not fold)
+        self.caption.setText(folded if fold else "")
+        self.caption.setVisible(fold)
+        if fold:
+            self.setGraphicsEffect(None)
+            self.heading.setEnabled(False)
+            self.setProperty("dim", dim)
+            return
+        self.heading.setEnabled(True)
         if dim:
             if not isinstance(self.graphicsEffect(), QGraphicsOpacityEffect):
                 fade = QGraphicsOpacityEffect(self)

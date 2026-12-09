@@ -1181,8 +1181,8 @@ class SettingsDialog(QDialog):
         self.mode_hint.setText({PTT: PTT_TEXT, OPEN: OPEN_TEXT, VOICE: VOICE_TEXT}[picked])
         # Push-to-talk keys work in Push-to-Talk and Voice Activated; Open Mic's group in
         # Open Mic and Voice Activated. A group the mode doesn't use is grayed out.
-        self.ptt_group.set_dim(picked == OPEN)
-        self.open_group.set_dim(picked == PTT)
+        self.ptt_group.set_dim(picked == OPEN, "Not available with Open Mic mode")
+        self.open_group.set_dim(picked == PTT, "Not available with Push-to-Talk mode")
         for r in (self.wake_row, self.grace_row, self.om_ptt_row, self.override_row):
             r.setVisible(picked != OPEN)
             r.setEnabled(picked == VOICE)

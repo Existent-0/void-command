@@ -320,6 +320,7 @@ Ways to make Void Command easier to see, hear, speak to, and use. None of it cha
 - **High contrast** uses black, white, and bright colors. **Match Windows** follows your Windows contrast theme.
 - **Reduce motion** keeps the splash still and stops the overlay from pulsing and fading. **Match Windows** follows Windows' animation setting.
 - **Bigger buttons**, a **bold focus outline** for keyboard use, and **status symbols** (✓ ⚠ ✕) so you never have to tell green from red.
+- **Color vision** swaps the colors for ran, missed, and couldn't run: **Red–green** uses blue, amber, and magenta, and **Blue–yellow** uses teal, pink, and red. They change everywhere, the overlays included.
 
 **Hearing**
 

@@ -201,6 +201,7 @@ RESET = {
             "big_targets",
             "focus_outline",
             "status_symbols",
+            "color_vision",
             "reduce_motion",
             "visual_only",
             "captions",

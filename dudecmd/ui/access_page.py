@@ -96,6 +96,14 @@ class AccessPage:
         g.row("Bigger buttons", "And bigger tick boxes.", self.big_targets)
         self.focus_outline = Switch("Bold focus outline", bool(a["focus_outline"]))
         g.row("Bold focus outline", "On whatever has keyboard focus.", self.focus_outline)
+        self.vision = _combo(access.COLOR_VISION, a.get("color_vision", "standard"))
+        self.vision.setAccessibleName("Color vision")
+        g.row(
+            "Color vision",
+            "Colors for ran, missed, and couldn't run.",
+            _w(self.vision, 280),
+            keywords="color blind colour colorblind deuteranopia protanopia tritanopia",
+        )
         self.symbols = Switch("Status symbols", bool(a["status_symbols"]))
         g.row(
             "Status symbols",
@@ -331,6 +339,7 @@ class AccessPage:
                 "big_targets": self.big_targets.isChecked(),
                 "focus_outline": self.focus_outline.isChecked(),
                 "status_symbols": self.symbols.isChecked(),
+                "color_vision": self.vision.currentData(),
                 "reduce_motion": self.reduce_motion.currentData(),
                 "visual_only": self.visual_only.isChecked(),
                 "captions": self.captions.isChecked(),

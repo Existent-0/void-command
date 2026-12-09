@@ -462,3 +462,21 @@ def test_when_to_speak_switches_are_separate_and_old_settings_carry_over(tmp_pat
     player = FeedbackPlayer(s)
     assert player._path_for(CONFIRMED) and player._path_for(REPEAT)
     assert player._path_for(ABORTED) is None and player._path_for(UNAVAILABLE) is None
+
+
+def test_color_vision_swaps_the_status_colors(qapp):
+    from dudecmd.ui import access
+    from dudecmd.ui.theme import load_theme
+
+    th = load_theme("void")
+    plain = access.theme_for(th, {"access": {"high_contrast": "off"}})
+    assert plain is th
+    for mode, colors in access.VISION_COLORS.items():
+        cfg = {"access": {"high_contrast": "off", "color_vision": mode}}
+        t = access.theme_for(th, cfg)
+        assert all(t.palette[k] == v for k, v in colors.items())
+        assert t.palette["accent"] == th.palette["accent"]
+    hc = access.theme_for(th, {"access": {"high_contrast": "on", "color_vision": "red_green"}})
+    assert (
+        hc.palette["success"] == "#648FFF" and hc.palette["background"] != th.palette["background"]
+    )

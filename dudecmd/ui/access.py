@@ -130,11 +130,31 @@ QLabel#muted, QLabel#subtitle, QLabel#statCaption { color: {text}; }
 """
 
 
+# Color vision: other colors for ran, missed, and couldn't run, picked to stay apart for
+# each kind of color blindness (checked with the Machado 2009 simulation) and from the
+# purple of Listening.
+COLOR_VISION = {
+    "standard": "Standard",
+    "red_green": "Red–green (protanopia, deuteranopia)",
+    "blue_yellow": "Blue–yellow (tritanopia)",
+}
+VISION_COLORS = {
+    "red_green": {"success": "#648FFF", "warning": "#FFB000", "error": "#DC267F"},
+    "blue_yellow": {"success": "#36C5A0", "warning": "#FF7FC8", "error": "#E53935"},
+}
+
+
 def theme_for(theme, config: dict):
-    """The theme with the high contrast colors swapped in, if that's on."""
-    if theme is None or not high_contrast(config):
+    """The theme with the high contrast and color vision colors swapped in, if they're on."""
+    if theme is None:
         return theme
-    return dataclasses.replace(theme, palette={**theme.palette, **HIGH_CONTRAST})
+    palette = dict(theme.palette)
+    if high_contrast(config):
+        palette.update(HIGH_CONTRAST)
+    palette.update(VISION_COLORS.get(access(config).get("color_vision", "standard"), {}))
+    if palette == theme.palette:
+        return theme
+    return dataclasses.replace(theme, palette=palette)
 
 
 def stylesheet(theme, config: dict) -> str:

@@ -78,6 +78,7 @@ DEFAULTS: dict = {
         "big_targets": False,
         "focus_outline": False,  # always show which control has keyboard focus
         "status_symbols": False,  # ✓ ⚠ ✕ next to status colors
+        "color_vision": "standard",  # standard | red_green | blue_yellow: the status colors
         "reduce_motion": "auto",  # auto (follow Windows / the desktop) | on | off
         "visual_only": False,  # no spoken replies; the overlay shows everything
         "captions": False,  # the overlay shows what the voice said

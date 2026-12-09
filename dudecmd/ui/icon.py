@@ -73,7 +73,7 @@ def breath_amount(breath: float) -> float:
     return math.sin(math.pi * (breath % 1.0)) ** 2
 
 
-def _hole_path(c: QPointF, r: float, b: float, breath: float) -> QPainterPath:
+def hole_path(c: QPointF, r: float, b: float, breath: float) -> QPainterPath:
     """The event horizon as a closed outline. Mid-breath it swells and its edge goes
     wavy, differently each breath, then settles back to a circle."""
     path = QPainterPath()
@@ -97,6 +97,13 @@ def _hole_path(c: QPointF, r: float, b: float, breath: float) -> QPainterPath:
     path.closeSubpath()
     return path
 
+
+# The app and taskbar icons draw the hole this much larger than the design, so it fills its
+# square like other apps' icons do (the disk runs to the tile's edges). The tray icon has
+# no tile to fill, so its own zoom just lets the disk's tips reach the edge. The menu logo
+# keeps 1.0.
+ICON_ZOOM = 1.7
+TRAY_ZOOM = 1.6
 
 # Matter falling in on hover: how many streaks, how long one takes from the edge of the
 # tile to the hole, and how many times it goes round on the way.
@@ -151,6 +158,7 @@ def paint_icon(
     breath: float | None = None,
     hole: float = 1.0,
     infall: float | None = None,
+    zoom: float = 1.0,
 ) -> None:
     """Draw on a size x size canvas (256-unit design, scaled). `bars`: the disk color.
 
@@ -159,6 +167,7 @@ def paint_icon(
     swells unevenly, its edge going wavy, then settles back. The glow stays still.
     `hole` draws the hole and its glow larger (1.0 is the app icon) without the disk.
     `infall` (seconds) draws streaks of light spiraling in, as strong as `lit`.
+    `zoom` draws everything but the tile larger, kept inside it.
     """
     b = 0.0 if breath is None else breath_amount(breath) * lit
     hr = HOLE_R * hole
@@ -177,12 +186,15 @@ def paint_icon(
         p.setBrush(haze)
         p.drawRoundedRect(QRectF(8 * s, 8 * s, 240 * s, 240 * s), 52 * s, 52 * s)
 
-    # Glow around the hole, kept inside the tile.
+    # Everything else stays inside the tile, at its zoom.
     p.save()
     if tile:
         clip = QPainterPath()
         clip.addRoundedRect(QRectF(8 * s, 8 * s, 240 * s, 240 * s), 52 * s, 52 * s)
         p.setClipPath(clip)
+    s *= zoom
+    # Glow around the hole.
+    p.save()
     p.setPen(Qt.PenStyle.NoPen)
     gr = hr * 2.2 * s
     glow = QRadialGradient(c, gr)
@@ -206,10 +218,11 @@ def paint_icon(
     # Event horizon with its photon ring.
     p.setPen(QPen(_color(LIGHT, 0.95), (4 if small else 2.6) * s))
     p.setBrush(QColor("#000000"))
-    p.drawPath(_hole_path(c, hr * s, b, breath or 0.0))
+    p.drawPath(hole_path(c, hr * s, b, breath or 0.0))
     _disk(p, c, s, bars, front=True, small=small)
     if infall is not None and lit > 0:
         _infall(p, c, s, hr, infall, lit, back=False)
+    p.restore()
 
 
 def icon_pixmap(
@@ -221,6 +234,7 @@ def icon_pixmap(
     breath: float | None = None,
     hole: float = 1.0,
     infall: float | None = None,
+    zoom: float = ICON_ZOOM,
 ) -> QPixmap:
     pm = QPixmap(size, size)
     pm.fill(Qt.GlobalColor.transparent)
@@ -234,6 +248,7 @@ def icon_pixmap(
         breath=breath,
         hole=hole,
         infall=infall,
+        zoom=zoom,
     )
     p.end()
     return pm
@@ -250,5 +265,5 @@ def app_icon() -> QIcon:
 def tray_icon(bars: str) -> QIcon:
     icon = QIcon()
     for size in (16, 20, 24, 32, 64):
-        icon.addPixmap(icon_pixmap(size, tile=False, bars=bars))
+        icon.addPixmap(icon_pixmap(size, tile=False, bars=bars, zoom=TRAY_ZOOM))
     return icon

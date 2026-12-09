@@ -79,6 +79,7 @@ class LogoMenuButton(QToolButton):
             breath=None if self._still_now or lit == 0.0 else self._phase,
             infall=None if self._still_now else self._phase * CYCLE_S,
             hole=HOLE,
+            zoom=1.0,
         )
         pm.setDevicePixelRatio(dpr)
         self.setIcon(QIcon(pm))

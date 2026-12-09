@@ -1,8 +1,9 @@
 """Animated splash shown while the keybinds and the speech model load.
 
-A black hole sits above the title. Stars spiral in and vanish at its edge while rings of
-sound pulse outward from it, so it both swallows and echoes. A glowing photon ring and a
-tilted accretion disk frame the hole, and a progress line follows the load steps.
+A black hole sits above the title. Stars spiral in and vanish at its edge, and the hole
+breathes the way the menu logo does on hover: every 6 seconds it swells unevenly, its edge
+going wavy, then settles back to a circle. A photon ring and a tilted accretion disk frame
+it, and a progress line follows the load steps.
 
 Smoothness: everything that doesn't move is painted once into cached layers, and the
 animation runs on its own clock that advances at most one frame per tick. When the
@@ -37,14 +38,15 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QWidget
 
+from dudecmd.ui.icon import SWELL, breath_amount, hole_path
+
 W, H = 760, 428
 STARS = 170
 FPS_MS = 16
 MAX_STEP_S = 1 / 30  # the animation clock never jumps more than this per tick
 HOLE = QPointF(W * 0.5, H * 0.34)
 HOLE_R = 40.0
-RING_EVERY_S = 1.1
-RING_LIFE_S = 3.2
+BREATH_S = 6.0  # one breath of the hole, as the menu logo's
 
 
 def _c(hex_: str, alpha: int = 255) -> QColor:
@@ -230,7 +232,6 @@ class Splash(QWidget):
         p.setClipPath(clip)
         t = self._t
         p.drawPixmap(0, 0, self._backdrop)
-        self._rings(p, t)
         self._starfield(p)
         self._black_hole(p, t)
         self._title(p, t)
@@ -241,22 +242,6 @@ class Splash(QWidget):
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawRoundedRect(QRectF(0.6, 0.6, W - 1.2, H - 1.2), 14, 14)
         p.end()
-
-    def _rings(self, p: QPainter, t: float) -> None:
-        """Sound pulsing out of the hole: rings that grow and fade."""
-        light = self.theme.color("accent_light")
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        k = int(t / RING_EVERY_S)
-        for i in range(k, max(-1, k - 4), -1):
-            age = t - i * RING_EVERY_S
-            if age < 0 or age > RING_LIFE_S:
-                continue
-            u = age / RING_LIFE_S
-            ease = 1 - (1 - u) ** 2
-            r = HOLE_R * 1.5 + ease * W * 0.55
-            alpha = 150 * (1 - u) ** 1.6
-            p.setPen(QPen(_c(light, alpha), 2.2 - 1.4 * u))
-            p.drawEllipse(HOLE, r, r * 0.92)
 
     def _starfield(self, p: QPainter) -> None:
         light = QColor(self.theme.color("accent_light"))
@@ -298,7 +283,9 @@ class Splash(QWidget):
     def _black_hole(self, p: QPainter, t: float) -> None:
         th = self.theme
         accent = th.color("accent")
-        pulse = 0.88 + 0.12 * math.sin(t * 2.2)
+        pulse = 1.0  # the glow holds still; the hole itself breathes
+        breath = t / BREATH_S
+        b = 0.0 if self.still else breath_amount(breath)
         g = QRadialGradient(HOLE, HOLE_R * 3.4)
         g.setColorAt(0.2, _c(accent, 130 * pulse))
         g.setColorAt(1.0, _c(accent, 0))
@@ -308,7 +295,7 @@ class Splash(QWidget):
         self._disk(p, t, front=False, pulse=pulse)
         # Light bent over the top and under the bottom of the hole (gravitational lensing).
         for width, a, grow in ((14, 35, 1.32), (7, 80, 1.24), (3, 210, 1.17)):
-            r = HOLE_R * grow
+            r = HOLE_R * (grow + SWELL * b)
             p.setPen(QPen(_c("#E9DCFF", a * pulse), width))
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawArc(QRectF(HOLE.x() - r, HOLE.y() - r, 2 * r, 2 * r), 15 * 16, 150 * 16)
@@ -317,7 +304,7 @@ class Splash(QWidget):
         # Event horizon with a thin photon ring.
         p.setPen(QPen(_c("#F4EDFF", 235 * pulse), 1.6))
         p.setBrush(QColor("#000000"))
-        p.drawEllipse(HOLE, HOLE_R, HOLE_R)
+        p.drawPath(hole_path(HOLE, HOLE_R, b, breath))
         self._disk(p, t, front=True, pulse=pulse)
 
     def _title(self, p: QPainter, t: float) -> None:

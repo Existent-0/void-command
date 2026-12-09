@@ -297,8 +297,10 @@ def test_a_group_the_mode_does_not_use_folds_away(service, qapp):  # noqa: F811
     d.ensure_all()
     d.open_mic.setChecked(False)
     d._show_mode()
-    assert d.open_group.box.isHidden() and "Push-to-Talk" in d.open_group.caption.text()
-    assert not d.ptt_group.box.isHidden()
+    g = d.open_group
+    assert g.body.isHidden() and not g.box.isHidden()  # folded to its banner
+    assert "Push-to-Talk" in g.caption.text() and not g.banner.isHidden()
+    assert not d.ptt_group.body.isHidden() and d.ptt_group.banner.isHidden()
 
 
 def test_a_folded_group_opens_to_look(service, qapp):  # noqa: F811
@@ -309,8 +311,9 @@ def test_a_folded_group_opens_to_look(service, qapp):  # noqa: F811
     d.open_mic.setChecked(False)
     d._show_mode()
     g = d.open_group
-    assert g.box.isHidden() and not g.fold_btn.isHidden()
+    assert g.body.isHidden() and not g.fold_btn.isHidden()
     g.fold_btn.click()
-    assert not g.box.isHidden() and not g.box.isEnabled()  # shown, still unavailable
+    assert not g.body.isHidden() and not g.body.isEnabled()  # shown, still unavailable
+    assert not g.banner.isHidden()  # stays on top, to fold it again
     g.fold_btn.click()
-    assert g.box.isHidden()
+    assert g.body.isHidden()

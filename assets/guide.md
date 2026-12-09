@@ -180,7 +180,7 @@ Settings has eight pages. Each setting has its name on the left and its switch o
 
 ### Voice
 
-Here you choose how you talk to Void Command and how closely it listens. Under **How You Talk**, pick one of three ways. You can switch whenever you like, and your commands work the same way in all three. A group the way you picked doesn't use folds away to its heading; click the heading to open it and look.
+Here you choose how you talk to Void Command and how closely it listens. Under **How You Talk**, pick one of three ways. You can switch whenever you like, and your commands work the same way in all three. A group the way you picked doesn't use folds down to a one-line box saying so; click it to open it and look.
 
 - **Push-to-Talk:** hold your push-to-talk key while you say a command, and let go when you're done. Void Command only listens while the key is down, so nothing else you say can set off a command.
 - **Open Mic:** Void Command listens the whole time and runs a command the moment it hears one. There's no key to press and nothing to say first. Because it's always listening, it only acts on very close matches.

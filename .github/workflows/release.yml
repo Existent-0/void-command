@@ -54,8 +54,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: models
-          key: whisper-models-tiny.en-base.en-v1
-      - run: python tools/fetch_models.py tiny.en base.en
+          key: whisper-models-tiny.en-base.en-ocr-v2
+      - run: python tools/fetch_models.py tiny.en base.en ocr
 
       - run: python -m PyInstaller --noconfirm dudecmd.spec
       - run: python -m PyInstaller --noconfirm updater.spec
@@ -138,8 +138,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: models
-          key: whisper-models-tiny.en-base.en-v1
-      - run: python3.12 tools/fetch_models.py tiny.en base.en
+          key: whisper-models-tiny.en-base.en-ocr-v2
+      - run: python3.12 tools/fetch_models.py tiny.en base.en ocr
 
       - run: python3.12 -m PyInstaller --noconfirm dudecmd.spec
       - run: python3.12 tools/release.py stage

@@ -34,7 +34,8 @@ def setup_logging() -> None:
 
 def self_test(out: str | None) -> int:
     """Check the parts a broken build would lose: the speech model and its libraries
-    (CTranslate2, onnxruntime for the voice detector), voice packs and the theme."""
+    (CTranslate2, onnxruntime for the voice detector), the OCR models, voice packs and
+    the theme."""
     lines, ok = [], True
     try:
         import time
@@ -54,6 +55,14 @@ def self_test(out: str | None) -> int:
         from dudecmd.feedback.custom import decode  # Custom Voices' decoder (miniaudio)
 
         lines.append(f"custom voice decode: {decode(sample_path()).shape}")
+        import numpy as np
+
+        from dudecmd.ocr.engine import Ocr, installed
+
+        ok &= installed()
+        ocr = Ocr()
+        page = np.full((64, 256, 3), 255, np.uint8)
+        lines.append(f"ocr: found {len(ocr.find(page))}, read {ocr.read_line(page).text!r}")
         found = discover_packs()
         packs = [p.name for p in found]
         lines.append(f"voice packs: {packs}")

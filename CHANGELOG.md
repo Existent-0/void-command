@@ -2,6 +2,40 @@
 
 What's new in each version of Void Command, newest first.
 
+## 0.14.0 · December 9, 2026
+
+Void Command can read the game's screen, your Sequences go in folders, and your keybinds go on a macro pad.
+
+### Highlights
+
+- **Optical Character Recognition.** Turn it on in Settings and Void Command can read the game window. Mining Signatures names a mining scan on screen in a small strip. Sequences get Click Text and Wait for Text steps, which find a button by its text, wherever it is, and a Type Text step.
+- **Sequence folders.** Sort your Sequences into folders that fold away. Drag a Sequence onto a folded folder and hold it there to open it.
+- **Macro Pad.** Put your keybinds and Sequences on the buttons of an Elgato Stream Deck or a VSD Stream Dock. Install the plug-in from Settings › Macro Pad.
+- **Say a Command.** Add a command to an action by saying it a few times, so it matches the way you really say it.
+- **A clearer overlay.** Your words show as you talk. Results show as a badge and a headline, with smaller lines under it, and a miss says what was heard and the closest command. Headline and body sizes are set separately.
+
+### Improvements
+
+- Color vision in Settings › Accessibility swaps the green, amber, and red status colors for ones that are easier to tell apart with red–green or blue–yellow color blindness.
+- Record names your clicks from the text under them, and can record typing after a click as one Type Text step.
+- Mouse steps have captions, so you can tell your clicks apart.
+- Say a risky command and its confirmation phrase in one breath: "eject, confirm".
+- Switches glide on and off.
+- The Command and Sequence editors sit in cards, with one toolbar for steps.
+- The logo's black hole breathes slowly, and light spirals into it when you point at it.
+- The app and taskbar icons are bigger and simpler.
+- Icons grow with the text size.
+- The tour has stops for Optical Character Recognition and Macro Pad.
+- Tooltips wait three quarters of a second before showing.
+- A folded group in Settings › Voice stays as a one-line banner you can open.
+
+### Fixes
+
+- A risky command followed by the confirmation phrase no longer misses.
+- Typing a number in a Sequence step no longer jumps to the next box partway through.
+- Dragging Sequence steps no longer stutters.
+- Settings no longer put back old values after the Steps box was resized.
+
 ## 0.13.0 · December 6, 2026
 
 Sequences that do more, a calmer and faster window, and your own voices made easy.

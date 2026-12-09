@@ -1688,7 +1688,35 @@ class SettingsDialog(QDialog):
         self.ov_show.setCurrentIndex(max(0, self.ov_show.findData(o.get("show", "both"))))
         g.row("Results shown", "", self.ov_show)
 
-        g = self._group(lay, "")  # still the Command Overlay: how it looks
+        # Where each overlay sits first, then how the Command Overlay looks.
+        g = self._group(lay, "Overlay Preferences")
+        arrange = QPushButton("Arrange")
+        arrange.setAccessibleName("Arrange Command Overlay")
+        arrange.setToolTip(
+            "Shows the Command Overlay so you can move and resize it. Settings comes back "
+            "when you're done."
+        )
+        arrange.clicked.connect(self._arrange_overlay)
+        g.row(
+            "Command Overlay",
+            "",
+            arrange,
+            keywords="move resize",
+        )
+        arrange_msg = QPushButton("Arrange")
+        arrange_msg.setAccessibleName("Arrange Custom Messages")
+        arrange_msg.setToolTip(
+            "Shows the Custom Messages box so you can move it, resize it, and set its text "
+            "size, background, and how long it stays. Settings comes back when you're done."
+        )
+        arrange_msg.clicked.connect(self._arrange_message_overlay)
+        g.row(
+            "Custom Messages",
+            "",
+            arrange_msg,
+            keywords="message overlay sequence move resize",
+        )
+        self._mining_row(g)
         self.ov_size = QSpinBox()
         self.ov_size.setRange(*FONT_RANGE)
         self.ov_size.setSuffix(" pt")
@@ -1728,35 +1756,6 @@ class SettingsDialog(QDialog):
         clear.clicked.connect(self._large_and_clear)
         g.row("Easier to read", "", clear, keywords="large clear")
 
-        # Both overlays' places on screen, side by side.
-        g = self._group(lay, "Position on Screen")
-        arrange = QPushButton("Arrange")
-        arrange.setAccessibleName("Arrange Command Overlay")
-        arrange.setToolTip(
-            "Shows the Command Overlay so you can move and resize it. Settings comes back "
-            "when you're done."
-        )
-        arrange.clicked.connect(self._arrange_overlay)
-        g.row(
-            "Command Overlay",
-            "",
-            arrange,
-            keywords="move resize",
-        )
-        arrange_msg = QPushButton("Arrange")
-        arrange_msg.setAccessibleName("Arrange Custom Messages")
-        arrange_msg.setToolTip(
-            "Shows the Custom Messages box so you can move it, resize it, and set its text "
-            "size, background, and how long it stays. Settings comes back when you're done."
-        )
-        arrange_msg.clicked.connect(self._arrange_message_overlay)
-        g.row(
-            "Custom Messages",
-            "",
-            arrange_msg,
-            keywords="message overlay sequence move resize",
-        )
-        self._mining_row(g)
         self.overlay_warn = g.note(label("", "errorText", wrap=True))
         self.overlay_warn.setVisible(False)
         lay.addStretch(1)

@@ -265,7 +265,7 @@ The **Command Overlay** is a small box over the game showing what you said and w
 - It stays up for as long as you choose (four seconds to start with), then fades out in under a second.
 - Clicks go straight through it to the game, and it never takes focus, so your keys keep reaching Star Citizen.
 
-To move it, click **Arrange** next to **Command Overlay** in **Settings › Overlays** (under **Position on Screen**). Drag the box to move it, and drag any edge or corner to resize it. The toolbar underneath sets the text size, text color, background strength, and how long it stays up. Press **Done** or Esc to save.
+To move it, click **Arrange** next to **Command Overlay** in **Settings › Overlays** (at the top of **Overlay Preferences**). Drag the box to move it, and drag any edge or corner to resize it. The toolbar underneath sets the text size, text color, background strength, and how long it stays up. Press **Done** or Esc to save.
 
 **Large and Clear** sets big text, a solid background, and a longer stay in one click.
 

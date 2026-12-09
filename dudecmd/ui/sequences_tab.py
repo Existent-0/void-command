@@ -1704,7 +1704,7 @@ class SequenceRow(QStyledItemDelegate):
 
     def paint(self, p: QPainter, option, index) -> None:
         from dudecmd.ui.widgets.groups import title_font
-        from dudecmd.ui.widgets.rows import _edge, _plain_background
+        from dudecmd.ui.widgets.rows import _plain_background
 
         view = option.widget
         inside = bool(index.data(IN_ROLE))
@@ -1824,15 +1824,7 @@ class SequenceRow(QStyledItemDelegate):
             hover = bool(option.state & QStyle.StateFlag.State_MouseOver)
             level = 2 if hover and view.grip_hover else 1 if hover or selected else 0
             self.paint_grip(p, self.grip_rect(r), level)
-        if inside and option.state & QStyle.StateFlag.State_Selected:
-            p.save()
-            p.setRenderHint(QPainter.RenderHint.Antialiasing)
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor(PALETTE["accent_light"]))
-            p.drawRoundedRect(QRectF(INSET + 2, r.top() + 3, 3, r.height() - 6), 1.5, 1.5)
-            p.restore()
-        elif not inside:
-            _edge(p, option)
+        # No bar on the left edge when picked: the tint says it, and the bar sat on the grip.
 
 
 class _Ghost(QWidget):

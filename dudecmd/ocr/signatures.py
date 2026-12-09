@@ -81,11 +81,18 @@ def _table() -> dict[int, list[Match]]:
 
 TABLE = _table()
 
+# A round value up to this that Debris could be is taken as Debris: small salvage fields
+# are far more common than that many gem deposits together. Past it, every option shows.
+DEBRIS_UP_TO = 20000
+
 
 def identify(value: int) -> list[Match]:
-    """Everything a scan value can be, ship ores first. Empty when it can't be a scan:
-    a misread number almost never lands on a real value."""
-    return list(TABLE.get(value, ()))
+    """What a scan value can be, ship ores first. Empty when it can't be a scan: a
+    misread number almost never lands on a real value."""
+    matches = list(TABLE.get(value, ()))
+    if value <= DEBRIS_UP_TO and any(m.name == "Debris" for m in matches):
+        return [m for m in matches if m.name == "Debris"]
+    return matches
 
 
 _NUMBER = re.compile(r"(?<![\d.,])(\d{1,2}[,.\s]?\d{3})(?![\d]|[.,]\d)")

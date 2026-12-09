@@ -65,16 +65,11 @@ FPS (hand) mineable deposit 3,000, whatever gem is in it. Mining Signatures call
 Mineable and FPS Mineable.
 
 - Ship ores never share a value, so a good read has one answer.
-- Round values can: 12,000 is ROC Mineable × 3, FPS Mineable × 4, or Debris × 6 (Debris is listed first).
-  Mining Signatures puts them on one line with a dot between them, and wraps to more
-  lines if they don't fit. Only 10 values do this, all Debris, ROC Mineable, and FPS
-  Mineable multiples.
-
-Mining Signatures is a single strip: what the value means on top (ore, count, and a
-rarity tag), and the signature itself small underneath, so a misread is easy to spot.
-The colored edge takes the rarity's color, or gray for gems and salvage. It fits itself
-to what it shows: the width set in Arrange is the most it takes, and a short result
-keeps to the side of the screen the box is on.
+- Round values can share one: 12,000 could be Debris × 6, ROC Mineable × 3, or FPS
+  Mineable × 4. Up to 20,000, a value Debris could be is taken as Debris (`DEBRIS_UP_TO`
+  in `signatures.py`): small salvage fields are far more common than that many gem
+  deposits at once. Past it, every option shows, Debris first. Only 24,000, 28,000,
+  and 30,000 do that.
 - The game shows one scan at a time, so the reader passes one value a pass. If more than
   one number is a real scan value, yellow text wins (the game's scan readout is yellow),
   then the tallest.
@@ -91,6 +86,12 @@ keeps to the side of the screen the box is on.
   different value replaces it straight away.
 - Only 139 values below 30,000 are real scans, so a misread digit almost never lands on
   one. The reader ignores anything that isn't in the table.
+
+Mining Signatures is a single strip: what the value means on top (ore, count, and a
+rarity tag), and the signature itself small underneath, so a misread is easy to spot.
+The colored edge takes the rarity's color, or gray for gems and salvage. It fits itself
+to what it shows: the width set in Arrange is the most it takes, and a short result
+keeps to the side of the screen the box is on.
 
 The table is typed in (`signatures.py`, from game version 4.10.3). The values rarely
 change, and reading them out of the game's data properly means a reader for its whole

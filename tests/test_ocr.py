@@ -158,13 +158,16 @@ def test_a_scan_value_names_the_ore_and_how_many_rocks():
     assert identify(3171) == []  # a misread digit lands nowhere
 
 
-def test_round_values_list_everything_they_could_be():
+def test_round_values_are_debris_up_to_20000_and_everything_past_it():
     from dudecmd.ocr.signatures import identify
 
-    assert [m.text for m in identify(12000)] == [
-        "Debris × 6",
-        "ROC Mineable × 3",
-        "FPS Mineable × 4",
+    assert [m.text for m in identify(12000)] == ["Debris × 6"]
+    assert [m.text for m in identify(20000)] == ["Debris × 10"]
+    assert [m.text for m in identify(9000)] == ["FPS Mineable × 3"]  # not Debris: as is
+    assert [m.text for m in identify(24000)] == [
+        "Debris × 12",
+        "ROC Mineable × 6",
+        "FPS Mineable × 8",
     ]
 
 
@@ -370,14 +373,14 @@ def test_mining_signatures_is_one_strip_with_the_value_underneath(qapp):
     assert one.value == "6,340"
     assert one.edge.name().upper() == PALETTE["warning"].upper()  # Legendary's color
     # A value that could be several things puts them on one line, gray at the edge.
-    many = strip(12000)
+    many = strip(24000)
     assert [[m.name for m, _w in line] for line in many.lines] == [
         ["Debris", "ROC Mineable", "FPS Mineable"]
     ]
     assert many.edge.name().upper() == PALETTE["muted"].upper()
     assert many.height == one.height  # still one line tall
     # Too narrow for them all: they wrap whole, and it grows a line.
-    narrow = strip(12000, many.width - 10)
+    narrow = strip(24000, many.width - 10)
     assert len(narrow.lines) == 2 and narrow.height > many.height
 
 
@@ -398,7 +401,7 @@ def test_mining_signatures_fits_what_it_shows(qapp, tmp_path, monkeypatch):
     short = box.geometry()
     assert short.width() < saved.width() and short.height() < 64  # hugs one short line
     assert short.right() == saved.right()  # on the right of the screen: keeps that edge
-    box.show_scan(Scan(12000, tuple(identify(12000))))
+    box.show_scan(Scan(24000, tuple(identify(24000))))
     qapp.processEvents()
     assert short.width() < box.width() <= saved.width()
     box.resize(300, 200)  # pulled out of shape: it fits itself again
@@ -422,7 +425,7 @@ def test_the_scan_overlay_shows_results_and_its_own_place(qapp, tmp_path, monkey
     assert box.saved_geometry().height() == SCAN_H
     # On the right, clear of the middle of the screen where the game shows scans.
     assert box.saved_geometry().left() > main.saved_geometry().left()
-    box.show_scan(Scan(12000, tuple(identify(12000))))
+    box.show_scan(Scan(24000, tuple(identify(24000))))
     assert box.isVisible() and box.status == SCAN
     box.grab()  # draws without trouble
     box.show_entry(object())  # a voice result never lands here
@@ -431,11 +434,11 @@ def test_the_scan_overlay_shows_results_and_its_own_place(qapp, tmp_path, monkey
     # is (a missed read or a slow pass doesn't take it down), and fades SCAN_LINGER_S
     # after the reader says it's gone.
     box.linger.stop()
-    box.show_scan(Scan(12000, tuple(identify(12000))))
+    box.show_scan(Scan(24000, tuple(identify(24000))))
     assert box.linger.isActive() and box.linger.interval() == SCAN_HOLD_S * 1000
     box.show_scan(None)
     assert box.linger.isActive() and box.linger.interval() == SCAN_LINGER_S * 1000
-    box.show_scan(Scan(12000, tuple(identify(12000))))  # back after a flicker: stays
+    box.show_scan(Scan(24000, tuple(identify(24000))))  # back after a flicker: stays
     assert box.linger.interval() == SCAN_HOLD_S * 1000 and box.isVisible()
     box.clear()
     assert not box.isVisible()

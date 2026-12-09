@@ -13,7 +13,16 @@ import math
 from functools import lru_cache
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPen, QPixmap, QRadialGradient
+from PySide6.QtGui import (
+    QColor,
+    QIcon,
+    QLinearGradient,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QPixmap,
+    QRadialGradient,
+)
 
 DISK = "#C9A8FF"  # the accretion disk's color in the app icon
 BARS = DISK  # kept for callers that pass a state color
@@ -65,12 +74,18 @@ def paint_icon(
     bars: str = DISK,
     lit: float = 0.0,
     ripple: float | None = None,
+    breath: float | None = None,
+    hole: float = 1.0,
 ) -> None:
     """Draw on a size x size canvas (256-unit design, scaled). `bars`: the disk color.
 
-    For the menu button's hover: `lit` (0..1) brightens the glow and, when `ripple` (a phase,
-    0..1) is given, fades the still sound waves into ones that ripple outward.
+    For the menu button's hover: `lit` (0..1) brightens the glow; `ripple` (a phase, 0..1)
+    fades the still sound waves into ones that ripple outward; `breath` (a phase, 0..1)
+    makes the hole breathe instead: it swells a little and its glow and ring brighten.
+    `hole` draws the hole and its glow larger (1.0 is the app icon) without the disk.
     """
+    b = 0.0 if breath is None else (0.5 - 0.5 * math.cos(2 * math.pi * breath)) * lit
+    hr = HOLE_R * hole * (1 + 0.08 * b)
     s = size / 256.0
     small = size <= 24  # fewer, bolder strokes so it still reads at taskbar size
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -104,27 +119,36 @@ def paint_icon(
             for mid in (0, 180):  # right, left
                 p.drawArc(box, int((mid - WAVE_SPAN / 2) * 16), int(WAVE_SPAN * 16))
 
-    # Glow around the hole.
+    # Glow around the hole, kept inside the tile.
+    p.save()
+    if tile:
+        clip = QPainterPath()
+        clip.addRoundedRect(QRectF(8 * s, 8 * s, 240 * s, 240 * s), 52 * s, 52 * s)
+        p.setClipPath(clip)
     p.setPen(Qt.PenStyle.NoPen)
-    glow = QRadialGradient(c, HOLE_R * 2.2 * s)
-    glow.setColorAt(0.35, _color(GLOW, 0.7 + 0.3 * lit))
+    gr = hr * (2.2 + 0.25 * b) * s
+    glow = QRadialGradient(c, gr)
+    glow.setColorAt(
+        0.35, _color(GLOW, 0.7 + 0.3 * lit - 0.15 * lit * (1 - b) * (breath is not None))
+    )
     glow.setColorAt(1.0, _color(GLOW, 0.0))
     p.setBrush(glow)
-    p.drawEllipse(c, HOLE_R * 2.2 * s, HOLE_R * 2.2 * s)
+    p.drawEllipse(c, gr, gr)
+    p.restore()
 
     _disk(p, c, s, bars, front=False, small=small)
     # Light bent over the top of the hole.
     for width, alpha, grow in ((10, 0.25, 1.22), (4, 0.75, 1.13)):
-        r = HOLE_R * grow * s
-        pen = QPen(_color(LIGHT, alpha), (width + (3 if small else 0)) * s)
+        r = hr * grow * s
+        pen = QPen(_color(LIGHT, alpha + 0.2 * b), (width + (3 if small else 0)) * s)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         p.setPen(pen)
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawArc(QRectF(c.x() - r, c.y() - r, 2 * r, 2 * r), 20 * 16, 140 * 16)
     # Event horizon with its photon ring.
-    p.setPen(QPen(_color(LIGHT, 0.95), (4 if small else 2.6) * s))
+    p.setPen(QPen(_color(LIGHT, 0.95), (4 if small else 2.6 + 1.2 * b) * s))
     p.setBrush(QColor("#000000"))
-    p.drawEllipse(c, HOLE_R * s, HOLE_R * s)
+    p.drawEllipse(c, hr * s, hr * s)
     _disk(p, c, s, bars, front=True, small=small)
 
 
@@ -135,11 +159,13 @@ def icon_pixmap(
     bars: str = DISK,
     lit: float = 0.0,
     ripple: float | None = None,
+    breath: float | None = None,
+    hole: float = 1.0,
 ) -> QPixmap:
     pm = QPixmap(size, size)
     pm.fill(Qt.GlobalColor.transparent)
     p = QPainter(pm)
-    paint_icon(p, size, tile=tile, bars=bars, lit=lit, ripple=ripple)
+    paint_icon(p, size, tile=tile, bars=bars, lit=lit, ripple=ripple, breath=breath, hole=hole)
     p.end()
     return pm
 

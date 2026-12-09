@@ -1,7 +1,8 @@
 """The logo in the top bar, which is also the menu button.
 
-On hover the logo lights up: its glow brightens and the sound waves ripple outward, then
-settle back when the pointer leaves. With Reduce Motion on, only the glow changes.
+On hover the logo lights up and the black hole breathes: it swells a little as its glow
+and ring brighten, then eases back, until the pointer leaves. With Reduce Motion on, only
+the glow changes. The hole is drawn a bit larger here than in the app icon.
 """
 
 from __future__ import annotations
@@ -17,7 +18,8 @@ from dudecmd.ui.icon import icon_pixmap
 
 FRAME_MS = 33  # about 30 frames a second
 EASE_S = 0.25  # how long the light takes to come up or go down
-CYCLE_S = 1.6  # one ripple, from the hole to the edge of the tile
+CYCLE_S = 2.2  # one breath, in and out
+HOLE = 1.12  # the hole's size against the app icon's
 
 
 class LogoMenuButton(QToolButton):
@@ -72,7 +74,8 @@ class LogoMenuButton(QToolButton):
         pm = icon_pixmap(
             int(self._size * dpr),
             lit=lit,
-            ripple=None if self._still_now or lit == 0.0 else self._phase,
+            breath=None if self._still_now or lit == 0.0 else self._phase,
+            hole=HOLE,
         )
         pm.setDevicePixelRatio(dpr)
         self.setIcon(QIcon(pm))

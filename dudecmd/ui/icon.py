@@ -73,7 +73,7 @@ def breath_amount(breath: float) -> float:
     return math.sin(math.pi * (breath % 1.0)) ** 2
 
 
-def hole_path(c: QPointF, r: float, b: float, breath: float) -> QPainterPath:
+def hole_path(c: QPointF, r: float, b: float, breath: float, swell: float = SWELL) -> QPainterPath:
     """The event horizon as a closed outline. Mid-breath it swells and its edge goes
     wavy, differently each breath, then settles back to a circle."""
     path = QPainterPath()
@@ -85,7 +85,7 @@ def hole_path(c: QPointF, r: float, b: float, breath: float) -> QPainterPath:
     steps = 120
     for i in range(steps + 1):
         a = 2 * math.pi * i / steps
-        k = 1 + SWELL * b
+        k = 1 + swell * b
         for n, (times, depth, speed) in enumerate(RIPPLES):
             offset = (turn * 2.39996 * (n + 1) + n * 1.7) % (2 * math.pi)
             k += b * depth * math.sin(times * a + offset + 2 * math.pi * speed * phase)
@@ -167,6 +167,7 @@ def paint_icon(
     hole: float = 1.0,
     infall: float | None = None,
     zoom: float = 1.0,
+    swell: float = SWELL,
 ) -> None:
     """Draw on a size x size canvas (256-unit design, scaled). `bars`: the disk color.
 
@@ -179,6 +180,7 @@ def paint_icon(
     """
     b = 0.0 if breath is None else breath_amount(breath) * lit
     hr = HOLE_R * hole
+    grown = hr * (1 + swell * b)  # the hole as big as it is right now
     s = size / 256.0
     small = size <= 24  # fewer, bolder strokes so it still reads at taskbar size
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -204,7 +206,7 @@ def paint_icon(
     # Glow around the hole.
     p.save()
     p.setPen(Qt.PenStyle.NoPen)
-    gr = hr * 2.2 * s
+    gr = (hr + grown) / 2 * 2.2 * s  # the glow grows half as much, so it never fills the tile
     glow = QRadialGradient(c, gr)
     glow.setColorAt(0.35, _color(GLOW, 0.7 + 0.3 * lit))
     glow.setColorAt(1.0, _color(GLOW, 0.0))
@@ -212,16 +214,17 @@ def paint_icon(
     p.drawEllipse(c, gr, gr)
     p.restore()
 
-    _disk(p, c, s, bars, front=False, small=small)
+    ds = s * grown / hr  # the disk grows with the hole, so the hole never swallows it
+    _disk(p, c, ds, bars, front=False, small=small)
     if infall is not None and lit > 0:
-        _infall(p, c, s, hr, infall, lit, back=True)
+        _infall(p, c, s, grown, infall, lit, back=True)
     # Event horizon with its photon ring.
     p.setPen(QPen(_color(LIGHT, 0.95), (4 if small else 2.6) * s))
     p.setBrush(QColor("#000000"))
-    p.drawPath(hole_path(c, hr * s, b, breath or 0.0))
-    _disk(p, c, s, bars, front=True, small=small)
+    p.drawPath(hole_path(c, hr * s, b, breath or 0.0, swell))
+    _disk(p, c, ds, bars, front=True, small=small)
     if infall is not None and lit > 0:
-        _infall(p, c, s, hr, infall, lit, back=False)
+        _infall(p, c, s, grown, infall, lit, back=False)
     p.restore()
 
 
@@ -235,6 +238,7 @@ def icon_pixmap(
     hole: float = 1.0,
     infall: float | None = None,
     zoom: float | None = None,
+    swell: float = SWELL,
 ) -> QPixmap:
     if zoom is None:
         zoom = SMALL_ZOOM if size <= 48 else ICON_ZOOM
@@ -251,6 +255,7 @@ def icon_pixmap(
         hole=hole,
         infall=infall,
         zoom=zoom,
+        swell=swell,
     )
     p.end()
     return pm

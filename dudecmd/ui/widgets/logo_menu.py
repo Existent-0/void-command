@@ -22,6 +22,7 @@ FRAME_MS = 33  # about 30 frames a second
 EASE_S = 0.25  # how long the light takes to come up or go down
 CYCLE_S = 6.0  # one breath, from still to its fullest and back
 HOLE = 1.12  # the hole's size against the app icon's
+SWELL = 0.5  # at its fullest breath the hole is half as big again
 
 
 class LogoMenuButton(QToolButton):
@@ -80,6 +81,7 @@ class LogoMenuButton(QToolButton):
             infall=None if self._still_now else self._phase * CYCLE_S,
             hole=HOLE,
             zoom=1.0,
+            swell=SWELL,
         )
         pm.setDevicePixelRatio(dpr)
         self.setIcon(QIcon(pm))

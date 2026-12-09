@@ -291,9 +291,13 @@ Put your keybinds and Sequences on macro pad buttons. Void Command has plug-ins 
 1. Open **Settings › Macro Pad** (or **Macro Pad…** in the menu) and click **Install Plug-in** under your macro pad. Its app installs it; Stream Deck asks first, so click **Install**. This also turns on **Allow Macro Pad buttons**.
 2. In the macro pad's app (Stream Deck, or VSD Craft for Stream Dock), find **Void Command** in the actions list. Drag **Keybinds** or **Sequences** onto a key.
 3. Pick what the key does in the panel under it:
-   - **Keybinds**: choose **Categorized** or **In-Game** (the same two views as the Commands page), then a category and a keybind. The line under it shows the key it presses.
-   - **Sequences**: choose a Sequence. They're listed under the same folders as the Sequences page.
-   - **Name on key** puts the name on the button. Turn it off to use your own title.
+   - **Search**: type part of a name, like "gear" or "shields", and pick it from the list with the mouse, or with the arrow keys and Enter.
+   - **Keybinds**: or choose **Categorized** or **In-Game** (the same two views as the Commands page), then a category and a keybind. The line under it shows the key it presses.
+   - **Sequences**: or choose a Sequence. They're listed under the same folders as the Sequences page.
+   - **Name on key** puts the name on the button. Turn it off for a bigger symbol with no name, or to use your own title.
+   - **Text size** makes the names bigger or smaller on every key, from 75% to 200%. The symbol shrinks to make room. Turn on **Only this key** to give one key its own size.
+
+Keybind buttons show a symbol for what they do (most are the game's own) with a short name under it, like *Gear* or *Boost*, and a small badge for how: toggle, hold, up or down, next or previous. On and off keybinds have a light in the corner: lit for on, empty for off. Sequence buttons show the Sequence's name.
 
 A button presses a keybind the same way its voice command does, with the same key and hold time, and a Sequence runs just as if you'd said it, without the spoken reply. **Only execute commands while game is in focus** still applies, and Abort stops a Sequence started from a button. The Diagnostics page lists button presses as *(Macro Pad)*.
 

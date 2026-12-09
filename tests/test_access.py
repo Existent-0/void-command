@@ -111,6 +111,37 @@ def test_risky_commands_need_the_phrase_in_the_same_breath(index, tmp_path):  # 
     assert sender.sequence() == ["down lalt", "down g", "up g", "up lalt"]
 
 
+def test_saying_the_confirm_word_never_costs_the_match(index, tmp_path):  # noqa: F811
+    cs = CommandSet(
+        [
+            Command("c1", DESTRUCT, ["self destruct"]),
+            Command("c2", GEAR, ["landing gear"]),
+        ]
+    )
+    p, sender, fb = make_pipeline(index, "", cs, tmp_path)
+    p.reload_phrases()
+    # Risky commands switched off: "landing gear, confirm" still runs landing gear.
+    say(p, "Landing gear, confirm.")
+    assert not p._exec_q.empty()
+    run_queued(p)
+    # Switched on: the way speech-to-text tends to write it still counts.
+    p.confirm_ids = {DESTRUCT}
+    for said in (
+        "Self destruct. Confirmed.",
+        "self destruct and confirm",
+        "Self destruct, conform.",
+    ):
+        sender.events.clear()
+        say(p, said)
+        assert not p._exec_q.empty(), said
+        run_queued(p)
+    # A command that ends in the word itself matches as said.
+    cs.commands.append(Command("c3", GEAR, ["gear confirm"]))
+    p.reload_phrases()
+    d = say(p, "gear confirm")
+    assert d.kind == EXECUTE and d.command.id == "c3"
+
+
 def test_risky_commands_use_your_own_phrase(index, tmp_path):  # noqa: F811
     cs = CommandSet([Command("c1", DESTRUCT, ["self destruct"])])
     p, sender, fb = make_pipeline(index, "", cs, tmp_path)
@@ -383,6 +414,29 @@ def test_overlay_captions_prompt_and_symbols(service, qapp):  # noqa: F811
     assert ov.caption.startswith("✓") and ov.reply == "Copy that."
     ov.show_prompt("Say “confirm” to run Self Destruct")
     assert ov.status == "prompt" and "Self Destruct" in ov.command
+    ov._hide_now()
+
+
+def test_a_miss_on_the_overlay_says_what_was_heard_and_why(service, qapp):  # noqa: F811
+    from test_extras import _entry
+
+    from dudecmd.ui.overlay import Overlay, entry_note
+
+    service.config["overlay"].update(enabled=True, font_size=26, geometry=[50, 50, 348, 92])
+    ov = Overlay(service)
+    e = _entry("Inject.", "c4", 73.0)
+    e.command = "Eject"
+    assert entry_note(e) == "Closest: Eject (73% match)"
+    ov.show_entry(e)
+    assert ov.heard == "Inject." and ov.note.startswith("Closest")
+    assert ov.height() > 92  # grew so nothing is dropped
+    e = _entry("Eject.", "c4", 100.0)
+    e.kind, e.accepted = "confirm", True
+    assert entry_note(e) == "End with “confirm”"
+    hit = _entry("landing gear", "c2", 95.0)
+    hit.ok, hit.command = True, "Landing gear"
+    ov.show_entry(hit)
+    assert ov.note == "" and ov.command == "Landing gear"
     ov._hide_now()
 
 

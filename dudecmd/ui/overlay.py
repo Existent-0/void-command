@@ -101,6 +101,22 @@ def describe(e) -> tuple[str, str] | None:
     }.get(kind, "Couldn't run that")
 
 
+def entry_note(e, confirm_phrase: str = "confirm") -> str:
+    """The small line under what was heard when a command didn't run: why, or what it
+    was closest to, so a miss says more than "Didn't catch that"."""
+    kind = getattr(e, "kind", "")
+    name = e.command if e.command and e.command != "no match" else ""
+    if kind == "confirm":
+        return f"End with “{confirm_phrase}”"
+    if kind in ("unavailable", "dropped", "aborted") or getattr(e, "accepted", False):
+        return name
+    if not (e.transcript or "").strip():
+        return ""
+    if name and e.score > 0:
+        return f"Closest: {name} ({e.score:.0f}% match)"
+    return "No close match"
+
+
 def status_color(status: str) -> str:
     return {
         OK: PALETTE["success"],
@@ -279,6 +295,7 @@ class Overlay(QWidget):
         self.caption = ""
         self.heard = ""
         self.command = ""
+        self.note = ""  # under what was heard, when a command didn't run: why
         self.reply = ""  # caption: what the voice said back
         self._reply_t = 0.0
         self._pulse_t0 = time.monotonic()
@@ -452,10 +469,13 @@ class Overlay(QWidget):
 
         caption = with_symbol(status, caption, self.service.config)
         heard = (e.transcript or "").strip()
-        command = e.command if status != MISS else ""
+        command = e.command if status == OK else ""
+        phrase = (self.service.config.get("access") or {}).get("confirm_phrase") or "confirm"
+        note = "" if status == OK else entry_note(e, phrase)
         if time.monotonic() - self._reply_t > CAPTION_FRESH_S:
             self.reply = ""
-        self._show(status, caption, heard, command, keep_reply=True)
+        self._show(status, caption, heard, command, keep_reply=True, note=note)
+        self.fit_text()
         self.linger.start(int(float(self.cfg.get("linger_s", 4)) * 1000))
 
     def show_caption(self, text: str) -> None:
@@ -467,6 +487,7 @@ class Overlay(QWidget):
         self.reply, self._reply_t = text, time.monotonic()
         if self.isVisible() and self.status not in ("idle", "listening", "working"):
             self.linger.start(int(float(self.cfg.get("linger_s", 4)) * 1000))
+            self.fit_text()
             self.update()
 
     def show_prompt(self, text: str) -> None:
@@ -477,9 +498,16 @@ class Overlay(QWidget):
         self.linger.start(CONFIRM_LINGER_S * 1000)
 
     def _show(
-        self, status: str, caption: str, heard: str, command: str, keep_reply: bool = False
+        self,
+        status: str,
+        caption: str,
+        heard: str,
+        command: str,
+        keep_reply: bool = False,
+        note: str = "",
     ) -> None:
         self.status, self.caption, self.heard, self.command = status, caption, heard, command
+        self.note = note
         if not keep_reply:
             self.reply = ""
         self.linger.stop()
@@ -671,6 +699,55 @@ class Overlay(QWidget):
             x = area.left() + i * (bar_w + gap)
             p.drawRoundedRect(QRectF(x, mid - bh / 2, bar_w, bh), bar_w / 2, bar_w / 2)
 
+    def _lines(self, status, heard, command, note, accent, text_color, message):
+        """The lines under the caption row: (text, font, color)."""
+        title_font, body_family = self.title_font, self.body_font
+        size = int(self.cfg.get("font_size", 15))
+        show = self.cfg.get("show", "both")
+        lines: list[tuple[str, QFont, QColor]] = []
+        if message:  # one big line in the message's own color
+            f = QFont(title_font, size)
+            f.setWeight(QFont.Weight.DemiBold)
+            lines.append((command, f, QColor(accent if not self.arranging else text_color)))
+            return lines
+        # What was heard: always on a miss, where it's the thing to go on.
+        if heard and (show in ("both", "heard") or note):
+            f = QFont(body_family, size)
+            lines.append((f"“{heard}”", f, text_color))
+        if command and show in ("both", "command"):
+            f = QFont(title_font, max(8, round(size * (0.8 if show == "both" and heard else 1.0))))
+            f.setWeight(QFont.Weight.DemiBold)
+            c = (
+                QColor(text_color)
+                if show == "command" or not heard
+                else QColor(status_color(status))
+            )
+            lines.append((("→ " if show == "both" and heard else "") + command, f, c))
+        if note:  # why it didn't run, or what it was closest to
+            f = QFont(body_family, max(8, round(size * 0.72)))
+            lines.append((note, f, QColor(PALETTE["muted"])))
+        if self.reply and not self.arranging:
+            f = QFont(body_family, max(8, round(size * 0.85)))
+            f.setItalic(True)
+            lines.append((f"🔊 {self.reply}", f, QColor(PALETTE["muted"])))
+        return lines
+
+    def fit_text(self) -> None:
+        """Grow taller than the saved size when a result has more to say than fits, so
+        no line is dropped; back to the saved size when it fits again."""
+        if self.scan_mode or self.arranging:
+            return
+        size = int(self.cfg.get("font_size", 15))
+        text = QColor(self.cfg.get("color", PALETTE["text"]))
+        lines = self._lines(
+            self.status, self.heard, self.command, self.note, text, text, self.status == MESSAGE
+        )
+        cap_h = QFontMetrics(QFont(self.title_font, max(8, round(size * 0.62)))).height() + 4
+        need = 1 + 10 + cap_h + sum(QFontMetrics(f).height() + 2 for _t, f, _c in lines) + 12
+        h = max(self.saved_geometry().height(), int(need))
+        if h != self.height():
+            self.resize(self.width(), h)
+
     def paintEvent(self, _event) -> None:  # noqa: N802 - Qt override
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -719,43 +796,22 @@ class Overlay(QWidget):
         )
         p.drawRoundedRect(r, RADIUS, RADIUS)
 
-        title_font, body_family = self.title_font, self.body_font
+        title_font = self.title_font
         size = int(cfg.get("font_size", 15))
         text_color = QColor(cfg.get("color", PALETTE["text"]))
         left = r.left() + 18
         width = r.width() - 30
         y = r.top() + 10
 
+        note = ""
         if self.arranging and self.messages_only:
             caption, heard, command = "Message preview", "", "🚀 Reload missiles"
         elif self.arranging:
             caption, heard, command = "Overlay preview", "landing gear", "Landing System (Toggle)"
         else:
-            caption, heard, command = self.caption, self.heard, self.command
+            caption, heard, command, note = self.caption, self.heard, self.command, self.note
 
-        show = cfg.get("show", "both")
-        lines: list[tuple[str, QFont, QColor]] = []
-        if message:  # one big line in the message's own color
-            f = QFont(title_font, size)
-            f.setWeight(QFont.Weight.DemiBold)
-            lines.append((command, f, QColor(accent if not self.arranging else text_color)))
-            heard = command = ""
-        if heard and show in ("both", "heard"):
-            f = QFont(body_family, size)
-            lines.append((f"“{heard}”", f, text_color))
-        if command and show in ("both", "command"):
-            f = QFont(title_font, max(8, round(size * (0.8 if show == "both" and heard else 1.0))))
-            f.setWeight(QFont.Weight.DemiBold)
-            c = (
-                QColor(text_color)
-                if show == "command" or not heard
-                else QColor(status_color(status))
-            )
-            lines.append((("→ " if show == "both" and heard else "") + command, f, c))
-        if self.reply and not self.arranging:
-            f = QFont(body_family, max(8, round(size * 0.85)))
-            f.setItalic(True)
-            lines.append((f"🔊 {self.reply}", f, QColor(PALETTE["muted"])))
+        lines = self._lines(status, heard, command, note, accent, text_color, message)
         # A small box may not fit the caption line: then it joins the status row instead.
         if self.reply and not self.arranging:
             cap_h = QFontMetrics(QFont(title_font, max(8, round(size * 0.62)))).height() + 4

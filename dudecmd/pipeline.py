@@ -202,6 +202,16 @@ def split_joined(text: str, word: str) -> list[str]:
     return [p for p in parts if p]
 
 
+def _sounds_like(heard: str, word: str) -> bool:
+    """One word of the confirmation phrase, allowing for how speech-to-text spells it:
+    "confirmed" or "confirms" for "confirm", or a letter off ("conform")."""
+    if heard == word or (heard.startswith(word) and len(heard) - len(word) <= 2):
+        return True
+    from difflib import SequenceMatcher
+
+    return len(word) >= 4 and SequenceMatcher(None, heard, word).ratio() >= 0.8
+
+
 def _clip_details(t) -> str:
     """Why a transcript came back empty: clip length, input level, speech found."""
     peak = getattr(t, "peak", None)
@@ -638,7 +648,12 @@ class VoicePipeline:
         core, confirmed = self._split_confirm(text)
         match = self.matcher.match(core)
         if confirmed:
-            match.transcript = text  # show and list what was said, "confirm" and all
+            # A command that itself ends in the word wins if it fits better as said.
+            whole = self.matcher.match(text)
+            if whole.accepted and (not match.accepted or whole.score > match.score):
+                match, core, confirmed = whole, text, False
+            else:
+                match.transcript = text  # show and list what was said, "confirm" and all
         if open_mic and not addressed and match.accepted and match.score < OPEN_MIC_MIN_SCORE:
             match.accepted = False
             match.reason = (
@@ -768,18 +783,26 @@ class VoicePipeline:
         self._log(Decision(REJECT, match), None, f"Open Mic: {outcome}", transcript=transcript)
 
     def _split_confirm(self, text: str) -> tuple[str, bool]:
-        """ "Eject, confirm" -> ("eject", True): a risky command needs the confirmation
-        phrase said after it, in the same breath. Without risky commands, or without the
-        phrase at the end, the text is left as it is."""
-        if not self.confirm_ids or not self.confirm_phrase.strip():
+        """ "Eject, confirm" -> ("eject", True): what comes before the confirmation phrase
+        is matched on its own, so saying the phrase never costs the match. A risky command
+        needs it, in the same breath; any other command just runs. Near misses of the
+        phrase count ("confirmed", "conform"), and so does a joining word before it
+        ("eject and confirm"). Without the phrase at the end, the text is left as it is."""
+        if not self.confirm_phrase.strip():
             return text, False
         from dudecmd.matching.normalize import normalize
 
         words = normalize(text, ()).split()
         tail = normalize(self.confirm_phrase, ()).split()
-        if len(words) > len(tail) and words[-len(tail) :] == tail:
-            return " ".join(words[: -len(tail)]), True
-        return text, False
+        n = len(tail)
+        if not tail or len(words) <= n:
+            return text, False
+        if not all(_sounds_like(a, b) for a, b in zip(words[-n:], tail, strict=True)):
+            return text, False
+        core = words[:-n]
+        while len(core) > 1 and core[-1] in ("and", "then", "please", "now"):
+            core = core[:-1]
+        return " ".join(core), True
 
     def _phrase_required(self, d: Decision, transcript, recognized_ms, *, quiet=False) -> None:
         """A risky command said without the confirmation phrase: it doesn't run."""

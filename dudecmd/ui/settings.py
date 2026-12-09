@@ -48,6 +48,7 @@ from dudecmd.ui.widgets.common import (
     label,
     run_in_thread,
 )
+from dudecmd.ui.widgets.confirm import confirm
 from dudecmd.ui.widgets.phrase_chips import ChipField
 from dudecmd.ui.widgets.rows import set_icon, theme_icon
 from dudecmd.ui.widgets.settings_nav import SettingsNav
@@ -915,13 +916,13 @@ class SettingsDialog(QDialog):
         root = client.install_root()
         if not back or root is None:
             return
-        ok = QMessageBox.question(
+        if not confirm(
             self,
             "Roll Back",
             f"Go back to version {back}? Void Command will restart, and your commands "
             "and settings stay as they are.",
-        )
-        if ok != QMessageBox.StandardButton.Yes:
+            "Roll Back",
+        ):
             return
         try:
             client.launch_updater(client.prepare_rollback(root), root)

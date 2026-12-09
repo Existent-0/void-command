@@ -98,6 +98,7 @@ from dudecmd.ui.widgets.common import (
     label,
     row,
 )
+from dudecmd.ui.widgets.confirm import confirm
 from dudecmd.ui.widgets.groups import COUNT_ROLE, paint_group
 from dudecmd.ui.widgets.reply import ReplyPicker, main_voice_name
 from dudecmd.ui.widgets.resize import BoxGrip
@@ -1512,8 +1513,13 @@ class SequenceEditor(FitScroll):
             return
         n = len(self.seq.steps)
         steps = "" if not n else (" and its step" if n == 1 else f" and its {n} steps")
-        answer = QMessageBox.question(self, "Delete Sequence", f"Delete “{self.seq.name}”{steps}?")
-        if answer != QMessageBox.StandardButton.Yes:
+        if not confirm(
+            self,
+            "Delete Sequence",
+            f"Delete “{self.seq.name}”{steps}? This can't be undone.",
+            "Delete",
+            danger=True,
+        ):
             return
         self.service.commands.remove_sequence(self.seq.id)
         self.service.commands_changed()
@@ -2875,8 +2881,10 @@ class SequencesTab(QWidget):
     def delete(self, seqs: list[Sequence], ask: bool = True) -> None:
         if ask:
             what = f"“{seqs[0].name}”" if len(seqs) == 1 else f"these {len(seqs)} sequences"
-            answer = QMessageBox.question(self, "Delete Sequence", f"Delete {what}?")
-            if answer != QMessageBox.StandardButton.Yes:
+            title = "Delete Sequence" if len(seqs) == 1 else "Delete Sequences"
+            if not confirm(
+                self, title, f"Delete {what}? This can't be undone.", "Delete", danger=True
+            ):
                 return
         for s in seqs:
             self.service.commands.remove_sequence(s.id)

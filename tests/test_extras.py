@@ -534,7 +534,6 @@ def test_a_command_can_answer_with_one_line_in_particular(tmp_path, monkeypatch,
 def test_settings_make_a_voice_picks_it_then_edit_and_delete(service, tmp_path, monkeypatch, qapp):  # noqa: F811
     """Sound › Replies: Make a Voice saves it and picks it as the reply voice; Edit Voice
     only works on one of yours; deleting it goes back to the voice you had."""
-    from PySide6.QtWidgets import QMessageBox
 
     from dudecmd.feedback import custom, packs
     from dudecmd.ui.settings import SettingsDialog
@@ -568,7 +567,9 @@ def test_settings_make_a_voice_picks_it_then_edit_and_delete(service, tmp_path, 
         self._delete()
         return 1
 
-    monkeypatch.setattr(QMessageBox, "question", lambda *a: QMessageBox.StandardButton.Yes)
+    import dudecmd.ui.voice_editor as ve
+
+    monkeypatch.setattr(ve, "confirm", lambda *a, **k: True)
     monkeypatch.setattr(VoiceEditor, "exec", delete)
     d.edit_voice.click()
     assert seen == ["Ship AI"] and not (root / "ship-ai").exists()

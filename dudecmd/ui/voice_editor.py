@@ -41,6 +41,7 @@ from dudecmd.feedback.custom import (
 )
 from dudecmd.feedback.packs import VoicePack
 from dudecmd.ui.widgets.common import PALETTE, label
+from dudecmd.ui.widgets.confirm import confirm
 from dudecmd.ui.widgets.rows import set_icon
 
 FILTER = f"Audio files ({' '.join(AUDIO_TYPES)})"
@@ -303,13 +304,14 @@ class VoiceEditor(QDialog):
         super().accept()
 
     def _delete(self) -> None:
-        sure = QMessageBox.question(
+        if not confirm(
             self,
             "Delete Voice",
             f"Delete the “{self.pack.name}” voice? Its sounds are removed for good, and "
             "commands set to use it go back to your main voice.",
-        )
-        if sure != QMessageBox.StandardButton.Yes:
+            "Delete",
+            danger=True,
+        ):
             return
         try:
             delete_voice(self.pack)

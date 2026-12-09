@@ -260,3 +260,19 @@ def test_stream_deck_is_off_until_turned_on():
     from dudecmd.store.config import DEFAULTS
 
     assert DEFAULTS["streamdeck"] == {"enabled": False}
+
+
+def test_the_plug_in_file_goes_in_its_own_folder_beside_the_app(tmp_path, monkeypatch):
+    from dudecmd.streamdeck import plugin
+
+    monkeypatch.delenv("DUDECMD_HOME", raising=False)
+    monkeypatch.setattr(plugin, "_base", lambda: tmp_path / "app")
+    (tmp_path / "app").mkdir()
+    assert plugin.package_path() == tmp_path / "app" / plugin.PLUGIN_DIR / plugin.FILE_NAME
+    ran = []
+    monkeypatch.setattr(plugin, "build", lambda: plugin.package_path())
+    monkeypatch.setattr(plugin.subprocess, "Popen", ran.append)
+    path = plugin.show_file()
+    # Quoted after the comma: Explorer opens Documents instead when a path with a space
+    # comes quoted as a whole.
+    assert ran == [f'explorer /select,"{path}"']

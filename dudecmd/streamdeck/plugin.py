@@ -19,6 +19,7 @@ from dudecmd.store.files import data_root
 from dudecmd.streamdeck import PLUGIN_UUID
 
 FILE_NAME = "Void Command.streamDeckPlugin"
+PLUGIN_DIR = "Stream Deck Plug-in"  # beside the app, where it's easy to find
 FOLDER = f"{PLUGIN_UUID}.sdPlugin"
 FONTS = (
     "Lato-Regular.ttf",
@@ -45,7 +46,19 @@ def fonts_dir() -> Path:
 
 
 def package_path() -> Path:
-    """Where Install and Show Plug-in File put the packed plug-in."""
+    """Where Install and Show Plug-in File put the packed plug-in: its own folder in the
+    app's folder. If that can't be written to (installed for all users), or with
+    DUDECMD_HOME (tests, dev data), the data folder instead."""
+    if not os.environ.get("DUDECMD_HOME"):
+        folder = _base() / PLUGIN_DIR
+        try:
+            folder.mkdir(exist_ok=True)
+            probe = folder / ".write-test"
+            probe.write_bytes(b"")
+            probe.unlink()
+            return folder / FILE_NAME
+        except OSError:
+            pass
     return data_root() / "streamdeck" / FILE_NAME
 
 
@@ -144,5 +157,8 @@ def install() -> Path:
 def show_file() -> Path:
     """Pack the plug-in and show it in File Explorer, for installing it by hand."""
     path = build()
-    subprocess.Popen(["explorer", f"/select,{path}"])  # noqa: S603, S607
+    # One string, quoted after the comma: a list would quote "/select,..." as a whole,
+    # which Explorer doesn't understand when the path has a space, and it opens
+    # Documents instead.
+    subprocess.Popen(f'explorer /select,"{path}"')  # noqa: S602, S603, S607
     return path

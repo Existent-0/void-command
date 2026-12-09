@@ -62,10 +62,7 @@ def _disk(p: QPainter, c: QPointF, s: float, color: str, front: bool, small: boo
     p.restore()
 
 
-# The hole's breath: how far it swells, and the ripples in its edge at the fullest
-# (times around the edge, how far out, how fast they travel round).
-SWELL = 0.12
-RIPPLES = ((3, 0.075, 0.9), (5, 0.05, -1.5), (7, 0.035, 2.3))
+SWELL = 0.12  # how far the hole swells at its fullest breath
 
 
 def breath_amount(breath: float) -> float:
@@ -74,27 +71,11 @@ def breath_amount(breath: float) -> float:
 
 
 def hole_path(c: QPointF, r: float, b: float, breath: float, swell: float = SWELL) -> QPainterPath:
-    """The event horizon as a closed outline. Mid-breath it swells and its edge goes
-    wavy, differently each breath, then settles back to a circle."""
+    """The event horizon: a circle that swells by `swell` at the fullest breath (b = 1)
+    and settles back. `breath` is kept for callers; the shape doesn't depend on it."""
     path = QPainterPath()
-    if b <= 0.001:
-        path.addEllipse(c, r, r)
-        return path
-    phase = breath % 1.0
-    turn = math.floor(breath)  # each breath ripples its own way
-    steps = 120
-    for i in range(steps + 1):
-        a = 2 * math.pi * i / steps
-        k = 1 + swell * b
-        for n, (times, depth, speed) in enumerate(RIPPLES):
-            offset = (turn * 2.39996 * (n + 1) + n * 1.7) % (2 * math.pi)
-            k += b * depth * math.sin(times * a + offset + 2 * math.pi * speed * phase)
-        pt = QPointF(c.x() + r * k * math.cos(a), c.y() + r * k * math.sin(a))
-        if i:
-            path.lineTo(pt)
-        else:
-            path.moveTo(pt)
-    path.closeSubpath()
+    k = r * (1 + swell * max(0.0, b))
+    path.addEllipse(c, k, k)
     return path
 
 
@@ -173,7 +154,7 @@ def paint_icon(
 
     For the menu button's hover: `lit` (0..1) brightens the glow; `breath` (breaths so far:
     the fraction is how far into this one) makes the hole itself breathe instead: it
-    swells unevenly, its edge going wavy, then settles back. The glow stays still.
+    swells, round, then settles back. The glow stays still.
     `hole` draws the hole and its glow larger (1.0 is the app icon) without the disk.
     `infall` (seconds) draws streaks of light spiraling in, as strong as `lit`.
     `zoom` draws everything but the tile larger, kept inside it.

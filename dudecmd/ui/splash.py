@@ -1,8 +1,8 @@
 """Animated splash shown while the keybinds and the speech model load.
 
 A black hole sits above the title. Stars spiral in and vanish at its edge, and the hole
-breathes the way the menu logo does on hover: every 6 seconds it swells unevenly, its edge
-going wavy, then settles back to a circle. A photon ring and a tilted accretion disk frame
+breathes the way the menu logo does on hover: it swells, staying round, then settles
+back. A photon ring and a tilted accretion disk frame
 it, and a progress line follows the load steps.
 
 Smoothness: everything that doesn't move is painted once into cached layers, and the

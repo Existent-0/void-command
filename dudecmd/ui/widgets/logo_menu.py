@@ -1,9 +1,8 @@
 """The logo in the top bar, which is also the menu button.
 
 On hover the logo lights up, streaks of light spiral into the hole, and the black hole
-breathes, slowly: it swells unevenly, its
-edge going wavy, then settles back to a circle, a little differently each time, until the
-pointer leaves. With Reduce Motion on, only the glow changes. The hole is drawn a bit
+breathes, slowly: it swells, staying round, then settles back, until the pointer
+leaves. With Reduce Motion on, only the glow changes. The hole is drawn a bit
 larger here than in the app icon.
 """
 
@@ -66,7 +65,7 @@ class LogoMenuButton(QToolButton):
         dt, self._last = now - self._last, now
         step = dt / EASE_S
         self._lit = min(1.0, self._lit + step) if self._hover else max(0.0, self._lit - step)
-        self._phase += dt / CYCLE_S  # breaths so far: each ripples its own way
+        self._phase += dt / CYCLE_S  # breaths so far
         self._draw()
         if not self._hover and self._lit == 0.0:
             self._timer.stop()

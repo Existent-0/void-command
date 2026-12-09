@@ -44,7 +44,7 @@ from dudecmd.ui.tray import STATE_COLORS, Tray
 from dudecmd.ui.widgets import metrics
 from dudecmd.ui.widgets.common import PALETTE, Dot
 from dudecmd.ui.widgets.logo_menu import LogoMenuButton
-from dudecmd.ui.widgets.rows import set_icon
+from dudecmd.ui.widgets.rows import set_icon, size_icon
 
 PAGES = ("Commands", "Sequences", "Diagnostics")
 LOGO_SIZE = 64  # the black hole, top left: big enough to notice, not so big it shouts
@@ -516,7 +516,7 @@ class MainWindow(QMainWindow):
         self.donate_btn = QPushButton()
         self.donate_btn.setObjectName("statusIcon")
         self.donate_btn.setIcon(coins_icon(18))
-        self.donate_btn.setIconSize(QSize(18, 18))
+        size_icon(self.donate_btn, QSize(18, 18))
         self.donate_btn.setToolTip("Donate")
         self.donate_btn.setAccessibleName("Donate")
         self.donate_btn.setCursor(Qt.CursorShape.PointingHandCursor)

@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Signal
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 )
 
 from dudecmd.feedback.player import PACK, SILENT, pack_reply, split_pack_reply
-from dudecmd.ui.widgets.rows import set_icon
+from dudecmd.ui.widgets.rows import SMALL_ICON_SIZE, set_icon
 
 DEFAULT, NONE, CUSTOM = "default", "none", "custom"
 ANY = ""  # the line list's first entry: any line, picked at random
@@ -98,8 +98,7 @@ class ReplyPicker(QWidget):
         top.addWidget(self.combo, 1)
         self.hear = QToolButton()
         self.hear.setObjectName("replyPlay")
-        set_icon(self.hear, "play")
-        self.hear.setIconSize(QSize(12, 12))
+        set_icon(self.hear, "play", SMALL_ICON_SIZE)
         self.hear.setFixedSize(26, 26)
         self.hear.setToolTip("Hear this reply")
         self.hear.setAccessibleName("Hear this reply")

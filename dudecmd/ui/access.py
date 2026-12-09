@@ -184,6 +184,9 @@ def apply_appearance(app, theme, config: dict) -> None:
     f = QFont(app.font())
     f.setPointSizeF(t.font_size * factor)
     app.setFont(f)
+    from dudecmd.ui.widgets.rows import rescale_icons
+
+    rescale_icons(app, factor)
     app.setStyleSheet(stylesheet(theme, config))
 
 

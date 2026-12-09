@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from dudecmd.ui.widgets.common import PALETTE, join_segments, label
-from dudecmd.ui.widgets.rows import set_icon
+from dudecmd.ui.widgets.rows import icon_size, set_icon, size_icon
 
 ROW_MARGINS = (14, 9, 14, 9)
 DIM = 0.55  # a group the current choice doesn't use
@@ -151,7 +151,7 @@ class SettingRow(QFrame):
             self.chevron = QPushButton("", self)
             self.chevron.setObjectName("rowChevron")
             set_icon(self.chevron, "chevron-right")
-            self.chevron.setIconSize(QSize(16, 16))
+            size_icon(self.chevron, QSize(16, 16))
             self.chevron.setFixedSize(28, 28)
             self.chevron.setAccessibleName(f"Open {name}")
             self.chevron.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -203,7 +203,7 @@ class _FoldBanner(QFrame):
         self.arrow = QToolButton(self)
         self.arrow.setObjectName("foldButton")
         self.arrow.setAutoRaise(True)
-        self.arrow.setFixedSize(20, 20)
+        self.arrow.setFixedSize(icon_size(QSize(22, 22)))
         self.arrow.clicked.connect(self.clicked.emit)
         lay.addWidget(self.caption, 1)
         lay.addWidget(self.arrow, 0, Qt.AlignmentFlag.AlignVCenter)
@@ -295,7 +295,7 @@ class SettingsGroup(QWidget):
         shown = self.is_open()
         self.body.setVisible(shown)
         self._after_box.setVisible(shown)
-        self.fold_btn.setArrowType(Qt.ArrowType.DownArrow if shown else Qt.ArrowType.RightArrow)
+        set_icon(self.fold_btn, "chevron-down" if shown else "chevron-right", QSize(16, 16))
         word = "Hide" if shown else "Show"
         self.fold_btn.setToolTip(f"{word} these settings")
         self.fold_btn.setAccessibleName(f"{word} {self.title}")

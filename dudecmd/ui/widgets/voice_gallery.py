@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from dudecmd.ui.widgets.common import label
-from dudecmd.ui.widgets.rows import set_icon
+from dudecmd.ui.widgets.rows import SMALL_ICON_SIZE, set_icon
 
 TILE_MIN_W = 128  # narrowest a button gets before the grid drops a column
 MAX_COLS = 5
@@ -57,8 +57,7 @@ class VoiceTile(QPushButton):
         lay.addWidget(self.title, 1)
         self.listen = QToolButton()
         self.listen.setObjectName("tilePlay")
-        set_icon(self.listen, "play")
-        self.listen.setIconSize(QSize(10, 10))
+        set_icon(self.listen, "play", SMALL_ICON_SIZE)
         self.listen.setFixedSize(22, 22)
         self.listen.setCursor(Qt.CursorShape.PointingHandCursor)
         self.listen.setToolTip(f"Hear {name}")

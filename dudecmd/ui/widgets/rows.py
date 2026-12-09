@@ -22,7 +22,35 @@ from PySide6.QtWidgets import (
 
 from dudecmd.ui.widgets.common import PALETTE
 
-ICON_SIZE = QSize(15, 15)
+# Line icons: a touch taller than the words beside them, and bigger on a button that has
+# only the icon, so it fills its button instead of floating in it.
+ICON_SIZE = QSize(17, 17)
+ICON_ONLY_SIZE = QSize(18, 18)
+SMALL_ICON_SIZE = QSize(14, 14)  # the little play buttons beside a reply or a voice
+_scale = {"text": 1.0}  # Settings › Accessibility › Text size: icons grow with the words
+
+
+def icon_size(base: QSize) -> QSize:
+    """`base` at the current text size."""
+    k = _scale["text"]
+    return QSize(round(base.width() * k), round(base.height() * k))
+
+
+def size_icon(button: QAbstractButton, base: QSize) -> None:
+    """Size a button's icon, and keep it in step when the text size changes."""
+    button.setProperty("iconBase", base)
+    button.setIconSize(icon_size(base))
+
+
+def rescale_icons(app, factor: float) -> None:
+    """The text size changed: every icon sized with size_icon follows it."""
+    _scale["text"] = factor
+    for w in app.allWidgets():
+        base = w.property("iconBase")
+        if isinstance(base, QSize) and isinstance(w, QAbstractButton):
+            w.setIconSize(icon_size(base))
+
+
 _icons: dict[str, QIcon] = {}
 
 
@@ -40,9 +68,10 @@ def theme_icon(name: str) -> QIcon:
     return _icons[name]
 
 
-def set_icon(button: QAbstractButton, name: str) -> None:
+def set_icon(button: QAbstractButton, name: str, size: QSize | None = None) -> None:
+    """The theme's icon, sized for the button: ICON_ONLY_SIZE when it has no words."""
     button.setIcon(theme_icon(name))
-    button.setIconSize(ICON_SIZE)
+    size_icon(button, size or (ICON_SIZE if button.text() else ICON_ONLY_SIZE))
 
 
 def _c(key: str, fallback: str) -> QColor:

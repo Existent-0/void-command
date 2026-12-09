@@ -13,7 +13,7 @@ import os
 import random
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import QSize, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -50,7 +50,7 @@ from dudecmd.ui.widgets.common import (
 )
 from dudecmd.ui.widgets.confirm import confirm
 from dudecmd.ui.widgets.phrase_chips import ChipField
-from dudecmd.ui.widgets.rows import set_icon, theme_icon
+from dudecmd.ui.widgets.rows import icon_size, set_icon, theme_icon
 from dudecmd.ui.widgets.settings_nav import SettingsNav
 from dudecmd.ui.widgets.settings_rows import (
     LinkButton,
@@ -374,6 +374,7 @@ class SettingsDialog(QDialog):
         self.search.textChanged.connect(self._search)
         sl.addWidget(self.search)
         self.nav = SettingsNav()
+        self.nav.setIconSize(icon_size(QSize(17, 17)))  # beside the page names, at text size
         sl.addWidget(self.nav, 1)
         self.stack = QStackedWidget()
         body.addWidget(side)

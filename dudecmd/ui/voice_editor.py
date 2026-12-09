@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QFontMetrics
 from PySide6.QtWidgets import (
     QDialog,
@@ -42,7 +42,7 @@ from dudecmd.feedback.custom import (
 from dudecmd.feedback.packs import VoicePack
 from dudecmd.ui.widgets.common import PALETTE, label
 from dudecmd.ui.widgets.confirm import confirm
-from dudecmd.ui.widgets.rows import set_icon
+from dudecmd.ui.widgets.rows import SMALL_ICON_SIZE, set_icon
 
 FILTER = f"Audio files ({' '.join(AUDIO_TYPES)})"
 SUFFIXES = {t.lstrip("*") for t in AUDIO_TYPES}
@@ -84,8 +84,7 @@ class LineRow(QFrame):
         lay.setSpacing(8)
         play = QToolButton(self)
         play.setObjectName("replyPlay")
-        set_icon(play, "play")
-        play.setIconSize(QSize(12, 12))
+        set_icon(play, "play", SMALL_ICON_SIZE)
         play.setFixedSize(26, 26)
         play.setToolTip("Play this line")
         play.setAccessibleName("Play this line")

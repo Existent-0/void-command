@@ -634,3 +634,32 @@ def test_custom_voice_lines_keep_their_file_names_when_edited(tmp_path):
     assert meta["numbered"] == {"confirmed": 6} and pack.name == "Renamed"
     assert pack.captions == {"confirmed.wav": "One", "confirmed_4.wav": "Four"}  # kept
     assert pack.line("confirmed", "confirmed_4.wav").name == "confirmed_4.wav"
+
+
+def test_tour_turns_on_ocr_and_mining_scans(service, qapp, monkeypatch):  # noqa: F811
+    from dudecmd import system
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.main_window import MainWindow
+    from dudecmd.ui.theme import load_theme
+    from dudecmd.ui.tour import STOPS, Tour
+
+    monkeypatch.setattr(system, "screen_capture_available", lambda: True)
+    monkeypatch.setattr(service, "apply_screen", lambda: None)  # no reader thread here
+    service.config["screen"] = {"enabled": False, "scan": False}
+    w = MainWindow(service, Bridge(service), load_theme("void"))
+    w.show()
+    t = Tour(w)
+    t.start()
+    t.go(0)
+    assert t.turn_on.isHidden()
+    ocr = next(i for i, s in enumerate(STOPS) if s.turn_on)
+    t.go(ocr)
+    assert not t.turn_on.isHidden() and t.turn_on.isEnabled()
+    assert t.turn_on.objectName() == "primary" and t.next.objectName() == ""
+    t.turn_on.click()
+    assert service.config["screen"] == {"enabled": True, "scan": True}
+    assert t.dialog.scr_enabled.isChecked() and t.dialog.scr_scan.isChecked()
+    assert not t.turn_on.isEnabled() and t.next.objectName() == "primary"
+    t.go(len(STOPS))  # closing Settings without saving keeps it on
+    assert service.config["screen"] == {"enabled": True, "scan": True}
+    w.close()

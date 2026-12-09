@@ -175,7 +175,7 @@ Settings has eight pages. Each setting has its name on the left and its switch o
 - **Keep running in system tray when closed** keeps Void Command listening in the tray when you close the window. **Start with Windows** starts it when you log in.
 - **Automatic updates** looks for a new version when Void Command starts; **Check Now** looks straight away. **Show what's new** shows the changes after an update.
 - **Star Citizen:** **Game folders** is where you add your LIVE folder (the one with Data.p4k), plus PTU if you play it. **Active install** is the one your keybinds are read from. They refresh on their own when you change them in the game, or click **Refresh Binds**.
-- **Hotkeys:** **Abort keys** stop a running sequence or long hold straight away and let go of its keys. **Mute keys** switch voice commands off until you press one again; add as many as you like.
+- **Hotkeys:** **Mute keys** switch voice commands off until you press one again; add as many as you like.
 - **Open folder** opens your command sets, settings, or logs.
 
 ### Voice
@@ -206,7 +206,7 @@ Here you choose how you talk to Void Command and how closely it listens. Under *
 - **Match strictness:** how close a match needs to be. **Strict** asks you to repeat yourself more often but almost never runs the wrong command. **Loose**, the default, forgives small slips, with a slightly higher chance of picking the wrong command.
 - **Filler words** are skipped, so "uh, landing gear please" still works.
 
-**Voice Abort:** say “cancel”, “abort”, or “abort sequence” to stop a running sequence or hold, just like your Abort key. It also calls off a risky command that's waiting to be confirmed. Under **Abort phrases** you can swap these for your own, like “belay that” or “scrub”. It works with all three ways of talking and is on to start with. If one of your own commands or sequences uses the same phrase, yours runs instead.
+**Abort:** an **Abort Hotkey** stops a running sequence or long hold straight away and lets go of its keys. If the key is also push-to-talk, a Mute key, or bound to something in Star Citizen, a warning says so as soon as you add it. As a backup, **Voice abort** lets you say “cancel”, “abort”, or “abort sequence” to do the same. Under **Abort phrases** you can swap these for your own, like “belay that” or “scrub”. It works with all three ways of talking and is on to start with. If one of your own commands or sequences uses the same phrase, yours runs instead.
 
 ### Sound
 

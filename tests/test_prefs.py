@@ -158,9 +158,10 @@ def test_settings_pages_hold_the_right_settings(service, qapp):  # noqa: F811
     def groups(page):
         return {r.group.title for r, _w in d._rows[page]}
 
-    assert {"Push-to-Talk", "Open Mic", "Recognition", "Voice Abort"} <= groups("Voice")
+    assert {"Push-to-Talk", "Open Mic", "Recognition", "Abort"} <= groups("Voice")
     assert {"Microphone", "Audio Output", "Reply voice", "Miss volume"} <= names("Sound")
-    assert {"Abort keys", "Mute keys", "Game folders"} <= names("General")
+    assert {"Mute keys", "Game folders"} <= names("General")
+    assert "Abort Hotkey" in names("Voice")
     assert "Keep running in system tray when closed" in names("General")
     assert "Automatic updates" in names("General")
     assert "Arrange overlay key" not in names("Overlays")  # taken out
@@ -318,3 +319,23 @@ def test_new_settings_survive_a_later_save_from_an_old_reference(tmp_path, monke
     svc.apply_config(new)
     save_config(held)  # the old reference saves, as a box grip would
     assert load_config()["screen"]["enabled"] is True
+
+
+def test_abort_hotkey_warns_about_overlaps_straight_away(qapp, service):  # noqa: F811
+    """Settings › Voice › Abort Hotkey: a key that's also push-to-talk, or bound in Star
+    Citizen, is pointed out as soon as it's added."""
+    from dudecmd.ui.settings import SettingsDialog
+
+    d = SettingsDialog(service, None, "Voice")
+    d.triggers.texts = lambda: ["capslock"]
+    d.abort_keys.texts = lambda: ["capslock"]
+    d._abort_overlaps()
+    assert "push-to-talk" in d.abort_warn.text() and not d.abort_warn.isHidden()
+    gear = next(a for a in service.index.actions if a.binds and a.binds[0].device == "keyboard")
+    b = gear.binds[0]
+    d.abort_keys.texts = lambda: ["+".join([*b.modifiers, b.input])]
+    d._abort_overlaps()
+    assert gear.label in d.abort_warn.text()
+    d.abort_keys.texts = lambda: []
+    d._abort_overlaps()
+    assert d.abort_warn.isHidden()

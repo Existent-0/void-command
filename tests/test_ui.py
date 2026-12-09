@@ -1220,7 +1220,7 @@ def test_voice_abort_has_its_own_group(service, qapp):
     d.ensure_all()
     assert d.voice_abort.isChecked()  # on to start with
     groups = [r.group.title for r, _w in d._rows["Voice"] if r.name in ("Voice abort",)]
-    assert groups == ["Voice Abort"]
+    assert groups == ["Abort"]
     assert d.abort_phrases.values() == ["cancel", "abort", "abort sequence"]
     d.abort_phrases.set_values([])
     d.abort_phrases.add.setText("belay that,  scrub , Scrub")

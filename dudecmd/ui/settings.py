@@ -124,7 +124,6 @@ RESET = {
         ("ui", "start_with_windows"),
         ("ui", "whats_new"),
         ("updates", "check_on_start"),
-        ("behavior", "abort_hotkeys"),
         ("behavior", "mute_hotkeys"),
     ],
     "Voice": [
@@ -142,6 +141,7 @@ RESET = {
         ("recognition", "tier"),
         ("recognition", "sensitivity"),
         ("recognition", "fillers"),
+        ("behavior", "abort_hotkeys"),
         ("behavior", "voice_abort"),
         ("behavior", "abort_phrases"),
     ],
@@ -751,15 +751,6 @@ class SettingsDialog(QDialog):
         self._fill_active()
 
         g = self._group(lay, "Hotkeys")
-        self.abort_keys = TriggerList(
-            self.service, b.get("abort_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add"
-        )
-        g.row(
-            "Abort keys",
-            "Stops a running sequence or hold and lets go of its keys.",
-            below=self.abort_keys,
-            keywords="abort sequence stop",
-        )
         self.mute_keys = TriggerList(
             self.service, b.get("mute_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add"
         )
@@ -1121,7 +1112,18 @@ class SettingsDialog(QDialog):
             keywords="ignore words",
         )
 
-        g = self._group(lay, "Voice Abort")
+        g = self._group(lay, "Abort")
+        self.abort_keys = TriggerList(
+            self.service,
+            self.cfg["behavior"].get("abort_hotkeys") or [],
+            KEY_LIST_HEIGHT,
+            add_text="Add",
+        )
+        g.row("Abort Hotkey", "", below=self.abort_keys, keywords="abort sequence stop key")
+        self.abort_warn = g.note(label("", "warnText", wrap=True))
+        self.abort_warn.setVisible(False)
+        self.abort_keys.changed.connect(self._abort_overlaps)
+        self._abort_overlaps()
         self.voice_abort = Switch(
             "Voice abort", bool(self.cfg["behavior"].get("voice_abort", True))
         )
@@ -1998,6 +2000,39 @@ class SettingsDialog(QDialog):
         self._arrange("overlay")
 
     # -- checks --
+    def _abort_overlaps(self) -> None:
+        """Say straight away when an Abort Hotkey is also another key: one of Void
+        Command's own, or a Star Citizen keybind (pressing it does both)."""
+        lines = []
+        own = {
+            "a push-to-talk key": set(
+                self.__dict__.get("triggers") and self.triggers.texts() or []
+            ),
+            "an Open Mic key": set(self._om_keys or []) if "_om_keys" in self.__dict__ else set(),
+            "a Mute key": set(self.mute_keys.texts()) if "mute_keys" in self.__dict__ else set(),
+        }
+        index = getattr(self.service, "index", None)
+        for v in self.abort_keys.texts():
+            name = trigger_label(v)
+            for what, keys in own.items():
+                if v in keys:
+                    lines.append(f"{name} is also {what}.")
+            if index is not None and not v.startswith("joy:"):
+                wanted = v.lower().split("+")
+                hits = [
+                    a.label
+                    for a in index.actions
+                    for bd in a.binds
+                    if bd.device in ("keyboard", "mouse") and [*bd.modifiers, bd.input] == wanted
+                ]
+                if hits:
+                    more = f" and {len(hits) - 2} more" if len(hits) > 2 else ""
+                    lines.append(
+                        f"{name} is also bound in Star Citizen to {', '.join(hits[:2])}{more}."
+                    )
+        self.abort_warn.setText("\n".join(f"⚠ {t}" for t in lines))
+        self.abort_warn.setVisible(bool(lines))
+
     def _hotkey_clash(self) -> tuple[str, str]:
         """A hotkey can't also be push-to-talk or another hotkey. Returns the page to show
         and what's wrong ("" when nothing is)."""
@@ -2005,9 +2040,9 @@ class SettingsDialog(QDialog):
         aborts, mutes = self.abort_keys.texts(), self.mute_keys.texts()
         for v in aborts:
             if v in ptt:
-                return "General", f"Abort key {trigger_label(v)} is also a push-to-talk key."
+                return "Voice", f"Abort Hotkey {trigger_label(v)} is also a push-to-talk key."
             if v in mutes:
-                return "General", f"{trigger_label(v)} can't be both an Abort key and a Mute key."
+                return "Voice", f"{trigger_label(v)} can't be both an Abort Hotkey and a Mute key."
         for v in mutes:
             if v in ptt:
                 return "General", f"Mute key {trigger_label(v)} is also a push-to-talk key."
@@ -2106,7 +2141,9 @@ class SettingsDialog(QDialog):
         where, clash = self._hotkey_clash()
         if clash:
             self.nav_to(where)
-            warn = self.overlay_warn if where == "Overlays" else self.hotkey_warn
+            warn = {"Overlays": self.overlay_warn, "Voice": self.abort_warn}.get(
+                where, self.hotkey_warn
+            )
             warn.setText(clash)
             warn.setVisible(True)
             return

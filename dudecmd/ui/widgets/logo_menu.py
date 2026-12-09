@@ -20,7 +20,8 @@ from dudecmd.ui.icon import icon_pixmap
 
 FRAME_MS = 33  # about 30 frames a second
 EASE_S = 0.25  # how long the light takes to come up or go down
-CYCLE_S = 6.0  # one breath, from still to its fullest and back
+CYCLE_S = 9.0  # one breath, from still to its fullest and back
+PACE = 6.0 / CYCLE_S  # the swirls slow down with it
 HOLE = 1.12  # the hole's size against the app icon's
 SWELL = 0.5  # at its fullest breath the hole is half as big again
 
@@ -78,7 +79,7 @@ class LogoMenuButton(QToolButton):
             int(self._size * dpr),
             lit=lit,
             breath=None if self._still_now or lit == 0.0 else self._phase,
-            infall=None if self._still_now else self._phase * CYCLE_S,
+            infall=None if self._still_now else self._phase * CYCLE_S * PACE,
             hole=HOLE,
             zoom=1.0,
             swell=SWELL,

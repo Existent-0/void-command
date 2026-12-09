@@ -81,7 +81,17 @@ CONFIRM_LINGER_S = 10
 CAPTION_FRESH_S = 4.0  # a voice caption belongs with the result shown around the same time
 
 # Settings › Overlays › Large and Clear
-LARGE_AND_CLEAR = {"font_size": 26, "opacity": 0.95, "show": "both", "linger_s": 7}
+LARGE_AND_CLEAR = {
+    "font_size": 26,
+    "body_size": 18,
+    "opacity": 0.95,
+    "show": "both",
+    "linger_s": 7,
+}
+HEAD_SIZE, BODY_SIZE = 16, 12  # pt: the headline (what happened) and the lines under it
+PAD_Y = 9
+# The badge beside the headline: the result at a glance, without leaning on color.
+SYMBOL = {OK: "✓", MISS: "?", FAIL: "!", PROMPT: "!", "working": "…"}
 
 
 def describe(e) -> tuple[str, str] | None:
@@ -415,6 +425,7 @@ class Overlay(QWidget):
         if self.status != "listening" or self.arranging or not self.cfg.get("live_words", True):
             return
         self.heard = text
+        self.fit_text()
         self.update()
 
     def _message_up(self) -> bool:
@@ -465,9 +476,6 @@ class Overlay(QWidget):
         status, caption = what
         if status == OK and self._message_up():
             return  # the sequence that showed the message finished: keep the message up
-        from dudecmd.ui.access import with_symbol
-
-        caption = with_symbol(status, caption, self.service.config)
         heard = (e.transcript or "").strip()
         command = e.command if status == OK else ""
         phrase = (self.service.config.get("access") or {}).get("confirm_phrase") or "confirm"
@@ -524,6 +532,7 @@ class Overlay(QWidget):
             self.setGeometry(self.saved_geometry())
             self.show()
         self.raise_()  # stay above a borderless game window
+        self.fit_text()
         self.update()
 
     def _fade_out(self) -> None:
@@ -732,10 +741,130 @@ class Overlay(QWidget):
             lines.append((f"🔊 {self.reply}", f, QColor(PALETTE["muted"])))
         return lines
 
+    # -- the result card: a badge, a headline, and smaller body lines under it --
+    def _card(self, status, caption, heard, command, note):
+        """(symbol, headline, headline color, body lines). A body line is a list of
+        (text, color) pieces, drawn one after another."""
+        text = QColor(self.cfg.get("color", PALETTE["text"]))
+        muted = QColor(PALETTE["muted"])
+        tone = QColor(status_color(status))
+        show = self.cfg.get("show", "both")
+        body: list[list[tuple[str, QColor]]] = []
+
+        def said(words):
+            body.append([("Heard ", muted), (f"“{words}”", text)])
+
+        sym = SYMBOL.get(status, "")
+        if status in ("listening", "working"):
+            if heard:
+                body.append([(f"“{heard}”", text)])
+            return sym, caption, tone, body
+        if status == OK:
+            head = heard if show == "heard" and heard else command or caption
+            if "Test Mode" in caption:
+                body.append([("Test Mode, not sent", muted)])
+            if heard and show == "both":
+                said(heard)
+            return sym, head, text, body
+        if status == PROMPT:
+            if command:
+                body.append([(command, text)])
+            return sym, caption.lstrip("⚠ ").strip(), tone, body
+        if heard:
+            said(heard)
+        if note:
+            body.append([(note, muted)])
+        return sym, caption, tone, body
+
+    def _card_fonts(self) -> tuple[QFont, QFont]:
+        head = QFont(self.title_font, int(self.cfg.get("font_size", HEAD_SIZE)))
+        head.setWeight(QFont.Weight.DemiBold)
+        body = QFont(self.body_font, int(self.cfg.get("body_size", BODY_SIZE)))
+        return head, body
+
+    def _card_height(self, body_lines: int) -> int:
+        head, body = self._card_fonts()
+        hm, bm = QFontMetrics(head), QFontMetrics(body)
+        reply = 1 if self.reply and not self.arranging else 0
+        bars = 26 if self.status in ("listening", "working") else 0  # the mic level
+        return int(PAD_Y * 2 + hm.height() + (body_lines + reply) * (bm.height() + 1) + 2 + bars)
+
+    def _paint_card(self, p: QPainter, r: QRectF, status: str, accent: QColor) -> float:
+        """Draw the card; returns where the text ends (the levels go under it)."""
+        if self.arranging:
+            caption, heard, command, note = "Ran", "landing gear", "Landing System (Toggle)", ""
+        else:
+            caption, heard, command, note = self.caption, self.heard, self.command, self.note
+        sym, head_text, head_color, body = self._card(status, caption, heard, command, note)
+        if self.reply and not self.arranging:
+            body.append([(f"🔊 {self.reply}", QColor(PALETTE["muted"]))])
+        head, body_font = self._card_fonts()
+        hm, bm = QFontMetrics(head), QFontMetrics(body_font)
+        # The badge: a tinted circle with the result's symbol, as tall as the headline.
+        d = max(18.0, hm.height() * 0.92)
+        bx, by = r.left() + 14, r.top() + PAD_Y + (hm.height() - d) / 2
+        fill = QColor(accent)
+        fill.setAlphaF(fill.alphaF() * 0.24)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(fill)
+        p.drawEllipse(QRectF(bx, by, d, d))
+        if sym:
+            sf = QFont(self.title_font)
+            sf.setPixelSize(max(9, round(d * 0.6)))
+            sf.setWeight(QFont.Weight.Bold)
+            p.setFont(sf)
+            p.setPen(accent)
+            p.drawText(QRectF(bx, by, d, d), Qt.AlignmentFlag.AlignCenter, sym)
+        else:  # listening: a solid dot that breathes with the pulse
+            p.setBrush(accent)
+            p.drawEllipse(QRectF(bx + d * 0.32, by + d * 0.32, d * 0.36, d * 0.36))
+        left = bx + d + 12
+        width = r.right() - 12 - left
+        y = r.top() + PAD_Y
+        p.setFont(head)
+        p.setPen(head_color)
+        p.drawText(
+            QRectF(left, y, width, hm.height()),
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+            hm.elidedText(head_text, Qt.TextElideMode.ElideRight, int(width)),
+        )
+        y += hm.height() + 1
+        for line in body:
+            if y + bm.height() > r.bottom() - 2:
+                break
+            x = left
+            for i, (piece, color) in enumerate(line):
+                f = QFont(body_font)
+                if piece.startswith("🔊"):
+                    f.setItalic(True)
+                fm = QFontMetrics(f)
+                room = int(left + width - x)
+                if room <= fm.horizontalAdvance("…"):
+                    break
+                shown = fm.elidedText(piece, Qt.TextElideMode.ElideRight, room)
+                p.setFont(f)
+                p.setPen(color)
+                p.drawText(
+                    QRectF(x, y, room, bm.height()),
+                    Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                    shown,
+                )
+                x += fm.horizontalAdvance(shown)
+                if shown != piece and i < len(line) - 1:
+                    break
+            y += bm.height() + 1
+        return y
+
     def fit_text(self) -> None:
         """Grow taller than the saved size when a result has more to say than fits, so
         no line is dropped; back to the saved size when it fits again."""
         if self.scan_mode or self.arranging:
+            return
+        if self.status != MESSAGE:
+            body = self._card(self.status, self.caption, self.heard, self.command, self.note)[3]
+            h = max(self.saved_geometry().height(), self._card_height(len(body)))
+            if h != self.height():
+                self.resize(self.width(), h)
             return
         size = int(self.cfg.get("font_size", 15))
         text = QColor(self.cfg.get("color", PALETTE["text"]))
@@ -778,13 +907,13 @@ class Overlay(QWidget):
             # A slow breathing pulse while it listens.
             phase = (time.monotonic() - self._pulse_t0) * (2.2 if self.status == "working" else 1.4)
             accent.setAlphaF(0.45 + 0.55 * (0.5 + 0.5 * math.sin(phase * math.pi)))
-        # Colored edge on the left: the result at a glance.
-        shape = QPainterPath()
-        shape.addRoundedRect(r, RADIUS, RADIUS)
-        p.save()
-        p.setClipPath(shape)
-        p.fillRect(QRectF(r.left(), r.top(), 5, r.height()), accent)
-        p.restore()
+        if message:  # a sequence's message: a colored edge on the left, in its color
+            shape = QPainterPath()
+            shape.addRoundedRect(r, RADIUS, RADIUS)
+            p.save()
+            p.setClipPath(shape)
+            p.fillRect(QRectF(r.left(), r.top(), 5, r.height()), accent)
+            p.restore()
         border = QColor(PALETTE["accent_light"] if self.arranging else PALETTE["border"])
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.setPen(
@@ -796,6 +925,17 @@ class Overlay(QWidget):
         )
         p.drawRoundedRect(r, RADIUS, RADIUS)
 
+        if not message:
+            y = self._paint_card(p, r, status, accent)
+            if self.status in ("listening", "working") and not self.arranging:
+                left = r.left() + 14
+                self._draw_levels(
+                    p, QRectF(left, y + 2, r.width() - 26, r.bottom() - y - 8), accent
+                )
+            if self.arranging:
+                self._paint_arrange(p, r)
+            p.end()
+            return
         title_font = self.title_font
         size = int(cfg.get("font_size", 15))
         text_color = QColor(cfg.get("color", PALETTE["text"]))

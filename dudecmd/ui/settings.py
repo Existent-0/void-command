@@ -180,6 +180,7 @@ RESET = {
                 "live_words",
                 "show",
                 "font_size",
+                "body_size",
                 "color",
                 "opacity",
                 "linger_s",
@@ -1689,8 +1690,20 @@ class SettingsDialog(QDialog):
         self.ov_size = QSpinBox()
         self.ov_size.setRange(*FONT_RANGE)
         self.ov_size.setSuffix(" pt")
-        self.ov_size.setValue(int(o.get("font_size", 15)))
-        g.row("Text size", "", _width(self.ov_size, NUMBER_W))
+        self.ov_size.setValue(int(o.get("font_size", 16)))
+        g.row(
+            "Headline size", "What happened", _width(self.ov_size, NUMBER_W), keywords="text font"
+        )
+        self.ov_body = QSpinBox()
+        self.ov_body.setRange(*FONT_RANGE)
+        self.ov_body.setSuffix(" pt")
+        self.ov_body.setValue(int(o.get("body_size", 12)))
+        g.row(
+            "Body size",
+            "What was heard, and why",
+            _width(self.ov_body, NUMBER_W),
+            keywords="text font",
+        )
         from dudecmd.ui.widgets.common import PALETTE
 
         self.ov_color = ColorButton(o.get("color", PALETTE["text"]))
@@ -1998,6 +2011,7 @@ class SettingsDialog(QDialog):
         from dudecmd.ui.overlay import LARGE_AND_CLEAR as L
 
         self.ov_size.setValue(L["font_size"])
+        self.ov_body.setValue(L["body_size"])
         self.ov_opacity.setValue(round(L["opacity"] * 100))
         self.ov_linger.setValue(L["linger_s"])
         self.ov_show.setCurrentIndex(max(0, self.ov_show.findData(L["show"])))
@@ -2126,6 +2140,7 @@ class SettingsDialog(QDialog):
         o["live_words"] = self.ov_live.isChecked()
         o["show"] = self.ov_show.currentData()
         o["font_size"] = self.ov_size.value()
+        o["body_size"] = self.ov_body.value()
         o["color"] = self.ov_color.color
         o["opacity"] = self.ov_opacity.value() / 100
         o["linger_s"] = self.ov_linger.value()

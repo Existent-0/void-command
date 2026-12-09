@@ -88,7 +88,8 @@ DEFAULTS: dict = {
     # On-screen box over the game showing what was heard and whether it ran.
     "overlay": {
         "enabled": False,
-        "font_size": 15,  # pt
+        "font_size": 16,  # pt, the headline: what happened
+        "body_size": 12,  # pt, the lines under it: what was heard, and why
         "color": "#ECE8F4",  # text
         "opacity": 0.8,  # background, 0-1
         "linger_s": 4,  # how long a result stays before it fades

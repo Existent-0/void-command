@@ -411,7 +411,7 @@ def test_overlay_captions_prompt_and_symbols(service, qapp):  # noqa: F811
     e.ok = True
     ov.show_caption("Copy that.")
     ov.show_entry(e)
-    assert ov.caption.startswith("✓") and ov.reply == "Copy that."
+    assert ov.status == "ok" and ov.reply == "Copy that."  # the badge carries the ✓
     ov.show_prompt("Say “confirm” to run Self Destruct")
     assert ov.status == "prompt" and "Self Destruct" in ov.command
     ov._hide_now()
@@ -422,14 +422,14 @@ def test_a_miss_on_the_overlay_says_what_was_heard_and_why(service, qapp):  # no
 
     from dudecmd.ui.overlay import Overlay, entry_note
 
-    service.config["overlay"].update(enabled=True, font_size=26, geometry=[50, 50, 348, 92])
+    service.config["overlay"].update(enabled=True, font_size=16, geometry=[50, 50, 348, 40])
     ov = Overlay(service)
     e = _entry("Inject.", "c4", 73.0)
     e.command = "Eject"
     assert entry_note(e) == "Closest: Eject (73% match)"
     ov.show_entry(e)
     assert ov.heard == "Inject." and ov.note.startswith("Closest")
-    assert ov.height() > 92  # grew so nothing is dropped
+    assert ov.height() > 40  # grew so nothing is dropped
     e = _entry("Eject.", "c4", 100.0)
     e.kind, e.accepted = "confirm", True
     assert entry_note(e) == "End with “confirm”"

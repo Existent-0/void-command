@@ -1,0 +1,6 @@
+These are Star Citizen HUD icons, from the game's own files. Star Citizen and its
+icons belong to the Cloud Imperium group of companies. Void Command isn't affiliated
+with them; it uses the icons so Macro Pad keys match what you see in the game.
+
+Void Command recolors the icons for its keys. assets/keyart/keys.txt says which icon
+goes with which keybind.

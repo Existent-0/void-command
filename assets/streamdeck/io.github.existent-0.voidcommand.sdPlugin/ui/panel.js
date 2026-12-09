@@ -207,6 +207,7 @@ function pick(id) {
   if (!it) return;
   settings.id = id;
   settings.name = it.name;
+  if (kind === "keybind") settings.art = !!it.art; // so the key keeps its picture offline
   if (kind === "keybind") {
     const home = groups().find((g) => g.ids.includes(id));
     if (home) settings.category = home.name;

@@ -118,7 +118,7 @@ def test_catalog_lists_pressable_keybinds_in_both_views(service):
     service.commands.add(GEAR, ["landing gear"]).bind_choice = None
     data = link.catalog(service)
     items = data["keybinds"]["items"]
-    assert items[GEAR] == {"name": "Landing Gear (Toggle)", "keys": "Left Alt + G"}
+    assert items[GEAR] == {"name": "Landing Gear (Toggle)", "keys": "Left Alt + G", "art": False}
     unpressable = [a.id for a in service.index.actions if not service.voice_binds(a)]
     assert unpressable and not set(unpressable) & set(items)  # joystick-only, unbound, axes
     views = data["keybinds"]["views"]
@@ -345,13 +345,9 @@ def _echo_server():
     return srv.getsockname()[1]
 
 
-def test_the_plug_ins_own_websocket_works_on_node_without_one():
-    """VSD Craft runs plug-ins on Node.js 20, which has no WebSocket built in."""
+def _node() -> str:
     import shutil
-    import subprocess
     from pathlib import Path
-
-    from dudecmd.streamdeck import plugin
 
     found = [
         Path(r"C:\Program Files (x86)\VSD Craft\node\node20.exe"),  # the one that matters
@@ -360,6 +356,16 @@ def test_the_plug_ins_own_websocket_works_on_node_without_one():
     node = next((str(f) for f in found if f.is_file()), None) or shutil.which("node")
     if node is None:
         pytest.skip("no Node.js here")
+    return node
+
+
+def test_the_plug_ins_own_websocket_works_on_node_without_one():
+    """VSD Craft runs plug-ins on Node.js 20, which has no WebSocket built in."""
+    import subprocess
+
+    from dudecmd.streamdeck import plugin
+
+    node = _node()
     port = _echo_server()
     script = (
         "const { LiteSocket } = require(process.argv[1]);"
@@ -393,3 +399,154 @@ def test_the_stream_dock_plug_in_has_its_own_manifest_and_png_pictures(tmp_path,
     for a in m["Actions"]:
         pictures += [a["Icon"], *(st["Image"] for st in a["States"])]
     assert all(root + pic + ".png" in names for pic in pictures)
+
+
+# -- key pictures -----------------------------------------------------------------------------
+
+
+def _key_lines():
+    from dudecmd.streamdeck import keyart
+
+    text = (keyart._root() / "keys.txt").read_text(encoding="utf-8")
+    return [ln for ln in text.splitlines() if ln.strip() and not ln.startswith("#")]
+
+
+def test_every_key_picture_line_is_complete_and_its_glyph_is_there():
+    from dudecmd.streamdeck import keyart
+
+    lines = _key_lines()
+    keys = keyart.parse("\n".join(lines))
+    assert len(keys) == len(lines) > 650  # every line reads, and no keybind twice
+    game = keyart._root() / "game"
+    for kid, k in keys.items():
+        amap, _, name = kid.partition("/")
+        assert amap and name and " " not in kid, kid
+        glyph = k.glyph.partition("+")[0].partition("@")[0]
+        if glyph.startswith("void:"):
+            assert glyph[5:] in keyart.VOID, kid
+        else:
+            assert (game / f"{glyph}.svg").is_file(), kid
+        assert k.chip in keyart.CHIPS or k.chip.isdigit() or not k.chip, kid
+        assert k.caption and len(k.caption) <= 18 and k.caption.strip() == k.caption, kid
+    used = {k.glyph.partition("+")[0].partition("@")[0] for k in keys.values()}
+    assert {f.stem for f in game.glob("*.svg")} <= used  # no icon shipped for nothing
+
+
+def test_toggle_families_have_matching_on_and_off_keys():
+    from dudecmd.streamdeck import keyart
+
+    keys = keyart.keys()
+    assert keys["spaceship_movement/v_vtol_toggle"].caption == "VTOL"
+    assert keys["spaceship_movement/v_vtol_on"].look == "on"
+    assert keys["spaceship_movement/v_vtol_off"].look == "off"
+    for kid, k in keys.items():
+        if k.look == "on" and kid.endswith("_on"):
+            off = keys.get(kid[:-3] + "_off")
+            assert off is not None and off.look == "off" and off.glyph == k.glyph, kid
+
+
+def test_key_pictures_draw_and_are_kept(qapp):
+    from dudecmd.streamdeck import keyart
+
+    kid = "spaceship_movement/v_toggle_landing_system"
+    png = keyart.keybind_png(kid)
+    assert png[1:4] == b"PNG" and keyart.keybind_png(kid) is png  # drawn once
+    assert keyart.keybind_png(kid, caption=False) != png
+    assert keyart.keybind_png(kid, dim=True) != png
+    assert keyart.keybind_png("nothing/like_this") is None
+    seq = keyart.sequence_png("Power Down and Lock Up Everything Twice Over")
+    assert seq[1:4] == b"PNG" and keyart.sequence_png("Off", on=False) != seq
+
+
+def test_link_hands_out_key_pictures(service, monkeypatch):
+    from dudecmd.streamdeck import keyart
+
+    monkeypatch.setattr(
+        keyart, "_keys", {GEAR: keyart.Key("icon_common_landing_gear", "toggle", "Gear", "ready")}
+    )
+    seq = add_sequence(service, "Landing Prep")
+    assert link.catalog(service)["keybinds"]["items"][GEAR]["art"] is True
+    service.config["streamdeck"]["enabled"] = True
+    service.apply_streamdeck()
+    info = json.loads(service.streamdeck.path.read_text(encoding="utf-8"))
+    port, token = info["port"], info["token"]
+    assert call(port, f"/v1/art?kind=keybind&id={GEAR}")[0] == 403  # no token
+    code, data = call(port, f"/v1/art?kind=keybind&id={GEAR}&dim=1", token)
+    assert code == 200 and data["image"].startswith("data:image/png;base64,")
+    code, data = call(port, f"/v1/art?kind=sequence&id={seq.id}&caption=0", token)
+    assert code == 200 and data["image"].startswith("data:image/png;base64,")
+    assert call(port, "/v1/art?kind=keybind&id=nothing/here", token)[0] == 404
+    assert call(port, "/v1/art?kind=sequence&id=gone", token)[0] == 404
+
+
+PAINT_JS = r"""
+const { Plugin } = require(process.argv[1]);
+const sent = [];
+const p = new Plugin({});
+p.send = (m) => sent.push(m);
+p.link.status = "ready";
+p.link.catalog = {
+  keybinds: {
+    items: { "a/gear": { name: "Gear", art: true }, "a/plain": { name: "Plain", art: false } },
+  },
+  sequences: { items: { s1: { name: "Landing Prep", on: true } } },
+};
+p.link.art = async (kind, id, caption, dim) =>
+  id === "a/plain" ? null : `data:image/png;base64,${id}-${caption}-${dim}`;
+const KB = "io.github.existent-0.voidcommand.keybind";
+const SQ = "io.github.existent-0.voidcommand.sequence";
+const last = (ctx) => {
+  const img = sent.filter((m) => m.context === ctx && m.event === "setImage").pop();
+  const title = sent.filter((m) => m.context === ctx && m.event === "setTitle").pop();
+  return [(img.payload.image || "").slice(0, 40), title.payload.title || ""];
+};
+(async () => {
+  const appear = (context, action, settings) =>
+    p.handle({ event: "willAppear", context, action, payload: { settings } });
+  await appear("k1", KB, { id: "a/gear" });
+  await appear("k2", KB, { id: "a/plain" });
+  await appear("k3", SQ, { id: "s1" });
+  await appear("k4", KB, { id: "a/gear", showName: false });
+  await new Promise((r) => setTimeout(r, 50));
+  const lit = ["k1", "k2", "k3", "k4"].map(last);
+  p.link.status = "off";
+  p.paintAll();
+  clearTimeout(p.timer);
+  console.log(JSON.stringify({ lit, off: ["k1", "k2", "k3"].map(last) }));
+  process.exit(0);
+})();
+"""
+
+
+def test_the_plug_in_shows_void_commands_key_pictures():
+    """Keys get Void Command's picture (no title over it), lit or dimmed; keybinds
+    with no picture keep the plain key and their name."""
+    import subprocess
+
+    out = subprocess.run(  # noqa: S603
+        [_node(), "-e", PAINT_JS, str(plugin.source_dir() / "bin" / "plugin.js")],
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    got = json.loads(out.stdout)
+    png = "data:image/png;base64,"
+    assert got["lit"][0] == [png + "a/gear-true-false", ""]
+    assert got["lit"][1][0].startswith("data:image/svg") and got["lit"][1][1] == "Plain"
+    assert got["lit"][2] == [png + "s1-false-false", ""]
+    assert got["lit"][3] == [png + "a/gear-false-false", ""]  # "Name on key" off: no caption
+    assert got["off"][0] == [png + "a/gear-true-true", ""]  # dimmed while it can't run
+    assert got["off"][1][0].startswith("data:image/svg") and got["off"][1][1] == "Plain"
+    assert got["off"][2] == [png + "s1-false-true", ""]
+
+
+def test_every_glyph_is_a_drawable_picture(qapp):
+    """A broken SVG draws nothing, and the key would show only its caption."""
+    from PySide6.QtCore import QByteArray
+    from PySide6.QtSvg import QSvgRenderer
+
+    from dudecmd.streamdeck import keyart
+
+    glyphs = {k.glyph.partition("+")[0].partition("@")[0] for k in keyart.keys().values()}
+    for g in sorted(glyphs | {f"void:{n}" for n in keyart.VOID}):
+        assert QSvgRenderer(QByteArray(keyart._svg(g))).isValid(), g

@@ -1,0 +1,603 @@
+"""Macro Pad key pictures: a glyph for what the keybind does, a short caption under it,
+and a badge for how (toggle, hold, step up, ...), in Void Command's colors.
+
+assets/keyart/keys.txt says which picture goes with which keybind. The glyphs are Star
+Citizen's own HUD icons (assets/keyart/game) where the game has one, and Void Command's
+(VOID below) where it doesn't. Sequences get a key with their name on it.
+
+Pictures are drawn on request for the plug-in and kept, so each is only drawn once.
+Drawing only uses QImage and QPainter, which work off the UI thread.
+"""
+
+from __future__ import annotations
+
+import logging
+import threading
+from dataclasses import dataclass
+from pathlib import Path
+
+log = logging.getLogger(__name__)
+
+N = 288  # drawn at this size, then scaled down: keys show at 72 to 144 pixels
+SIZE = 144
+
+# -- glyphs Void Command draws itself (viewBox 0 0 100 100, white) ----------------------
+
+_S = 'fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"'
+_CURVE = f'<path {_S} d="M24 80 C24 46 40 30 68 30"/><path {_S} d="M55 17 L69 30 L55 43"/>'
+_PITCH = f'<path {_S} d="M18 78 C52 78 70 62 70 26"/><path {_S} d="M57 39 L70 25 L83 39"/>'
+_ROLL = (
+    f'<path {_S} d="M50 18 A32 32 0 1 1 18 50"/><path {_S} d="M7 61 L18 48 L30 60"/>'
+    '<circle cx="50" cy="50" r="9" fill="#fff"/>'
+)
+_T = 'fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round"'
+# filled faintly, outlined
+_F = 'fill="#fff" fill-opacity=".3" stroke="#fff" stroke-linecap="round" stroke-linejoin="round"'
+_SHIP = (
+    f'<circle {_T} cx="50" cy="50" r="30" stroke-width="3" opacity=".45"/>'
+    f'<path {_F} stroke-width="3.5" d="M50 32 L55 44 L66 54 V59 L55 56 L53 64 H47'
+    ' L45 56 L34 59 V54 L45 44 Z"/>'
+)
+_FLAT = (
+    f'<ellipse {_T} cx="50" cy="50" rx="32" ry="12" stroke-width="3" opacity=".45"/>'
+    f'<path {_F} stroke-width="3" d="M50 44 L58 56 L50 53 L42 56 Z"/>'
+)
+VOID = {
+    "boost": (
+        '<path fill="#fff" d="M98 30 L98 70 L80 78 L80 22 Z"/>'
+        '<path fill="#fff" d="M76 39 L76 61 C50 59 26 55 2 50 C26 45 50 41 76 39 Z"/>'
+        '<path fill="#fff" d="M76 24 L76 35 C58 33 40 29 20 21 C40 22 58 23 76 24 Z"/>'
+        '<path fill="#fff" d="M76 76 L76 65 C58 67 40 71 20 79 C40 78 58 77 76 76 Z"/>'
+    ),
+    "cone-wide": (
+        '<path fill="#fff" fill-opacity=".28" stroke="#fff"'
+        ' stroke-width="7" stroke-linejoin="round"'
+        ' d="M50 84 L8 34 Q50 2 92 34 Z"/><circle cx="50" cy="84" r="8" fill="#fff"/>'
+    ),
+    "cone-narrow": (
+        '<path fill="#fff" fill-opacity=".28" stroke="#fff"'
+        ' stroke-width="7" stroke-linejoin="round"'
+        ' d="M50 84 L36 14 Q50 6 64 14 Z"/><circle cx="50" cy="84" r="8" fill="#fff"/>'
+    ),
+    "yaw-right": _CURVE,
+    "yaw-left": f'<g transform="translate(100 0) scale(-1 1)">{_CURVE}</g>',
+    "pitch-up": _PITCH,
+    "pitch-down": f'<g transform="translate(0 100) scale(1 -1)">{_PITCH}</g>',
+    "roll-right": _ROLL,
+    "roll-left": f'<g transform="translate(100 0) scale(-1 1)">{_ROLL}</g>',
+    "camera": (
+        f'<rect {_S} x="12" y="32" width="76" height="50"'
+        f' rx="9"/><circle {_S} cx="50" cy="57" r="14"/>'
+        '<rect fill="#fff" x="34" y="18" width="32" height="14" rx="4"/>'
+    ),
+    "stopwatch": (
+        f'<circle {_S} cx="50" cy="56" r="32"/><path {_S} d="M50 56 L50 36"/>'
+        '<rect fill="#fff" x="41" y="6" width="18" height="11" rx="3"/>'
+    ),
+    "wind": (
+        f'<path {_S} d="M10 36 H60 C76 36 76 16 60 16"/><path'
+        f' {_S} d="M10 56 H76 C92 56 92 80 76 80"/>'
+        f'<path {_S} d="M10 76 H44"/>'
+    ),
+    "crosshair": (
+        f'<circle {_S} cx="50" cy="50" r="26"/><path {_S}'
+        ' d="M50 6 V22 M50 78 V94 M6 50 H22 M78 50 H94"/>'
+        '<circle cx="50" cy="50" r="6" fill="#fff"/>'
+    ),
+    "pip": (
+        f'<circle {_S} cx="66" cy="34" r="17"/><path {_S} d="M22 64 V92 M8 78 H36"/>'
+        '<path fill="none" stroke="#fff" stroke-width="6"'
+        ' stroke-dasharray="6 8" d="M34 66 L54 46"/>'
+    ),
+    "converge": f'<path {_S} d="M8 18 L84 50 L8 82"/><circle cx="84" cy="50" r="10" fill="#fff"/>',
+    "arrows-v": f'<path {_S} d="M50 8 V92 M34 24 L50 8 L66 24 M34 76 L50 92 L66 76"/>',
+    "arrows-h": f'<path {_S} d="M8 50 H92 M24 34 L8 50 L24 66 M76 34 L92 50 L76 66"/>',
+    "cruise": (
+        f'<path {_T} stroke-width="6" d="M18 68 A34 34 0 1 1 82 68"/>'
+        f'<path {_T} stroke-width="3" d="M24 52 L30 54 M38 32'
+        ' L42 37 M50 26 V32 M62 32 L58 37 M76 52 L70 54"/>'
+        f'<path {_T} stroke-width="5" d="M50 66 L70 42"/><circle'
+        ' cx="50" cy="66" r="6" fill="#fff"/>'
+    ),
+    "shield-front": _SHIP + f'<path {_T} stroke-width="9" d="M30.7 27.0 A30 30 0 0 1 69.3 27.0"/>',
+    "shield-back": _SHIP + f'<path {_T} stroke-width="9" d="M69.3 73.0 A30 30 0 0 1 30.7 73.0"/>',
+    "shield-left": _SHIP + f'<path {_T} stroke-width="9" d="M27.0 69.3 A30 30 0 0 1 27.0 30.7"/>',
+    "shield-right": _SHIP + f'<path {_T} stroke-width="9" d="M73.0 30.7 A30 30 0 0 1 73.0 69.3"/>',
+    "shield-top": _FLAT + f'<path {_T} stroke-width="8" d="M24 50 Q50 18 76 50"/>',
+    "shield-bottom": _FLAT + f'<path {_T} stroke-width="8" d="M24 50 Q50 82 76 50"/>',
+    "mobiglas": (
+        f'<rect {_F} stroke-width="6" x="20" y="28" width="60" height="44" rx="10"/>'
+        f'<path {_T} stroke-width="4" d="M32 42 H68 M32 54 H58"/>'
+        f'<path {_T} stroke-width="4" d="M38 28 V18 M62 28 V18 M38 72 V82 M62 72 V82"/>'
+    ),
+    "seat-exit": (
+        f'<path {_T} stroke-width="6" d="M30 82 V48 Q30 44 34 44 H54"/>'
+        f'<path {_T} stroke-width="4" opacity=".6" d="M34 44 V26 Q34 22 38 22 H48"/>'
+        f'<path {_T} stroke-width="6" d="M54 58 H82 M72 48 L82 58 L72 68"/>'
+    ),
+    "eject": (
+        f'<path {_T} stroke-width="6" d="M34 82 V48 Q34 44 38 44 H62 Q66 44 66 48 V82"/>'
+        f'<path {_F} stroke-width="6" d="M38 44 V26 Q38 22 42 22 H58 Q62 22 62 26 V44"/>'
+        f'<path {_T} stroke-width="4" d="M50 16 V3 M42 11 L50 3 L58 11"/>'
+    ),
+}
+
+# -- look --------------------------------------------------------------------------------
+
+BG = "#0E0C14"
+RAISED = "#221D2E"
+ACCENT = "#7851A9"
+LIGHT = "#C9B2EE"
+TEXT = "#F1EDF8"
+MUTED = "#5E576F"
+GREEN = "#3FB68B"
+AMBER = "#E0A23A"
+RED = "#E05561"
+# look: glow color, glow strength, glyph color, status light (on: filled, off: empty)
+LOOKS = {
+    "ready": (ACCENT, 0.50, LIGHT, None),
+    "on": (GREEN, 0.42, TEXT, GREEN),
+    "off": (None, 0.0, MUTED, MUTED),
+    "good": (GREEN, 0.42, TEXT, None),
+    "caution": (AMBER, 0.42, "#F7DFB2", None),
+    "danger": (RED, 0.48, "#F6C4C9", None),
+}
+CHIPS = {"toggle", "hold", "up", "down", "plus", "minus", "next", "prev", "max", "min"}
+CHIPS |= {"reset", "lock", "unlock"}
+FONT = "Saira SemiCondensed"
+
+
+@dataclass(frozen=True)
+class Key:
+    glyph: str
+    chip: str
+    caption: str
+    look: str
+
+
+def _root() -> Path:
+    from dudecmd.streamdeck.plugin import _base
+
+    return _base() / "assets" / "keyart"
+
+
+def parse(text: str) -> dict[str, Key]:
+    """keys.txt -> {keybind id: Key}. Lines it can't read are skipped (and logged)."""
+    out: dict[str, Key] = {}
+    for n, raw in enumerate(text.splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = [p.strip() for p in line.split("|")] + ["", "", "", ""]
+        kid, glyph, chip, caption, look = parts[:5]
+        look = look or "ready"
+        if "/" not in kid or not glyph or look not in LOOKS:
+            log.warning("keys.txt line %d isn't readable: %s", n, raw)
+            continue
+        out[kid] = Key(glyph, chip, caption, look)
+    return out
+
+
+_keys: dict[str, Key] | None = None
+_lock = threading.Lock()
+_cache: dict[tuple, bytes] = {}
+_raw_cache: dict[str, object] = {}
+
+
+def keys() -> dict[str, Key]:
+    global _keys
+    if _keys is None:
+        try:
+            _keys = parse((_root() / "keys.txt").read_text(encoding="utf-8"))
+        except OSError as exc:
+            log.warning("Macro Pad key pictures aren't available: %s", exc)
+            _keys = {}
+    return _keys
+
+
+def has_key(keybind_id: str) -> bool:
+    return keybind_id in keys()
+
+
+# -- drawing -----------------------------------------------------------------------------
+
+
+def _fonts() -> None:
+    from PySide6.QtGui import QFontDatabase
+
+    if FONT in QFontDatabase.families():
+        return
+    from dudecmd.streamdeck.plugin import fonts_dir
+
+    for f in fonts_dir().glob("Saira*.ttf"):
+        QFontDatabase.addApplicationFont(str(f))
+
+
+def _svg(name: str) -> bytes:
+    if name.startswith("void:"):
+        body = VOID[name[5:]]
+        return (
+            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">{body}</svg>'.encode()
+        )
+    path = _root() / "game" / f"{name}.svg"
+    if path.parent.resolve() != (_root() / "game").resolve():
+        raise FileNotFoundError(name)  # a name with a folder in it
+    return path.read_bytes()
+
+
+def _bounds(img):
+    """The part of img that isn't transparent."""
+    from PySide6.QtCore import QRect
+    from PySide6.QtGui import QImage
+
+    a = img.convertToFormat(QImage.Format.Format_Alpha8)
+    w, h, bpl = a.width(), a.height(), a.bytesPerLine()
+    data = bytes(a.constBits())
+    rows = [y for y in range(h) if any(data[y * bpl : y * bpl + w])]
+    if not rows:
+        return QRect(0, 0, w, h)
+    lo, hi = rows[0], rows[-1]
+    cols = [x for x in range(w) if any(data[y * bpl + x] for y in range(lo, hi + 1, 2))]
+    return QRect(cols[0], lo, cols[-1] - cols[0] + 1, hi - lo + 1)
+
+
+def _raw(src: str):
+    """The glyph drawn big, white on transparent, trimmed to what's drawn."""
+    if src in _raw_cache:
+        return _raw_cache[src]
+    from PySide6.QtCore import QByteArray, QRectF, Qt
+    from PySide6.QtGui import QImage, QPainter
+    from PySide6.QtSvg import QSvgRenderer
+
+    name, _, keep = src.partition("@")
+    big = 512
+    r = QSvgRenderer(QByteArray(_svg(name)))
+    img = QImage(big, big, QImage.Format.Format_ARGB32_Premultiplied)
+    img.fill(Qt.GlobalColor.transparent)
+    vb = r.viewBoxF()
+    if vb.isEmpty():
+        vb = QRectF(0, 0, r.defaultSize().width(), r.defaultSize().height())
+    s = big / max(vb.width(), vb.height(), 1)
+    w, h = vb.width() * s, vb.height() * s
+    p = QPainter(img)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    r.render(p, QRectF((big - w) / 2, (big - h) / 2, w, h))
+    p.end()
+    box = _bounds(img)
+    if keep.startswith("left"):
+        box.setWidth(max(1, int(box.width() * int(keep[4:]) / 100)))
+    out = img.copy(box)
+    _raw_cache[src] = out
+    return out
+
+
+def _glyph(src: str, size: int, color: str):
+    """The glyph fitted into a size x size square, in color. "+up", "+down" or "+toggle"
+    on the end draws that arrow beside it."""
+    from PySide6.QtCore import QRectF, Qt
+    from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen
+
+    src, _, extra = src.partition("+")
+    raw = _raw(src)
+    img = QImage(size, size, QImage.Format.Format_ARGB32_Premultiplied)
+    img.fill(Qt.GlobalColor.transparent)
+    room = size * (0.74 if extra else 1.0)
+    s = min(room / raw.width(), size / raw.height())
+    w, h = raw.width() * s, raw.height() * s
+    x0 = (size - w) / 2 if not extra else (size - w - size * 0.26) / 2
+    p = QPainter(img)
+    p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
+    p.drawImage(QRectF(x0, (size - h) / 2, w, h), raw)
+    if extra:
+        p.setPen(
+            QPen(
+                Qt.GlobalColor.white,
+                size * 0.075,
+                Qt.PenStyle.SolidLine,
+                Qt.PenCapStyle.RoundCap,
+                Qt.PenJoinStyle.RoundJoin,
+            )
+        )
+        ax = x0 + w + size * 0.15
+        top, bot = (size - h) / 2 + h * 0.18, (size + h) / 2 - h * 0.02
+        hw = size * 0.08
+        path = QPainterPath()
+        if extra in ("up", "down"):
+            tip, tail = (top, bot) if extra == "up" else (bot, top)
+            d = 1 if extra == "up" else -1
+            path.moveTo(ax, tail)
+            path.lineTo(ax, tip)
+            path.moveTo(ax - hw, tip + hw * 1.1 * d)
+            path.lineTo(ax, tip)
+            path.lineTo(ax + hw, tip + hw * 1.1 * d)
+        else:  # toggle: an up arrow and a down arrow
+            mid = (top + bot) / 2
+            path.moveTo(ax - hw * 0.9, top + hw)
+            path.lineTo(ax - hw * 0.9, mid + hw)
+            path.moveTo(ax - hw * 1.6, top + hw * 1.8)
+            path.lineTo(ax - hw * 0.9, top + hw)
+            path.lineTo(ax - hw * 0.2, top + hw * 1.8)
+            path.moveTo(ax + hw * 0.9, bot - hw)
+            path.lineTo(ax + hw * 0.9, mid - hw)
+            path.moveTo(ax + hw * 0.2, bot - hw * 1.8)
+            path.lineTo(ax + hw * 0.9, bot - hw)
+            path.lineTo(ax + hw * 1.6, bot - hw * 1.8)
+        p.drawPath(path)
+    p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
+    p.fillRect(img.rect(), QColor(color))
+    p.end()
+    return img
+
+
+def _font(px: int, bold: bool = False):
+    from PySide6.QtGui import QFont
+
+    f = QFont(FONT, 1)
+    f.setPixelSize(px)
+    f.setWeight(QFont.Weight.Bold if bold else QFont.Weight.DemiBold)
+    f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 1.5)
+    return f
+
+
+def _caption_lines(text: str, width: float):
+    """The caption's font and lines: one line as big as fits, else two smaller ones."""
+    from PySide6.QtGui import QFontMetricsF
+
+    for px in (36, 34, 32, 30, 28):
+        f = _font(px)
+        if QFontMetricsF(f).horizontalAdvance(text) <= width:
+            return f, [text]
+    words = text.split()
+    if len(words) > 1:
+        cut = min(
+            range(1, len(words)),
+            key=lambda i: abs(len(" ".join(words[:i])) - len(" ".join(words[i:]))),
+        )
+        lines = [" ".join(words[:cut]), " ".join(words[cut:])]
+        for px in (28, 26, 24):
+            f = _font(px)
+            if all(QFontMetricsF(f).horizontalAdvance(t) <= width for t in lines):
+                return f, lines
+    return _font(24), [text]
+
+
+def _tile(p, glow: str | None, strength: float) -> None:
+    from PySide6.QtCore import QPointF
+    from PySide6.QtGui import QColor, QRadialGradient
+
+    p.fillRect(0, 0, N, N, QColor(BG))
+    if glow:
+        g = QRadialGradient(QPointF(N / 2, N * 0.12), N * 0.68)
+        c0, c1 = QColor(glow), QColor(glow)
+        c0.setAlphaF(strength)
+        c1.setAlphaF(0)
+        g.setColorAt(0, c0)
+        g.setColorAt(1, c1)
+        p.fillRect(0, 0, N, N, g)
+
+
+def _chip(p, chip: str, ring: str) -> None:
+    from PySide6.QtCore import QPointF, QRectF, Qt
+    from PySide6.QtGui import QColor, QPainterPath, QPen
+
+    c = QPointF(N - 50, 50)
+    x, y = c.x(), c.y()
+    p.setPen(QPen(QColor(ring), 3.5))
+    p.setBrush(QColor(RAISED))
+    p.drawEllipse(c, 31, 31)
+    p.setPen(
+        QPen(
+            QColor(TEXT),
+            6,
+            Qt.PenStyle.SolidLine,
+            Qt.PenCapStyle.RoundCap,
+            Qt.PenJoinStyle.RoundJoin,
+        )
+    )
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    path = QPainterPath()
+
+    def line(*pts):
+        path.moveTo(x + pts[0][0], y + pts[0][1])
+        for dx, dy in pts[1:]:
+            path.lineTo(x + dx, y + dy)
+
+    if chip == "up":
+        line((0, 14), (0, -14))
+        line((-11, -3), (0, -14), (11, -3))
+    elif chip == "down":
+        line((0, -14), (0, 14))
+        line((-11, 3), (0, 14), (11, 3))
+    elif chip in ("plus", "minus"):
+        line((-14, 0), (14, 0))
+        if chip == "plus":
+            line((0, -14), (0, 14))
+    elif chip in ("next", "prev"):
+        d = 1 if chip == "next" else -1
+        line((-6 * d, -14), (8 * d, 0), (-6 * d, 14))
+    elif chip in ("max", "min"):
+        d = -1 if chip == "max" else 1
+        line((-13, 2 * d), (0, -9 * d), (13, 2 * d))
+        line((-13, 12 * d), (0, 1 * d), (13, 12 * d))
+    elif chip == "reset":
+        box = QRectF(x - 15, y - 15, 30, 30)
+        path.arcMoveTo(box, 120)
+        path.arcTo(box, 120, -290)
+        line((-15, -15), (-9, -4), (-2, -14))
+    elif chip == "toggle":
+        line((-14, -7), (12, -7))
+        line((6, -13), (12, -7), (6, -1))
+        line((14, 7), (-12, 7))
+        line((-6, 1), (-12, 7), (-6, 13))
+    elif chip == "hold":
+        p.drawEllipse(c, 14, 14)
+        line((0, -8), (0, 0), (6, 5))
+    elif chip in ("lock", "unlock"):
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(TEXT))
+        p.drawRoundedRect(QRectF(x - 13, y - 2, 26, 18), 3, 3)
+        p.setPen(QPen(QColor(TEXT), 5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        path.moveTo(x - 7, y - 2)
+        path.lineTo(x - 7, y - 8)
+        path.arcTo(QRectF(x - 7, y - 15, 14, 14), 180, -180 if chip == "lock" else -150)
+        if chip == "lock":
+            path.lineTo(x + 7, y - 2)
+    else:  # a number
+        p.setFont(_font(34 if len(chip) < 2 else 28, bold=True))
+        p.drawText(QRectF(x - 30, y - 30, 60, 60), Qt.AlignmentFlag.AlignCenter, chip)
+        return
+    p.drawPath(path)
+
+
+def _dimmed(img):
+    """The key as it shows while Void Command can't press it: faded into the background."""
+    from PySide6.QtGui import QColor, QImage, QPainter
+
+    out = QImage(img.size(), QImage.Format.Format_ARGB32_Premultiplied)
+    out.fill(QColor(BG))
+    p = QPainter(out)
+    p.setOpacity(0.35)
+    p.drawImage(0, 0, img)
+    p.end()
+    return out
+
+
+def _png(img, size: int) -> bytes:
+    from PySide6.QtCore import QBuffer, QByteArray, QIODevice, Qt
+
+    small = img.scaled(
+        size, size, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation
+    )
+    data = QByteArray()
+    buf = QBuffer(data)
+    buf.open(QIODevice.OpenModeFlag.WriteOnly)
+    small.save(buf, "PNG")
+    buf.close()
+    return bytes(data.data())
+
+
+def draw_key(key: Key, *, caption: bool = True):
+    """A keybind key as a QImage, N x N."""
+    from PySide6.QtCore import QRectF, Qt
+    from PySide6.QtGui import QColor, QFontMetricsF, QImage, QPainter, QPen
+
+    _fonts()
+    glow, strength, color, light = LOOKS[key.look]
+    img = QImage(N, N, QImage.Format.Format_ARGB32_Premultiplied)
+    p = QPainter(img)
+    p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing)
+    _tile(p, glow, strength)
+    text = key.caption.upper() if caption else ""
+    lines: list[str] = []
+    if text:
+        font, lines = _caption_lines(text, N - 32)
+        size, cy = (124, 112) if len(lines) < 2 else (108, 100)
+    else:
+        size, cy = 168, N / 2 + 6
+    try:
+        glyph = _glyph(key.glyph, size, color)
+        p.drawImage(int(N / 2 - size / 2), int(cy - size / 2), glyph)
+    except (OSError, KeyError, ValueError) as exc:
+        log.warning("Macro Pad key: no glyph %s (%s)", key.glyph, exc)
+    if lines:
+        p.setFont(font)
+        p.setPen(QColor(MUTED if key.look == "off" else TEXT))
+        lh = QFontMetricsF(font).height() * 0.92
+        top = (N - 22) - lh * len(lines)
+        for i, t in enumerate(lines):
+            p.drawText(QRectF(12, top + i * lh, N - 24, lh), Qt.AlignmentFlag.AlignCenter, t)
+    if light:  # on and off: a status light in the top-left corner
+        box = QRectF(26, 26, 40, 10)
+        if key.look == "on":
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(light))
+        else:
+            p.setPen(QPen(QColor(light), 3))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(box, 5, 5)
+    if key.chip:
+        ring = {"on": GREEN, "good": GREEN, "off": MUTED, "danger": RED, "caution": AMBER}
+        _chip(p, key.chip, ring.get(key.look, ACCENT))
+    p.end()
+    return img
+
+
+def draw_sequence(name: str, on: bool = True):
+    """A Sequence key as a QImage, N x N: its name as big as fits, under a small mark."""
+    from PySide6.QtCore import QPointF, QRectF, Qt
+    from PySide6.QtGui import QColor, QFontMetricsF, QImage, QPainter, QRadialGradient
+
+    _fonts()
+    img = QImage(N, N, QImage.Format.Format_ARGB32_Premultiplied)
+    p = QPainter(img)
+    p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing)
+    p.fillRect(0, 0, N, N, QColor(BG))
+    if on:
+        g = QRadialGradient(QPointF(N / 2, N * 0.1), N * 0.75)
+        c0, c1 = QColor(ACCENT), QColor(ACCENT)
+        c0.setAlphaF(0.45)
+        c1.setAlphaF(0)
+        g.setColorAt(0, c0)
+        g.setColorAt(1, c1)
+        p.fillRect(0, 0, N, N, g)
+    p.setPen(Qt.PenStyle.NoPen)
+    for i in range(3):  # the Sequence mark: three steps in a row
+        c = QColor(ACCENT if on else MUTED)
+        c.setAlphaF(0.95 - i * 0.25)
+        p.setBrush(c)
+        p.drawRoundedRect(QRectF(N / 2 - 52 + i * 38, 30, 28, 14), 7, 7)
+    words = name.upper().split() or [""]
+    box = QRectF(18, 62, N - 36, N - 90)
+    for px in range(64, 23, -2):
+        f = _font(px, bold=True)
+        fm = QFontMetricsF(f)
+        lines, cur = [], ""
+        for w in words:
+            t = f"{cur} {w}".strip()
+            if not cur or fm.horizontalAdvance(t) <= box.width():
+                cur = t
+            else:
+                lines.append(cur)
+                cur = w
+        lines.append(cur)
+        fits = all(fm.horizontalAdvance(t) <= box.width() for t in lines)
+        if fits and len(lines) <= 3 and fm.height() * len(lines) <= box.height():
+            break
+    if len(lines) > 3:
+        lines = lines[:3]
+        lines[2] = lines[2][:-1] + "…"
+    p.setFont(f)
+    p.setPen(QColor(TEXT if on else MUTED))
+    y = box.top() + (box.height() - fm.height() * len(lines)) / 2
+    for t in lines:
+        p.drawText(QRectF(0, y, N, fm.height()), Qt.AlignmentFlag.AlignCenter, t)
+        y += fm.height()
+    p.end()
+    return img
+
+
+def keybind_png(
+    keybind_id: str, *, caption: bool = True, dim: bool = False, size: int = SIZE
+) -> bytes | None:
+    """The key picture for a keybind as PNG bytes, or None if it has none."""
+    key = keys().get(keybind_id)
+    if key is None:
+        return None
+    ck = ("k", keybind_id, caption, dim, size)
+    with _lock:
+        if ck not in _cache:
+            img = draw_key(key, caption=caption)
+            _cache[ck] = _png(_dimmed(img) if dim else img, size)
+        return _cache[ck]
+
+
+def sequence_png(name: str, *, on: bool = True, dim: bool = False, size: int = SIZE) -> bytes:
+    ck = ("s", name, on, dim, size)
+    with _lock:
+        if ck not in _cache:
+            if len(_cache) > 4000:
+                _cache.clear()
+            img = draw_sequence(name, on)
+            _cache[ck] = _png(_dimmed(img) if dim else img, size)
+        return _cache[ck]

@@ -191,6 +191,7 @@ class Link {
           signal: AbortSignal.timeout(TIMEOUT_MS),
         });
         if (res.ok) return await res.json();
+        if (res.status === 404) return {}; // answered, but it has nothing at that address
       } catch {
         // not running, or restarted on another port: read the file again
       }
@@ -215,6 +216,15 @@ class Link {
       this.note = reply.note || "";
     }
     return before !== `${this.status}|${this.note}|${this.rev}`;
+  }
+
+  // A key picture Void Command draws: a data URL, null if it has none for this, or
+  // undefined if Void Command can't be reached.
+  async art(kind, id, caption, dim) {
+    const q = `kind=${kind}&id=${encodeURIComponent(id)}&caption=${caption ? 1 : 0}&dim=${dim ? 1 : 0}`;
+    const reply = await this.request("GET", `/v1/art?${q}`);
+    if (!reply) return undefined;
+    return reply.image || null;
   }
 
   item(kind, id) {
@@ -280,6 +290,8 @@ class Plugin {
   constructor(args) {
     this.args = args;
     this.link = new Link();
+    this.art = new Map(); // "kind|id|name|caption|dim" -> data URL, or null for none
+    this.fetching = new Set();
     this.keys = new Map(); // context -> {action, kind, settings, error, image, title}
     this.panel = null; // context whose settings panel is open
     this.socket = null;
@@ -379,21 +391,41 @@ class Plugin {
     if (this.panel === context) this.tellPanel(false);
   }
 
-  // The key's picture and title: the item's name (unless "Show name on key" is off), and
-  // the dimmed picture while Void Command can't run it.
+  // The key's picture and title. Keybinds Void Command has a picture for, and Sequences,
+  // get that picture: it carries the name, so there's no title. Others get the plain key
+  // with the name as its title (unless "Name on key" is off). Both are dimmed while Void
+  // Command can't run the button.
   paint(context) {
     const key = this.keys.get(context);
     if (!key) return;
     const s = key.settings || {};
     const item = s.id ? this.link.item(key.kind, s.id) : null;
     const name = (item && item.name) || s.name || "";
-    const usable =
-      this.link.status === "ready" && item && (key.kind !== "sequence" || item.on !== false);
-    const title = s.showName === false || !name ? null : keyTitle(name);
+    const ready = this.link.status === "ready";
+    const usable = ready && item && (key.kind !== "sequence" || item.on !== false);
+    const showName = s.showName !== false;
+    const drawn = key.kind === "sequence" ? showName : item ? item.art : s.art;
+    let url = null;
+    if (s.id && drawn) {
+      const dim = !(ready && item);
+      const caption = key.kind === "keybind" && showName;
+      const id = `${key.kind}|${s.id}|${name}|${item ? item.on : ""}|${caption}`;
+      url = this.art.get(`${id}|${dim}`);
+      if (url === undefined && dim) url = this.art.get(`${id}|false`); // seen lit, not dimmed
+      if (ready && item && !this.art.has(`${id}|${dim}`)) this.fetchArt(key.kind, s.id, id, caption);
+    }
+    if (url) {
+      this.show(context, key, `art:${url.length}:${url.slice(-32)}`, url, null);
+      return;
+    }
+    const title = !showName || !name ? null : keyTitle(name);
     const image = `${title === null ? "key" : "key-named"}${usable || !s.id ? "" : "-off"}`;
+    this.show(context, key, image, image === "key" ? null : picture(key.kind, image), title);
+  }
+
+  show(context, key, image, url, title) {
     if (image !== key.image) {
       key.image = image;
-      const url = image === "key" ? null : picture(key.kind, image);
       this.send({ event: "setImage", context, payload: url ? { image: url } : {} });
     }
     if (title !== key.title) {
@@ -401,6 +433,22 @@ class Plugin {
       const payload = title === null ? {} : { title };
       this.send({ event: "setTitle", context, payload });
     }
+  }
+
+  // Ask Void Command for a key's picture, lit and dimmed, then paint the keys again.
+  async fetchArt(kind, itemId, id, caption) {
+    if (this.fetching.has(id)) return;
+    this.fetching.add(id);
+    try {
+      for (const dim of [false, true]) {
+        const url = await this.link.art(kind, itemId, caption, dim);
+        if (url === undefined) return; // not reachable: try again on the next paint
+        this.art.set(`${id}|${dim}`, url);
+      }
+    } finally {
+      this.fetching.delete(id);
+    }
+    this.paintAll();
   }
 
   paintAll() {
@@ -445,4 +493,4 @@ if (require.main === module) {
   new Plugin(parseArgs(process.argv.slice(2))).start();
 }
 
-module.exports = { keyTitle, parseArgs, Link, LiteSocket };
+module.exports = { keyTitle, parseArgs, Link, LiteSocket, Plugin };

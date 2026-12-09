@@ -111,6 +111,7 @@ function render() {
   else renderSequence(l, item);
 
   $("show-name").checked = settings.showName !== false;
+  renderTextSize(live);
   $("search").disabled = !live;
   renderResults();
 
@@ -350,6 +351,67 @@ $("item").addEventListener("change", (e) => pick(e.target.value));
 $("show-name").addEventListener("change", (e) => {
   settings.showName = e.target.checked;
   save();
+  render();
+});
+
+// -- text size: every key's, or this key's own --------------------------------------------
+let sizeTimer = null;
+let sizeDragging = null; // the value while the slider moves, until it's applied
+
+function ownSize() {
+  return typeof settings.textSize === "number";
+}
+
+function shownSize() {
+  if (sizeDragging !== null) return sizeDragging;
+  if (ownSize()) return settings.textSize;
+  return (catalog && catalog.textSize) || 100;
+}
+
+function renderTextSize(live) {
+  // The size is for the name on the key, so it goes with it.
+  const named = settings.showName !== false;
+  $("size-row").classList.toggle("hidden", !named);
+  $("own-row").classList.toggle("hidden", !named);
+  const size = shownSize();
+  $("text-size").value = String(size);
+  $("text-size-value").textContent = `${size}%`;
+  $("own-size").checked = ownSize();
+  $("text-size").disabled = !live;
+  $("own-size").disabled = !live;
+  $("size-hint").textContent = ownSize() ? "" : "Changes every key";
+  $("size-hint").classList.toggle("hidden", ownSize());
+}
+
+function applySize(size) {
+  if (ownSize()) {
+    settings.textSize = size;
+    save();
+  } else {
+    if (catalog) catalog.textSize = size;
+    send({ event: "sendToPlugin", action, context, payload: { type: "textSize", size } });
+  }
+  sizeDragging = null;
+  render();
+}
+
+// The keys follow the slider as it moves, a moment after it stops.
+$("text-size").addEventListener("input", (e) => {
+  sizeDragging = Number(e.target.value);
+  $("text-size-value").textContent = `${sizeDragging}%`;
+  clearTimeout(sizeTimer);
+  sizeTimer = setTimeout(() => applySize(sizeDragging), 250);
+});
+$("text-size").addEventListener("change", (e) => {
+  clearTimeout(sizeTimer);
+  applySize(Number(e.target.value));
+});
+
+$("own-size").addEventListener("change", (e) => {
+  if (e.target.checked) settings.textSize = (catalog && catalog.textSize) || 100;
+  else delete settings.textSize;
+  save();
+  render();
 });
 
 if (kind === "keybind") {

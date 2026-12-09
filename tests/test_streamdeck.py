@@ -251,7 +251,7 @@ def test_settings_page_installs_and_turns_buttons_on(service, qapp, tmp_path, mo
     service.streamdeck.seen()
     d._sd_refresh()
     assert d.sd_status.text() == "Connected"
-    assert d.result_config()["streamdeck"] == {"enabled": True}
+    assert d.result_config()["streamdeck"] == {"enabled": True, "text_size": 100}
     d.sd_enabled.setChecked(False)
     d.accept()
     assert service.streamdeck is None
@@ -261,7 +261,7 @@ def test_settings_page_installs_and_turns_buttons_on(service, qapp, tmp_path, mo
 def test_stream_deck_is_off_until_turned_on():
     from dudecmd.store.config import DEFAULTS
 
-    assert DEFAULTS["streamdeck"] == {"enabled": False}
+    assert DEFAULTS["streamdeck"] == {"enabled": False, "text_size": 100}
 
 
 def test_the_plug_in_file_goes_in_its_own_folder_beside_the_app(tmp_path, monkeypatch):
@@ -480,6 +480,15 @@ def test_link_hands_out_key_pictures(service, monkeypatch):
     assert code == 200 and data["image"].startswith("data:image/png;base64,")
     assert call(port, "/v1/art?kind=keybind&id=nothing/here", token)[0] == 404
     assert call(port, "/v1/art?kind=sequence&id=gone", token)[0] == 404
+    _, small = call(port, f"/v1/art?kind=keybind&id={GEAR}", token)
+    _, big = call(port, f"/v1/art?kind=keybind&id={GEAR}&text=180", token)
+    assert big["image"] != small["image"]
+    assert link.catalog(service)["textSize"] == 100
+    assert call(port, "/v1/text-size", token, {"size": 140}) == (200, {"size": 140})
+    assert call(port, "/v1/text-size", token, {"size": 9000}) == (200, {"size": 250})
+    assert service.config["streamdeck"]["text_size"] == 250
+    assert link.catalog(service)["textSize"] == 250
+    assert call(port, "/v1/text-size", token, {"size": 140})[1] == {"size": 140}
 
 
 PAINT_JS = r"""
@@ -494,14 +503,14 @@ p.link.catalog = {
   },
   sequences: { items: { s1: { name: "Landing Prep", on: true } } },
 };
-p.link.art = async (kind, id, caption, dim) =>
-  id === "a/plain" ? null : `data:image/png;base64,${id}-${caption}-${dim}`;
+p.link.art = async (kind, id, caption, dim, text) =>
+  id === "a/plain" ? null : `data:image/png;base64,${id}-${caption}-${dim}-${text}`;
 const KB = "io.github.existent-0.voidcommand.keybind";
 const SQ = "io.github.existent-0.voidcommand.sequence";
 const last = (ctx) => {
   const img = sent.filter((m) => m.context === ctx && m.event === "setImage").pop();
   const title = sent.filter((m) => m.context === ctx && m.event === "setTitle").pop();
-  return [(img.payload.image || "").slice(0, 40), title.payload.title || ""];
+  return [(img.payload.image || "").slice(0, 80), title.payload.title || ""];
 };
 (async () => {
   const appear = (context, action, settings) =>
@@ -510,8 +519,9 @@ const last = (ctx) => {
   await appear("k2", KB, { id: "a/plain" });
   await appear("k3", SQ, { id: "s1" });
   await appear("k4", KB, { id: "a/gear", showName: false });
+  await appear("k5", KB, { id: "a/gear", textSize: 150 });
   await new Promise((r) => setTimeout(r, 50));
-  const lit = ["k1", "k2", "k3", "k4"].map(last);
+  const lit = ["k1", "k2", "k3", "k4", "k5"].map(last);
   p.link.status = "off";
   p.paintAll();
   clearTimeout(p.timer);
@@ -534,13 +544,14 @@ def test_the_plug_in_shows_void_commands_key_pictures():
     )
     got = json.loads(out.stdout)
     png = "data:image/png;base64,"
-    assert got["lit"][0] == [png + "a/gear-true-false", ""]
+    assert got["lit"][0] == [png + "a/gear-true-false-100", ""]
     assert got["lit"][1][0].startswith("data:image/svg") and got["lit"][1][1] == "Plain"
-    assert got["lit"][2] == [png + "s1-false-false", ""]
-    assert got["lit"][3] == [png + "a/gear-false-false", ""]  # "Name on key" off: no caption
-    assert got["off"][0] == [png + "a/gear-true-true", ""]  # dimmed while it can't run
+    assert got["lit"][2] == [png + "s1-false-false-100", ""]
+    assert got["lit"][3] == [png + "a/gear-false-false-100", ""]  # "Name on key" off
+    assert got["lit"][4] == [png + "a/gear-true-false-150", ""]  # a size of its own
+    assert got["off"][0] == [png + "a/gear-true-true-100", ""]  # dimmed while it can't run
     assert got["off"][1][0].startswith("data:image/svg") and got["off"][1][1] == "Plain"
-    assert got["off"][2] == [png + "s1-false-true", ""]
+    assert got["off"][2] == [png + "s1-false-true-100", ""]
 
 
 def test_every_glyph_is_a_drawable_picture(qapp):
@@ -553,3 +564,21 @@ def test_every_glyph_is_a_drawable_picture(qapp):
     glyphs = {k.glyph.partition("+")[0].partition("@")[0] for k in keyart.keys().values()}
     for g in sorted(glyphs | {f"void:{n}" for n in keyart.VOID}):
         assert QSvgRenderer(QByteArray(keyart._svg(g))).isValid(), g
+
+
+def test_bigger_text_makes_room_by_shrinking_the_glyph(qapp):
+    from PySide6.QtGui import QFontMetricsF
+
+    from dudecmd.streamdeck import keyart
+
+    key = keyart.Key("icon_common_landing_gear", "toggle", "Auto Precision Off", "ready")
+    for size in (75, 100, 150, 200, 250):
+        font, lines = keyart._caption_lines(key.caption.upper(), keyart.N - 32, size / 100)
+        fm = QFontMetricsF(font)
+        assert all(fm.horizontalAdvance(t) <= keyart.N - 32 for t in lines), size  # on the key
+        assert keyart.draw_key(key, text_size=size).width() == keyart.N
+    short = [
+        keyart._caption_lines("GEAR", keyart.N - 32, s / 100)[0].pixelSize() for s in (75, 200)
+    ]
+    assert short[0] < short[1]
+    assert keyart.text_size("abc") == 100 and keyart.text_size(10) == 50

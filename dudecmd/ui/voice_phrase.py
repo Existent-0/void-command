@@ -1,8 +1,12 @@
 """Say a Command: add a voice command by saying it instead of typing it.
 
-Hold the button and say the command three times. When the three agree, that's the
-suggestion; when they don't, up to two more tries break the tie. The suggestion is
-editable before it's added, and goes through the editor's usual checks.
+Hold the button and say the command. After three tries the one heard most is suggested;
+keep going as long as you like, and the suggestion follows the most common. From the
+fifth try a tip explains why some words come out oddly. The suggestion is editable
+before it's added, and goes through the editor's usual checks.
+
+The window keeps one size the whole time: the tries scroll in a box of their own and the
+status line has room for two lines, so nothing jumps while you talk.
 """
 
 from __future__ import annotations
@@ -11,20 +15,27 @@ from collections import Counter
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QDialog,
     QHBoxLayout,
-    QLabel,
     QLineEdit,
+    QListWidget,
+    QListWidgetItem,
     QPushButton,
     QVBoxLayout,
 )
 
 from dudecmd.matching.normalize import normalize
-from dudecmd.ui.widgets.common import PALETTE, label
+from dudecmd.ui.widgets.common import label
 from dudecmd.ui.widgets.rows import set_icon
 
-TRIES = 3
-MAX_TRIES = 5
+TRIES = 3  # before anything is suggested
+TIP_AT = 5  # tries before the tip about odd spellings shows
+TIP = (
+    "Some words or phrases may transcribe poorly due to a small context window or an "
+    "uncommon word choice (e.g., Pyro, Orbituary, etc.). If the transcribed result is "
+    "consistent, consider adding it as a command to increase the likelihood of triggering."
+)
 
 
 def pick(heard: list[str]) -> tuple[str, bool]:
@@ -44,15 +55,14 @@ class SayCommandDialog(QDialog):
         self.heard: list[str] = []
         self._listening = False
         self.setWindowTitle("Say a Command")
-        self.setMinimumWidth(460)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(20, 18, 20, 16)
         lay.setSpacing(10)
         lay.addWidget(label("Say a Command", "title"))
         lay.addWidget(
             label(
-                f"Hold the button and say the command. Do it {TRIES} times so it's "
-                "spelled the way Void Command hears you.",
+                f"Hold the button and say the command. Do it at least {TRIES} times so "
+                "it's spelled the way Void Command hears you.",
                 "subtitle",
                 wrap=True,
             )
@@ -65,16 +75,30 @@ class SayCommandDialog(QDialog):
         self.talk.released.connect(self._up)
         lay.addWidget(self.talk)
         self.status = label("", "muted", wrap=True)
+        self.status.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        self.status.setFixedHeight(self.status.fontMetrics().lineSpacing() * 2 + 2)
         lay.addWidget(self.status)
-        self.tries = QLabel()
-        self.tries.setWordWrap(True)
-        self.tries.setTextFormat(Qt.TextFormat.RichText)
-        lay.addWidget(self.tries)
+        # Each try on a line of its own; long ones are cut short, never wrapped, and the
+        # box scrolls once it's full.
+        self.tries = QListWidget()
+        self.tries.setObjectName("sayTries")
+        self.tries.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self.tries.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.tries.setTextElideMode(Qt.TextElideMode.ElideRight)
+        self.tries.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.tries.setAccessibleName("What was heard")
+        row_h = self.tries.fontMetrics().height() + 8
+        self.tries.setMinimumHeight(row_h * 3 + 6)
+        lay.addWidget(self.tries, 1)
+        self.tip = label(TIP, "hint", wrap=True)
+        self.tip.setVisible(False)
+        lay.addWidget(self.tip)
         lay.addWidget(label("Command", "section"))
         self.phrase = QLineEdit()
         self.phrase.setPlaceholderText("What you said shows here")
         self.phrase.setAccessibleName("Command")
         self.phrase.textChanged.connect(self._can_add)
+        self.phrase.textEdited.connect(self._typed)
         self.phrase.returnPressed.connect(self._add)
         lay.addWidget(self.phrase)
         buttons = QHBoxLayout()
@@ -90,6 +114,12 @@ class SayCommandDialog(QDialog):
         buttons.addWidget(self.add)
         buttons.addWidget(cancel)
         lay.addLayout(buttons)
+        # One size from the start, with room for the tip: before it shows, the tries box
+        # has that room.
+        self.setFixedWidth(max(520, self.sizeHint().width()))
+        self.tip.setVisible(True)
+        self.setFixedHeight(lay.sizeHint().height() + row_h * 2)
+        self.tip.setVisible(False)
         self._reset()
 
     def result_text(self) -> str:
@@ -97,8 +127,6 @@ class SayCommandDialog(QDialog):
 
     # -- talking --
     def _down(self) -> None:
-        if len(self.heard) >= MAX_TRIES:
-            return
         if not self.service.try_start():
             self.status.setText("The speech model is still loading. Try again in a moment.")
             return
@@ -123,39 +151,47 @@ class SayCommandDialog(QDialog):
     # -- showing --
     def _show(self) -> None:
         n = len(self.heard)
-        rows = []
-        for i, h in enumerate(self.heard, 1):
-            text = h or "<i>nothing heard</i>"
-            rows.append(f"<span style='color:{PALETTE['muted']}'>{i}.</span>&nbsp; {text}")
-        self.tries.setText("<br>".join(rows))
-        self.tries.setVisible(bool(rows))
+        if n > self.tries.count():
+            h = self.heard[-1]
+            item = QListWidgetItem(f"{n}.  {h}" if h else f"{n}.  (nothing heard)")
+            if not h:
+                item.setForeground(Qt.GlobalColor.gray)
+            item.setToolTip(h)
+            self.tries.addItem(item)
+            self.tries.scrollToBottom()
         best, settled = pick(self.heard)
-        if best and (settled or n >= MAX_TRIES or n >= TRIES):
-            self.phrase.setText(best)
-        done = n >= MAX_TRIES or (n >= TRIES and settled)
+        if n >= TRIES and best and not self._edited:
+            self._set_phrase(best)
         if n < TRIES:
             left = TRIES - n
             self.status.setText(f"Say it {left} more time{'s' if left > 1 else ''}.")
-        elif not done:
-            self.status.setText("Those didn't all match. Say it once more.")
         elif settled:
-            self.status.setText("Got it. Change the spelling if you like, then add it.")
+            self.status.setText(
+                "Got it. Change the spelling if you like, then add it, or say it again."
+            )
         else:
-            self.status.setText("Heard a few ways. Pick the closest and fix it if needed.")
-        self.talk.setEnabled(not done)
-        self.talk.setText(f"Hold to Speak ({n + 1} of {TRIES if n < TRIES else MAX_TRIES})")
-        if done:
-            self.talk.setText("Done")
-            self.phrase.setFocus()
+            self.status.setText(
+                "Heard a few ways. The one heard most is filled in below. Keep going, or "
+                "fix it and add it."
+            )
+        self.tip.setVisible(n >= TIP_AT)
+        self.talk.setText(f"Hold to Speak (try {n + 1})")
         self._can_add()
+
+    def _set_phrase(self, text: str) -> None:
+        self.phrase.setText(text)
+
+    def _typed(self, _text: str) -> None:
+        self._edited = True  # yours now: more tries leave it alone
 
     def _reset(self) -> None:
         self.heard = []
-        self.phrase.clear()
+        self._edited = False
+        self._set_phrase("")
         self.tries.clear()
-        self.tries.setVisible(False)
+        self.tip.setVisible(False)
         self.talk.setEnabled(True)
-        self.talk.setText(f"Hold to Speak (1 of {TRIES})")
+        self.talk.setText("Hold to Speak (try 1)")
         self.status.setText("")
         self._can_add()
 

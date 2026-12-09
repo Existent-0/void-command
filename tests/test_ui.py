@@ -1633,8 +1633,8 @@ def test_partial_words_never_hold_up_a_command(qapp):
 
 
 def test_say_a_command_suggests_what_it_heard_most(service, qapp, monkeypatch):
-    """The mic button beside "Add a command…": three tries that agree settle it; when
-    they don't, up to five, and the most common one is suggested."""
+    """The mic button beside "Add a command…": nothing is suggested before three tries,
+    you can keep going as long as you like, and the tip shows from the fifth."""
     from types import SimpleNamespace
 
     from dudecmd.ui.voice_phrase import SayCommandDialog, pick
@@ -1647,20 +1647,34 @@ def test_say_a_command_suggests_what_it_heard_most(service, qapp, monkeypatch):
         def later(self, fn):
             fn()
 
-    said = iter(["Gear down.", "gear town", "Gear down", "gear down", "gear down"])
+    said = iter(["Gear down.", "gear down", "gear town", "gear town", "gear town", "x", "y"])
     monkeypatch.setattr(service, "try_start", lambda: True)
     monkeypatch.setattr(
         service, "try_stop", lambda cb: cb(SimpleNamespace(text=next(said)), None) or True
     )
     d = SayCommandDialog(service, Now())
     d.show()
-    for _ in range(3):
+    size = d.size()
+
+    def once():
         d._down()
         d._up()
-    assert d.result_text() == "gear down" and d.talk.isEnabled()  # not all the same yet
-    for _ in range(2):
-        d._down()
-        d._up()
-    assert not d.talk.isEnabled() and d.add.isEnabled()  # five is the most
-    assert d.result_text() == "gear down"
+
+    once()
+    once()
+    assert d.result_text() == "" and not d.add.isEnabled()  # two agree: still not yet
+    once()
+    assert d.result_text() == "gear down" and d.talk.isEnabled()
+    once()
+    once()
+    assert d.result_text() == "gear town"  # follows the most common
+    assert d.tip.isVisible()
+    once()
+    once()
+    assert d.talk.isEnabled() and d.tries.count() == 7  # no limit
+    assert d.size() == size  # never jumps
+    d.phrase.setFocus()
+    d.phrase.textEdited.emit("gear dawn")
+    d.phrase.setText("gear dawn")
+    assert d.result_text() == "gear dawn"
     d.close()

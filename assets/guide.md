@@ -58,7 +58,7 @@ Left and right modifiers count as different keys, so a single letter can carry a
 
 Select an action and the editor on the right shows everything about it.
 
-- **Commands** are what you say. Type one and press Enter. You can add several for the same action, such as "landing gear" and "gear down". Or click the mic beside the box and say it three times: Void Command suggests the spelling it hears, which you can change before adding. Double-click a command to edit it.
+- **Commands** are what you say. Type one and press Enter. You can add several for the same action, such as "landing gear" and "gear down". Or click the mic beside the box and say it at least three times: Void Command suggests the spelling it hears most, which you can change before adding. Double-click a command to edit it.
 - **Suggestions** offer ready-made commands based on the action's name. Click one to add it.
 - **Hold to Test** lets you say a command and see whether it's understood, without sending anything to the game.
 - **Key to press** appears when an action has more than one keybind, so you can choose which one voice uses.

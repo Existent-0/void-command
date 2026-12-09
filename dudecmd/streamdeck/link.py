@@ -87,6 +87,9 @@ def catalog(service) -> dict:
         if bind is None:
             continue  # joystick-only or unbound: a button can't press it
         items[a.id] = {"name": a.label, "keys": keys_text(bind), "art": keyart.has_key(a.id)}
+        key = keyart.keys().get(a.id)
+        if key and key.caption.lower() not in a.label.lower():
+            items[a.id]["short"] = key.caption  # its key's caption, for Search: "Gear"
         pressable.append(a)
 
     def grouped(view: str, actions: list) -> list[dict]:

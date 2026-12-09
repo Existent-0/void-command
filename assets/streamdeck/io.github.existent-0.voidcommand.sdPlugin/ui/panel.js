@@ -25,6 +25,8 @@ let catalog = null; // {keybinds, sequences, view}
 let status = "off";
 let note = "";
 let error = "";
+let query = ""; // what's typed in Search
+let active = 0; // the highlighted result
 
 // -- talking to Stream Deck ---------------------------------------------------------------
 function send(msg) {
@@ -109,6 +111,8 @@ function render() {
   else renderSequence(l, item);
 
   $("show-name").checked = settings.showName !== false;
+  $("search").disabled = !live;
+  renderResults();
 
   // Under the selected item: what it presses, or why it won't run.
   const hint = $("hint");
@@ -200,8 +204,132 @@ function renderSequence(l, item) {
   sel.disabled = !Object.keys(l.items).length;
 }
 
+// -- search ---------------------------------------------------------------------------------
+const MAX_RESULTS = 8;
+
+// Every keybind or Sequence whose name (or short name, category, group, or keys) has all
+// the typed words, best first: names that start with what's typed, then names with each
+// word at the start of one of theirs, then short names ("Gear" for "Landing System"),
+// then names that have the words anywhere, then the rest.
+function search() {
+  const l = list();
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!l || !words.length) return [];
+  const where = new Map();
+  for (const g of groups()) for (const id of g.ids) where.set(id, g.name);
+  const q = words.join(" ");
+  const found = [];
+  for (const [id, it] of Object.entries(l.items)) {
+    const name = it.name.toLowerCase();
+    const short = (it.short || "").toLowerCase();
+    const extra = `${short} ${where.get(id) || ""} ${it.keys || ""}`.toLowerCase();
+    const starts = (text) =>
+      words.every((w) => new RegExp(`(^|[^a-z0-9])${escapeRe(w)}`).test(text));
+    let rank;
+    if (name.startsWith(q)) rank = 0;
+    else if (starts(name)) rank = 1;
+    else if (short && starts(short)) rank = 2;
+    else if (words.every((w) => name.includes(w))) rank = 3;
+    else if (words.every((w) => name.includes(w) || extra.includes(w))) rank = 4;
+    else continue;
+    found.push({ id, rank, name: it.name, where: where.get(id) || "", off: it.on === false });
+  }
+  found.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
+  return found;
+}
+
+function escapeRe(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function renderResults() {
+  const box = $("results");
+  box.replaceChildren();
+  if (!query.trim() || !list()) {
+    box.classList.add("hidden");
+    $("search").removeAttribute("aria-activedescendant");
+    return;
+  }
+  const found = search();
+  const shown = found.slice(0, MAX_RESULTS);
+  active = Math.min(active, Math.max(shown.length - 1, 0));
+  shown.forEach((r, i) => {
+    const o = document.createElement("div");
+    o.className = "result";
+    o.id = `result-${i}`;
+    o.setAttribute("role", "option");
+    o.setAttribute("aria-selected", String(i === active));
+    const name = document.createElement("span");
+    name.textContent = r.off ? `${r.name} (off)` : r.name;
+    o.append(name);
+    if (r.where) {
+      const w = document.createElement("span");
+      w.className = "where";
+      w.textContent = r.where;
+      o.append(w);
+    }
+    // mousedown, not click: picking before the box loses focus keeps the list in place.
+    o.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      choose(r.id);
+    });
+    o.addEventListener("mousemove", () => {
+      if (active !== i) {
+        active = i;
+        renderResults();
+      }
+    });
+    box.append(o);
+  });
+  const more = found.length - shown.length;
+  if (!found.length || more > 0) {
+    const m = document.createElement("div");
+    m.className = "more";
+    m.textContent = found.length
+      ? `${more} more. Keep typing to narrow it down.`
+      : `No ${kind === "keybind" ? "keybinds" : "Sequences"} match.`;
+    box.append(m);
+  }
+  box.classList.remove("hidden");
+  if (shown.length) $("search").setAttribute("aria-activedescendant", `result-${active}`);
+  else $("search").removeAttribute("aria-activedescendant");
+}
+
+function choose(id) {
+  query = "";
+  active = 0;
+  $("search").value = "";
+  pick(id);
+}
+
+$("search").addEventListener("input", (e) => {
+  query = e.target.value;
+  active = 0;
+  renderResults();
+});
+
+$("search").addEventListener("keydown", (e) => {
+  const shown = Math.min(search().length, MAX_RESULTS);
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    if (!shown) return;
+    e.preventDefault();
+    active = (active + (e.key === "ArrowDown" ? 1 : shown - 1)) % shown;
+    renderResults();
+  } else if (e.key === "Enter") {
+    const r = search()[active];
+    if (r) {
+      e.preventDefault();
+      choose(r.id);
+    }
+  } else if (e.key === "Escape" && query) {
+    e.preventDefault();
+    choose(null);
+  }
+});
+
 // -- picks ------------------------------------------------------------------------------------
 function pick(id) {
+  if (id === null) return render(); // Escape in Search: just clear it
   const l = list();
   const it = l && l.items[id];
   if (!it) return;

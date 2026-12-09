@@ -1630,3 +1630,37 @@ def test_partial_words_never_hold_up_a_command(qapp):
     assert e.partial(np.zeros(16000, np.float32)) is None  # silence: nothing to show
     with e._lock:  # a command is being worked out
         assert e.partial(loud) is None
+
+
+def test_say_a_command_suggests_what_it_heard_most(service, qapp, monkeypatch):
+    """The mic button beside "Add a command…": three tries that agree settle it; when
+    they don't, up to five, and the most common one is suggested."""
+    from types import SimpleNamespace
+
+    from dudecmd.ui.voice_phrase import SayCommandDialog, pick
+
+    assert pick(["gear down"] * 3) == ("gear down", True)
+    assert pick(["gear down", "gear town", "gear down"]) == ("gear down", False)
+    assert pick(["", ""]) == ("", False)
+
+    class Now:
+        def later(self, fn):
+            fn()
+
+    said = iter(["Gear down.", "gear town", "Gear down", "gear down", "gear down"])
+    monkeypatch.setattr(service, "try_start", lambda: True)
+    monkeypatch.setattr(
+        service, "try_stop", lambda cb: cb(SimpleNamespace(text=next(said)), None) or True
+    )
+    d = SayCommandDialog(service, Now())
+    d.show()
+    for _ in range(3):
+        d._down()
+        d._up()
+    assert d.result_text() == "gear down" and d.talk.isEnabled()  # not all the same yet
+    for _ in range(2):
+        d._down()
+        d._up()
+    assert not d.talk.isEnabled() and d.add.isEnabled()  # five is the most
+    assert d.result_text() == "gear down"
+    d.close()

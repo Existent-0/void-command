@@ -84,6 +84,7 @@ from dudecmd.ui.commands_tab import ActionPicker
 from dudecmd.ui.message_dialog import MESSAGE_COLORS, MessageDialog, swatch
 from dudecmd.ui.record_dialog import LINUX_MOUSE_NOTE
 from dudecmd.ui.timings import HOLD_LIMIT_TEXT, HoldTime
+from dudecmd.ui.voice_phrase import ask_by_voice, say_row
 from dudecmd.ui.widgets import metrics
 from dudecmd.ui.widgets.common import (
     EDITOR_NUMBER_W,
@@ -399,6 +400,7 @@ class SequenceEditor(FitScroll):
     def __init__(self, service: VoiceService, parent=None) -> None:
         super().__init__(460, parent)
         self.service = service
+        self.bridge = None  # set by SequencesTab; Say a Command needs it
         self.seq: Sequence | None = None
         self._loading = False
         self.setObjectName("editorScroll")
@@ -478,7 +480,7 @@ class SequenceEditor(FitScroll):
         cl.addWidget(self.phrases)
         self.new_phrase = add_field()
         self.new_phrase.returnPressed.connect(self._add_phrase)
-        cl.addWidget(self.new_phrase, 0, Qt.AlignmentFlag.AlignLeft)
+        cl.addLayout(say_row(self.new_phrase, self._say_command))
         self.phrase_msg = label("", wrap=True)
         self.phrase_msg.setVisible(False)
         cl.addWidget(self.phrase_msg)
@@ -1131,6 +1133,14 @@ class SequenceEditor(FitScroll):
             return
         self.seq.enabled = on
         self._save(refill=False)
+
+    def _say_command(self) -> None:
+        if self.seq is None:
+            return
+        text = ask_by_voice(self.service, self.bridge, self)
+        if text:
+            self.new_phrase.setText(text)
+            self._add_phrase()
 
     def _add_phrase(self) -> None:
         text = " ".join(self.new_phrase.text().split())
@@ -2359,6 +2369,7 @@ class SequencesTab(QWidget):
         self.list_dock.head.lay.insertWidget(2, self.count, 0, Qt.AlignmentFlag.AlignVCenter)
         split.add_dock(self.list_dock, LIST_WIDTH)
         self.editor = SequenceEditor(service)
+        self.editor.bridge = bridge
         self.editor.reserve_full_width()  # picking something won't widen it
         self.editor.changed.connect(self.refresh)
         self.editor.regrouped.connect(lambda g: self.move_to_group([self.editor.seq], g))

@@ -45,6 +45,7 @@ from dudecmd.matching.suggest import suggest
 from dudecmd.pipeline import bind_key
 from dudecmd.service import VoiceService
 from dudecmd.store.commands import SPECIFIC, STANDARD, TOTAL, Command
+from dudecmd.ui.voice_phrase import ask_by_voice, say_row
 from dudecmd.ui.widgets import metrics
 from dudecmd.ui.widgets.chips import ChipBar
 from dudecmd.ui.widgets.chrome import PaneHead
@@ -328,7 +329,7 @@ class CommandEditor(FitScroll):
         cl.addWidget(self.phrases)
         self.new_phrase = add_field()
         self.new_phrase.returnPressed.connect(self._add_typed)
-        cl.addWidget(self.new_phrase, 0, Qt.AlignmentFlag.AlignLeft)
+        cl.addLayout(say_row(self.new_phrase, self._say_command))
         # Shown only while there's a suggestion left to add.
         self.sugg_box = QWidget()
         sb = QVBoxLayout(self.sugg_box)
@@ -624,6 +625,12 @@ class CommandEditor(FitScroll):
         self._phrase_item(text)
         self._save_phrases()
         self._fill_suggestions()
+
+    def _say_command(self) -> None:
+        text = ask_by_voice(self.service, self.bridge, self)
+        if text:
+            self.new_phrase.setText(text)
+            self._add_typed()
 
     def _add_typed(self) -> None:
         self.add_phrase(self.new_phrase.text())

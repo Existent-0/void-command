@@ -16,7 +16,7 @@ costs.
   returns nothing unless Star Citizen is the active window, and then grabs only the game
   window's inside. Nothing else on screen is ever captured.
 - **Never its own overlays.** The three overlays' windows are painted over in the picture
-  before reading (`service.overlay_windows`), so Scan Results can't read itself back.
+  before reading (`service.overlay_windows`), so Mining Signatures can't read itself back.
 - **Windows only, for now.** On Linux `screen_capture_available()` is False and the page
   says so.
 
@@ -61,13 +61,20 @@ for one rock (Quantainium 3,170, Ice 4,300), and its rarity caps the rocks in a 
 Legendary 2, Epic 3, Rare 4, Uncommon 5, Common 6. Debris is 2,000 a piece.
 
 Gems don't have values of their own. Every ROC mineable deposit shows 4,000 and every
-FPS (hand) mineable deposit 3,000, whatever gem is in it. Scan Results calls these ROC
+FPS (hand) mineable deposit 3,000, whatever gem is in it. Mining Signatures calls these ROC
 Mineable and FPS Mineable.
 
 - Ship ores never share a value, so a good read has one answer.
 - Round values can: 12,000 is ROC Mineable × 3, FPS Mineable × 4, or Debris × 6 (Debris is listed first).
-  Scan Results lists each, with "or" between them, and grows to fit them all. Only 10
-  values do this, all Debris, ROC Mineable, and FPS Mineable multiples.
+  Mining Signatures puts them on one line with a dot between them, and wraps to more
+  lines if they don't fit. Only 10 values do this, all Debris, ROC Mineable, and FPS
+  Mineable multiples.
+
+Mining Signatures is a single strip: what the value means on top (ore, count, and a
+rarity tag), and the signature itself small underneath, so a misread is easy to spot.
+The colored edge takes the rarity's color, or gray for gems and salvage. It fits itself
+to what it shows: the width set in Arrange is the most it takes, and a short result
+keeps to the side of the screen the box is on.
 - The game shows one scan at a time, so the reader passes one value a pass. If more than
   one number is a real scan value, yellow text wins (the game's scan readout is yellow),
   then the tallest.

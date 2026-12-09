@@ -25,7 +25,6 @@ from collections import deque
 from PySide6.QtCore import (
     QEasingCurve,
     QPoint,
-    QPointF,
     QPropertyAnimation,
     QRect,
     QRectF,
@@ -60,7 +59,7 @@ MIN_W, MIN_H = 180, 64
 DEFAULT_W, DEFAULT_H = 440, 104
 SCAN_LINGER_S = 2  # Mining Signatures fades this long after the scan leaves the screen
 SCAN_HOLD_S = 8  # ...or this long after the reader last said anything (it stopped)
-SCAN_H = 240  # the Scan Results box at first; it grows and shrinks to fit what it shows
+SCAN_H = 72  # Mining Signatures at first; it fits itself to what it shows
 GRIP = 10  # px from an edge that resizes instead of moves
 RADIUS = 10
 FADE_MS = 800  # appears at once; fades out gently in under a second
@@ -211,7 +210,7 @@ class ArrangeBar(QFrame):
         self.opacity.valueChanged.connect(lambda v: overlay.set_style(opacity=v / 100))
         lay.addWidget(self.opacity)
         lay.addSpacing(6)
-        if not overlay.scan_mode:  # Scan Results stays up while the scan does
+        if not overlay.scan_mode:  # Mining Signatures stays up while the scan does
             lay.addWidget(QLabel("Stays"))
             self.linger = QSpinBox()
             self.linger.setRange(1, 30)
@@ -616,37 +615,40 @@ class Overlay(QWidget):
             self.end_arrange()
 
     # -- drawing --
-    def _scan_layout(self, width: float | None = None) -> _ScanLayout:
+    def _strip(self, max_width: float) -> _Strip:
         scan = _scan_preview() if self.arranging else self.scan
-        size = int(self.cfg.get("font_size", 15))
-        if width is None:
-            width = self.width() - 2 - 30
-        return _ScanLayout(scan, self.title_font, size, width)
+        return _Strip(scan, self.title_font, int(self.cfg.get("font_size", 18)), max_width)
 
     def _scan_height(self, width: int) -> int:
-        """How tall Scan Results has to be at this width to show everything."""
-        size = int(self.cfg.get("font_size", 15))
-        cap = QFontMetrics(QFont(self.title_font, max(8, round(size * 0.62)))).height() + 4
+        """How tall Mining Signatures has to be at this width to show everything."""
         hint = 22 if self.arranging else 0
-        return int(2 + 10 + cap + self._scan_layout(width - 2 - 30).height + 14 + hint)
+        return int(self._strip(width - STRIP_PAD).height + hint)
 
     def fit_scans(self) -> None:
-        """Grow or shrink Scan Results to fit what it shows (its width is yours to set)."""
+        """Fit Mining Signatures to what it shows. The saved width is the most it takes:
+        a short result makes a short strip, kept against the side of the screen it's on.
+        While arranging it shows at the saved width, so you can set it."""
         if not self.scan_mode:
             return
-        need = max(MIN_H, self._scan_height(self.width()))
-        if need != self.height():
-            self.resize(self.width(), need)
-            if self.bar is not None and self.arranging:
-                self.bar.follow(self.geometry())
+        if self.arranging:
+            need = self._scan_height(self.width())
+            if need != self.height():
+                self.resize(self.width(), need)
+                if self.bar is not None:
+                    self.bar.follow(self.geometry())
+            return
+        g = self.saved_geometry()
+        strip = self._strip(g.width() - STRIP_PAD)
+        w = min(g.width(), int(math.ceil(strip.width + STRIP_PAD)))
+        x = g.right() - w + 1 if _on_right(g) else g.left()
+        target = QRect(x, g.top(), w, int(strip.height))
+        if target != self.geometry():
+            self.setGeometry(target)
 
     def resizeEvent(self, event) -> None:  # noqa: N802 - Qt override
         super().resizeEvent(event)
         if self.scan_mode and (self.arranging or self.status == SCAN):
             QTimer.singleShot(0, self.fit_scans)
-
-    def _draw_scans(self, p, left, y, color) -> None:
-        _draw_scans_impl(p, self._scan_layout(), left, y, color)
 
     def _draw_levels(self, p: QPainter, area: QRectF, color: QColor) -> None:
         """Bars showing the live microphone level: proof it can hear you."""
@@ -685,6 +687,10 @@ class Overlay(QWidget):
             status = SCAN if self.scan_mode else MESSAGE if self.messages_only else OK
         else:
             status = self.status
+        if status == SCAN:
+            self._paint_strip(p, r)
+            p.end()
+            return
         message = status == MESSAGE
         if message:
             preview = self.arranging and not self.msg_color
@@ -720,11 +726,7 @@ class Overlay(QWidget):
         width = r.width() - 30
         y = r.top() + 10
 
-        if status == SCAN:
-            scan = _scan_preview() if self.arranging else self.scan
-            caption = f"Signature {scan.value_text}" if scan else "Mining Signatures"
-            heard = command = ""
-        elif self.arranging and self.messages_only:
+        if self.arranging and self.messages_only:
             caption, heard, command = "Message preview", "", "🚀 Reload missiles"
         elif self.arranging:
             caption, heard, command = "Overlay preview", "landing gear", "Landing System (Toggle)"
@@ -799,29 +801,56 @@ class Overlay(QWidget):
         if self.status in ("listening", "working") and not self.arranging:
             self._draw_levels(p, QRectF(left, y + 2, width, r.bottom() - y - 10), accent)
 
-        if status == SCAN:
-            self._draw_scans(p, left, y, text_color)
-
         if self.arranging:
-            hint = QFont(body_family, 8)
-            p.setFont(hint)
-            p.setPen(QColor(PALETTE["muted"]))
-            p.drawText(
-                r.adjusted(14, 0, -14, -6),
-                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignBottom,
-                "Drag to move · drag an edge or corner to resize",
-            )
-            # Corner handles
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor(PALETTE["accent_light"]))
-            for cx, cy in (
-                (r.left(), r.top()),
-                (r.right(), r.top()),
-                (r.left(), r.bottom()),
-                (r.right(), r.bottom()),
-            ):
-                p.drawEllipse(QRectF(cx - 4, cy - 4, 8, 8))
+            self._paint_arrange(p, r)
         p.end()
+
+    def _paint_arrange(self, p: QPainter, r: QRectF) -> None:
+        """Arrange mode: how to move it, and a handle on each corner."""
+        hint = QFont(self.body_font, 8)
+        p.setFont(hint)
+        p.setPen(QColor(PALETTE["muted"]))
+        p.drawText(
+            r.adjusted(14, 0, -14, -6),
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignBottom,
+            "Drag to move · drag an edge or corner to resize",
+        )
+        # Corner handles
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(PALETTE["accent_light"]))
+        for cx, cy in (
+            (r.left(), r.top()),
+            (r.right(), r.top()),
+            (r.left(), r.bottom()),
+            (r.right(), r.bottom()),
+        ):
+            p.drawEllipse(QRectF(cx - 4, cy - 4, 8, 8))
+
+    def _paint_strip(self, p: QPainter, r: QRectF) -> None:
+        """Mining Signatures: one compact strip. What the value means on top (Quantainium
+        × 2  LEGENDARY, with a dot between the options when it could be more than one),
+        and the signature itself small underneath. The edge takes the rarity's color."""
+        strip = self._strip(r.width() + 2 - STRIP_PAD)
+        bg = QColor(PALETTE["background"])
+        bg.setAlphaF(max(0.0, min(1.0, float(self.cfg.get("opacity", 0.85)))))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(bg)
+        p.drawRoundedRect(r, RADIUS, RADIUS)
+        shape = QPainterPath()
+        shape.addRoundedRect(r, RADIUS, RADIUS)
+        p.save()
+        p.setClipPath(shape)
+        p.fillRect(QRectF(r.left(), r.top(), 5, r.height()), strip.edge)
+        p.restore()
+        border = QColor(PALETTE["accent_light"] if self.arranging else PALETTE["border"])
+        dash = Qt.PenStyle.DashLine if self.arranging else Qt.PenStyle.SolidLine
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(border, 2 if self.arranging else 1, dash))
+        p.drawRoundedRect(r, RADIUS, RADIUS)
+        text = QColor(self.cfg.get("color", PALETTE["text"]))
+        strip.draw(p, r.left() - 1 + STRIP_LEFT, r.top() - 1, text)
+        if self.arranging:
+            self._paint_arrange(p, r)
 
 
 RARITY_COLORS = {
@@ -833,83 +862,136 @@ RARITY_COLORS = {
 }
 
 
-def scan_rows(scan) -> list[tuple[str, object]]:
-    """The lines of Scan Results: ("match", Match) for each thing the value could be, with
-    ("or", None) between them. Nearly every value is just one thing."""
-    rows: list[tuple[str, object]] = []
-    for i, m in enumerate(scan.matches):
-        if i:
-            rows.append(("or", None))
-        rows.append(("match", m))
-    return rows
-
-
 def _scan_preview():
     from dudecmd.ocr.signatures import Scan, identify
 
     return Scan(6340, tuple(identify(6340)))
 
 
-class _ScanLayout:
-    """Where everything in Scan Results goes, for one width and text size. The box grows
-    to fit it all, so every option always shows."""
+def _on_right(g: QRect) -> bool:
+    """Is the box on the right half of its screen? A short strip then keeps its right edge."""
+    screen = QGuiApplication.screenAt(g.center()) or QGuiApplication.primaryScreen()
+    area = screen.availableGeometry() if screen else QRect(0, 0, 1920, 1080)
+    return g.center().x() > area.center().x()
 
-    def __init__(self, scan, title_font: str, size: int, width: float) -> None:
-        self.width = width
-        self.name = QFont(title_font, max(8, round(size * 1.15)))
+
+STRIP_LEFT, STRIP_RIGHT = 17, 14  # text inset from the box's edges (the left has the bar)
+STRIP_PAD = STRIP_LEFT + STRIP_RIGHT
+STRIP_TOP, STRIP_BOTTOM = 5, 6
+SEP = "  ·  "
+
+
+class _Strip:
+    """Where everything in Mining Signatures goes, for one text size and widest width.
+    Each thing the value could be is a piece (name, × count, rarity); they share a line
+    with a dot between them and wrap whole when they don't fit. The signature goes on a
+    small line underneath."""
+
+    def __init__(self, scan, title_font: str, size: int, max_width: float) -> None:
+        self.name = QFont(title_font, max(8, size - 4))
         self.name.setWeight(QFont.Weight.DemiBold)
-        self.small = QFont(title_font, max(7, round(size * 0.52)))
+        self.small = QFont(title_font, max(7, round(size * 0.42)))
         self.small.setWeight(QFont.Weight.DemiBold)
-        self.small.setLetterSpacing(QFont.SpacingType.PercentageSpacing, 112)
-        self.fm_name, self.fm_small = QFontMetrics(self.name), QFontMetrics(self.small)
-        or_h = max(18.0, size * 1.3)
-        self.rows = [
-            (kind, item, or_h if kind == "or" else float(self.fm_name.height()))
-            for kind, item in (scan_rows(scan) if scan else [])
+        self.small.setLetterSpacing(QFont.SpacingType.PercentageSpacing, 110)
+        self.fm, self.fm_small = QFontMetrics(self.name), QFontMetrics(self.small)
+        self.value = scan.value_text if scan else ""
+        self.label = "SIGNATURE  "
+        matches = list(scan.matches) if scan else []
+        self.edge = _edge_color(matches)
+        self.pill_h = self.fm_small.height() + 4
+        self.line_h = max(self.fm.height(), self.pill_h)
+        self.sep_w = self.fm.horizontalAdvance(SEP)
+        # Lay the pieces out in lines.
+        self.lines: list[list[tuple[object, float]]] = [[]]
+        used = 0.0
+        for m in matches:
+            w = min(self._piece_width(m), max_width)
+            line = self.lines[-1]
+            if line and used + self.sep_w + w > max_width:
+                self.lines.append([])
+                line, used = self.lines[-1], 0.0
+            used += (self.sep_w if line else 0) + w
+            line.append((m, w))
+        widths = [
+            sum(w for _m, w in line) + self.sep_w * max(0, len(line) - 1) for line in self.lines
         ]
-        self.height = sum(h for _k, _i, h in self.rows)
+        sig_w = self.fm_small.horizontalAdvance(self.label + self.value)
+        self.width = max([sig_w, *widths])
+        self.sig_h = self.fm_small.height()
+        self.height = STRIP_TOP + self.line_h * len(self.lines) + self.sig_h + STRIP_BOTTOM
 
-    def tag(self, m) -> tuple[str, QColor]:
-        if not m.rarity:
-            return "", QColor(PALETTE["muted"])
-        key = RARITY_COLORS.get(m.rarity, "muted")
-        return m.rarity.upper(), QColor(PALETTE.get(key, key))
+    def _count(self, m) -> str:
+        return f"  × {m.count}"
+
+    def _pill_w(self, m) -> float:
+        return self.fm_small.horizontalAdvance(m.rarity.upper()) + 14 if m.rarity else 0.0
+
+    def _piece_width(self, m) -> float:
+        w = self.fm.horizontalAdvance(m.name + self._count(m))
+        pill = self._pill_w(m)
+        return w + (10 + pill if pill else 0)
+
+    def draw(self, p: QPainter, left: float, top: float, color: QColor) -> None:
+        accent = QColor(PALETTE["accent_light"])
+        muted = QColor(PALETTE["muted"])
+        middle = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        y = top + STRIP_TOP
+        for line in self.lines:
+            x = left
+            for i, (m, w) in enumerate(line):
+                if i:
+                    p.setFont(self.name)
+                    p.setPen(muted)
+                    p.drawText(QRectF(x, y, self.sep_w, self.line_h), middle, SEP)
+                    x += self.sep_w
+                count = self._count(m)
+                pill = self._pill_w(m)
+                room = w - self.fm.horizontalAdvance(count) - (10 + pill if pill else 0)
+                name = self.fm.elidedText(m.name, Qt.TextElideMode.ElideRight, int(room))
+                name_w = self.fm.horizontalAdvance(name)
+                p.setFont(self.name)
+                p.setPen(color)
+                p.drawText(QRectF(x, y, name_w + 2, self.line_h), middle, name)
+                count_w = self.fm.horizontalAdvance(count)
+                p.setPen(accent)
+                p.drawText(QRectF(x + name_w, y, count_w + 2, self.line_h), middle, count)
+                if pill:
+                    tint = QColor(_rarity_color(m.rarity))
+                    box = QRectF(
+                        x + name_w + count_w + 10,
+                        y + (self.line_h - self.pill_h) / 2,
+                        pill,
+                        self.pill_h,
+                    )
+                    p.setBrush(Qt.BrushStyle.NoBrush)
+                    p.setPen(QPen(tint, 1))
+                    p.drawRoundedRect(box, self.pill_h / 2, self.pill_h / 2)
+                    p.setFont(self.small)
+                    p.drawText(box, Qt.AlignmentFlag.AlignCenter, m.rarity.upper())
+                x += w
+            y += self.line_h
+        # SIGNATURE 6,340, small and out of the way
+        p.setFont(self.small)
+        label_w = self.fm_small.horizontalAdvance(self.label)
+        dim = QColor(muted)
+        dim.setAlphaF(0.75)
+        p.setPen(dim)
+        p.drawText(QRectF(left, y, label_w + 2, self.sig_h), middle, self.label)
+        p.setPen(muted)
+        p.drawText(QRectF(left + label_w, y, self.width, self.sig_h), middle, self.value)
 
 
-def _draw_scans_impl(p: QPainter, lay: _ScanLayout, left: float, y: float, color) -> None:
-    muted = QColor(PALETTE["muted"])
-    line = QColor(PALETTE["muted"])
-    line.setAlphaF(0.35)
-    accent = QColor(PALETTE["accent_light"])
-    right = left + lay.width
-    flags = Qt.AlignmentFlag.AlignVCenter
+def _rarity_color(rarity: str) -> str:
+    key = RARITY_COLORS.get(rarity, "muted")
+    return PALETTE.get(key, key)
 
-    def draw(text, font, pen, x, top, w, h, side=Qt.AlignmentFlag.AlignLeft) -> None:
-        p.setFont(font)
-        p.setPen(pen)
-        p.drawText(QRectF(x, top, w, h), side | flags, text)
 
-    for kind, item, h in lay.rows:
-        if kind == "or":
-            # OR ─────────  between the things one value can be
-            label_w = lay.fm_small.horizontalAdvance("OR")
-            draw("OR", lay.small, muted, left, y, label_w + 2, h)
-            p.setPen(QPen(line, 1))
-            p.drawLine(QPointF(left + label_w + 10, y + h / 2), QPointF(right, y + h / 2))
-        else:
-            # Quantainium × 2, with the rarity on the right
-            m = item
-            tag, tag_color = lay.tag(m)
-            tag_w = lay.fm_small.horizontalAdvance(tag) + 14 if tag else 0
-            count = f" × {m.count}"
-            room = lay.width - tag_w - lay.fm_name.horizontalAdvance(count)
-            name = lay.fm_name.elidedText(m.name, Qt.TextElideMode.ElideRight, int(room))
-            name_w = lay.fm_name.horizontalAdvance(name)
-            draw(name, lay.name, color, left, y, name_w + 2, h)
-            draw(count, lay.name, accent, left + name_w, y, lay.width - name_w, h)
-            if tag:
-                draw(tag, lay.small, tag_color, left, y, lay.width, h, Qt.AlignmentFlag.AlignRight)
-        y += h
+def _edge_color(matches) -> QColor:
+    """The rarity's color when every option shares one, gray otherwise (gems, salvage)."""
+    rarities = {m.rarity for m in matches}
+    if len(rarities) == 1 and "" not in rarities:
+        return QColor(_rarity_color(rarities.pop()))
+    return QColor(PALETTE["muted"])
 
 
 def resize_rect(g: QRect, edge: str, dx: int, dy: int) -> QRect:

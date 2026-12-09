@@ -358,25 +358,30 @@ def test_screen_reading_is_off_until_both_switches_are_on(tmp_path, monkeypatch)
 # -- Scan Results and Settings › Screen Reading --------------------------------------------
 
 
-def test_scan_results_put_or_between_the_things_a_value_could_be():
+def test_mining_signatures_is_one_strip_with_the_value_underneath(qapp):
     from dudecmd.ocr.signatures import Scan, identify
-    from dudecmd.ui.overlay import scan_rows
+    from dudecmd.ui.overlay import PALETTE, _Strip
 
-    def rows(value):
-        scan = Scan(value, tuple(identify(value)))
-        return [(kind, getattr(item, "text", None)) for kind, item in scan_rows(scan)]
+    def strip(value, width=2000):
+        return _Strip(Scan(value, tuple(identify(value))), "Segoe UI", 18, width)
 
-    assert rows(6340) == [("match", "Quantainium × 2")]
-    assert rows(12000) == [
-        ("match", "Debris × 6"),
-        ("or", None),
-        ("match", "ROC Mineable × 3"),
-        ("or", None),
-        ("match", "FPS Mineable × 4"),
+    one = strip(6340)
+    assert [[m.text for m, _w in line] for line in one.lines] == [["Quantainium × 2"]]
+    assert one.value == "6,340"
+    assert one.edge.name().upper() == PALETTE["warning"].upper()  # Legendary's color
+    # A value that could be several things puts them on one line, gray at the edge.
+    many = strip(12000)
+    assert [[m.name for m, _w in line] for line in many.lines] == [
+        ["Debris", "ROC Mineable", "FPS Mineable"]
     ]
+    assert many.edge.name().upper() == PALETTE["muted"].upper()
+    assert many.height == one.height  # still one line tall
+    # Too narrow for them all: they wrap whole, and it grows a line.
+    narrow = strip(12000, many.width - 10)
+    assert len(narrow.lines) == 2 and narrow.height > many.height
 
 
-def test_scan_results_grow_to_show_every_option(qapp, tmp_path, monkeypatch):
+def test_mining_signatures_fits_what_it_shows(qapp, tmp_path, monkeypatch):
     monkeypatch.setenv("DUDECMD_HOME", str(tmp_path / "home"))
     from dudecmd.ocr.signatures import Scan, identify
     from dudecmd.store.config import load_config
@@ -387,14 +392,18 @@ def test_scan_results_grow_to_show_every_option(qapp, tmp_path, monkeypatch):
         muted = False
 
     box = Overlay(Svc(), key="scan_overlay")
-    box.show_scan(Scan(12000, tuple(identify(12000))))
-    tall = box.height()
-    assert tall == box._scan_height(box.width())
-    box.resize(300, 60)  # too short: it grows back to fit
+    saved = box.saved_geometry()
+    box.show_scan(Scan(6340, tuple(identify(6340))))
     qapp.processEvents()
-    assert box.width() == 300 and box.height() == tall
-    box.show_scan(Scan(6340, tuple(identify(6340))))  # one line: it shrinks again
-    assert box.height() < tall
+    short = box.geometry()
+    assert short.width() < saved.width() and short.height() < 64  # hugs one short line
+    assert short.right() == saved.right()  # on the right of the screen: keeps that edge
+    box.show_scan(Scan(12000, tuple(identify(12000))))
+    qapp.processEvents()
+    assert short.width() < box.width() <= saved.width()
+    box.resize(300, 200)  # pulled out of shape: it fits itself again
+    qapp.processEvents()
+    assert box.height() < 200
     box.close()
 
 

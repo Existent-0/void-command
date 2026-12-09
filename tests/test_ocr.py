@@ -394,6 +394,8 @@ def test_mining_signatures_fits_what_it_shows(qapp, tmp_path, monkeypatch):
         config = load_config()
         muted = False
 
+    # Wide enough that one short line leaves room, whatever the fonts measure.
+    Svc.config["scan_overlay"]["geometry"] = [99, 240, 700, 72]
     box = Overlay(Svc(), key="scan_overlay")
     saved = box.saved_geometry()
     box.show_scan(Scan(6340, tuple(identify(6340))))

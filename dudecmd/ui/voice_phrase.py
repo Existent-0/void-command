@@ -90,7 +90,7 @@ class SayCommandDialog(QDialog):
         row_h = self.tries.fontMetrics().height() + 8
         self.tries.setMinimumHeight(row_h * 3 + 6)
         lay.addWidget(self.tries, 1)
-        self.tip = label(TIP, "hint", wrap=True)
+        self.tip = label(TIP, "rowHint", wrap=True)
         self.tip.setVisible(False)
         lay.addWidget(self.tip)
         lay.addWidget(label("Command", "section"))

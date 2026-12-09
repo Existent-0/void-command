@@ -138,7 +138,7 @@ def paint_group(
     count_w = 0.0
     if isinstance(counts, int):  # just how many the group holds
         small = QFont(font)
-        small.setPointSizeF(max(7.0, font.pointSizeF() - 0.5))
+        small.setPointSizeF(max(7.0, font.pointSizeF() - 1))
         text = str(counts)
         count_w = QFontMetrics(small).horizontalAdvance(text)
         painter.setFont(small)
@@ -150,7 +150,7 @@ def paint_group(
         )
     elif counts:
         small = QFont(font)
-        small.setPointSizeF(max(7.0, font.pointSizeF() - 0.5))
+        small.setPointSizeF(max(7.0, font.pointSizeF() - 1))
         count_w = paint_count(
             painter,
             QRectF(x, rect.top(), right - x, rect.height()),

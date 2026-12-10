@@ -260,6 +260,7 @@ class Link {
           sequences: reply.sequences,
           view: reply.view,
           textSize: reply.textSize || 100,
+          art: reply.art || "",
         };
         this.rev = reply.rev;
       }
@@ -366,6 +367,7 @@ class Plugin {
     this.link = new Link();
     this.art = new Map(); // "kind|id|name|on|caption|text|dim" -> data URL, or null for none
     this.fetching = new Set();
+    this.artRev = ""; // the pictures in this.art came from this version of Void Command's art
     this.keys = new Map(); // context -> {action, kind, settings, error, image, title}
     this.panel = null; // context whose settings panel is open
     this.socket = null;
@@ -534,6 +536,11 @@ class Plugin {
   }
 
   paintAll() {
+    const art = (this.link.catalog && this.link.catalog.art) || "";
+    if (art !== this.artRev) {
+      this.art.clear(); // Void Command draws its pictures differently now: fetch them again
+      this.artRev = art;
+    }
     for (const context of this.keys.keys()) this.paint(context);
   }
 

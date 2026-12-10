@@ -146,12 +146,11 @@ VOID = {
     # A ring station on its spine, twin towers above and a small ring below, at an angle.
     "request-landing": (
         '<g transform="rotate(-28 50 50)">'
-        f'<path {_T} stroke-width="5" d="M50 30 V98"/>'
-        f'<ellipse {_T} stroke-width="8" cx="50" cy="52" rx="42" ry="15"/>'
-        '<ellipse cx="50" cy="52" rx="9" ry="5" fill="#fff"/>'
-        f'<rect {_F} stroke-width="3" x="40" y="0" width="8" height="28" rx="1.5"/>'
-        f'<rect {_F} stroke-width="3" x="52" y="0" width="8" height="28" rx="1.5"/>'
-        f'<ellipse {_T} stroke-width="5" cx="50" cy="84" rx="16" ry="5.5"/>'
+        f'<path {_T} stroke-width="5" d="M50 30 V96"/>'
+        f'<ellipse {_T} stroke-width="7" cx="50" cy="50" rx="42" ry="14"/>'
+        f'<ellipse {_T} stroke-width="5" cx="50" cy="82" rx="18" ry="6"/>'
+        '<rect fill="#fff" x="37" y="1" width="9.5" height="28" rx="3.5"/>'
+        '<rect fill="#fff" x="53.5" y="1" width="9.5" height="28" rx="3.5"/>'
         "</g>"
     ),
     # Power from one source split three ways.
@@ -315,6 +314,26 @@ _keys: dict[str, Key] | None = None
 _lock = threading.Lock()
 _cache: dict[tuple, bytes] = {}
 _raw_cache: dict[str, object] = {}
+
+
+_fingerprint: str | None = None
+
+
+def fingerprint() -> str:
+    """Changes whenever any key picture may look different (keys.txt or the drawing code
+    changed), so the plug-in knows to fetch its pictures again."""
+    global _fingerprint
+    if _fingerprint is None:
+        import hashlib
+
+        h = hashlib.sha1(usedforsecurity=False)
+        for f in (_root() / "keys.txt", Path(__file__)):
+            try:
+                h.update(f.read_bytes())
+            except OSError:
+                pass
+        _fingerprint = h.hexdigest()[:12]
+    return _fingerprint
 
 
 def keys() -> dict[str, Key]:

@@ -100,6 +100,10 @@ def derived_colors(p: dict[str, str]) -> dict[str, str]:
         "field_border": _mix(p.get("border", "#2F2840"), p.get("muted", "#9D96AE"), 0.5),
         # Red text on a delete button's dark red: comfortably over 4.5:1.
         "danger_text": _mix(p.get("error", "#E05561"), "#FFFFFF", 0.25),
+        # A primary button under the mouse: a step toward accent_light.
+        "accent_hover": _mix(a, p.get("accent_light", "#B497E0"), 0.3),
+        # Behind a warning card: a little warning color in the page background.
+        "warning_wash": _mix(p.get("background", "#0E0C14"), p.get("warning", "#E0A23A"), 0.13),
     }
 
 
@@ -116,6 +120,7 @@ FALLBACK_PALETTE = {
     "success": "#3FB68B",
     "warning": "#E0A23A",
     "error": "#E05561",
+    "info": "#6FA8E8",
 }
 
 

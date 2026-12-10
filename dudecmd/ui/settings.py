@@ -760,7 +760,7 @@ class SettingsDialog(QDialog):
             self.service, b.get("abort_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add"
         )
         self.abort_row = g.row(
-            "Abort Hotkey", "", below=self.abort_keys, keywords="abort sequence stop key"
+            "Abort hotkey", "", below=self.abort_keys, keywords="abort sequence stop key"
         )
         self.abort_warn = g.note(label("", "warnText", wrap=True))
         self.abort_warn.setVisible(False)
@@ -1134,7 +1134,7 @@ class SettingsDialog(QDialog):
         g = self._group(lay, "Abort")
         go = LinkButton("Settings › General", "Set your Abort Hotkey")
         go.clicked.connect(lambda: self.show_row(self.abort_row))
-        g.row("Abort Hotkey", "Set under General, with the other hotkeys.", go)
+        g.row("Abort hotkey", "Set under General, with the other hotkeys.", go)
         self.voice_abort = Switch(
             "Voice abort", bool(self.cfg["behavior"].get("voice_abort", True))
         )
@@ -1381,7 +1381,7 @@ class SettingsDialog(QDialog):
         self.repeat_volume.sliderMoved.connect(lambda _v: setattr(self, "_repeat_linked", False))
         g.row(
             "Miss volume",
-            "Volume for failed commands",
+            "Volume for failed commands.",
             _width(self.repeat_volume, SLIDER_W),
             keywords="repeat didn't catch that",
         )
@@ -1567,7 +1567,7 @@ class SettingsDialog(QDialog):
         )
         g.row(
             "Allow concurrent commands",
-            "Execute additional commands while a sequence runs",
+            "Execute additional commands while a sequence runs.",
             self.concurrent,
             keywords="same time parallel together",
         )
@@ -1605,7 +1605,7 @@ class SettingsDialog(QDialog):
         g = self._group(lay, "Timings")
         g.row(
             "Default timings",
-            "Holds, waits and pauses.",
+            "Holds, waits, and pauses.",
             opens=lambda: self.open_sub("Default Timings"),
             keywords="hold time wait time pause delay",
         )
@@ -1774,7 +1774,7 @@ class SettingsDialog(QDialog):
         self.scr_enabled.setToolTip("Reads text in the Star Citizen window while it's in front")
         g.row(
             "Optical Character Recognition",
-            "Requires the game to be in Borderless or Windowed Mode.",
+            "Requires the game to be in Borderless or Windowed mode.",
             self.scr_enabled,
             keywords="ocr screen reading text recognition",
         )
@@ -2092,11 +2092,11 @@ class SettingsDialog(QDialog):
         aborts, mutes = self.abort_keys.texts(), self.mute_keys.texts()
         for v in aborts:
             if v in ptt:
-                return "General", f"Abort Hotkey {trigger_label(v)} is also a push-to-talk key."
+                return "General", f"Abort hotkey {trigger_label(v)} is also a push-to-talk key."
             if v in mutes:
                 return (
                     "General",
-                    f"{trigger_label(v)} can't be both an Abort Hotkey and a Mute key.",
+                    f"{trigger_label(v)} can't be both an Abort hotkey and a Mute key.",
                 )
         for v in mutes:
             if v in ptt:

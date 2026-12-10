@@ -111,3 +111,51 @@ def test_settings_keeps_hide_overlay_keys_apart_from_the_others(service, qapp): 
     d.mute_keys.add_text("f8")
     page, why = d._hotkey_clash()
     assert page == "General" and "Hide overlays key" in why
+
+
+def test_layouts_keep_places_and_switch_back(service, qapp, tmp_path):  # noqa: F811
+    m, (a, b, c) = _manager(service)
+    service.config["overlay"]["geometry"] = [100, 100, 400, 120]
+    service.config["overlay"]["enabled"] = True
+    assert m.save_layout("  Hauling ") == "Hauling"
+    service.config["overlay"]["geometry"] = [700, 500, 400, 120]
+    service.config["overlay"]["enabled"] = False
+    m.save_layout("Mining")
+    assert m.apply_layout("Hauling")
+    assert service.config["overlay"]["geometry"] == [100, 100, 400, 120]
+    assert service.config["overlay"]["enabled"] is True
+    assert service.config["overlay_layout"] == "Hauling"
+    assert not m.apply_layout("Nope")
+    m.delete_layout("Hauling")
+    assert list(m.layouts()) == ["Mining"] and "overlay_layout" not in service.config
+
+
+def test_a_layouts_name_is_a_phrase_with_voice_control(service, qapp):  # noqa: F811
+    m, _boxes = _manager(service)
+    m.save_layout("Hauling")
+    p = service.pipeline
+    p.layout_names = lambda: list(
+        service.config.get("overlay_layouts") or {}
+    )  # as the service does
+    p.voice_control = True
+    p.reload_phrases()
+    assert p.matcher.match("hauling layout").command_id == "app:layout:Hauling"
+
+
+def test_settings_uses_a_layout_straight_away_and_keeps_it(service, qapp):  # noqa: F811
+    from PySide6.QtWidgets import QWidget
+
+    from dudecmd.ui.settings import SettingsDialog
+
+    host = QWidget()
+    host.overlays, _boxes = _manager(service)
+    service.config["overlay"]["enabled"] = True
+    host.overlays.save_layout("Hauling")
+    service.config["overlay"]["enabled"] = False
+    d = SettingsDialog(service, host, "Overlays")
+    d.ensure_all()
+    assert d.layout_pick.currentText() == "Hauling" and not d.layout_use.isHidden()
+    d._use_layout()
+    assert d.ov_enabled.isChecked()
+    c = d.result_config()
+    assert c["overlay_layout"] == "Hauling" and "Hauling" in c["overlay_layouts"]

@@ -1711,6 +1711,32 @@ class SettingsDialog(QDialog):
             arrange_all,
             keywords="arrange all move layout snap overlays",
         )
+        # Named layouts (O5). They change where overlays sit, so they act straight away
+        # like Arrange does, rather than waiting for Save.
+        self.layout_pick = QComboBox()
+        self.layout_pick.setMinimumWidth(FIELD_W)
+        self.layout_use = QPushButton("Use")
+        self.layout_use.clicked.connect(self._use_layout)
+        self.layout_save = QPushButton("Save Current")
+        self.layout_save.setToolTip("Keep where the overlays sit now, under a name")
+        self.layout_save.clicked.connect(self._save_layout)
+        self.layout_delete = QPushButton("Delete")
+        self.layout_delete.clicked.connect(self._delete_layout)
+        controls = QWidget()
+        cl = QHBoxLayout(controls)
+        cl.setContentsMargins(0, 0, 0, 0)
+        cl.setSpacing(6)
+        for ctl in (self.layout_pick, self.layout_use, self.layout_save, self.layout_delete):
+            cl.addWidget(ctl)
+        cl.addStretch(1)
+        self.layout_row = g.row(
+            "Layouts",
+            "Where your overlays sit, saved under a name. With Voice control on, say the "
+            "name and “layout” to switch.",
+            below=controls,
+            keywords="layout hauling mining switch arrangement",
+        )
+        self._fill_layouts()
         arrange = QPushButton("Arrange")
         arrange.setAccessibleName("Arrange Command Overlay")
         arrange.setToolTip(
@@ -2043,6 +2069,58 @@ class SettingsDialog(QDialog):
         self.sd_note.style().polish(self.sd_note)
         self.sd_note.setVisible(True)
 
+    def _overlays(self):
+        return getattr(self.parent(), "overlays", None)
+
+    def _fill_layouts(self) -> None:
+        names = list(self.service.config.get("overlay_layouts") or {})
+        current = self.layout_pick.currentText() or self.service.config.get("overlay_layout")
+        self.layout_pick.clear()
+        self.layout_pick.addItems(names)
+        if current in names:
+            self.layout_pick.setCurrentText(current)
+        has = bool(names) and self._overlays() is not None
+        self.layout_pick.setVisible(bool(names))
+        self.layout_use.setVisible(bool(names))
+        self.layout_delete.setVisible(bool(names))
+        self.layout_use.setEnabled(has)
+        self.layout_delete.setEnabled(has)
+        self.layout_save.setEnabled(self._overlays() is not None)
+
+    def _use_layout(self) -> None:
+        ov = self._overlays()
+        name = self.layout_pick.currentText()
+        if ov is None or not ov.apply_layout(name):
+            return
+        live = self.service.config.get("overlay") or {}
+        self.ov_enabled.setChecked(bool(live.get("enabled")))
+        for k in ("overlay", "message_overlay", "scan_overlay"):  # where they sit now
+            if "geometry" in (self.service.config.get(k) or {}):
+                self.cfg.setdefault(k, {})["geometry"] = self.service.config[k]["geometry"]
+
+    def _save_layout(self) -> None:
+        from PySide6.QtWidgets import QInputDialog
+
+        ov = self._overlays()
+        if ov is None:
+            return
+        name, ok = QInputDialog.getText(
+            self, "Save Overlay Layout", "Name, e.g. Hauling or Mining:"
+        )
+        if ok and name.strip():
+            name = ov.save_layout(name)
+            self._fill_layouts()
+            self.layout_pick.setCurrentText(name)
+
+    def _delete_layout(self) -> None:
+        ov = self._overlays()
+        name = self.layout_pick.currentText()
+        if ov is None or not name:
+            return
+        if confirm(self, "Delete Layout", f"Delete the {name} layout?", "Delete"):
+            ov.delete_layout(name)
+            self._fill_layouts()
+
     def _arrange_message_overlay(self) -> None:
         self._arrange("message_overlay")
 
@@ -2199,6 +2277,13 @@ class SettingsDialog(QDialog):
         c["behavior"]["hide_overlay_hotkeys"] = self.hide_keys.texts()
         c["behavior"].pop("mute_hotkey", None)
         c["behavior"]["overlay_hotkey"] = None  # the Arrange overlay key is gone
+        # Layouts act straight away (like Arrange), so the live ones are the ones to keep.
+        live = self.service.config
+        c["overlay_layouts"] = copy.deepcopy(live.get("overlay_layouts") or {})
+        if live.get("overlay_layout"):
+            c["overlay_layout"] = live["overlay_layout"]
+        else:
+            c.pop("overlay_layout", None)
         o = c["overlay"]
         o["enabled"] = self.ov_enabled.isChecked()
         o["show_listening"] = self.ov_listening.isChecked()

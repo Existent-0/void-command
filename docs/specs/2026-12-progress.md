@@ -101,6 +101,8 @@ questions). What's below is what's still open.
    Gateway; the fix never fired on his logs because the bug is on screen, not in the log).
    Verify in game: the guide says the game only logs objectives for a contract tracked
    when it's accepted (from the spec's research, consistent with the 601).
+   Data courier objectives ("Deliver Seismic Data to …'s Freight Elevator") don't read
+   yet: no cargo template covers them.
    Diagnostics: the log reader's status went on Settings › Overlays › Contracts instead
    (amber when expected lines are missing); Diagnostics is about voice timing.
    Copy on the board is Jakob's to change later ("No contracts yet. Accept one in game and

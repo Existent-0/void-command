@@ -57,3 +57,11 @@ Answered later the same day:
 | Q15 | No email needed: UEX's API page says it's free to use for open or closed, paid or free projects. Still be a good citizen (7B.7: no bulk dumps, User-Agent, attribution) |
 
 No spec questions are open.
+
+A8 (from `2026-12-a8-layers.md` on `epic-a-core`):
+
+| Proposal | Decision |
+| --- | --- |
+| Soften the lone-modifier (−6 → −1) and per-modifier (−3 → −1.5) weights | Yes, done |
+| Allow Shift + F1 to F12 for numbered sets | No: F keys stay out entirely |
+| An optional Layer Template from his patterns | Yes, optional, in the Keybind Builder (Epic B) |

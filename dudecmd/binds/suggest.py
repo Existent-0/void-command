@@ -30,7 +30,7 @@ VOICE = "voice"
 
 WEIGHTS = {
     # hands
-    "hands_per_modifier": -3.0,
+    "hands_per_modifier": -1.5,
     "hands_right_modifier": -1.0,
     "hands_left_key": 2.0,
     "hands_right_side_key": -2.5,
@@ -48,7 +48,9 @@ WEIGHTS = {
     "familiar_layer": 1.5,  # a layer the player already uses
     "pair_neighbor": 6.0,  # same layer as the action's pair, on the next key
     "pair_extra_modifier": 4.0,  # the pair's key with one more modifier
-    "lone_modifier": -6.0,  # the layer holds a key that's bound on its own (Left Shift: Boost)
+    # The layer holds a key bound on its own (Left Shift: Boost). Kept soft: players use
+    # these layers freely (A8, docs/specs/2026-12-a8-layers.md).
+    "lone_modifier": -1.0,
     "f_key": -8.0,  # F keys go last
 }
 

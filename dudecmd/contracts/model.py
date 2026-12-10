@@ -110,6 +110,7 @@ class ContractStore:
         self.path = path or data_root() / "contracts.json"
         self.active: dict[str, Contract] = {}
         self.history: list[Contract] = []
+        self.stop_order: list[str] = []  # places in the player's own order (dragged)
         self.load()
 
     def load(self) -> None:
@@ -123,6 +124,7 @@ class ContractStore:
             except TypeError:
                 continue
             self.active[contract.id] = contract
+        self.stop_order = [str(p) for p in d.get("stop_order") or []]
         for c in d.get("history") or []:
             try:
                 self.history.append(Contract.from_json(c))
@@ -136,6 +138,7 @@ class ContractStore:
         data = {
             "active": [asdict(c) for c in self.active.values()],
             "history": [asdict(c) for c in self.history[:HISTORY]],
+            "stop_order": self.stop_order,
         }
         tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
         os.replace(tmp, self.path)

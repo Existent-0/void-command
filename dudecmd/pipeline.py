@@ -60,6 +60,9 @@ APP_PHRASES = {
     "app:show_notes": ["show notes"],
     "app:hide_notes": ["hide notes"],
     "app:edit_notes": ["edit notes"],
+    "app:show_contracts": ["show contracts"],
+    "app:hide_contracts": ["hide contracts"],
+    "app:next_stop": ["next stop"],
 }
 APP_LABELS = {
     "app:release": "Let go of held keys",
@@ -77,6 +80,9 @@ APP_LABELS = {
     "app:show_notes": "Show notes",
     "app:hide_notes": "Hide notes",
     "app:edit_notes": "Edit notes",
+    "app:show_contracts": "Show the Contract Board",
+    "app:hide_contracts": "Hide the Contract Board",
+    "app:next_stop": "Say the next stop",
 }
 CONFIRM_S = 10.0  # how long a risky command waits for "confirm"
 WAKE_TRIES = 3  # after the wake phrase, how many misses in a row can be retried

@@ -41,6 +41,9 @@ class Tray(QSystemTrayIcon):
         # Overlay layouts: switch, or keep the current arrangement under a name.
         self.layouts = menu.addMenu("Overlay Layouts")
         self.layouts.aboutToShow.connect(self._fill_layouts)
+        board = QAction("Contract Board", menu)
+        board.triggered.connect(lambda: window.board.start_editing())
+        menu.addAction(board)
         self.notes_menu = menu.addMenu("Notes")
         self.notes_menu.aboutToShow.connect(self._fill_notes)
         menu.addSeparator()

@@ -113,6 +113,9 @@ class BuilderPage(QWidget):
     def entering(self) -> None:
         """Just shown: fill in anything that depends on earlier pages."""
 
+    def left(self) -> None:
+        """No longer shown (another page, or the builder closed): stop listening."""
+
 
 class BuilderShell(QDialog):
     """Pages, a caption and title above them, and the footer below."""
@@ -188,6 +191,8 @@ class BuilderShell(QDialog):
             return
         way = 1 if i > self.index else -1
         old = self.stack.grab() if self.index >= 0 and not MOTION.get("reduced") else None
+        if self.page() is not None and i != self.index:
+            self.page().left()
         self.index = i
         page = self.pages[i]
         page.entering()
@@ -246,6 +251,11 @@ class BuilderShell(QDialog):
         self.skip.setVisible(bool(page) and page.optional and not last)
 
     # -- leaving --
+    def done(self, result: int) -> None:
+        if self.page() is not None:
+            self.page().left()
+        super().done(result)
+
     def has_answers(self) -> bool:
         return False
 

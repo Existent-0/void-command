@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QGridLayout,
     QHBoxLayout,
+    QLabel,
     QMenu,
     QPushButton,
     QVBoxLayout,
@@ -542,44 +543,147 @@ class FilePage(BuilderPage):
 
 
 class SticksPage(BuilderPage):
-    """Only when the file's sticks don't line up with yours by name."""
+    """Only when the file's sticks don't line up with yours by name. The player presses a
+    button on the stick they mean (DESIGN.md §11, confirm by input); a list is the
+    fallback."""
 
-    def __init__(self, wiz: KeybindBuilder, unmatched: list[int]) -> None:
+    def __init__(self, wiz: KeybindBuilder, unmatched: list[int], listener=None) -> None:
         super().__init__(
             "Which Stick Is Which?",
-            "The file's sticks don't have the same names as yours. Say which of yours "
-            "each one should go to.",
+            "The file's sticks don't have the same names as yours. For each one, press any "
+            "button on the stick that should get its binds.",
         )
         self.wiz = wiz
         from PySide6.QtWidgets import QComboBox
 
+        from dudecmd.binds import devices as D
         from dudecmd.binds import layout_import as L
+        from dudecmd.ui.widgets.stick_listen import StickListener
 
+        self.game = D.game_sticks(wiz.session.actionmaps)
+        self.listener = listener or StickListener(self, hub=wiz.stick_hub)
+        self.listener.pressed.connect(self._pressed)
         theirs = L._sticks(wiz.layout_file().devices)
-        mine = L._sticks(L.my_devices(wiz.session))
+        self.rows: list[tuple[int, QPushButton, QLabel, QComboBox]] = []
+        self.active: int | None = None
         for inst in unmatched:
             box = QFrame()
             box.setObjectName("builderRow")
             h = QHBoxLayout(box)
             h.setContentsMargins(12, 8, 12, 8)
+            h.setSpacing(10)
             names = QVBoxLayout()
-            names.addWidget(label(f"Stick {inst} in the file", "cardTitle"))
-            names.addWidget(tag(theirs.get(inst, "")))
+            names.setSpacing(2)
+            names.addWidget(label(f"Stick {inst} in the file: {theirs.get(inst, '')}", "cardTitle"))
+            status = label("", "muted", wrap=True)
+            names.addWidget(status)
             h.addLayout(names, 1)
+            listen = QPushButton("Press a Button on It")
+            listen.clicked.connect(lambda _=False, inst=inst: self._listen(inst))
+            h.addWidget(listen)
             pick = QComboBox()
+            pick.setAccessibleName(f"Or pick a stick for the file's stick {inst}")
             pick.addItem("Leave its binds out", 0)
-            for i, product in sorted(mine.items()):
-                pick.addItem(f"Stick {i}: {product}", i)
+            for g in self.game:
+                pick.addItem(f"Stick {g.instance}: {g.name}", g.instance)
             pick.setCurrentIndex(max(0, pick.findData(wiz.answers.devices.get(str(inst), 0))))
             pick.currentIndexChanged.connect(
-                lambda _i, inst=inst, p=pick: self._pick(inst, p.currentData())
+                lambda _i, inst=inst, p=pick: self._picked(inst, p.currentData())
             )
             h.addWidget(pick)
             self.body.addWidget(box)
+            self.rows.append((inst, listen, status, pick))
+        self.body.addWidget(
+            label("Nothing happens? Pick from the list instead.", "muted", wrap=True)
+        )
         self.body.addStretch(1)
+        for inst, *_ in self.rows:
+            self._show(inst)
 
-    def _pick(self, inst: int, mine: int) -> None:
+    def _row(self, inst: int):
+        return next(r for r in self.rows if r[0] == inst)
+
+    def entering(self) -> None:
+        err = self.listener.error()
+        if err:
+            for row in self.rows:
+                row[1].setEnabled(False)
+            self.wiz.say("Void Command can't read sticks here, so pick from the lists.")
+            return
+        first = next((i for i, *_ in self.rows if str(i) not in self.wiz.answers.devices), None)
+        if first is not None:
+            self._listen(first)
+
+    def left(self) -> None:
+        self.listener.stop()
+        self.active = None
+        for inst, *_ in self.rows:
+            self._show(inst)
+
+    def _listen(self, inst: int) -> None:
+        self.active = inst
+        self.listener.start()
+        for i, *_ in self.rows:
+            self._show(i)
+
+    def _show(self, inst: int, note: str = "") -> None:
+        _i, listen, status, _pick = self._row(inst)
+        mine = self.wiz.answers.devices.get(str(inst))
+        if self.active == inst:
+            text, name = "Press any button on the stick for these binds.", "accentText"
+        elif mine:
+            g = next((g for g in self.game if g.instance == mine), None)
+            text, name = f"Your stick {mine}: {g.name if g else ''}".strip(), "muted"
+        elif mine == 0:
+            text, name = "Its binds are left out.", "muted"
+        else:
+            text, name = "Not picked yet.", "muted"
+        status.setText(note or text)
+        status.setObjectName(name)
+        status.style().unpolish(status)
+        status.style().polish(status)
+        listen.setText("Listening" if self.active == inst else "Press a Button on It")
+
+    def _pressed(self, stick, _button: int) -> None:
+        from dudecmd.binds import devices as D
+
+        inst = self.active
+        if inst is None:
+            return
+        m = D.game_stick_for(stick, self.listener.connected(), self.game)
+        if m is None:
+            self._show(inst, f"Star Citizen doesn't list {stick.name or 'that stick'}. "
+                             "Pick from the list.")  # fmt: skip
+            return
+        self._set(inst, m.stick.instance)
+        note = ""
+        if m.assumed:
+            note = (
+                f"Your stick {m.stick.instance}: {m.stick.name}. Two of your sticks look the "
+                "same, so this assumes Star Citizen counts them in the order Windows does. "
+                "If binds land on the other stick, pick it from the list."
+            )
+        # On to the next one that still needs an answer.
+        nxt = next((i for i, *_ in self.rows if str(i) not in self.wiz.answers.devices), None)
+        self.active = nxt
+        if nxt is None:
+            self.listener.stop()
+        for i, *_ in self.rows:
+            self._show(i, note if i == inst else "")
+
+    def _set(self, inst: int, mine: int) -> None:
+        _i, _l, _s, pick = self._row(inst)
+        pick.blockSignals(True)
+        pick.setCurrentIndex(max(0, pick.findData(mine)))
+        pick.blockSignals(False)
         self.wiz.answers.devices[str(inst)] = int(mine)
+        self.changed.emit()
+
+    def _picked(self, inst: int, mine: int) -> None:
+        if self.active == inst:
+            self.active = None
+        self.wiz.answers.devices[str(inst)] = int(mine)
+        self._show(inst)
         self.changed.emit()
 
 
@@ -757,6 +861,7 @@ class KeybindBuilder(BuilderShell):
         self.problems: dict[str, str] = {}
         self.parsed = None
         self._parsed_path = None
+        self.stick_hub = None  # tests give a fake; None: the app's shared SDL thread
         self.game_running = game_running
         self.note = label("", "warnText", wrap=True)
         self.note.setVisible(False)

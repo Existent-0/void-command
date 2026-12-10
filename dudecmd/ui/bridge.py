@@ -15,6 +15,7 @@ class Bridge(QObject):
     muted = Signal(bool)
     app = Signal(str)  # a spoken app command: commands, settings, show, mute...
     dictate = Signal(object)  # (text, at_cursor): words for a note
+    price = Signal(str)  # a spoken price lookup: "quantainium"
     caption = Signal(str)  # what the voice just said
     prompt = Signal(str)  # "Say confirm to run X"
     seq_message = Signal(object)  # (SequenceStep, sequence name): a message step ran
@@ -32,6 +33,7 @@ class Bridge(QObject):
         service.on_muted.append(self.muted.emit)
         service.on_app.append(self.app.emit)
         service.on_dictate.append(self.dictate.emit)
+        service.on_price.append(self.price.emit)
         service.on_caption.append(self.caption.emit)
         service.on_seq_message.append(self.seq_message.emit)
         service.on_prompt.append(self.prompt.emit)

@@ -63,6 +63,7 @@ APP_PHRASES = {
     "app:show_contracts": ["show contracts"],
     "app:hide_contracts": ["hide contracts"],
     "app:next_stop": ["next stop"],
+    "app:prices": ["price check"],
 }
 APP_LABELS = {
     "app:release": "Let go of held keys",
@@ -83,6 +84,7 @@ APP_LABELS = {
     "app:show_contracts": "Show the Contract Board",
     "app:hide_contracts": "Hide the Contract Board",
     "app:next_stop": "Say the next stop",
+    "app:prices": "Open Price Check",
 }
 CONFIRM_S = 10.0  # how long a risky command waits for "confirm"
 WAKE_TRIES = 3  # after the wake phrase, how many misses in a row can be retried
@@ -92,6 +94,18 @@ WAKE_TRIES = 3  # after the wake phrase, how many misses in a row can be retried
 
 
 DEFAULT_DICTATE_PHRASES = ("take a note", "note")
+# Said before a name, these look up its price: "price check quantainium".
+DEFAULT_PRICE_PHRASES = ("price check", "price of", "going rate for", "how much is")
+# Phrases for a feature's own overlay work whenever the feature is on, like Abort's,
+# without turning on Voice control (which runs the rest of the app by voice).
+FEATURE_PHRASES = {
+    "app:show_notes",
+    "app:hide_notes",
+    "app:edit_notes",
+    "app:show_contracts",
+    "app:hide_contracts",
+    "app:next_stop",
+}
 EXACT_SCORE = 95.0  # a phrase said in full, not just close
 
 
@@ -462,6 +476,9 @@ class VoicePipeline:
         self.on_dictate: Callable[[str, bool], None] = lambda text, at_cursor: None
         self.dictating: Callable[[], bool] = lambda: False  # set by the service
         self.dictate_phrases: list[str] = list(DEFAULT_DICTATE_PHRASES)
+        self.on_price: Callable[[str], None] = lambda words: None  # a spoken lookup
+        self.price_phrases: list[str] = list(DEFAULT_PRICE_PHRASES)
+        self.prices_on = False  # Price Check is turned on in Settings
         self.on_prompt: Callable[[str], None] = lambda text: None  # "Say confirm…"
         self.held: list[KeyInfo] = []  # sticky holds still down
         self._held_lock = threading.Lock()
@@ -518,6 +535,10 @@ class VoicePipeline:
             return False  # the phrase goes in the same breath: "Eject, confirm"
         if app_id == "app:abort":
             return self.voice_abort
+        if app_id == "app:prices":
+            return self.prices_on
+        if app_id in FEATURE_PHRASES:
+            return True
         return self.voice_control
 
     def layout_names(self) -> list[str]:
@@ -724,6 +745,11 @@ class VoicePipeline:
                 if addressed:
                     self._sleep()
                 return self._dictate(said, into_note, match, transcript, recognized_ms)
+            words = self._price_words(text, match)
+            if words is not None:
+                if addressed:
+                    self._sleep()
+                return self._price(words, match, transcript, recognized_ms)
         pending, self.pending = self.pending, None
         if match.accepted and (match.command_id or "").startswith(APP):
             if addressed:
@@ -995,6 +1021,31 @@ class VoicePipeline:
         )
         self.on_state(IDLE)
         return Decision(EXECUTE, match, note="dictation")
+
+    # -- price lookups --
+    def _price_words(self, text: str, match) -> str | None:
+        """What to look up, for "price check quantainium"; None if it's a command."""
+        if not self.prices_on or not text.strip():
+            return None
+        words = strip_dictate_phrase(text, self.price_phrases)
+        exact = match.accepted and match.score >= EXACT_SCORE
+        if words is None or (exact and not (match.command_id or "").startswith(APP)):
+            return None  # one of the player's own commands, said in full, wins
+        return words.rstrip(" .?!")
+
+    def _price(self, words, match, transcript, recognized_ms) -> Decision:
+        self.last_transcript = transcript
+        self.on_price(words)
+        self.feedback.acknowledge(None)
+        self._log_app(
+            match,
+            "Void Command: Price check",
+            f"looked up {words}",
+            transcript=transcript,
+            recognized_ms=recognized_ms,
+        )
+        self.on_state(IDLE)
+        return Decision(EXECUTE, match, note="price check")
 
     def _log_app(self, match, label: str, outcome: str, *, ok: bool = True, **info) -> None:
         t = info.get("transcript")

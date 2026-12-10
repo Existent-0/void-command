@@ -141,6 +141,7 @@ class VoiceService:
         self.on_muted: list[Callable[[bool], None]] = []
         self.on_app: list[Callable[[str], None]] = []  # spoken app commands: pages, show, mute
         self.on_dictate: list[Callable[[tuple], None]] = []  # (text, at_cursor) into a note
+        self.on_price: list[Callable[[str], None]] = []  # a spoken price lookup
         self.on_partial: list[Callable[[str], None]] = []  # words so far, while talking
         self._live_gen = 0  # one live-words loop per push-to-talk press
         self.on_caption: list[Callable[[str], None]] = []  # what the voice just said
@@ -270,6 +271,7 @@ class VoiceService:
         self.pipeline.on_app = lambda name: self._emit(self.on_app, name)
         self.pipeline.on_dictate = lambda text, at: self._emit(self.on_dictate, (text, at))
         self.pipeline.dictating = lambda: self.notes_editing
+        self.pipeline.on_price = lambda words: self._emit(self.on_price, words)
         self.pipeline.layout_names = lambda: list(self.config.get("overlay_layouts") or {})
         self.pipeline.on_prompt = lambda text: self._emit(self.on_prompt, text)
         self.pipeline.on_message = lambda step, name: self._emit(self.on_seq_message, (step, name))
@@ -505,6 +507,10 @@ class VoiceService:
             n = self.config.get("notes") or {}
             if "dictate_phrases" in n:
                 self.pipeline.dictate_phrases = clean_wake_phrases(n.get("dictate_phrases"))
+            pr = self.config.get("prices") or {}
+            self.pipeline.prices_on = bool(pr.get("enabled"))
+            if "phrases" in pr:
+                self.pipeline.price_phrases = clean_wake_phrases(pr.get("phrases"))
             self.pipeline.note_phrases = {
                 f"app:{k}_notes": clean_wake_phrases(n.get(f"{k}_phrases"))
                 for k in ("show", "hide", "edit")
@@ -553,6 +559,7 @@ class VoiceService:
         hide = parse_triggers(b.get("hide_overlay_hotkeys") or [], self.message)
         focus = parse_triggers(b.get("overlay_focus_hotkeys") or [], self.message)
         board = parse_triggers(b.get("contract_board_hotkeys") or [], self.message)
+        prices = parse_triggers(b.get("price_check_hotkeys") or [], self.message)
         states = [
             PushToTalkState(ptt, self._ptt_down, self._ptt_up),
             HotkeyState(abort, self.abort),
@@ -561,6 +568,7 @@ class VoiceService:
             HotkeyState(hide, lambda: self._emit(self.on_app, "overlays")),
             HotkeyState(focus, lambda: self._emit(self.on_app, "focus")),
             HotkeyState(board, lambda: self._emit(self.on_app, "contracts")),
+            HotkeyState(prices, lambda: self._emit(self.on_app, "prices")),
         ]
         if self.router is None:
             self.router = TriggerRouter(states)
@@ -749,6 +757,7 @@ class VoiceService:
             "hide_overlay_hotkeys",
             "overlay_focus_hotkeys",
             "contract_board_hotkeys",
+            "price_check_hotkeys",
         )
         if old["push_to_talk"] != new["push_to_talk"] or any(
             old["behavior"].get(k) != new["behavior"].get(k) for k in hotkeys

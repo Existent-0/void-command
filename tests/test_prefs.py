@@ -178,6 +178,7 @@ def test_settings_pages_hold_the_right_settings(service, qapp):  # noqa: F811
         "Overlay Preferences",
         "Note Phrases",
         "Contract Board",
+        "Price Check",
     }
     # Both overlays are arranged from rows side by side.
     assert {"Arrange Command Overlay", "Arrange Custom Messages"} <= {

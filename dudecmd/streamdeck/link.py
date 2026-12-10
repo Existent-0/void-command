@@ -65,6 +65,12 @@ APP_BUTTONS = (
         ],
     ),
     (
+        "Price Check",
+        [
+            ("prices", "Open or Close Price Check"),
+        ],
+    ),
+    (
         "Notes",
         [
             ("edit_notes", "Edit Notes"),

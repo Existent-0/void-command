@@ -292,6 +292,10 @@ class MainWindow(QMainWindow):
         self.board.changed.connect(self.strip.refresh)
         self.overlays.register(self.board, "Contract Board", interactive=True)
         self.overlays.register(self.strip, "Contract Strip")
+        from dudecmd.ui.overlays.prices import PriceCheck
+
+        self.prices = PriceCheck(service)
+        self.overlays.register(self.prices, "Price Check")  # its own key, not Overlay Focus
         self.log_watch = None
         self.log_timer = QTimer(self)
         self.log_timer.setInterval(POLL_MS)
@@ -304,6 +308,7 @@ class MainWindow(QMainWindow):
         bridge.prompt.connect(self._prompt)
         bridge.app.connect(self.app_command)
         bridge.dictate.connect(lambda said: self.notes.dictate(*said))
+        bridge.price.connect(self.price_lookup)
         self.overlay.arranged.connect(lambda: self._message("Overlay position saved."))
 
         bridge.state.connect(self._state)
@@ -864,6 +869,17 @@ class MainWindow(QMainWindow):
             if dlg.access_page.restart_now:
                 self.restart()
 
+    def _prices_ready(self) -> bool:
+        if (self.service.config.get("prices") or {}).get("enabled"):
+            return True
+        self._message("Turn on Price Check in Settings › Overlays › Price Check first.")
+        return False
+
+    def price_lookup(self, words: str) -> None:
+        """ "price check quantainium": open Price Check on the answer."""
+        if self._prices_ready():
+            self.prices.lookup(words)
+
     def use_layout(self, name: str) -> None:
         if self.overlays.apply_layout(name):
             self._message(f"Using the {name} overlay layout.")
@@ -946,6 +962,14 @@ class MainWindow(QMainWindow):
 
             text = summary(self.contracts.board(), self.contracts.stop_order)
             self.overlay.show_message(text or "No contracts on the board.")
+        elif name in ("prices", "show_prices", "hide_prices"):
+            if name == "hide_prices":
+                self.prices.stop_editing()
+            elif self._prices_ready():
+                if name == "show_prices":
+                    self.prices.start_editing()
+                else:
+                    self.prices.toggle_editing()
         elif name == "edit_notes":
             self.notes.edit_all()
         elif name == "show_notes":

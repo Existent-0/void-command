@@ -161,3 +161,124 @@ def test_result_rows(uex):
     assert results.age(30) == "just now" and results.age(2400) == "40 min ago"
     assert results.age(3 * 3600) == "3 h ago" and results.age(3 * 86400) == "3 days ago"
     assert api.page_url("commodity", "agricium").endswith("/commodities/info/name/agricium/")
+
+
+# -- the overlay and voice ----------------------------------------------------------------
+from test_ui import qapp, service  # noqa: E402, F401
+from test_voice import index  # noqa: E402, F401
+
+
+def _wait(cond, seconds: float = 5.0) -> bool:
+    import time as _t
+
+    from PySide6.QtWidgets import QApplication
+
+    end = _t.monotonic() + seconds
+    while _t.monotonic() < end:
+        QApplication.processEvents()
+        if cond():
+            return True
+        _t.sleep(0.01)
+    return False
+
+
+@pytest.fixture
+def price_check(service, qapp, tmp_path, monkeypatch):  # noqa: F811
+    from dudecmd import system
+    from dudecmd.ui.overlays.prices import PriceCheck
+
+    monkeypatch.setattr(system, "active_window", lambda: 0)
+    monkeypatch.setattr(system, "focus_window", lambda h: True)
+    fake = FakeUex()
+    client = api.UexClient(fetch=fake, sleep=lambda s: None)
+    pc = PriceCheck(service, client, Cache(client, tmp_path / "market.sqlite"))
+    yield pc, fake
+    pc.stop_editing()
+
+
+def test_nothing_asks_uex_until_price_check_opens(price_check):
+    pc, fake = price_check
+    assert fake.urls == [] and not pc.isVisible()
+    pc.start_editing()
+    assert _wait(lambda: pc.catalog is not None and pc.catalog.complete)
+    assert len(fake.urls) == 4  # commodities, categories, two item categories
+    assert not pc.status_label.isVisible()
+
+
+def test_type_a_name_and_see_where_to_sell(price_check):
+    pc, fake = price_check
+    pc.start_editing()
+    assert _wait(lambda: pc.catalog is not None and pc.catalog.complete)
+    pc.search.setText("agri")
+    assert pc.list.item(0).data(256).name == "Agricium"
+    pc._open_selected()
+    assert pc.stack.currentIndex() == 1 and pc.view == "sell"
+    assert _wait(lambda: "aUEC" in _text(pc))
+    text = _text(pc)
+    assert "/ SCU" in text and "Prices from" in pc.footer.text()
+    pc._pick_view(2)  # Players
+    assert _wait(lambda: "Players" in _text(pc) and "7 days" in _text(pc))
+    assert "few listings" in _text(pc)
+    from PySide6.QtWidgets import QPushButton
+
+    [more] = [
+        b for b in pc.scroll.widget().findChildren(QPushButton) if b.text() == "Show Listings"
+    ]
+    more.click()
+    assert _wait(lambda: "test_seller_one" in _text(pc))
+    assert "sold_already" not in _text(pc)
+    assert pc.cfg["recent"][0] == ["commodity", 1]
+
+
+def test_a_spoken_lookup_opens_on_the_answer(price_check):
+    pc, fake = price_check
+    pc.lookup("quant")  # before the list has arrived: answered once it does
+    assert _wait(lambda: pc.entry is not None)
+    assert pc.entry.name == "Quantainium" and pc.stack.currentIndex() == 1
+
+
+def test_offline_with_nothing_saved_says_so(price_check):
+    pc, fake = price_check
+    fake.down = True
+    pc.start_editing()
+    assert _wait(lambda: pc.status_label.isVisible())
+    assert "can't be reached" in pc.status_label.text()
+
+
+def _text(pc) -> str:
+    from PySide6.QtWidgets import QLabel
+
+    w = pc.scroll.widget()
+    return " | ".join(x.text() for x in w.findChildren(QLabel)) if w else ""
+
+
+def test_saying_price_check_and_a_name_looks_it_up(index, tmp_path):  # noqa: F811
+    import numpy as np
+    from test_voice import make_pipeline
+
+    from dudecmd.store.commands import Command, CommandSet
+
+    cs = CommandSet([Command("c_01", "ship_general/v_toggle_gear", ["landing gear"])])
+    p, sender, _fb = make_pipeline(index, "Price check, quantainium.", cs, tmp_path)
+    asked = []
+    p.on_price = asked.append
+    p.prices_on = True
+    d = p.process(np.zeros(16000, np.float32), 0.0)
+    assert asked == ["Quantainium"] and d.note == "price check" and not sender.events
+
+    p.prices_on = False  # turned off: just a command attempt like any other
+    p.process(np.zeros(16000, np.float32), 0.0)
+    assert asked == ["Quantainium"]
+
+
+def test_loading_stops_when_uex_stops_answering(price_check):
+    pc, fake = price_check
+    catalog.load(pc.cache, calls=1)  # only the commodities were saved last time
+    fake.down = True
+    pc.start_editing()
+    assert _wait(lambda: not pc._loading)
+    assert "Searching the saved list" in pc.status_label.text()
+    calls = len(fake.urls)
+    assert not _wait(lambda: len(fake.urls) > calls, 0.5)  # no more tries in a loop
+    pc.search.setText("quant")
+    assert pc.list.count() and pc.list.item(0).data(256).name == "Quantainium"

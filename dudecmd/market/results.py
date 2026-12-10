@@ -107,7 +107,7 @@ def rates(rows: list) -> list[Rate]:
             int(_num(r.get("listings_count"))),
         )
         for r in rows
-        if (r.get("currency") or "UEC") == "UEC"
+        if (r.get("currency") or "UEC") == "UEC" and _num(r.get("listings_count")) > 0
     ]
     out.sort(key=lambda x: (x.operation, x.quality))
     return out

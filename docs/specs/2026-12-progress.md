@@ -160,3 +160,31 @@ questions). What's below is what's still open.
    Changelog draft: **Price Check.** Look up what commodities and items sell for, where,
    and what players are asking, from UEX. Type a name, or say "price check" and the name.
    Off until you turn it on.
+8. **Epic B, Keybind Builder** (branch `epic-b-builder`, off `epic-a-core` with main
+   merged in, since it needs Epic A's bind writer):
+   - B0 (5de7a78): `binds/situations.json` (ten situations, every action map in the
+     game's default profile in one of them or in `left_out`), `binds/essentials.json`
+     (what matters most per situation, movement first; the toggle / on-off pairs),
+     `binds/situations.py`, and `tools/check_situations.py`, which checks both against
+     `defaultProfile.xml`: 0 problems on the current LIVE build. Words were already in
+     WRITING.md §4.
+   - B1 (14871bb, 7d9c532): the Builder shell (`ui/widgets/builder.py`, DESIGN.md §11:
+     choice cards, step caption, Back/Next/Cancel, Esc asks, answers kept in
+     `config["builder"]`), and `ui/keybind_builder.py`, opened from the menu
+     (Keybind Builder…). Pages: what you're building (fresh from defaults / improve /
+     a voice and Macro Pad set), setup (only Keyboard & Mouse enabled; sticks say "later
+     update"), situations, essentials per situation (now, game default, suggested, or
+     press your own), one button or two (Both puts on and off on the voice layer),
+     everything else, review, then the usual ask-every-time Apply. The plan is in
+     `binds/builder.py` with no Qt. On the real LIVE defaults: Fresh puts changed keys
+     back, the rest step finds ~100 free voice combos for Ship Flight, under 4 s.
+     End-to-end test applies to a sample channel and reads it back.
+   - Deviations: the first-run wizard keeps its own QWizard; DESIGN.md says both share
+     the shell, which is a later move. Essentials are one page per situation with a row
+     each, not one page per action (Jakob's "compact step"); mouse binds show but stay
+     as they are (the writer only writes keyboard). Step 10 (offer voice commands after)
+     isn't in yet.
+   **For Jakob:** run it once (menu › Keybind Builder…), ideally on a copy; the
+   essentials lists and situation names are the first thing to tune.
+   **Pick up here next:** B2 (bulk sets: emotes on a layer, then Macro Pad and voice
+   commands), then Step 10. B3+ need sticks (SDL2 capture) and B4 has a gate with Jakob.

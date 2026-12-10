@@ -286,3 +286,51 @@ def test_esc_asks_only_with_answers(qapp, make_session, monkeypatch):
     w.reject()
     assert asked and w.isVisible()
     w.hide()
+
+
+def test_apply_writes_exactly_what_the_review_showed(make_channel, tmp_path, monkeypatch):
+    """End to end on the sample channel: plan, apply directly, read the file back."""
+    import json
+    import xml.etree.ElementTree as ET
+
+    from dudecmd.binds.session import DIRECT
+    from dudecmd.importer.actionmaps import parse_actionmaps
+
+    monkeypatch.setenv("DUDECMD_HOME", str(tmp_path / "home"))
+    folder = tmp_path / "data"
+    folder.mkdir()
+    (folder / "situations.json").write_text(
+        json.dumps(
+            {
+                "situations": [
+                    {"id": "ship", "name": "Ship", "maps": ["ship_general"]},
+                    {"id": "foot", "name": "On Foot", "maps": ["on_foot"]},
+                ],
+                "left_out": ["debug"],
+            }
+        )
+    )
+    (folder / "essentials.json").write_text(
+        json.dumps({"essentials": {"ship": ["ship_general/v_toggle_gear"]}, "choices": []})
+    )
+    data = Situations.load(folder)
+    config = {"push_to_talk": {"triggers": ["capslock"]}, "behavior": {"abort_hotkeys": []}}
+    s = BindSession.build(make_channel(), config, cache_root=tmp_path / "cache")
+    a = _answers(B.IMPROVE, situations=["ship"], rest={"ship": B.SUGGEST_REST})
+    a.set_pick("ship_general/v_toggle_gear", B.OWN, Combo.parse("lalt+np_7"))
+    planned = B.plan(s, data, a)
+    assert planned and B.check(s, planned) == {}
+    shown = {(p.action.action_map, p.action.name): p.combo for p in planned}
+
+    out = s.apply([p.change() for p in planned], DIRECT, "Builder", game_running=False)
+    assert out.how == DIRECT and out.result.backup.exists()
+    after = parse_actionmaps(ET.fromstring(s.actionmaps.read_bytes()))
+    written = {
+        slot: Combo.from_bind(r.bind)
+        for slot, rebinds in after.rebinds.items()
+        if slot in shown
+        for r in rebinds
+        if r.device == "keyboard" and r.bind is not None
+    }
+    assert written == shown
+    assert s.undo(out, [p.change() for p in planned], game_running=False)

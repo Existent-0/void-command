@@ -69,6 +69,23 @@ CHECKED = QTextBlockFormat.MarkerType.Checked
 UNCHECKED = QTextBlockFormat.MarkerType.Unchecked
 NO_MARKER = QTextBlockFormat.MarkerType.NoMarker
 _IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
+_HTML_IMAGE = re.compile(r"<img\b[^>]*>", re.IGNORECASE)
+
+
+def clean_markdown(md: str) -> str:
+    """Markdown with its pictures taken out (notes hold text only)."""
+    return _HTML_IMAGE.sub("", _IMAGE.sub("", md))
+
+
+def plain_text(md: str) -> str:
+    """A note as plain text: list marks and check boxes kept, emphasis and # dropped."""
+    out = []
+    for line in md.splitlines():
+        line = re.sub(r"^#{1,6}\s+", "", line)
+        line = re.sub(r"(\*\*|__)(.+?)\1", r"\2", line)
+        line = re.sub(r"(?<![\w*])[*_](?!\s)(.+?)(?<!\s)[*_](?![\w*])", r"\1", line)
+        out.append(line)
+    return "\n".join(out).strip() + "\n"
 
 
 def pin_icon(filled: bool, color: str) -> QIcon:
@@ -196,7 +213,7 @@ class NoteText(QTextEdit):
         if source.hasHtml():
             doc = QTextDocument()
             doc.setHtml(source.html())
-            md = _IMAGE.sub("", doc.toMarkdown())
+            md = clean_markdown(doc.toMarkdown())
             self.textCursor().insertMarkdown(md)
         elif source.hasText():
             self.textCursor().insertText(source.text())

@@ -113,6 +113,12 @@ DEFAULTS: dict = {
     "updates": {"check_on_start": True, "skipped": None},
     # Settings › Macro Pad: let the Void Command plug-in press keybinds and run Sequences.
     "streamdeck": {"enabled": False, "text_size": 100},
+    # Notes over the game (spec 7A.6): the phrases, editable like abort_phrases.
+    "notes": {
+        "show_phrases": ["show notes"],
+        "hide_phrases": ["hide notes"],
+        "edit_phrases": ["edit notes"],
+    },
     # Settings › Screen Reading: off until the user turns it on. Reads only while Star
     # Citizen is the active window. "scan": identify mining scan signatures.
     "screen": {"enabled": False, "scan": False},

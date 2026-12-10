@@ -188,6 +188,7 @@ RESET = {
             )
         ),
     ],
+    "Notes": [("notes", k) for k in ("show_phrases", "hide_phrases", "edit_phrases")],
     "Optical Character Recognition": [("screen", "enabled"), ("screen", "scan")],
     "Macro Pad": [("streamdeck", "enabled")],
     "Accessibility": [
@@ -1837,6 +1838,10 @@ class SettingsDialog(QDialog):
         self.note_edit.clicked.connect(self._edit_note)
         self.note_look = QPushButton("Look")
         self.note_look.clicked.connect(self._look_note)
+        self.note_export = QPushButton("Export")
+        self.note_export.clicked.connect(self._export_note)
+        self.note_import = QPushButton("Import")
+        self.note_import.clicked.connect(self._import_note)
         self.note_rename = QPushButton("Rename")
         self.note_rename.clicked.connect(self._rename_note)
         self.note_delete = QPushButton("Delete")
@@ -1849,12 +1854,32 @@ class SettingsDialog(QDialog):
                 self.note_edit,
                 self.note_look,
                 self.note_rename,
+                self.note_export,
+                self.note_import,
                 self.note_delete,
             )
         )
         nl.addWidget(holder)
         self.notes_info = label("", "muted", wrap=True)
         nl.addWidget(self.notes_info)
+        ng = self._group(nl, "Note Phrases")
+        n = self.cfg.get("notes") or {}
+        self.note_phrase_fields = {}
+        for key, name, example in (
+            ("show", "Show notes", "show notes"),
+            ("hide", "Hide notes", "hide notes"),
+            ("edit", "Edit notes", "edit notes"),
+        ):
+            field = _width(
+                ChipField(
+                    list(n.get(f"{key}_phrases") or []),
+                    "Add a phrase",
+                    f"Type a phrase, like “{example}”, and press Enter",
+                ),
+                CHIPS_W,
+            )
+            self.note_phrase_fields[key] = field
+            ng.row(name, "", field, keywords=f"notes phrase {example}")
         nl.addStretch(1)
         self._sub("Notes", nw)
         self._fill_notes()
@@ -1877,9 +1902,16 @@ class SettingsDialog(QDialog):
             self.note_list.setCurrentRow(0)
         self.notes_info.setText("" if boxes else "No notes yet.")
         self.notes_info.setVisible(not boxes)
-        for btn in (self.note_edit, self.note_look, self.note_rename, self.note_delete):
+        for btn in (
+            self.note_edit,
+            self.note_look,
+            self.note_rename,
+            self.note_export,
+            self.note_delete,
+        ):
             btn.setEnabled(bool(boxes))
         self.note_new.setEnabled(notes is not None)
+        self.note_import.setEnabled(notes is not None)
 
     def _current_note(self):
         notes, it = self._notes(), self.note_list.currentItem()
@@ -1897,6 +1929,43 @@ class SettingsDialog(QDialog):
         box = self._current_note()
         if box is not None:
             box.start_editing()
+
+    def _export_note(self) -> None:
+        from PySide6.QtWidgets import QFileDialog
+
+        box, notes = self._current_note(), self._notes()
+        if box is None or notes is None:
+            return
+        md, txt = "Markdown (*.md)", "Plain text (*.txt)"
+        path, kind = QFileDialog.getSaveFileName(
+            self, "Export Note", f"{box.note.name}.md", f"{md};;{txt}"
+        )
+        if not path:
+            return
+        try:
+            notes.export(box, path, plain=kind == txt or path.lower().endswith(".txt"))
+        except OSError as e:
+            self.notes_info.setText(f"Couldn't save {box.note.name}: {e.strerror or e}")
+            self.notes_info.setVisible(True)
+
+    def _import_note(self) -> None:
+        from PySide6.QtWidgets import QFileDialog
+
+        notes = self._notes()
+        if notes is None:
+            return
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Import Note", "", "Markdown or text (*.md *.markdown *.txt)"
+        )
+        if not path:
+            return
+        try:
+            notes.import_file(path)
+        except (OSError, ValueError) as e:
+            self.notes_info.setText(f"Couldn't import that file. {e}")
+            self.notes_info.setVisible(True)
+            return
+        self._fill_notes()
 
     def _look_note(self) -> None:
         box = self._current_note()
@@ -2413,6 +2482,9 @@ class SettingsDialog(QDialog):
         c["behavior"]["mute_hotkeys"] = self.mute_keys.texts()
         c["behavior"]["hide_overlay_hotkeys"] = self.hide_keys.texts()
         c["behavior"]["overlay_focus_hotkeys"] = self.focus_keys.texts()
+        c.setdefault("notes", {})
+        for key, field in self.note_phrase_fields.items():
+            c["notes"][f"{key}_phrases"] = clean_wake_phrases(field.values())
         c["behavior"].pop("mute_hotkey", None)
         c["behavior"]["overlay_hotkey"] = None  # the Arrange overlay key is gone
         # Layouts act straight away (like Arrange), so the live ones are the ones to keep.

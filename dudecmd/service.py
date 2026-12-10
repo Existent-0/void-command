@@ -499,6 +499,12 @@ class VoiceService:
             b = self.config["behavior"]
             self.pipeline.voice_abort = bool(b.get("voice_abort", True))
             self.pipeline.abort_phrases = clean_wake_phrases(b.get("abort_phrases"))
+            n = self.config.get("notes") or {}
+            self.pipeline.note_phrases = {
+                f"app:{k}_notes": clean_wake_phrases(n.get(f"{k}_phrases"))
+                for k in ("show", "hide", "edit")
+                if f"{k}_phrases" in n
+            }
             word = " ".join(str(b.get("combine_word") or "").lower().split())
             self.pipeline.combine_word = word if b.get("combine") else ""
             self.pipeline.concurrent = bool(b.get("concurrent", True))

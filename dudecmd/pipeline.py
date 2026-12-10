@@ -422,6 +422,7 @@ class VoicePipeline:
         self.voice_control = False  # the app:* phrases beyond release/confirm/abort
         self.voice_abort = True  # "abort" stops a running Sequence, like the Abort key
         self.abort_phrases = list(DEFAULT_ABORT_PHRASES)
+        self.note_phrases: dict[str, list[str]] = {}  # app id -> the player's phrases
         # Settings › Commands › Chain commands: "gear and lights" runs both ("" = off).
         self.combine_word = ""
         # A sequence's message step: (step, sequence name), shown on an overlay.
@@ -469,6 +470,8 @@ class VoicePipeline:
                 words = self.abort_phrases
             elif app_id == "app:confirm":
                 words = [self.confirm_phrase]
+            elif app_id in self.note_phrases:
+                words = self.note_phrases[app_id]
             if self._app_phrase_on(app_id):
                 free = [w for w in words if normalize(w, ()) not in taken]
                 if free:

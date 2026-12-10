@@ -139,3 +139,25 @@ class LogWatch:
             self.store.save()
         except OSError as exc:
             log.warning("Couldn't save contracts: %s", exc)
+
+
+def describe(config: dict, watch: LogWatch | None) -> tuple[str, bool]:
+    """What the game log reader is doing, for Settings: (text, is it a warning)."""
+    if not (config.get("contracts") or {}).get("enabled", True):
+        return "Off. The Contract Board stays as it is.", False
+    if not config.get("active_channel"):
+        return "Choose your game folder in Settings › General first.", True
+    if watch is None:
+        return "Starts once Void Command has read your keybinds.", False
+    if not watch.tailer.path.is_file():
+        return "Waiting for Star Citizen to start.", False
+    if watch.warnings:
+        n = len(watch.warnings)
+        return (
+            f"Reading the game log, but {n} kind{'s' if n != 1 else ''} of line it expected "
+            "hasn't appeared. A game update may have changed them, so some contracts might "
+            "not show.",
+            True,
+        )
+    n = len(watch.store.board())
+    return f"Reading the game log. {n} contract{'s' if n != 1 else ''} on the board.", False

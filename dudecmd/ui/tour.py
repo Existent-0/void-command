@@ -124,8 +124,8 @@ STOPS = (
     ),
     Stop(
         "Overlays",
-        "A small box over the game that shows when you're talking and what was heard. Turn "
-        "it on here and place it with Arrange.",
+        "Boxes over the game: what was heard, notes you can type in, and the Contract "
+        "Board, which lists your hauling contracts by stop. Turn them on and place them here.",
         None,
         settings="Overlays",
     ),

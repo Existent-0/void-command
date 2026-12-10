@@ -289,3 +289,21 @@ def test_a_quiet_log_settles_by_the_clock(tmp_path, monkeypatch):
     now[0] += live.SETTLE_S
     w.poll()
     assert "old" not in store.active and store.history[0].status == "gone"
+
+
+def test_settings_says_what_the_log_reader_is_doing(tmp_path):
+    from dudecmd.contracts.live import LogWatch, describe
+
+    cfg = {"contracts": {"enabled": False}, "active_channel": ""}
+    assert describe(cfg, None)[0].startswith("Off")
+    cfg["contracts"]["enabled"] = True
+    assert describe(cfg, None) == ("Choose your game folder in Settings › General first.", True)
+    channel = tmp_path / "LIVE"
+    channel.mkdir()
+    cfg["active_channel"] = str(channel)
+    w = LogWatch(channel, ContractStore(tmp_path / "c.json"), game())
+    assert describe(cfg, w)[0] == "Waiting for Star Citizen to start."
+    (channel / "Game.log").write_text("", "utf-8")
+    assert describe(cfg, w) == ("Reading the game log. 0 contracts on the board.", False)
+    w.warnings.append("contract_accepted")
+    assert describe(cfg, w)[1] is True and "1 kind of line" in describe(cfg, w)[0]

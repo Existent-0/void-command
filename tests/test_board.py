@@ -154,7 +154,7 @@ def test_box_breakdown_when_turned_on(service, qapp, tmp_path):  # noqa: F811
     service.config.setdefault("contracts", {})["show_boxes"] = True
     service.config["contracts"]["box_sizes"] = [8, 4, 2, 1]
     board.refresh()
-    assert "1 × 8 + 1 × 4" in _texts(board)
+    assert "1 × 8 + 1 × 4".replace(" ", "\u00a0") in _texts(board)  # kept on one line
     assert parse_box_sizes("8, 4; 2, x, 4, 0") == [8, 4, 2]
 
 
@@ -197,3 +197,18 @@ def test_contract_phrases_are_app_commands():
     assert APP_PHRASES["app:show_contracts"] == ["show contracts"]
     assert APP_PHRASES["app:hide_contracts"] == ["hide contracts"]
     assert APP_PHRASES["app:next_stop"] == ["next stop"]
+
+
+def test_edit_notes_opens_only_the_notes(service, qapp, tmp_path, focus_calls):  # noqa: F811
+    from dudecmd.ui.overlays.manager import OverlayManager
+    from dudecmd.ui.overlays.notes import Notes
+
+    m = OverlayManager(service)
+    board, _ = _board(service, tmp_path)
+    m.register(board, "Contract Board", interactive=True)
+    (tmp_path / "notes").mkdir()
+    notes = Notes(service, m, tmp_path / "notes")
+    box = notes.new_note("Run", editing=False)
+    assert notes.edit_all() is True and box.editing and not board.editing
+    notes.edit_all()
+    assert not box.editing

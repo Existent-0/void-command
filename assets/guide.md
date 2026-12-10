@@ -166,6 +166,41 @@ The coach watches your attempts and only speaks up when it sees a pattern, never
 
 If a tip doesn't apply to you, click the **✕** in its corner to hide it. Hidden tips can be brought back with the link at the bottom of the coach.
 
+## Notes
+
+Notes sit over the game, for routes, prices, checklists, anything you want to see while you play. Make one with **New Note** in the tray menu's **Notes**, or in **Settings › Overlays › Notes**.
+
+A note has two states. **Closed**, clicks go straight through it to the game and it never takes focus. **Open**, you can click and type in it, move it by its top bar, and resize it by its edges. Open notes with an **Overlay Focus** key (set one in **Settings › General**) or by saying "edit notes". Press Esc, the key again, or leave it alone for 20 seconds, and it closes and the game gets your keys back. Push-to-talk still works while you type.
+
+- **Pin** keeps a note showing while it's closed. Unpinned notes only show while open.
+- The bar has **Heading**, **Bold**, **Italic**, **Bullets**, **Numbers** and **Check boxes**, with the shortcuts in their tooltips. Typing Markdown, like `- ` or `[ ] `, works too.
+- **Aa** sets the text size and font, opens **Note Look** (background color, how solid it is, and the font, with a warning when the text would be hard to read), and has **Copy Note**.
+- The emoji button opens the Windows emoji panel.
+- Copy and paste work both ways with other apps. Copied text keeps its formatting where the other app can use it, and is plain Markdown otherwise.
+
+**Write in a note by voice.** Say "take a note" or "note", then what to write: "note buy fuel at Lorville". While a note is open, the words go where the cursor is. Closed, they're a new line at the end of the note you used last, and the note shows for a moment so you can see them land. A push-to-talk clip can be up to 8 seconds long, so say long notes in parts. Change the phrases in **Settings › Overlays › Notes**.
+
+"show notes" and "hide notes" show or hide every note. **Settings › Overlays › Notes** also renames, exports, imports, and deletes notes. Notes are saved as you type, in Void Command's notes folder.
+
+## Contract Board
+
+The Contract Board lists the hauling contracts you've accepted, so you can see where to go and what to load without opening your mobiGlas. Void Command reads them from the game's log file as you play: accept a contract and it's on the board, finish it and it leaves. Nothing is sent anywhere, and nothing on your screen is read.
+
+Open it with a **Contract Board** key (set one in **Settings › General**), by saying "show contracts", from the tray menu, or with an **Overlay Focus** key. Esc, the key again, "hide contracts", or 20 seconds without using it closes it.
+
+- **By Stop** lists each place with what to pick up and drop off there, pickups before the drops they feed. Drag a stop by its grip to change the order, or click the grip for **Move to Top**, **Move Up** and **Move Down**. Your order is kept.
+- **By Contract** lists each contract with its legs. **Hide** takes a contract off the board for now; **Remove** takes it off for good. Neither changes anything in the game.
+- **By Cargo** adds up each cargo across your contracts, with where it goes.
+- Tick a leg's box to cross it off. Finished stops move to the bottom.
+
+When the log doesn't say something for sure, the board shows it as a guess, like *~Agricium*, or as **?**. Click it to fill it in. What you set stays, even when the log says otherwise later.
+
+Contracts held from an earlier session come back when you log in, because the game names them again. One you dropped while Void Command wasn't running leaves the board about a minute after you log in.
+
+**Next stop.** Say "next stop" to see your next stop on the Command Overlay, like *Next: Brookfield: pick up 12 SCU Waste*. Turn on **Contract strip** in **Settings › Overlays › Contracts** to keep it on screen in a thin line; move it with **Arrange All**.
+
+**Box breakdown**, on the same page, shows each amount as cargo boxes, largest first: 20 SCU is *2 × 8 + 1 × 4*. Set **Box sizes** to the boxes your ship takes.
+
 ## Settings
 
 Settings has eight pages. Each setting has its name on the left and its switch or box on the right, and rows with **›** open a page of their own. Type in **Search settings** at the top left to find any setting by name. **Reset This Page** at the bottom puts the page you're on back to how it started. Nothing changes until you press **Save**.
@@ -286,14 +321,15 @@ Gem deposits show as **ROC Mineable** or **FPS Mineable**, since every gem of a 
 
 ### Macro Pad
 
-Put your keybinds and Sequences on macro pad buttons. Void Command has plug-ins for two: **Elgato Stream Deck** and **VSD Stream Dock**. Use either one, or both. This works with Void Command on Windows.
+Put your keybinds, Sequences, and Void Command's own controls on macro pad buttons. Void Command has plug-ins for two: **Elgato Stream Deck** and **VSD Stream Dock**. Use either one, or both. This works with Void Command on Windows.
 
 1. Open **Settings › Macro Pad** (or **Macro Pad…** in the menu) and click **Install Plug-in** under your macro pad. Its app installs it; Stream Deck asks first, so click **Install**. This also turns on **Allow Macro Pad buttons**.
-2. In the macro pad's app (Stream Deck, or VSD Craft for Stream Dock), find **Void Command** in the actions list. Drag **Keybinds** or **Sequences** onto a key.
+2. In the macro pad's app (Stream Deck, or VSD Craft for Stream Dock), find **Void Command** in the actions list. Drag **Keybinds**, **Sequences** or **Void Command** onto a key.
 3. Pick what the key does in the panel under it:
    - **Search**: type part of a name, like "gear" or "shields", and pick it from the list with the mouse, or with the arrow keys and Enter.
    - **Keybinds**: or choose **Categorized** or **In-Game** (the same two views as the Commands page), then a category and a keybind. The line under it shows the key it presses.
    - **Sequences**: or choose a Sequence. They're listed under the same folders as the Sequences page.
+   - **Void Command**: or choose a control: open or close the Contract Board, show or hide it, next stop, edit, show or hide notes, Overlay Focus, or Hide All Overlays. A button does the same as saying it. These need Void Command open.
    - **Name on key** puts the name on the button. Turn it off for a bigger symbol with no name, or to use your own title.
    - **Text size** makes the names bigger or smaller on every key, from 75% to 200%. The symbol shrinks to make room. Turn on **Only this key** to give one key its own size.
 

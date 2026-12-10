@@ -272,6 +272,47 @@ def game_focused() -> bool | None:
         return None
 
 
+def game_running() -> bool:
+    """Is Star Citizen running under Wine or Proton? Looks for StarCitizen.exe in every
+    process's name and command line. Untested on a real Linux install."""
+    from dudecmd.system import GAME_EXE
+
+    proc = Path("/proc")
+    for d in proc.iterdir() if proc.exists() else ():
+        if not d.name.isdigit():
+            continue
+        try:
+            comm = (d / "comm").read_text(errors="replace").strip().lower()
+            if comm == GAME_EXE:
+                return True
+            cmd = (d / "cmdline").read_bytes().replace(b"\x00", b" ").decode(errors="replace")
+        except OSError:
+            continue
+        if GAME_EXE in cmd.lower().replace("\\", "/"):
+            return True
+    return False
+
+
+def keyboard_has_altgr() -> bool:
+    """X11: asks setxkbmap. Most layouts but plain US use Right Alt as AltGr. Wayland or
+    no setxkbmap: assume not. Untested on a real Linux install."""
+    try:
+        out = subprocess.run(
+            ["setxkbmap", "-query"], capture_output=True, text=True, timeout=2, check=False
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+    fields = dict(
+        (k.strip(), v.strip()) for k, _, v in (line.partition(":") for line in out.splitlines())
+    )
+    layout = fields.get("layout", "").split(",")[0]
+    variant = fields.get("variant", "").split(",")[0]
+    options = fields.get("options", "")
+    if not layout:
+        return False
+    return layout != "us" or "intl" in variant or "lv3:ralt_switch" in options
+
+
 def make_sender(only_when_game_focused: bool):
     from dudecmd.system import linux_input
 

@@ -13,9 +13,11 @@ const STATUS_TEXT = {
   "not-ready": "Void Command is starting",
   off: "Void Command not found",
 };
+const HELPER_TEXT = "Connected, app closed";
 const OFF_HELP =
   "Open Void Command, then turn on Macro Pad buttons in Settings › Macro Pad. " +
-  'This panel finds it on its own. <a id="retry">Look again</a>';
+  "After that, buttons work even while it's closed. " +
+  '<a id="retry">Look again</a>';
 
 let socket = null;
 let context = "";
@@ -24,6 +26,7 @@ let settings = {};
 let catalog = null; // {keybinds, sequences, view}
 let status = "off";
 let note = "";
+let helper = false; // Void Command is closed and its helper serves the buttons
 let error = "";
 let query = ""; // what's typed in Search
 let active = 0; // the highlighted result
@@ -63,6 +66,7 @@ function receive(p) {
   if (p.type !== "state") return;
   status = p.status || "off";
   note = p.note || "";
+  helper = !!p.helper;
   error = p.error || "";
   if (p.catalog) catalog = p.catalog;
   render();
@@ -105,7 +109,8 @@ function render() {
   const item = l && settings.id ? l.items[settings.id] : null;
 
   $("status").dataset.status = status;
-  $("status-text").textContent = STATUS_TEXT[status] || STATUS_TEXT.off;
+  $("status-text").textContent =
+    status === "ready" && helper ? HELPER_TEXT : STATUS_TEXT[status] || STATUS_TEXT.off;
 
   if (kind === "keybind") renderKeybind(l, item);
   else renderSequence(l, item);

@@ -582,3 +582,159 @@ def test_bigger_text_makes_room_by_shrinking_the_glyph(qapp):
     ]
     assert short[0] < short[1]
     assert keyart.text_size("abc") == 100 and keyart.text_size(10) == 50
+
+
+# -- the Macro Pad helper: buttons work while Void Command is closed ------------------------
+
+
+def test_the_app_tells_the_plug_in_how_to_start_the_helper_while_buttons_are_on(service):
+    from dudecmd.streamdeck import helper
+
+    service.config["streamdeck"]["enabled"] = True
+    service.apply_streamdeck()
+    launch = json.loads(helper.launch_path().read_text(encoding="utf-8"))
+    assert launch["command"][-1] == helper.FLAG and launch["cwd"]
+    assert json.loads(service.streamdeck.path.read_text(encoding="utf-8"))["helper"] is False
+    service.config["streamdeck"]["enabled"] = False
+    service.apply_streamdeck()
+    assert not helper.launch_path().exists()  # turned off: Stream Deck can't start it
+
+
+def test_the_helper_stops_when_void_command_opens(service, monkeypatch):
+    import threading
+
+    from dudecmd import system
+    from dudecmd.streamdeck import helper
+
+    monkeypatch.setattr(system, "instance_running", lambda *a: False)
+
+    service._helper = True
+    service.config["streamdeck"]["enabled"] = True
+    service.apply_streamdeck()
+    lk = service.streamdeck
+    info = json.loads(lk.path.read_text(encoding="utf-8"))
+    assert info["helper"] is True and lk.helper
+    lk.seen()
+    assert helper.should_stop(lk) == ""
+    assert helper.should_stop(lk, idle_s=-1)  # Stream Deck closed: nothing asks any more
+    monkeypatch.setattr(system, "instance_running", lambda *a: True)
+    assert helper.should_stop(lk) == "Void Command is open"
+    monkeypatch.setattr(system, "instance_running", lambda *a: False)
+
+    def helper_loop():  # what helper.run does once it's told
+        lk.quit.wait(5)
+        service.streamdeck = None
+        lk.stop()
+
+    threading.Thread(target=helper_loop, daemon=True).start()
+    assert helper.stop_running(timeout_s=5)
+    assert lk.quit.is_set() and not lk.path.exists()
+    assert not helper.stop_running()  # nothing left to stop
+
+
+def test_only_the_helper_can_be_told_to_quit(service):
+    service.config["streamdeck"]["enabled"] = True
+    service.apply_streamdeck()
+    lk = service.streamdeck
+    token = json.loads(lk.path.read_text(encoding="utf-8"))["token"]
+    assert call(lk.port, "/v1/quit", token, {})[0] == 404  # the app itself stays
+    assert not lk.quit.is_set()
+
+
+def test_instance_running_sees_another_copy_without_taking_its_place():
+    from dudecmd import system
+
+    name = r"Local\VoidCommandTest" if system.IS_WINDOWS else "void-command-test"
+    assert not system.instance_running(name)
+    assert system.single_instance(name)
+    try:
+        assert system.instance_running(name)
+    finally:
+        system.release_single_instance()
+    assert not system.instance_running(name)
+
+
+def test_the_plug_in_starts_the_helper_when_void_command_is_closed(tmp_path):
+    """No link file: the plug-in runs the command Void Command left for it, and only a
+    Void Command or Python program."""
+    import subprocess
+    import sys
+
+    from dudecmd.streamdeck import plugin
+
+    folder = tmp_path / "VoidCommand"
+    folder.mkdir()
+    marker = tmp_path / "started.txt"
+    launch = {
+        "command": [sys.executable, "-c", f"open({str(marker)!r}, 'w').write('yes')"],
+        "cwd": str(tmp_path),
+    }
+    (folder / "streamdeck-helper.json").write_text(json.dumps(launch), encoding="utf-8")
+    script = (
+        "const { Link } = require(process.argv[1]);"
+        "const l = new Link();"
+        "l.refresh().then((changed) => console.log(JSON.stringify([changed, l.status, l.wake()])));"
+    )
+    env = {**os.environ, "LOCALAPPDATA": str(tmp_path)}
+    run = [_node(), "-e", script, str(plugin.source_dir() / "bin" / "plugin.js")]
+    out = subprocess.run(run, capture_output=True, text=True, timeout=20, env=env)  # noqa: S603
+    assert json.loads(out.stdout) == [True, "not-ready", True], out.stderr
+    import time
+
+    end = time.monotonic() + 10
+    while not marker.exists() and time.monotonic() < end:
+        time.sleep(0.1)
+    assert marker.read_text() == "yes"
+    marker.unlink()
+    launch["command"][0] = r"C:\Windows\System32\cmd.exe"  # not ours: never run
+    (folder / "streamdeck-helper.json").write_text(json.dumps(launch), encoding="utf-8")
+    out = subprocess.run(run, capture_output=True, text=True, timeout=20, env=env)  # noqa: S603
+    assert json.loads(out.stdout) == [True, "off", False], out.stderr
+
+
+def test_the_helper_serves_buttons_with_no_window_then_hands_over(tmp_path, monkeypatch, qapp):
+    """helper.run start to finish: no speech model or microphone, the link answers, and it
+    stops when Void Command asks."""
+    import logging
+    import threading
+
+    from dudecmd import system
+    from dudecmd.store.config import load_config, save_config
+    from dudecmd.streamdeck import helper
+
+    monkeypatch.setenv("DUDECMD_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(link, "link_path", lambda: tmp_path / "link" / "streamdeck.json")
+    monkeypatch.setattr(system, "instance_running", lambda *a: False)
+    monkeypatch.setattr(helper, "NAME", "VoidCommandHelperTest")
+    cfg = load_config()
+    cfg.setdefault("streamdeck", {})["enabled"] = True
+    save_config(cfg)
+    seen = {}
+
+    def plug_in():  # what the plug-in does, then Void Command opening
+        import time
+
+        end = time.monotonic() + 20
+        while not link.link_path().exists() and time.monotonic() < end:
+            time.sleep(0.1)
+        info = json.loads(link.link_path().read_text(encoding="utf-8"))
+        seen["info"] = info
+        seen["catalog"] = call(info["port"], "/v1/catalog", info["token"])[1]
+        seen["stopped"] = helper.stop_running(timeout_s=10)
+
+    t = threading.Thread(target=plug_in, daemon=True)
+    t.start()
+    before = list(logging.getLogger().handlers)
+    try:
+        assert helper.run(qapp) == 0
+    finally:
+        for h in logging.getLogger().handlers:
+            if h not in before:
+                logging.getLogger().removeHandler(h)
+                h.close()
+        system.release_single_instance()
+    t.join(5)
+    assert seen["info"]["helper"] is True and seen["stopped"]
+    assert seen["catalog"]["note"] == link.NO_BINDS  # no game folder chosen in this test
+    assert not link.link_path().exists()
+    assert not helper.launch_path().exists()  # only the app itself writes that

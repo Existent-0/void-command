@@ -1873,7 +1873,8 @@ class SettingsDialog(QDialog):
         self.sd_enabled = Switch("Allow Macro Pad buttons", bool(sd.get("enabled")))
         g.row(
             "Allow Macro Pad buttons",
-            "Lets the plug-ins press your keybinds and run your Sequences.",
+            "Lets the plug-ins press your keybinds and run your Sequences, even while "
+            "Void Command is closed.",
             self.sd_enabled,
             keywords="elgato stream deck vsd stream dock plugin plug-in streamdeck",
         )

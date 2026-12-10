@@ -145,6 +145,11 @@ def main() -> int:
 
     install_scroll_containment(app)
 
+    from dudecmd.streamdeck import helper
+
+    if helper.FLAG in sys.argv:  # the Macro Pad helper: no window, see helper.py
+        return helper.run(app)
+
     if "--self-test" in sys.argv:
         i = sys.argv.index("--self-test")
         return self_test(sys.argv[i + 1] if len(sys.argv) > i + 1 else None)
@@ -180,6 +185,11 @@ def main() -> int:
         )
         return 0
     setup_logging()
+    try:  # the Macro Pad helper served the buttons while we were closed: we take over
+        if helper.stop_running():
+            logging.getLogger(__name__).info("Stopped the Macro Pad helper")
+    except Exception:
+        logging.getLogger(__name__).exception("Couldn't stop the Macro Pad helper")
     from dudecmd.store.commands import migrate_user_files
     from dudecmd.store.config import save_config
 

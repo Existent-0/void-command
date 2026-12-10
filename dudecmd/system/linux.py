@@ -82,6 +82,23 @@ def single_instance(name: str = "void-command") -> bool:
     return True
 
 
+def instance_running(name: str = "void-command") -> bool:
+    """Another copy holds this name (single_instance), without taking it."""
+    import fcntl
+
+    path = _runtime_dir() / f"{name}-{os.getuid()}.lock"
+    if not path.exists():
+        return False
+    fd = os.open(path, os.O_RDWR)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return True
+    finally:
+        os.close(fd)  # closing lets go of a lock we just took
+    return False
+
+
 def release_single_instance() -> None:
     global _LOCK_FD
     if _LOCK_FD is not None:

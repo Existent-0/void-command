@@ -40,6 +40,7 @@ lower_process_priority = _impl.lower_process_priority
 raise_current_thread_priority = _impl.raise_current_thread_priority
 single_instance = _impl.single_instance
 release_single_instance = _impl.release_single_instance
+instance_running = _impl.instance_running  # another copy holds that name, checked only
 prepare_process = _impl.prepare_process  # very first thing in main(), before Qt
 app_identity = _impl.app_identity  # once the QApplication exists
 

@@ -89,6 +89,7 @@ class BindSession:
         self.config = config
         self.actions = actions
         self.by_id = {a.id: a for a in actions}
+        self.defaults = {a.id: a for a in defaults}
         self.occupancy = Occupancy.build(actions)
         self.reserved = Reserved.load(
             default_keys=Occupancy.build(defaults).keys_in_any_form(),
@@ -131,6 +132,10 @@ class BindSession:
     # -- asking --
     def action(self, action_id: str) -> Action | None:
         return self.by_id.get(action_id)
+
+    def default(self, action_id: str) -> Action | None:
+        """The action as the game ships it."""
+        return self.defaults.get(action_id)
 
     def suggest(self, action: Action, purpose: str = HANDS, limit: int = 5) -> list[Suggestion]:
         return self.suggester.suggest(self.by_id.get(action.id, action), purpose, limit)

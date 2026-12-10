@@ -383,6 +383,7 @@ class MainWindow(QMainWindow):
         menu.addSeparator()
         menu.addAction(self._shortcut("Quick Search…", self.quick_search, "Ctrl+K"))
         menu.addAction(self._shortcut("Macro Pad…", lambda: self.open_settings("Macro Pad")))
+        menu.addAction(self._shortcut("Keybind Builder…", self.keybind_builder))
         menu.addAction(self._shortcut("User Guide", self.user_guide, "F1"))
         menu.addAction(self._shortcut("What's New", self.whats_new))
         menu.addAction(self._shortcut("Take the Tour", self.tour))
@@ -631,6 +632,15 @@ class MainWindow(QMainWindow):
             self._bind_them,
             "Bind Them",
         )
+
+    def keybind_builder(self) -> None:
+        from dudecmd.ui.keybind_builder import build_keybinds
+
+        told = build_keybinds(self, self.service)
+        if told is None:
+            return
+        self.show_undoable(told.text, told.undo)
+        self.commands_tab.editor.show_action(self.commands_tab.editor.action_id)
 
     def _bind_them(self) -> None:
         self.show_page("Commands")

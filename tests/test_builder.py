@@ -1,0 +1,288 @@
+"""Keybind Builder (spec Epic B, B1): answers, the plan, and the pages (Qt offscreen)."""
+
+from __future__ import annotations
+
+import copy
+import os
+
+import pytest
+
+from dudecmd.binds import builder as B
+from dudecmd.binds.combo import Combo
+from dudecmd.binds.session import BindSession
+from dudecmd.binds.situations import Situations
+from dudecmd.importer.model import STATUS_READY, STATUS_UNBOUND, Action, Bind
+
+FLIGHT = "spaceship_movement"
+
+
+def _kb(text: str) -> Bind:
+    c = Combo.parse(text)
+    return Bind("keyboard", 1, c.key, sorted(c.modifiers))
+
+
+def _act(aid: str, *binds: Bind, label: str = "") -> Action:
+    amap, _, name = aid.partition("/")
+    return Action(
+        id=aid,
+        action_map=amap,
+        name=name,
+        category="Flight",
+        category_group="FLIGHT",
+        label=label or name.replace("_", " ").title(),
+        label_key="@" + name,
+        description="",
+        activation_mode="press",
+        binds=list(binds),
+        status=STATUS_READY if binds else STATUS_UNBOUND,
+    )
+
+
+DEFAULTS = {
+    f"{FLIGHT}/v_strafe_forward": "w",
+    f"{FLIGHT}/v_strafe_back": "s",
+    f"{FLIGHT}/v_toggle_landing_system": "n",
+    f"{FLIGHT}/v_space_brake": "x",
+    "spaceship_general/v_flightready": "ralt+r",
+}
+UNBOUND = [
+    f"{FLIGHT}/v_deploy_landing_system",
+    f"{FLIGHT}/v_retract_landing_system",
+    f"{FLIGHT}/v_vtol_on",
+    f"{FLIGHT}/v_vtol_off",
+    "spaceship_general/v_open_all_doors",
+]
+
+
+def _game(mine: dict[str, str]) -> tuple[list[Action], list[Action]]:
+    base = [_act(aid, _kb(k)) for aid, k in DEFAULTS.items()]
+    base.append(_act("spaceship_quantum/v_toggle_qdrive_engagement", Bind("mouse", 1, "mouse1")))
+    base += [_act(aid) for aid in UNBOUND]
+    base.append(_act("debug/hidden_thing"))
+    base[-1].label_key = ""  # hidden in the game's menu: never bound
+    actions = copy.deepcopy(base)
+    for a in actions:
+        if a.id in mine:
+            a.binds = [_kb(mine[a.id])] if mine[a.id] else []
+    return actions, base
+
+
+@pytest.fixture
+def make_session(tmp_path):
+    def make(mine: dict[str, str] | None = None) -> BindSession:
+        actions, base = _game(mine or {})
+        config = {"push_to_talk": {"triggers": ["capslock"]}, "behavior": {"abort_hotkeys": []}}
+        return BindSession(tmp_path / "LIVE", actions, base, config)
+
+    return make
+
+
+@pytest.fixture(scope="module")
+def data():
+    return Situations.load()
+
+
+def _answers(goal, situations=("ship_flight",), **kw) -> B.Answers:
+    return B.Answers(goal=goal, setup=B.KBM, situations=list(situations), **kw)
+
+
+def test_answers_round_trip_through_the_config():
+    a = _answers(B.IMPROVE, choices={"x/y": B.BOTH}, rest={"ship_flight": B.SUGGEST_REST})
+    a.set_pick("a/b", B.OWN, Combo.parse("lalt+k"))
+    a.page = "RestPage"
+    cfg = {}
+    a.to_config(cfg)
+    back = B.Answers.from_config(cfg)
+    assert back == a
+    assert back.pick("a/b") == (B.OWN, Combo.parse("lalt+k"))
+    B.clear(cfg)
+    assert B.Answers.from_config(cfg).empty()
+
+
+def test_essentials_show_now_and_default(make_session, data):
+    s = make_session({f"{FLIGHT}/v_space_brake": "b"})
+    es = {e.action.id: e for e in B.essentials(s, data.get("ship_flight"))}
+    brake = es[f"{FLIGHT}/v_space_brake"]
+    assert (brake.now, brake.default, brake.same_as_default) == ("B", "X", False)
+    qt = es["spaceship_quantum/v_toggle_qdrive_engagement"]
+    assert qt.now == "Left Mouse" and not qt.can_change
+
+
+def test_fresh_puts_changed_keys_back_and_improve_keeps_them(make_session, data):
+    s = make_session({f"{FLIGHT}/v_space_brake": "b"})
+    fresh = B.plan(s, data, _answers(B.FRESH))
+    assert [(p.action.name, p.old, p.new, p.why) for p in fresh] == [
+        ("v_space_brake", "B", "X", "Default")
+    ]
+    assert B.plan(s, data, _answers(B.IMPROVE)) == []
+
+
+def test_an_unbound_essential_gets_a_free_key(make_session, data):
+    s = make_session({f"{FLIGHT}/v_space_brake": ""})
+    planned = B.plan(s, data, _answers(B.IMPROVE))
+    assert len(planned) == 1 and planned[0].why == "Suggested"
+    assert planned[0].combo is not None and s.reserved.suggestable(planned[0].combo)
+
+
+def test_your_own_key_and_its_clash(make_session, data):
+    s = make_session()
+    a = _answers(B.IMPROVE)
+    a.set_pick(f"{FLIGHT}/v_space_brake", B.OWN, Combo.parse("n"))  # landing gear has N
+    planned = B.plan(s, data, a)
+    assert planned[0].new == "N"
+    assert B.check(s, planned) == {
+        f"{FLIGHT}/v_space_brake": "Already used by V Toggle Landing System"
+    }
+    # Moving landing gear off N in the same plan frees it.
+    a.set_pick(f"{FLIGHT}/v_toggle_landing_system", B.OWN, Combo.parse("j"))
+    assert B.check(s, B.plan(s, data, a)) == {}
+
+
+def test_both_puts_the_on_and_off_pair_on_the_voice_layer(make_session, data):
+    s = make_session()
+    a = _answers(B.IMPROVE, choices={f"{FLIGHT}/v_toggle_landing_system": B.BOTH})
+    planned = B.plan(s, data, a)
+    names = {p.action.name: p for p in planned}
+    deploy, retract = names["v_deploy_landing_system"], names["v_retract_landing_system"]
+    assert deploy.why == retract.why == "Voice & Macro Pad"
+    assert deploy.combo != retract.combo
+    assert deploy.combo.modifiers and retract.combo.modifiers
+    assert B.check(s, planned) == {}
+
+
+def test_separate_is_for_hands_and_one_button_adds_nothing(make_session, data):
+    s = make_session()
+    sep = B.plan(s, data, _answers(B.IMPROVE, choices={f"{FLIGHT}/v_vtol_toggle": B.SEPARATE}))
+    assert {p.action.name for p in sep} == {"v_vtol_on", "v_vtol_off"}
+    assert all(p.why == "Suggested" for p in sep)
+    one = B.plan(s, data, _answers(B.IMPROVE, choices={f"{FLIGHT}/v_vtol_toggle": B.TOGGLE}))
+    assert one == []
+
+
+def test_suggest_the_rest_binds_shown_actions_only_and_never_twice(make_session, data):
+    s = make_session()
+    planned = B.plan(s, data, _answers(B.IMPROVE, rest={"ship_flight": B.SUGGEST_REST}))
+    names = {p.action.name for p in planned}
+    assert names == {a.rpartition("/")[2] for a in UNBOUND}
+    assert "hidden_thing" not in names
+    combos = [p.combo for p in planned]
+    assert len(set(combos)) == len(combos)
+    # The plan leaves the session as it was: nothing counts as taken until it's applied.
+    assert all(s.occupancy.is_free(c, FLIGHT, s.contexts) for c in combos)
+
+
+def test_a_voice_set_skips_the_essentials_and_binds_every_gap(make_session, data):
+    s = make_session({f"{FLIGHT}/v_space_brake": "b"})
+    planned = B.plan(s, data, _answers(B.VOICE_SET))
+    assert {p.why for p in planned} == {"Voice & Macro Pad"}
+    assert "v_space_brake" not in {p.action.name for p in planned}
+    assert len(planned) == len(UNBOUND)
+
+
+def test_changes_are_keyboard_rebinds(make_session, data):
+    s = make_session({f"{FLIGHT}/v_space_brake": "b"})
+    (p,) = B.plan(s, data, _answers(B.FRESH))
+    c = p.change()
+    assert (c.action_map, c.action, c.combo, c.device) == (
+        FLIGHT,
+        "v_space_brake",
+        Combo.parse("x"),
+        "keyboard",
+    )
+
+
+# -- the pages --
+@pytest.fixture(scope="module")
+def qapp():
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+
+    return QApplication.instance() or QApplication([])
+
+
+def _builder(session, config=None):
+    from dudecmd.ui.keybind_builder import KeybindBuilder
+
+    return KeybindBuilder(session, config if config is not None else {})
+
+
+def test_builder_footer_order(qapp, make_session):
+    w = _builder(make_session())
+    foot = w.layout().itemAt(w.layout().count() - 1).layout()
+    buttons = [foot.itemAt(i).widget() for i in range(foot.count()) if foot.itemAt(i).widget()]
+    assert [b.text() for b in buttons] == ["Skip", "Back", "Next", "Cancel"]
+
+
+def test_builder_next_waits_for_an_answer(qapp, make_session):
+    from dudecmd.ui.keybind_builder import GoalPage
+
+    w = _builder(make_session())
+    assert isinstance(w.page(), GoalPage) and w.step.text() == "Step 1 of 5"
+    assert not w.next_btn.isEnabled()
+    from dudecmd.ui.widgets.builder import ChoiceCard
+
+    cards = w.page().findChildren(ChoiceCard)
+    cards[1].click()
+    assert w.answers.goal == B.IMPROVE and w.next_btn.isEnabled()
+
+
+def test_builder_has_one_primary_per_page(qapp, make_session):
+    from PySide6.QtWidgets import QPushButton
+
+    w = _builder(make_session())
+    for page in w.pages:
+        assert not [b for b in page.findChildren(QPushButton) if b.objectName() == "primary"]
+    assert w.next_btn.objectName() == "primary"
+
+
+def test_builder_walks_to_the_review_and_remembers(qapp, make_session, data):
+    from dudecmd.ui.keybind_builder import (
+        EssentialsPage,
+        ReviewPage,
+        SetupPage,
+        SituationsPage,
+    )
+    from dudecmd.ui.widgets.builder import ChoiceCard
+
+    config = {}
+    s = make_session({f"{FLIGHT}/v_space_brake": "b"})
+    w = _builder(s, config)
+    w.page().findChildren(ChoiceCard)[0].click()  # Start fresh
+    w.next()
+    assert isinstance(w.page(), SetupPage)
+    setup = w.page().findChildren(ChoiceCard)
+    assert setup[0].isEnabled() and not any(c.isEnabled() for c in setup[1:])
+    setup[0].click()
+    w.next()
+    assert isinstance(w.page(), SituationsPage)
+    flight = next(c for c in w.page().findChildren(ChoiceCard) if c.title.text() == "Ship Flight")
+    flight.click()
+    w.next()
+    assert isinstance(w.page(), EssentialsPage)
+    assert config["builder"]["page"] == "essentials:ship_flight"
+    titles = [p.title for p in w.pages]
+    assert titles[-1] == "Review" and "One Button or Two?" in titles
+    while not isinstance(w.page(), ReviewPage):
+        w.next()
+    assert w.next_btn.text() == "Apply" and w.next_btn.isEnabled()
+    assert [(c.action, c.combo) for c in w.changes()] == [("v_space_brake", Combo.parse("x"))]
+    # Closed and opened again: back where it was.
+    again = _builder(s, config)
+    assert isinstance(again.page(), ReviewPage)
+    assert again.answers.goal == B.FRESH
+
+
+def test_esc_asks_only_with_answers(qapp, make_session, monkeypatch):
+    import dudecmd.ui.widgets.confirm as confirm
+
+    asked = []
+    monkeypatch.setattr(confirm, "confirm", lambda *a, **k: asked.append(a) or False)
+    w = _builder(make_session())
+    w.show()
+    w.reject()
+    assert not asked and not w.isVisible()
+    w = _builder(make_session(), {"builder": {"goal": B.IMPROVE}})
+    w.show()
+    w.reject()
+    assert asked and w.isVisible()
+    w.hide()

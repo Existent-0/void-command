@@ -143,12 +143,16 @@ VOID = {
         f'<path {_T} stroke-width="6" d="M18 46 H34 L42 28 L54 62 L62 42 H82"/>'
         f'<path {_T} stroke-width="7" d="M50 72 V86 M34 88 H66"/>'
     ),
-    # Calling the tower for a pad: the ship, its radio call, and the landing pad.
+    # Calling the station: a ring station, its mast sending out a radio call.
     "request-landing": (
-        f'<g transform="translate(-6 -16) scale(.8)">{_HULL}</g>'
-        f'<path {_T} stroke-width="7" d="M62 14 Q72 26 62 38 M74 4 Q92 26 74 48"/>'
-        f'<ellipse {_T} stroke-width="7" cx="50" cy="78" rx="42" ry="16"/>'
-        f'<path {_T} stroke-width="7" d="M38 71 V85 M62 71 V85 M38 78 H62"/>'
+        f'<ellipse {_T} stroke-width="7" cx="44" cy="66" rx="40" ry="15"/>'
+        f'<path {_T} stroke-width="4" opacity=".6" d="M10 62 L38 64 M78 62 L50 64"/>'
+        f'<rect {_F} stroke-width="5" x="37" y="34" width="14" height="52" rx="4"/>'
+        f'<rect {_F} stroke-width="4" x="12" y="38" width="18" height="10" rx="2"/>'
+        f'<rect {_F} stroke-width="4" x="58" y="38" width="18" height="10" rx="2"/>'
+        f'<path {_T} stroke-width="4" d="M30 43 H37 M51 43 H58 M44 34 V18"/>'
+        '<circle cx="44" cy="15" r="4" fill="#fff"/>'
+        f'<path {_T} stroke-width="6" d="M56 7 Q62 15 56 23 M66 1 Q76 15 66 29"/>'
     ),
     # Power from one source split three ways.
     "resources": (

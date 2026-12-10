@@ -22,6 +22,9 @@ FILES = {
     "items_prices?id_item=170": "items_prices_170.json",
     "marketplace_prices_averages?id_item=5848": "averages_5848.json",
     "marketplace_listings?id_item=5848": "listings_made_up.json",
+    "vehicles": "vehicles.json",
+    "vehicles_purchases_prices?id_vehicle=52": "vehicles_purchases_prices_52.json",
+    "vehicles_rentals_prices?id_vehicle=52": "vehicles_rentals_prices_52.json",
 }
 
 
@@ -107,11 +110,11 @@ def test_catalog_loads_on_demand_a_few_calls_at_a_time(uex):
     fake, client, cache, now = uex
     assert catalog.load(cache).entries == []  # no calls allowed: nothing yet
     assert fake.urls == []
-    cat = catalog.load(cache, calls=3)  # commodities, categories, then one item category
+    cat = catalog.load(cache, calls=3)  # commodities, categories, vehicles
     assert len(fake.urls) == 3 and not cat.complete
     assert cat.item_categories == [(3, "Helmets"), (18, "Personal Weapons")]
     cat = catalog.load(cache, calls=3)
-    assert cat.complete and len(fake.urls) == 4  # only what was missing
+    assert cat.complete and len(fake.urls) == 5  # only what was missing: the item categories
     names = {e.name for e in cat.entries}
     assert {"Quantainium", "Agricium", "Venture Helmet White"} <= names
 
@@ -203,7 +206,7 @@ def test_nothing_asks_uex_until_price_check_opens(price_check):
     assert fake.urls == [] and not pc.isVisible()
     pc.start_editing()
     assert _wait(lambda: pc.catalog is not None and pc.catalog.complete)
-    assert len(fake.urls) == 4  # commodities, categories, two item categories
+    assert len(fake.urls) == 5  # commodities, categories, vehicles, two item categories
     assert not pc.status_label.isVisible()
 
 
@@ -391,3 +394,41 @@ def test_the_pin_comes_back_at_start_without_asking_uex(card, price_check):
     pc.service.config["prices"]["enabled"] = False  # turned off: the pin goes too
     c.show_pinned()
     assert not c.isVisible()
+
+
+def test_vehicles_show_where_to_buy_and_rent(price_check, card):
+    pc, fake = price_check
+    c, _ = card
+    pc.start_editing()
+    assert _wait(lambda: pc.catalog is not None and pc.catalog.complete)
+    pc.search.setText("cutlass")
+    assert pc.list.item(0).data(256).name == "Drake Cutlass Black"
+    pc._open_selected()
+    assert pc.kind.text() == "Ship" and not pc.tiles[2].isVisible()
+    assert _wait(lambda: pc.tiles[0].value.text() not in ("", "–"))
+    assert pc.tiles[0].heading.text() == "Cheapest" and pc.tiles[1].heading.text() == "Rent from"
+    assert _wait(lambda: pc.tiles[1].value.text() not in ("", "–"))
+    assert pc.tiles[0].value.text() == "2.01M"
+    pc.tiles[1].click()
+    assert pc.view == "rent" and _wait(lambda: "Where to rent" == pc.section.text())
+    assert "Traveler" in _text(pc) or "Baijini" in _text(pc)
+    assert not any("marketplace" in u for u in fake.urls)  # vehicles have no player market
+
+    c.lookup("cutlass black")
+    assert _wait(lambda: c.tiles[1].value.text() not in ("", "–"))
+    assert c.name.text() == "Drake Cutlass Black" and not c.tiles[2].isVisible()
+
+
+def test_a_missing_answer_holds_back_nothing_else(uex):
+    fake, client, cache, now = uex
+    with pytest.raises(api.UexError) as e:
+        client.get("commodities_prices", id_commodity=999)  # no such thing: a 404
+    assert str(e.value) == api.NOTHING and client.quiet_until == 0
+    assert client.get("commodities").data  # the next one goes straight through
+    fake.status = 503
+    with pytest.raises(api.UexError) as e:
+        client.get("categories")
+    assert str(e.value) == api.OFFLINE and client.quiet_until > now[0]
+    with pytest.raises(api.UexError) as e:
+        client.get("categories")  # backing off, and it says why: not "slow down"
+    assert str(e.value) == api.OFFLINE

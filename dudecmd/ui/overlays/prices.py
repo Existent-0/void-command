@@ -34,7 +34,15 @@ from dudecmd.market import results
 from dudecmd.market.api import SITE, UexError, page_url
 from dudecmd.market.catalog import Entry
 from dudecmd.ui.overlays.panel import GRIP, PanelOverlay
-from dudecmd.ui.overlays.price_data import PriceData, prices_cfg, resources
+from dudecmd.ui.overlays.price_data import (
+    ANSWER_FOR,
+    NONE_TEXT,
+    VIEWS,
+    PriceData,
+    prices_cfg,
+    resources,
+    summarize,
+)
 from dudecmd.ui.overlays.price_parts import (
     ResultRow,
     Tile,
@@ -46,20 +54,6 @@ from dudecmd.ui.widgets.common import PALETTE, label
 
 ROWS = 25  # places shown per list
 ALL_SYSTEMS = "All systems"
-# Per kind: the three tiles, in order: (view, tile heading, list heading)
-VIEWS = {
-    "commodity": (
-        ("sell", "Best sell", "Where to sell"),
-        ("buy", "Best buy", "Where to buy"),
-        ("players", "Players ask", "What players ask"),
-    ),
-    "item": (
-        ("buy", "Cheapest", "Where to buy"),
-        ("sell", "Sells for", "Where to sell"),
-        ("players", "Players ask", "What players ask"),
-    ),
-}
-
 __all__ = ["PriceCheck", "prices_cfg"]
 
 
@@ -100,8 +94,8 @@ class PriceCheck(PanelOverlay):
 
         self.search = QLineEdit()
         self.search.setObjectName("priceSearch")
-        self.search.setPlaceholderText("Search commodities and items")
-        self.search.setAccessibleName("Search commodities and items")
+        self.search.setPlaceholderText("Search commodities, items and ships")
+        self.search.setAccessibleName("Search commodities, items and ships")
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._typed)
         self.search.returnPressed.connect(self._open_selected)
@@ -155,8 +149,8 @@ class PriceCheck(PanelOverlay):
         self.list.itemClicked.connect(self._open_item)
         v.addWidget(self.list, 1)
         self.empty = label(
-            "Type a commodity or item, like Quantainium or P8-SC. Or say “price check” and "
-            "the name.",
+            "Type a commodity, item or ship, like Quantainium, P8-SC or Cutlass Black. Or say "
+            "“price check” and the name.",
             "muted",
             wrap=True,
         )
@@ -369,16 +363,22 @@ class PriceCheck(PanelOverlay):
         self.name.setText(e.name)
         self.kind.setText(e.group)
         self._pin_text()
-        for t, (_view, heading, _title) in zip(self.tiles, VIEWS[e.kind], strict=True):
-            t.heading.setText(heading)
+        views = VIEWS[e.kind]
+        for n, t in enumerate(self.tiles):
+            t.setVisible(n < len(views))
+            if n < len(views):
+                t.heading.setText(views[n][1])
         self.answers = {}
         self.system.blockSignals(True)
         self.system.clear()
         self.system.addItem(ALL_SYSTEMS)
         self.system.blockSignals(False)
         self.stack.setCurrentIndex(1)
-        for key in ("shops", "players"):
-            self._fetch(key)
+        for key in resources(e):
+            if key != "listings":  # only on request
+                self._fetch(key)
+        if "players" not in resources(e):
+            self.answers["players"] = "none"
         self._pick_view(0)
 
     def _pick_view(self, n: int) -> None:
@@ -416,8 +416,7 @@ class PriceCheck(PanelOverlay):
     def _render(self) -> None:
         if self.entry is None:
             return
-        shops, players = self.answers.get("shops"), self.answers.get("players")
-        ok_shops = self._ok(shops)
+        ok_shops = self._ok(self.answers.get("shops"))
         if ok_shops is not None and self.system.count() <= 1:
             names = results.systems(ok_shops.data)
             if len(names) > 1:
@@ -426,7 +425,11 @@ class PriceCheck(PanelOverlay):
                 if self.data.here in names:  # start where you are (from the game log)
                     self.system.setCurrentText(self.data.here)
                 self.system.blockSignals(False)
-        self._tiles(ok_shops, players)
+        system = self._system()
+        for t, (_v, _h, value, unit, sub) in zip(
+            self.tiles, summarize(self.entry, self.answers, system), strict=False
+        ):
+            t.show_value(value, unit, sub)
 
         body = QWidget()
         body.setObjectName("priceBody")
@@ -437,7 +440,7 @@ class PriceCheck(PanelOverlay):
         self.section.setText(title)
         self.count.setText("")
         self.system.setVisible(self.view != "players" and self.system.count() > 1)
-        answer = players if self.view == "players" else shops
+        answer = self.answers.get(ANSWER_FOR.get(self.view, "shops"))
         if answer is None:
             v.addWidget(label("Asking UEX.", "muted"))
         elif isinstance(answer, str):
@@ -454,42 +457,12 @@ class PriceCheck(PanelOverlay):
         self.scroll.verticalScrollBar().setValue(bar)
         self._footer(self._ok(answer))
 
-    def _tiles(self, shops, players) -> None:
-        system = self._system()
-        for t, (view, _h, _title) in zip(self.tiles, VIEWS[self.entry.kind], strict=True):
-            if view == "players":
-                if players is None:
-                    t.show_value("", "", "Asking UEX")
-                    continue
-                ok = self._ok(players)
-                r = results.going_rate(results.rates(ok.data)) if ok else None
-                if r is None:
-                    t.show_value("–", "", "No listings lately")
-                else:
-                    n = f"{r.listings} listing{'s' if r.listings != 1 else ''}"
-                    rough = ", a rough guide" if r.thin else ""
-                    t.show_value(results.amount(r.average), "aUEC", n + rough)
-                continue
-            if shops is None:
-                t.show_value("", "", "Asking UEX")
-                continue
-            rows = results.places(shops.data, view, system)
-            unit = "aUEC / SCU" if self.entry.kind == "commodity" else "aUEC"
-            if not rows:
-                t.show_value("–", "", "No shop " + ("buys it" if view == "sell" else "sells it"))
-            else:
-                t.show_value(results.amount(rows[0].price), unit, rows[0].where)
-
     def _places(self, v, ans) -> None:
         system = self._system()
         rows = results.places(ans.data, self.view, system)
         where = f" in {system}" if system else ""
         if not rows:
-            text = (
-                f"No shop buys it{where}, as far as UEX knows."
-                if self.view == "sell"
-                else f"No shop sells it{where}, as far as UEX knows."
-            )
+            text = f"{NONE_TEXT[self.view]}{where}, as far as UEX knows."
             v.addWidget(label(text, "muted", wrap=True))
             return
         self.count.setText(f"{len(rows)} place{'s' if len(rows) != 1 else ''}")

@@ -45,6 +45,7 @@ DEFAULT_MAX_AGE = {
 
 OFFLINE = "UEX can't be reached right now."
 BUSY = "UEX asked Void Command to slow down. Try again in a minute."
+NOTHING = "UEX has nothing for this."
 
 
 class UexError(Exception):
@@ -96,6 +97,7 @@ class UexClient:
         self.calls: deque[float] = deque()  # wall times of calls in the last day
         self.errors = 0  # in a row
         self.quiet_until = 0.0  # backing off until then
+        self.busy = False  # the back-off is UEX's own request (429), not the network
         self._last = -MIN_GAP_S
         self._lock = threading.Lock()
 
@@ -109,7 +111,7 @@ class UexClient:
         with self._lock:
             now = self.clock()
             if now < self.quiet_until:
-                raise UexError(BUSY if self.errors else OFFLINE)
+                raise UexError(BUSY if self.busy else OFFLINE)
             wait = self._last + MIN_GAP_S - now
             if wait > 0:
                 self.sleep(wait)
@@ -137,12 +139,16 @@ class UexClient:
             text = str(doc.get("status") or "")
             if status == 429 or "requests_limit" in text:
                 self._failed(at_least=60)
+                self.busy = True
                 raise UexError(BUSY)
+            if 400 <= status < 500:  # this one request: no reason to hold back the rest
+                log.info("UEX %s: HTTP %s %s", resource, status, text[:80])
+                raise UexError(NOTHING)
             if status != 200 or doc.get("status") != "ok":
                 log.info("UEX %s: HTTP %s %s", resource, status, text[:80])
                 self._failed()
                 raise UexError(OFFLINE)
-            self.errors = 0
+            self.errors, self.busy = 0, False
             headers_lower = {k.lower(): v for k, v in head.items()}
             data = doc.get("data")
             if isinstance(data, dict):
@@ -150,6 +156,7 @@ class UexClient:
             return Reply(data or [], _max_age(resource, headers_lower.get("cache-control")))
 
     def _failed(self, at_least: float = 0) -> None:
+        self.busy = False
         self.errors += 1
         pause = BACKOFF_S[min(self.errors, len(BACKOFF_S)) - 1]
         self.quiet_until = self.clock() + max(pause, at_least)
@@ -159,4 +166,6 @@ def page_url(kind: str, slug: str) -> str:
     """The item's or commodity's page on UEX, for Open on UEX."""
     if kind == "commodity":
         return f"{SITE}/commodities/info/name/{urllib.parse.quote(slug)}/"
+    if kind == "vehicle":
+        return f"{SITE}/vehicles/"  # its own page didn't answer when checked (Dec 2026)
     return f"{SITE}/items/info/name/{urllib.parse.quote(slug)}/"

@@ -11,7 +11,7 @@ Answered in chat on 2026-12-10. These override the audit's and the spec's defaul
 | 3 | One purple button per wizard page (Next); Read My Keybinds, Add, and Run Speed Test become raised buttons. Same rule for the Keybind Builder |
 | 4 | Add an `info` color for mining's Rare blue; derive `warning_wash` and `accent_hover` for the stylesheet's loose hex values |
 | 6 | Spec placements S-1 to S-6 as proposed |
-| 7 | Not asked yet: the draft DESIGN.md sections in `docs/audit/2026-12-design-additions.md` |
+| 7 | Adopt the drafted sections 11 to 15 into DESIGN.md as written (he can change them later) |
 
 ## Wording (audit W-1 to W-15)
 

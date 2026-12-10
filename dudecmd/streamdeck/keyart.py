@@ -143,16 +143,15 @@ VOID = {
         f'<path {_T} stroke-width="6" d="M18 46 H34 L42 28 L54 62 L62 42 H82"/>'
         f'<path {_T} stroke-width="7" d="M50 72 V86 M34 88 H66"/>'
     ),
-    # Calling the station: a ring station, its mast sending out a radio call.
+    # A ring station on its spine, twin towers above, seen at an angle.
     "request-landing": (
-        f'<ellipse {_T} stroke-width="7" cx="44" cy="66" rx="40" ry="15"/>'
-        f'<path {_T} stroke-width="4" opacity=".6" d="M10 62 L38 64 M78 62 L50 64"/>'
-        f'<rect {_F} stroke-width="5" x="37" y="34" width="14" height="52" rx="4"/>'
-        f'<rect {_F} stroke-width="4" x="12" y="38" width="18" height="10" rx="2"/>'
-        f'<rect {_F} stroke-width="4" x="58" y="38" width="18" height="10" rx="2"/>'
-        f'<path {_T} stroke-width="4" d="M30 43 H37 M51 43 H58 M44 34 V18"/>'
-        '<circle cx="44" cy="15" r="4" fill="#fff"/>'
-        f'<path {_T} stroke-width="6" d="M56 7 Q62 15 56 23 M66 1 Q76 15 66 29"/>'
+        '<g transform="rotate(-16 50 50)">'
+        f'<path {_T} stroke-width="5" d="M50 18 V96"/>'
+        f'<ellipse {_T} stroke-width="8" cx="50" cy="54" rx="42" ry="15"/>'
+        '<ellipse cx="50" cy="54" rx="9" ry="5" fill="#fff"/>'
+        f'<rect {_F} stroke-width="3" x="40" y="4" width="8" height="30" rx="1.5"/>'
+        f'<rect {_F} stroke-width="3" x="52" y="4" width="8" height="30" rx="1.5"/>'
+        "</g>"
     ),
     # Power from one source split three ways.
     "resources": (

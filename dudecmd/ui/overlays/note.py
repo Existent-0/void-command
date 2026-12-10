@@ -14,15 +14,13 @@ from __future__ import annotations
 
 import re
 
-from PySide6.QtCore import QEvent, QPoint, QRect, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QRect, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QColor,
-    QCursor,
     QFont,
     QIcon,
     QKeySequence,
     QPainter,
-    QPainterPath,
     QPen,
     QPixmap,
     QShortcut,
@@ -40,15 +38,13 @@ from PySide6.QtWidgets import (
     QSizePolicy,
     QTextEdit,
     QVBoxLayout,
-    QWidget,
 )
 
 from dudecmd.store.notes import Note, save_note
+from dudecmd.ui.overlays.panel import GRIP, PanelOverlay
 from dudecmd.ui.widgets.common import PALETTE
 
-IDLE_S = 20  # editing closes after this long with no mouse or typing
 SAVE_MS = 1000  # changes save this long after the last one
-GRIP = 7  # px around the edge that resize the note while editing
 MIN_W, MIN_H = 340, 120  # room for the toolbar, and a line or two of text
 SIZES = (("Small", 9), ("Normal", 11), ("Large", 14), ("Huge", 18))
 OWN_FONTS = ("Lato", "Saira Semi Condensed")  # Void Command's own
@@ -64,7 +60,6 @@ def note_fonts() -> list[str]:
     return [*OWN_FONTS, *(f for f in SYSTEM_FONTS if f in have)]  # ours ship with the app
 
 
-RADIUS = 10
 CHECKED = QTextBlockFormat.MarkerType.Checked
 UNCHECKED = QTextBlockFormat.MarkerType.Unchecked
 NO_MARKER = QTextBlockFormat.MarkerType.NoMarker
@@ -272,32 +267,19 @@ class NoteText(QTextEdit):
         menu.deleteLater()
 
 
-class NoteOverlay(QWidget):
+class NoteOverlay(PanelOverlay):
     """One note. Works with the overlay manager like the other overlays (geometry in
     `cfg`, arrange mode, Hide All), and is interactive while editing."""
 
-    editing_changed = Signal(bool)
     changed = Signal()  # saved; the notes list may show a new name
 
+    MIN_W, MIN_H = MIN_W, MIN_H
+    DEFAULT = QRect(80, 160, 400, 240)
+
     def __init__(self, service, note: Note, folder=None, parent=None) -> None:
-        super().__init__(parent)
-        self.service = service
         self.note = note
+        super().__init__(service, f"note:{note.id}", note.name, parent)
         self.folder = folder  # None: the app's notes folder
-        self.key = f"note:{note.id}"
-        # What the overlay manager uses (see overlay.Overlay).
-        self.manager = None
-        self.overlay_name = note.name
-        self.suppressed = False
-        self.overlap = False
-        self.arranging = False
-        self.editing = False
-        self._return_to = 0  # the window that was in front when editing opened
-        self._drag: tuple[str, QPoint, QRect] | None = None
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
-        self.setMouseTracking(True)
-        self.setMinimumSize(MIN_W, MIN_H)
         self.setAccessibleName(f"Note: {note.name}")
 
         lay = QVBoxLayout(self)
@@ -376,13 +358,8 @@ class NoteOverlay(QWidget):
         self.save_timer.setInterval(SAVE_MS)
         self.save_timer.timeout.connect(self.save)
         self.text.textChanged.connect(self.save_timer.start)
-        self.idle = QTimer(self)
-        self.idle.setSingleShot(True)
-        self.idle.setInterval(IDLE_S * 1000)
-        self.idle.timeout.connect(self.stop_editing)
         self.text.activity.connect(self._active)
-        for w in (self.bar, self.title):
-            w.installEventFilter(self)
+        self.drag_by(self.bar, self.title)
         self._set_interactive(False)
         self.setGeometry(self.saved_geometry())
 
@@ -396,96 +373,33 @@ class NoteOverlay(QWidget):
         """Hide All brings back a note that was showing (pinned)."""
         return "pinned" if self.note.pinned and not self.editing else "idle"
 
-    def saved_geometry(self) -> QRect:
-        g = self.cfg.get("geometry")
-        if isinstance(g, (list, tuple)) and len(g) == 4:
-            return self.fit(QRect(int(g[0]), int(g[1]), max(MIN_W, g[2]), max(MIN_H, g[3])))
-        return self.fit(QRect(80, 160, 400, 240))
+    @property
+    def LABEL_FONT(self) -> str:  # noqa: N802 - the base class reads it like a constant
+        return self.note.look.get("font") or "Lato"
 
-    def fit(self, r: QRect) -> QRect:
-        from dudecmd.ui.overlay import fit_on_screen
+    # -- the panel's hooks --
+    def arranging_changed(self) -> None:
+        self.text.setReadOnly(self.arranging or not self.editing)
 
-        screens_ok = fit_on_screen(r, height=r.height())
-        if screens_ok == r:
-            return r
-        return QRect(80, 160, r.width(), r.height())
+    def show_when_closed(self) -> None:
+        self._show_or_hide()
+
+    def opened(self) -> None:
+        self.text.setReadOnly(False)
+        self.text.setFocus()
+
+    def closing(self) -> None:
+        self.text.setReadOnly(True)
+        self.save()
+
+    def geometry_kept(self) -> None:
+        self.save_timer.start()
 
     def settings_changed(self) -> None:
         self._apply_look()
         self.update()
 
-    def arrange(self, bar: bool = True) -> None:
-        """Arrange All: shown and movable, like the others. A note moves by its toolbar or
-        its edges in editing too, so there's no bar of its own."""
-        self.arranging = True
-        self.setGeometry(self.saved_geometry())
-        self._set_interactive(True)
-        self.text.setReadOnly(True)
-        self.show()
-        self.raise_()
-        self.update()
-
-    def end_arrange(self, quiet: bool = False) -> None:
-        if not self.arranging:
-            return
-        self.arranging = False
-        self.overlap = False
-        self._keep_geometry()
-        self._set_interactive(self.editing)
-        self.text.setReadOnly(not self.editing)
-        self._show_or_hide()
-
     # -- editing --
-    def start_editing(self) -> None:
-        if self.editing:
-            return
-        from dudecmd import system
-
-        self._return_to = system.active_window()
-        self.editing = True
-        self.text.setReadOnly(False)
-        self._set_interactive(True)
-        self.setGeometry(self.saved_geometry())
-        self.show()
-        self.raise_()
-        self.activateWindow()
-        self.text.setFocus()
-        self.idle.start()
-        self.update()
-        self.editing_changed.emit(True)
-
-    def stop_editing(self) -> None:
-        if not self.editing:
-            return
-        self.editing = False
-        self.idle.stop()
-        self.text.setReadOnly(True)
-        self._keep_geometry()
-        self.save()
-        self._set_interactive(False)
-        self._show_or_hide()
-        if self.manager is None or not self.manager.anything_editing():
-            self._give_focus_back()
-        self.update()
-        self.editing_changed.emit(False)
-
-    def toggle_editing(self) -> None:
-        if self.editing:
-            self.stop_editing()
-        else:
-            self.start_editing()
-
-    def _give_focus_back(self) -> None:
-        from dudecmd import system
-
-        if self._return_to:
-            system.focus_window(self._return_to)
-        self._return_to = 0
-
-    def _active(self) -> None:
-        if self.editing:
-            self.idle.start()
-
     def set_pinned(self, on: bool) -> None:
         self.note.pinned = on
         self._show_pin()
@@ -557,20 +471,6 @@ class NoteOverlay(QWidget):
     def show_pinned(self) -> None:
         """At start, and after Hide All: a pinned note comes back on its own."""
         self._show_or_hide()
-
-    def _set_interactive(self, on: bool) -> None:
-        visible = self.isVisible()
-        self.setWindowFlags(
-            Qt.WindowType.FramelessWindowHint
-            | Qt.WindowType.Tool
-            | Qt.WindowType.WindowStaysOnTopHint
-            | Qt.WindowType.NoDropShadowWindowHint
-            | (Qt.WindowType.Widget if on else Qt.WindowType.WindowDoesNotAcceptFocus)
-            | (Qt.WindowType.Widget if on else Qt.WindowType.WindowTransparentForInput)
-        )
-        self.bar.setVisible(on and not self.arranging)
-        if visible:
-            self.show()
 
     # -- formatting --
     def _merge(self, fmt: QTextCharFormat) -> None:
@@ -778,10 +678,6 @@ class NoteOverlay(QWidget):
         self.setAccessibleName(f"Note: {name}")
         self.save()
 
-    def _keep_geometry(self) -> None:
-        g = self.geometry()
-        self.cfg["geometry"] = [g.x(), g.y(), g.width(), g.height()]
-
     def save(self) -> None:
         self.save_timer.stop()
         doc = self.text.document()
@@ -793,101 +689,3 @@ class NoteOverlay(QWidget):
         self.changed.emit()
 
     # -- events --
-    def keyPressEvent(self, event) -> None:  # noqa: N802 - Qt override
-        if event.key() == Qt.Key.Key_Escape:
-            if self.arranging and self.manager is not None and self.manager.arranging_all:
-                self.manager.end_arrange_all()
-            else:
-                self.stop_editing()
-            return
-        super().keyPressEvent(event)
-
-    def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt override
-        """The toolbar's empty space and the note's name move the note."""
-        t = event.type()
-        if t == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
-            self._drag = ("", QCursor.pos(), self.geometry())
-            return True
-        if t == QEvent.Type.MouseMove and self._drag is not None:
-            self._move_drag()
-            return True
-        if t == QEvent.Type.MouseButtonRelease and self._drag is not None:
-            self._drag = None
-            self._keep_geometry()
-            self.save_timer.start()
-            return True
-        return super().eventFilter(obj, event)
-
-    def _edge(self, pos: QPoint) -> str:
-        w, h = self.width(), self.height()
-        e = ""
-        if pos.y() < GRIP:
-            e += "t"
-        elif pos.y() > h - GRIP:
-            e += "b"
-        if pos.x() < GRIP:
-            e += "l"
-        elif pos.x() > w - GRIP:
-            e += "r"
-        return e
-
-    def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt override
-        if event.button() != Qt.MouseButton.LeftButton or not (self.editing or self.arranging):
-            return
-        self._drag = (self._edge(event.position().toPoint()), QCursor.pos(), self.geometry())
-
-    def mouseMoveEvent(self, event) -> None:  # noqa: N802 - Qt override
-        self._active()
-        if not (self.editing or self.arranging):
-            return
-        if self._drag is None:
-            from dudecmd.ui.overlay import Overlay
-
-            self.setCursor(Overlay.CURSORS[self._edge(event.position().toPoint())])
-            return
-        self._move_drag()
-
-    def _move_drag(self) -> None:
-        from dudecmd.ui.overlay import resize_rect
-
-        edge, start, g0 = self._drag
-        d = QCursor.pos() - start
-        r = resize_rect(g0, edge, d.x(), d.y())
-        if r.width() < MIN_W or r.height() < MIN_H:
-            return
-        if self.manager is not None and self.manager.arranging_all:
-            r = self.manager.snap(self, r, edge)
-        self.setGeometry(r)
-        if self.manager is not None:
-            self.manager.moved()
-
-    def mouseReleaseEvent(self, _event) -> None:  # noqa: N802 - Qt override
-        if self._drag is not None:
-            self._drag = None
-            self._keep_geometry()
-            self.save_timer.start()
-
-    def paintEvent(self, _event) -> None:  # noqa: N802 - Qt override
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
-        path = QPainterPath()
-        path.addRoundedRect(r, RADIUS, RADIUS)
-        p.fillPath(path, self._background())
-        if self.overlap:
-            p.setPen(QPen(QColor(PALETTE["warning"]), 2))
-        elif self.editing or self.arranging:
-            p.setPen(QPen(QColor(PALETTE["accent"]), 1))  # interactive: a 1 px accent edge
-        else:
-            p.setPen(Qt.PenStyle.NoPen)
-        p.drawPath(path)
-        if self.arranging and self.manager is not None and self.manager.arranging_all:
-            p.setPen(QColor(PALETTE["warning"] if self.overlap else PALETTE["text"]))
-            p.setFont(QFont(self.note.look.get("font") or "Lato", 8))
-            label = self.overlay_name + ("  ·  Covers another overlay" if self.overlap else "")
-            p.drawText(
-                r.adjusted(14, 0, -14, -6),
-                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignBottom,
-                label,
-            )
-        p.end()

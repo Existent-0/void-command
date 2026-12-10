@@ -423,3 +423,186 @@ def test_offer_voice_commands_adds_one_each(qapp, emote_session, data, monkeypat
     assert svc.commands.for_action("player_emotes/emote_salute").phrases == ["salute"]
     assert svc.commands.for_action("player_emotes/emote_wave").phrases == ["say hello"]
     assert Service.changed == 1
+
+
+# -- B5: import a layout file --
+def _layout(path, body: str, sticks: dict[int, str] | None = None) -> str:
+    guid = "{0200231D-0000-0000-0000-504944564944}"
+    opts = "".join(
+        f'<options type="joystick" instance="{i}" Product="{p} {guid}"/>'
+        for i, p in (sticks or {}).items()
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        '<ActionMaps version="1" optionsVersion="2" rebindVersion="2" profileName="t">'
+        f'<CustomisationUIHeader label="t"/>{opts}{body}</ActionMaps>'
+    )
+    return str(path)
+
+
+def _rb(amap: str, name: str, *inputs: str) -> str:
+    rbs = "".join(f'<rebind input="{i}"/>' for i in inputs)
+    return f'<actionmap name="{amap}"><action name="{name}">{rbs}</action></actionmap>'
+
+
+@pytest.fixture
+def import_session(tmp_path):
+    from dudecmd.importer.channel import ACTIONMAPS_REL
+
+    actions, base = _game({f"{FLIGHT}/v_toggle_landing_system": "j"})
+    for a in actions:
+        if a.id == f"{FLIGHT}/v_toggle_landing_system":
+            a.binds[0].source = "user"
+    ch = tmp_path / "LIVE"
+    am = ch / ACTIONMAPS_REL
+    am.parent.mkdir(parents=True, exist_ok=True)
+    am.write_text(
+        '<ActionMaps><ActionProfiles profileName="default">'
+        '<options type="joystick" instance="1" Product="Pedals"/>'
+        '<options type="joystick" instance="2" Product="VKB Gladiator R"/>'
+        "</ActionProfiles></ActionMaps>"
+    )
+    config = {"push_to_talk": {"triggers": ["capslock"]}, "behavior": {"abort_hotkeys": []}}
+    return BindSession(ch, actions, base, config)
+
+
+def test_layout_files_and_names(tmp_path):
+    from dudecmd.binds import layout_import as L
+
+    p = _layout(tmp_path / "m" / "layout_my_hosas_exported.xml", "")
+    assert L.layout_name(p) == "my hosas"
+    assert L.layout_files(tmp_path / "m") == [tmp_path / "m" / "layout_my_hosas_exported.xml"]
+    bad = tmp_path / "m" / "notes.xml"
+    bad.write_text("<Profile/>")
+    with pytest.raises(L.LayoutError, match="isn't a Star Citizen layout"):
+        L.read_layout(bad)
+    bad.write_text("<ActionMaps")
+    with pytest.raises(L.LayoutError, match="couldn't be read"):
+        L.read_layout(bad)
+
+
+def test_sticks_match_by_name_not_number():
+    from dudecmd.binds import layout_import as L
+    from dudecmd.importer.model import Device
+
+    theirs = [Device("joystick", 1, "VKB Gladiator R"), Device("joystick", 2, "Throttle")]
+    mine = [Device("joystick", 1, "Pedals"), Device("joystick", 2, "VKB Gladiator R")]
+    assert L.match_sticks(theirs, mine) == ({1: 2}, [2])
+
+
+def test_incoming_by_situation(import_session, data, tmp_path):
+    from dudecmd.binds import layout_import as L
+
+    body = (
+        _rb(FLIGHT, "v_space_brake", "kb1_b", "js1_y")
+        + _rb(FLIGHT, "v_strafe_back", "kb1_ ")
+        + _rb(FLIGHT, "v_strafe_forward", "js1_button5")
+        + _rb(FLIGHT, "v_gone_from_the_game", "kb1_k")
+        + _rb("debug", "something", "kb1_k")
+    )
+    parsed = L.read_layout(_layout(tmp_path / "l.xml", body, {1: "VKB Gladiator R"}))
+    s = import_session
+    inc = L.incoming(s, data, parsed, L.sticks_for(s, parsed, B.Answers()))
+    rows = {(p.action.name, p.device, p.instance): p for p in inc.by_situation["ship_flight"]}
+    brake = rows[("v_space_brake", "keyboard", 1)]
+    assert (brake.old, brake.new, brake.why) == ("X", "B", B.FROM_FILE)
+    back = rows[("v_strafe_back", "keyboard", 1)]
+    assert back.combo is None and back.old == "S"
+    # Stick 1 in the file is the player's stick 2 (same name).
+    fwd = rows[("v_strafe_forward", "joystick", 2)]
+    assert fwd.new == "Stick 2: Button 5"
+    assert fwd.change().input_text == "js2_button5"
+    # Landing gear was moved to J by the player and the file doesn't list it: default back.
+    gear = rows[("v_toggle_landing_system", "keyboard", 1)]
+    assert (gear.old, gear.new, gear.why) == ("J", "N", "Default")
+    assert (inc.skipped["axis"], inc.skipped["gone"], inc.skipped["other"]) == (1, 1, 1)
+    assert ("v_space_brake", "joystick", 2) not in rows  # axes wait for a later update
+
+
+def test_import_takes_only_the_picked_situations(import_session, data, tmp_path):
+    path = _layout(tmp_path / "l.xml", _rb(FLIGHT, "v_space_brake", "kb1_b"))
+    a = B.Answers(goal=B.IMPORT, layout=path, take=[])
+    assert B.plan(import_session, data, a) == []
+    a.take = ["ship_flight"]
+    planned = B.plan(import_session, data, a)
+    assert {p.action.name for p in planned} == {"v_space_brake", "v_toggle_landing_system"}
+    assert B.check(import_session, planned) == {}
+
+
+def test_builder_import_walk(qapp, import_session, tmp_path):
+    from dudecmd.binds.session import MAPPINGS_REL
+    from dudecmd.ui.keybind_builder import FilePage, ReviewPage, SticksPage, TakePage
+    from dudecmd.ui.widgets.builder import ChoiceCard
+
+    _layout(
+        import_session.channel / MAPPINGS_REL / "layout_hosas_exported.xml",
+        _rb(FLIGHT, "v_space_brake", "kb1_b") + _rb(FLIGHT, "v_afterburner", "js1_button5"),
+        {1: "Some Other Stick"},
+    )
+    w = _builder(import_session)
+    w.page().findChildren(ChoiceCard)[4].click()  # Import a Layout File
+    w.next()
+    assert isinstance(w.page(), FilePage) and not w.next_btn.isEnabled()
+    (card,) = w.page().findChildren(ChoiceCard)
+    assert card.title.text() == "hosas"
+    card.click()
+    w.next()
+    assert isinstance(w.page(), SticksPage)  # the file's stick isn't one of mine
+    w.next()  # leave it out
+    assert isinstance(w.page(), TakePage)
+    (flight,) = w.page().findChildren(ChoiceCard)
+    assert flight.isChecked() and flight.text.text().startswith("2 changes")
+    assert "1 bind for a stick you left out" in w.page().note.text()
+    w.next()
+    assert isinstance(w.page(), ReviewPage) and len(w.changes()) == 2
+
+
+def test_import_apply_end_to_end(make_channel, tmp_path, monkeypatch):
+    import json
+    import xml.etree.ElementTree as ET
+
+    from dudecmd.binds.session import DIRECT
+    from dudecmd.importer.actionmaps import parse_actionmaps
+
+    monkeypatch.setenv("DUDECMD_HOME", str(tmp_path / "home"))
+    folder = tmp_path / "data"
+    folder.mkdir()
+    (folder / "situations.json").write_text(
+        json.dumps({"situations": [{"id": "ship", "name": "Ship", "maps": ["ship_general"]}]})
+    )
+    (folder / "essentials.json").write_text(json.dumps({"essentials": {}}))
+    data = Situations.load(folder)
+    config = {"push_to_talk": {"triggers": ["capslock"]}, "behavior": {"abort_hotkeys": []}}
+    s = BindSession.build(make_channel(), config, cache_root=tmp_path / "cache")
+    path = _layout(tmp_path / "l.xml", _rb("ship_general", "v_eject", "kb1_lalt+np_9"))
+    planned = B.plan(s, data, B.Answers(goal=B.IMPORT, layout=path, take=["ship"]))
+    assert planned
+    out = s.apply([p.change() for p in planned], DIRECT, "Import", game_running=False)
+    after = parse_actionmaps(ET.fromstring(s.actionmaps.read_bytes()))
+    got = after.rebinds[("ship_general", "v_eject")]
+    assert any(r.bind and r.bind.input == "np_9" and r.bind.modifiers == ["lalt"] for r in got)
+    assert out.result.backup.exists()
+
+
+def test_another_file_starts_with_every_part_ticked(qapp, import_session):
+    from dudecmd.binds.session import MAPPINGS_REL
+    from dudecmd.ui.keybind_builder import ReviewPage, TakePage
+    from dudecmd.ui.widgets.builder import ChoiceCard
+
+    m = import_session.channel / MAPPINGS_REL
+    _layout(m / "layout_a_exported.xml", _rb(FLIGHT, "v_space_brake", "kb1_b"))
+    _layout(m / "layout_b_exported.xml", _rb(FLIGHT, "v_space_brake", "kb1_v"))
+    w = _builder(import_session)
+    w.page().findChildren(ChoiceCard)[4].click()
+    w.next()
+    files = {c.title.text(): c for c in w.page().findChildren(ChoiceCard)}
+    files["a"].click()
+    w.next()
+    assert isinstance(w.page(), TakePage) and w.answers.take
+    w.previous()
+    files["b"].click()
+    w.next()
+    assert isinstance(w.page(), TakePage) and w.answers.take and w.next_btn.isEnabled()
+    w.next()
+    assert isinstance(w.page(), ReviewPage)
+    assert any(p.new == "V" for p in w.planned())

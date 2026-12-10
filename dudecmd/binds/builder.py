@@ -23,6 +23,7 @@ FRESH = "fresh"  # start from the game's defaults
 IMPROVE = "improve"  # keep what you have, fill the gaps
 VOICE_SET = "voice"  # a set only voice and the Macro Pad press
 GROUP = "group"  # a whole group (emotes) on one layer
+IMPORT = "import"  # take situations from a layout file
 
 KBM = "kbm"
 
@@ -53,6 +54,9 @@ class Answers:
     page: str = ""
     group: str | None = None  # GROUP: a group id
     layer: str | None = None  # GROUP: its modifiers, "rctrl+ralt"
+    layout: str | None = None  # IMPORT: the file
+    take: list[str] = field(default_factory=list)  # IMPORT: situation ids to take
+    devices: dict[str, int] = field(default_factory=dict)  # IMPORT: file js -> mine, 0 skips
 
     @classmethod
     def from_config(cls, config: dict) -> Answers:
@@ -67,6 +71,9 @@ class Answers:
             d.get("page", ""),
             d.get("group"),
             d.get("layer"),
+            d.get("layout"),
+            [t for t in d.get("take", []) if isinstance(t, str)],
+            {str(k): int(v) for k, v in (d.get("devices") or {}).items()},
         )
 
     def to_config(self, config: dict) -> None:
@@ -80,6 +87,9 @@ class Answers:
             "page": self.page,
             "group": self.group,
             "layer": self.layer,
+            "layout": self.layout,
+            "take": list(self.take),
+            "devices": dict(self.devices),
         }
 
     def empty(self) -> bool:
@@ -200,14 +210,24 @@ class Planned:
     action: Action
     old: str  # "N", or "" for nothing
     combo: Combo | None  # None clears the keyboard bind
-    why: str  # "Default", "Suggested", "Your key", "Voice & Macro Pad"
+    why: str  # "Default", "Suggested", "Your key", "Voice & Macro Pad", FROM_FILE
+    device: str = "keyboard"  # the slot it writes: keyboard, mouse, joystick, gamepad
+    instance: int = 1
+    new_text: str = ""  # how to show a bind that isn't a keyboard combo
 
     @property
     def new(self) -> str:
-        return self.combo.label() if self.combo else ""
+        if self.new_text:
+            return self.new_text
+        return self.combo.label() if self.combo and self.device == "keyboard" else ""
 
     def change(self) -> Change:
-        return Change(self.action.action_map, self.action.name, self.combo)
+        return Change(
+            self.action.action_map, self.action.name, self.combo, self.device, self.instance
+        )
+
+
+FROM_FILE = "From the file"
 
 
 def choices_for(data: Situations, answers: Answers) -> list[Choice]:
@@ -247,6 +267,10 @@ def plan(session: BindSession, data: Situations, answers: Answers) -> list[Plann
     another planned change already has."""
     if answers.goal == GROUP:
         return plan_group(session, data, answers)
+    if answers.goal == IMPORT:
+        from dudecmd.binds.layout_import import plan_import
+
+        return plan_import(session, data, answers)
     out: list[Planned] = []
     sits = [s for s in (data.get(sid) for sid in answers.situations) if s is not None]
     voice_only = answers.goal == VOICE_SET
@@ -318,8 +342,8 @@ def check(session: BindSession, planned: list[Planned]) -> dict[str, str]:
     seen: dict[Combo, list[Planned]] = {}
     moved = {p.action.id for p in planned}
     for p in planned:
-        if p.combo is None:
-            continue
+        if p.combo is None or p.device != "keyboard" or p.why in (FROM_FILE, "Default"):
+            continue  # the file's keys and the game's own defaults are theirs to share
         for q in seen.get(p.combo, []):
             if session.contexts is None or session.contexts.can_clash(
                 p.action.action_map, q.action.action_map

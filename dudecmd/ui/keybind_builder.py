@@ -4,6 +4,8 @@ Pad. One question per page; only the review page writes anything."""
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QDialog,
@@ -53,6 +55,11 @@ GOALS = (
         "Bind a Whole Group",
         "Emotes and the like: every one gets a combo on the same modifier keys, ready for "
         "voice commands and the Macro Pad.",
+    ),
+    (
+        B.IMPORT,
+        "Import a Layout File",
+        "Take some parts of the game from a layout you exported, and keep the rest of yours.",
     ),
 )
 
@@ -424,13 +431,7 @@ class LayerPage(BuilderPage):
         if self.built_for == a.group:
             return
         self.built_for = a.group
-        while self.box.count():
-            it = self.box.takeAt(0)
-            if it.layout():
-                while it.layout().count():
-                    w = it.layout().takeAt(0).widget()
-                    if w:
-                        w.deleteLater()
+        _clear(self.box)
         actions = B.group_actions(self.wiz.session, self.wiz.data, a.group)
         layers = B.layers_for(self.wiz.session, actions)
         if a.layer not in {x.text for x in layers}:
@@ -463,6 +464,221 @@ class LayerPage(BuilderPage):
         return bool(self.wiz.answers.layer)
 
 
+# -- import a layout file (B5) --
+class FilePage(BuilderPage):
+    def __init__(self, wiz: KeybindBuilder) -> None:
+        super().__init__(
+            "Which Layout File?",
+            "Layouts you export in Star Citizen's keybinding options are saved here.",
+        )
+        self.wiz = wiz
+        from dudecmd.binds import layout_import as L
+
+        self.box = QVBoxLayout()
+        self.box.setSpacing(8)
+        self.body.addLayout(self.box)
+        self.group = card_group(self)
+        self.cards: dict[str, ChoiceCard] = {}
+        for f in L.layout_files(wiz.session.mappings)[:6]:
+            self._add(f)
+        if wiz.answers.layout and wiz.answers.layout not in self.cards:
+            self._add(Path(wiz.answers.layout))
+        browse = QPushButton("Choose a File")
+        browse.clicked.connect(self._browse)
+        self.body.addLayout(_left(browse))
+        self.error = label("", "warnText", wrap=True)
+        self.error.setVisible(False)
+        self.body.addWidget(self.error)
+        self.body.addStretch(1)
+
+    def _add(self, f: Path) -> None:
+        import time
+
+        from dudecmd.binds import layout_import as L
+
+        try:
+            when = time.strftime("%d %b %Y", time.localtime(f.stat().st_mtime)).lstrip("0")
+        except OSError:
+            when = ""
+        c = ChoiceCard(L.layout_name(f), f"{f.name}" + (f" · saved {when}" if when else ""))
+        self.group.addButton(c)
+        c.setChecked(str(f) == self.wiz.answers.layout)
+        c.toggled.connect(lambda on, p=str(f): on and self._pick(p))
+        self.box.addWidget(c)
+        self.cards[str(f)] = c
+
+    def _browse(self) -> None:
+        from PySide6.QtWidgets import QFileDialog
+
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Choose a Layout File", str(self.wiz.session.mappings), "Layout files (*.xml)"
+        )
+        if not path:
+            return
+        path = str(Path(path))
+        if path not in self.cards:
+            self._add(Path(path))
+        self.cards[path].setChecked(True)
+
+    def _pick(self, path: str) -> None:
+        from dudecmd.binds import layout_import as L
+
+        a = self.wiz.answers
+        if a.layout != path:
+            a.take, a.devices = [], {}
+        a.layout = path
+        self.wiz._parsed_path = path
+        try:
+            self.wiz.parsed = L.read_layout(Path(path))
+            self.error.setVisible(False)
+        except L.LayoutError as exc:
+            self.wiz.parsed = None
+            self.error.setText(str(exc))
+            self.error.setVisible(True)
+        self.changed.emit()
+
+    def complete(self) -> bool:
+        return self.wiz.layout_file() is not None
+
+
+class SticksPage(BuilderPage):
+    """Only when the file's sticks don't line up with yours by name."""
+
+    def __init__(self, wiz: KeybindBuilder, unmatched: list[int]) -> None:
+        super().__init__(
+            "Which Stick Is Which?",
+            "The file's sticks don't have the same names as yours. Say which of yours "
+            "each one should go to.",
+        )
+        self.wiz = wiz
+        from PySide6.QtWidgets import QComboBox
+
+        from dudecmd.binds import layout_import as L
+
+        theirs = L._sticks(wiz.layout_file().devices)
+        mine = L._sticks(L.my_devices(wiz.session))
+        for inst in unmatched:
+            box = QFrame()
+            box.setObjectName("builderRow")
+            h = QHBoxLayout(box)
+            h.setContentsMargins(12, 8, 12, 8)
+            names = QVBoxLayout()
+            names.addWidget(label(f"Stick {inst} in the file", "cardTitle"))
+            names.addWidget(tag(theirs.get(inst, "")))
+            h.addLayout(names, 1)
+            pick = QComboBox()
+            pick.addItem("Leave its binds out", 0)
+            for i, product in sorted(mine.items()):
+                pick.addItem(f"Stick {i}: {product}", i)
+            pick.setCurrentIndex(max(0, pick.findData(wiz.answers.devices.get(str(inst), 0))))
+            pick.currentIndexChanged.connect(
+                lambda _i, inst=inst, p=pick: self._pick(inst, p.currentData())
+            )
+            h.addWidget(pick)
+            self.body.addWidget(box)
+        self.body.addStretch(1)
+
+    def _pick(self, inst: int, mine: int) -> None:
+        self.wiz.answers.devices[str(inst)] = int(mine)
+        self.changed.emit()
+
+
+class TakePage(BuilderPage):
+    def __init__(self, wiz: KeybindBuilder) -> None:
+        super().__init__(
+            "What Do You Want From It?",
+            "Each part you pick matches the file. Everything else stays as you have it.",
+        )
+        self.wiz = wiz
+        self.grid = QGridLayout()
+        self.grid.setSpacing(8)
+        self.body.addLayout(self.grid)
+        self.note = label("", "muted", wrap=True)
+        self.body.addWidget(self.note)
+        self.body.addStretch(1)
+        self.built_for = None
+
+    def entering(self) -> None:
+        from dudecmd.binds import layout_import as L
+
+        a = self.wiz.answers
+        key = (a.layout, tuple(sorted(a.devices.items())))
+        if key == self.built_for:
+            return
+        # A file you've just picked starts with every part ticked.
+        first = not a.take and (self.built_for is None or self.built_for[0] != a.layout)
+        self.built_for = key
+        _clear(self.grid)
+        parsed = self.wiz.layout_file()
+        inc = L.incoming(
+            self.wiz.session, self.wiz.data, parsed, L.sticks_for(self.wiz.session, parsed, a)
+        )
+        group = card_group(self, exclusive=False)
+        sits = [s for s in self.wiz.data.situations if inc.count(s.id)]
+        if first:
+            a.take = [s.id for s in sits]
+        for i, s in enumerate(sits):
+            n = inc.count(s.id)
+            c = ChoiceCard(s.name, f"{n} change{'s' if n != 1 else ''}. {s.about}")
+            group.addButton(c)
+            c.setChecked(s.id in a.take)
+            c.toggled.connect(lambda on, sid=s.id: self._pick(sid, on))
+            self.grid.addWidget(c, i // 2, i % 2)
+        self.grid.setColumnStretch(0, 1)
+        self.grid.setColumnStretch(1, 1)
+        left = []
+        sk = inc.skipped
+        if sk["axis"]:
+            left.append(_many(sk["axis"], "stick axis", "stick axes") + " (a later update)")
+        if sk["stick"]:
+            left.append(_many(sk["stick"], "bind") + " for a stick you left out")
+        if sk["gone"]:
+            left.append(_many(sk["gone"], "bind") + " for actions the game no longer has")
+        if sk["other"]:
+            left.append(_many(sk["other"], "bind") + " in camera, debug and other menus")
+        if not sits:
+            left.insert(0, "Your keybinds already match this file.")
+        self.note.setText(
+            ("Left out: " + "; ".join(left) + ".") if left and sits else " ".join(left)
+        )
+        self.note.setVisible(bool(left))
+        self.changed.emit()
+
+    def _pick(self, sid: str, on: bool) -> None:
+        take = self.wiz.answers.take
+        if on and sid not in take:
+            take.append(sid)
+        elif not on and sid in take:
+            take.remove(sid)
+        self.changed.emit()
+
+    def complete(self) -> bool:
+        return bool(self.wiz.answers.take)
+
+
+def _clear(lay) -> None:
+    """Empty a layout now: hidden at once, deleted when Qt gets to it."""
+    while lay.count():
+        it = lay.takeAt(0)
+        if it.layout() is not None:
+            _clear(it.layout())
+        w = it.widget()
+        if w is not None:
+            w.hide()
+            w.deleteLater()
+
+
+def _many(n: int, one: str, more: str = "") -> str:
+    return f"{n} {one if n == 1 else (more or one + 's')}"
+
+
+def _left(w: QWidget) -> QHBoxLayout:
+    h = QHBoxLayout()
+    h.addWidget(w)
+    h.addStretch(1)
+    return h
+
+
 # -- 7. review --
 class ReviewPage(BuilderPage):
     apply_text = "Apply"
@@ -482,10 +698,7 @@ class ReviewPage(BuilderPage):
             self.wiz.problems = B.check(self.wiz.session, self.planned)
         finally:
             QGuiApplication.restoreOverrideCursor()
-        while self.rows.count():
-            it = self.rows.takeAt(0)
-            if it.widget():
-                it.widget().deleteLater()
+        _clear(self.rows)
         n = len(self.planned)
         bad = len(self.wiz.problems)
         self.subtitle = (
@@ -542,6 +755,8 @@ class KeybindBuilder(BuilderShell):
         self.data = Situations.load()
         self.answers = B.Answers.from_config(config)
         self.problems: dict[str, str] = {}
+        self.parsed = None
+        self._parsed_path = None
         self.game_running = game_running
         self.note = label("", "warnText", wrap=True)
         self.note.setVisible(False)
@@ -562,12 +777,19 @@ class KeybindBuilder(BuilderShell):
     def _rebuild(self) -> None:
         """The pages after Where You'll Use It depend on the answers so far."""
         a = self.answers
-        key = (a.goal, tuple(a.situations))
+        key = (a.goal, tuple(a.situations), a.layout, self._unmatched())
         if key == self._built_for:
             return
         self._built_for = key
         pages: list[BuilderPage] = [self._goal]
         old = {_key(p): p for p in self.pages}
+        if a.goal == B.IMPORT:
+            pages.append(self._keep(FilePage))
+            if key[3]:
+                pages.append(SticksPage(self, list(key[3])))
+            pages += [self._keep(TakePage), ReviewPage(self)]
+            self.set_pages(pages)
+            return
         if a.goal == B.GROUP:
             pages += [self._keep(GroupPage), self._keep(LayerPage), ReviewPage(self)]
             self.set_pages(pages)
@@ -595,8 +817,31 @@ class KeybindBuilder(BuilderShell):
         return self._kept[name]
 
     def leaving(self, page: BuilderPage) -> None:
-        if page is self._goal or isinstance(page, SituationsPage | SetupPage):
+        if page is self._goal or isinstance(page, SituationsPage | SetupPage | FilePage):
             self._rebuild()
+
+    def layout_file(self):
+        """The picked layout file, read (None when there's none or it can't be read)."""
+        from dudecmd.binds import layout_import as L
+
+        path = self.answers.layout
+        if not path:
+            return None
+        if self.parsed is None or self._parsed_path != path:
+            self._parsed_path = path
+            try:
+                self.parsed = L.read_layout(Path(path))
+            except L.LayoutError:
+                self.parsed = None
+        return self.parsed
+
+    def _unmatched(self) -> tuple[int, ...]:
+        from dudecmd.binds import layout_import as L
+
+        if self.answers.goal != B.IMPORT or self.layout_file() is None:
+            return ()
+        _m, left = L.match_sticks(self.layout_file().devices, L.my_devices(self.session))
+        return tuple(left)
 
     def went(self, page: BuilderPage) -> None:
         self.say("")

@@ -453,7 +453,10 @@ class VoicePipeline:
 
         # A phrase you gave one of your own commands or Sequences stays yours.
         taken = {normalize(p, ()) for ps in phrases.values() for p in ps}
-        for app_id, words in APP_PHRASES.items():
+        app_phrases = dict(APP_PHRASES)
+        for name in self.layout_names():  # Overlay layouts: "hauling layout"
+            app_phrases[f"{APP}layout:{name}"] = [f"{name} layout"]
+        for app_id, words in app_phrases.items():
             if app_id == "app:abort":
                 words = self.abort_phrases
             elif app_id == "app:confirm":
@@ -474,6 +477,10 @@ class VoicePipeline:
         if app_id == "app:abort":
             return self.voice_abort
         return self.voice_control
+
+    def layout_names(self) -> list[str]:
+        """Set by the service: the names of the saved overlay layouts."""
+        return []
 
     def release_held(self) -> bool:
         """Let go of every sticky hold. Returns True if anything was held."""
@@ -843,7 +850,9 @@ class VoicePipeline:
         """One of the built-in phrases that works on Void Command itself."""
         app_id = match.command_id
         info = {"transcript": transcript, "recognized_ms": recognized_ms}
-        label = f"Void Command: {APP_LABELS.get(app_id, app_id)}"
+        layout = app_id.removeprefix(f"{APP}layout:") if app_id.startswith(f"{APP}layout:") else ""
+        what = f"Use the {layout} overlay layout" if layout else APP_LABELS.get(app_id, app_id)
+        label = f"Void Command: {what}"
         self.last_transcript = transcript
         d = Decision(EXECUTE, match)
         if app_id == "app:confirm":

@@ -807,6 +807,24 @@ class MainWindow(QMainWindow):
             if dlg.access_page.restart_now:
                 self.restart()
 
+    def use_layout(self, name: str) -> None:
+        if self.overlays.apply_layout(name):
+            self._message(f"Using the {name} overlay layout.")
+
+    def save_layout(self) -> None:
+        """Keep where the overlays sit now under a name (tray menu, Settings)."""
+        from PySide6.QtWidgets import QInputDialog
+
+        name, ok = QInputDialog.getText(
+            self, "Save Overlay Layout", "Name, e.g. Hauling or Mining:"
+        )
+        if not ok or not name.strip():
+            return
+        name = self.overlays.save_layout(name)
+        voice = (self.service.config.get("access") or {}).get("voice_control")
+        say = f" Say “{name} layout” to use it." if voice else ""
+        self._message(f"Saved the {name} overlay layout.{say}")
+
     def _arrange_then_settings(self, key: str, draft: dict) -> None:
         """An Arrange button in Settings: show that overlay to move, then open Settings
         again on the Overlay page, with the changes you hadn't saved still there."""
@@ -852,6 +870,9 @@ class MainWindow(QMainWindow):
         """A spoken app command (Settings › Accessibility › Voice control)."""
         if name == "mute":
             self.set_muted(True)
+        elif name.startswith("layout:"):  # "hauling layout"
+            if self.overlays.apply_layout(name.removeprefix("layout:")):
+                self._message(f"Using the {name.removeprefix('layout:')} overlay layout.")
         elif name == "overlays":  # Hide All, or bring them back
             hidden = self.overlays.toggle_hidden()
             self._message("Overlays hidden." if hidden else "Overlays showing again.")

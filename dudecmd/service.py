@@ -266,6 +266,7 @@ class VoiceService:
             timer_ctx=timer,
         )
         self.pipeline.on_app = lambda name: self._emit(self.on_app, name)
+        self.pipeline.layout_names = lambda: list(self.config.get("overlay_layouts") or {})
         self.pipeline.on_prompt = lambda text: self._emit(self.on_prompt, text)
         self.pipeline.on_message = lambda step, name: self._emit(self.on_seq_message, (step, name))
         from dudecmd.ocr.find import TextFinder

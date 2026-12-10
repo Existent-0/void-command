@@ -38,11 +38,27 @@ class Tray(QSystemTrayIcon):
         quit_.triggered.connect(window.quit_app)
         for a in (self.mute, reload, open_):
             menu.addAction(a)
+        # Overlay layouts: switch, or keep the current arrangement under a name.
+        self.layouts = menu.addMenu("Overlay Layouts")
+        self.layouts.aboutToShow.connect(self._fill_layouts)
         menu.addSeparator()
         menu.addAction(quit_)
         self.setContextMenu(menu)
         self._menu = menu
         self.activated.connect(self._activated)
+
+    def _fill_layouts(self) -> None:
+        m, ov = self.layouts, self.window.overlays
+        m.clear()
+        current = self.window.service.config.get("overlay_layout")
+        for name in ov.layouts():
+            a = m.addAction(name)
+            a.setCheckable(True)
+            a.setChecked(name == current)
+            a.triggered.connect(lambda _=False, n=name: self.window.use_layout(n))
+        if ov.layouts():
+            m.addSeparator()
+        m.addAction("Save Current Layout…").triggered.connect(self.window.save_layout)
 
     def _activated(self, reason) -> None:
         if reason in (

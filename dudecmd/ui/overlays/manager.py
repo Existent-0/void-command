@@ -164,6 +164,61 @@ class OverlayManager(QObject):
                 w.overlap = over
                 w.update()
 
+    # -- O5: layouts --
+    def layouts(self) -> dict[str, dict]:
+        return self.service.config.setdefault("overlay_layouts", {})
+
+    def save_layout(self, name: str) -> str:
+        """Keep where every overlay sits and whether the Command Overlay shows, under a
+        name. Nothing else: a layout never changes how an overlay looks."""
+        name = " ".join(name.split())
+        if not name:
+            raise ValueError("A layout needs a name.")
+        saved = {}
+        for w in self.windows():
+            g = w.saved_geometry()
+            saved[w.key] = {"geometry": [g.x(), g.y(), g.width(), g.height()]}
+        saved["overlay"] = {**saved.get("overlay", {}), "enabled": self._command_shows()}
+        self.layouts()[name] = saved
+        self._save()
+        return name
+
+    def apply_layout(self, name: str) -> bool:
+        layout = self.layouts().get(name)
+        if layout is None:
+            return False
+        for w in self.windows():
+            part = layout.get(w.key) or {}
+            if "geometry" in part:
+                w.cfg["geometry"] = list(part["geometry"])
+                if w.isVisible() or w.arranging:
+                    w.setGeometry(w.saved_geometry())
+        if "enabled" in (layout.get("overlay") or {}):
+            self.service.config.setdefault("overlay", {})["enabled"] = layout["overlay"]["enabled"]
+            for w in self.windows():
+                if w.key == "overlay":
+                    w.settings_changed()
+        self.service.config["overlay_layout"] = name
+        self._save()
+        return True
+
+    def delete_layout(self, name: str) -> None:
+        self.layouts().pop(name, None)
+        if self.service.config.get("overlay_layout") == name:
+            self.service.config.pop("overlay_layout", None)
+        self._save()
+
+    def _command_shows(self) -> bool:
+        return bool((self.service.config.get("overlay") or {}).get("enabled"))
+
+    def _save(self) -> None:
+        from dudecmd.store.config import save_config
+
+        save_config(self.service.config)
+        pipeline = getattr(self.service, "pipeline", None)
+        if pipeline is not None:  # "<name> layout" follows the names
+            pipeline.reload_phrases()
+
     # -- O6: screens --
     def refit(self) -> None:
         """A screen went away or came back: anything showing off-screen moves onto the

@@ -155,6 +155,7 @@ class VoiceService:
         self._detector = None  # Open Mic UtteranceDetector, when on
         self.ui_focused = False  # Void Command's own window is in front (set by the UI)
         self.streamdeck = None  # the link Macro Pad buttons talk to, while it's allowed
+        self._helper = False  # this is the Macro Pad helper, with no window (helper.py)
         self.screen = None  # the mining scan reader, while it's turned on in Settings
         self._ocr = None  # the OCR engine, while Optical Character Recognition is on
         self._ocr_lock = threading.Lock()
@@ -238,8 +239,10 @@ class VoiceService:
             self.pipeline.reload_phrases()
 
     # -- running (UI thread) --
-    def start(self) -> None:
-        """Build the pipeline and open the mic and push-to-talk. Needs the engine loaded."""
+    def start(self, listen: bool = True, helper: bool = False) -> None:
+        """Build the pipeline and open the mic and push-to-talk. Needs the engine loaded.
+        listen=False: only press keys, for the Macro Pad helper (helper=True), which has no
+        speech model, microphone, triggers or screen reading."""
         from dudecmd.feedback.player import FeedbackPlayer, FeedbackSettings
         from dudecmd.input.activation import TimingSettings
         from dudecmd.matching.matcher import PRESETS, Matcher
@@ -271,11 +274,14 @@ class VoiceService:
         self.feedback.on_played = lambda text: self._emit(self.on_caption, text)
         self._apply_access()
         self.pipeline.start()
-        self.open_mic()
-        self.start_triggers()
+        self._helper = helper
+        if listen:
+            self.open_mic()
+            self.start_triggers()
         self.watch_binds()
         self.apply_streamdeck()
-        self.apply_screen()
+        if listen:
+            self.apply_screen()
 
     def set_streamdeck(self, on: bool) -> None:
         """Turn Macro Pad buttons on or off straight away (Install Plug-in does this)."""
@@ -290,7 +296,7 @@ class VoiceService:
         if on and self.streamdeck is None:
             from dudecmd.streamdeck.link import StreamDeckLink
 
-            link = StreamDeckLink(self)
+            link = StreamDeckLink(self, helper=self._helper)
             problem = link.start()
             if problem:
                 self.message(problem)
@@ -299,6 +305,13 @@ class VoiceService:
         elif not on and self.streamdeck is not None:
             self.streamdeck.stop()
             self.streamdeck = None
+        if not self._helper:  # whether the plug-in may start the helper while we're closed
+            from dudecmd.streamdeck import helper
+
+            if on:
+                helper.write_launcher()
+            else:
+                helper.remove_launcher()
 
     def ocr_on(self) -> bool:
         s = self.config.get("screen", {})

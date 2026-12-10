@@ -87,6 +87,17 @@ def single_instance(name: str = r"Local\VoidCommandVoice") -> bool:
     return ctypes.get_last_error() != 183  # ERROR_ALREADY_EXISTS
 
 
+def instance_running(name: str = r"Local\VoidCommandVoice") -> bool:
+    """Another copy holds this name (single_instance), without taking it."""
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenMutexW.restype = ctypes.c_void_p
+    handle = kernel32.OpenMutexW(0x00100000, False, name)  # SYNCHRONIZE
+    if not handle:
+        return False
+    kernel32.CloseHandle(ctypes.c_void_p(handle))
+    return True
+
+
 def release_single_instance() -> None:
     """Let a new copy start (Restart Now in Settings)."""
     global _MUTEX

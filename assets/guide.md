@@ -301,7 +301,9 @@ Keybind buttons show a symbol for what they do (most are the game's own) with a 
 
 A button presses a keybind the same way its voice command does, with the same key and hold time, and a Sequence runs just as if you'd said it, without the spoken reply. **Only execute commands while game is in focus** still applies, and Abort stops a Sequence started from a button. The Diagnostics page lists button presses as *(Macro Pad)*.
 
-Void Command has to be running for the buttons to work. While it isn't, or while a Sequence is turned off, the button's symbol turns gray, and pressing it shows a warning. The panel says why. Renaming a Sequence or changing a keybind in the game updates the button on its own.
+The buttons work even while Void Command is closed. The plug-in starts a quiet copy of it in the background, with no window, voice, or tray icon, that only presses keys and runs Sequences. It reads the same command set and keybinds, takes a few seconds to start the first time, and closes on its own when you open Void Command or close the macro pad's app. The panel says **Connected, app closed** while it's in use. Voice commands and the overlays still need Void Command open.
+
+While a Sequence is turned off, or Macro Pad buttons are turned off in Settings, the button's symbol turns gray, and pressing it shows a warning. The panel says why. Renaming a Sequence or changing a keybind in the game updates the button on its own.
 
 If **Install Plug-in** doesn't work, click **Show Plug-in Files** under **Install It Yourself**. The **Macro Pad Plug-ins** folder beside Void Command has one file for each: **Void Command for Elgato Stream Deck** and **Void Command for VSD Stream Dock**. Double-click yours. If Void Command still doesn't appear, quit the macro pad's app from the system tray and open it again. When Void Command updates, the page offers **Update Plug-in**.
 

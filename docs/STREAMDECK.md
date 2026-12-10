@@ -69,6 +69,22 @@ Commands page. A button press goes through the same executor as voice
 commands, and the Diagnostics log all apply. Its "heard" text is `(Macro Pad)`. If the
 action has a voice command, that command's key choice, hold time, and sticky hold are used.
 
+## While Void Command is closed
+
+`VoidCommand.exe --macro-pad` (`dudecmd/streamdeck/helper.py`) is the same program with
+no window, tray icon, speech model, microphone, triggers, or screen reading: only the
+pipeline's executor and this link. Its link file says `"helper": true`.
+
+- While Macro Pad buttons are on, the app writes `streamdeck-helper.json` next to the link
+  file: `{command, cwd}`. It's removed when they're turned off, and before an in-place
+  update (so the program files aren't held open).
+- The plug-in finds no link, runs that command (only `VoidCommand.exe` or a Python
+  program), at most every 30 s, and a press waits up to 20 s for it.
+- When the app opens, it sends the helper `POST /v1/quit` and waits for its link file to
+  go before starting its own. The helper also checks every second for the app's
+  single-instance lock, and stops after 2 minutes with no request (Stream Deck closed).
+- Its log is `logs\macro-pad.log`.
+
 ## The plug-in
 
 - Polls `/v1/catalog?rev=` every 4 s while any key is on screen, and when a panel opens.

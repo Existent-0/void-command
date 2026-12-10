@@ -10,6 +10,7 @@
 //     %LOCALAPPDATA%\VoidCommand\streamdeck.json, which only this Windows user can read.
 "use strict";
 
+const { spawn } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const http = require("node:http");
@@ -23,11 +24,18 @@ const LINK_FILE = path.join(
   "VoidCommand",
   "streamdeck.json",
 );
+// While Macro Pad buttons are on, Void Command writes how to start its helper here: the
+// same program without a window, which serves the buttons while the app is closed.
+const LAUNCH_FILE = path.join(path.dirname(LINK_FILE), "streamdeck-helper.json");
+const HELPERS = ["voidcommand.exe", "pythonw.exe", "python.exe", "voidcommand"];
+const WAKE_MS = 30000; // start the helper at most this often
+const START_MS = 20000; // how long a press waits for the helper to start
 const POLL_MS = 4000; // how often to look for renamed, added or turned-off items
 const TIMEOUT_MS = 3000;
 const IMAGES = path.join(__dirname, "..", "imgs", "actions");
 const OFF_NOTE =
   "Void Command isn't running, or Macro Pad buttons are turned off in its Settings.";
+const STARTING_NOTE = "Starting Void Command in the background.";
 
 // -- command line: -port 28196 -pluginUUID X -registerEvent registerPlugin -info {...} --
 function parseArgs(argv) {
@@ -163,6 +171,41 @@ class Link {
     this.rev = "";
     this.status = "off"; // "ready" | "not-ready" | "off"
     this.note = OFF_NOTE;
+    this.woke = 0; // when the helper was last started
+  }
+
+  // Void Command is closed: start its helper, which serves the buttons without a window.
+  // Returns true if it was started (or was started a moment ago and may still be starting).
+  wake() {
+    const now = Date.now();
+    if (now - this.woke < WAKE_MS) return true;
+    let launch;
+    try {
+      launch = JSON.parse(fs.readFileSync(LAUNCH_FILE, "utf8"));
+    } catch {
+      return false; // Macro Pad buttons are off, or Void Command has never run
+    }
+    const cmd = launch && Array.isArray(launch.command) ? launch.command.map(String) : [];
+    if (!cmd.length || !HELPERS.includes(path.basename(cmd[0]).toLowerCase())) return false;
+    this.woke = now;
+    try {
+      const child = spawn(cmd[0], cmd.slice(1), {
+        cwd: launch.cwd || undefined,
+        detached: true,
+        stdio: "ignore",
+        windowsHide: true,
+      });
+      child.on("error", () => {});
+      child.unref();
+    } catch {
+      return false;
+    }
+    return true;
+  }
+
+  // Whether the helper (not the app) is serving the buttons.
+  get helper() {
+    return !!(this.file && this.file.helper);
   }
 
   readFile() {
@@ -201,10 +244,13 @@ class Link {
 
   // Ask for the lists. Returns true when anything a key or the panel shows has changed.
   async refresh() {
-    const before = `${this.status}|${this.note}|${this.rev}`;
+    const before = this.before || "";
     const query = this.catalog ? `?rev=${encodeURIComponent(this.rev)}` : "";
     const reply = await this.request("GET", `/v1/catalog${query}`);
-    if (!reply) {
+    if (!reply && this.wake()) {
+      this.status = "not-ready";
+      this.note = STARTING_NOTE;
+    } else if (!reply) {
       this.status = "off";
       this.note = OFF_NOTE;
     } else {
@@ -220,7 +266,10 @@ class Link {
       this.status = reply.ready ? "ready" : "not-ready";
       this.note = reply.note || "";
     }
-    return before !== `${this.status}|${this.note}|${this.rev}`;
+    const now = `${this.status}|${this.note}|${this.rev}|${this.helper}`;
+    const changed = before !== now;
+    this.before = now;
+    return changed;
   }
 
   // A key picture Void Command draws: a data URL, null if it has none for this, or
@@ -251,7 +300,15 @@ class Link {
 
   // Press a keybind or run a Sequence. Returns why it didn't, or "" when it's on its way.
   async run(kind, id) {
-    const reply = await this.request("POST", "/v1/run", { kind, id });
+    let reply = await this.request("POST", "/v1/run", { kind, id });
+    if (!reply && this.wake()) {
+      // Void Command is closed: its helper is starting. Press once it's there.
+      const end = Date.now() + START_MS;
+      while (!reply && Date.now() < end) {
+        await new Promise((done) => setTimeout(done, 400));
+        if (this.readFile()) reply = await this.request("POST", "/v1/run", { kind, id });
+      }
+    }
     if (!reply) {
       this.status = "off";
       this.note = OFF_NOTE;
@@ -492,6 +549,7 @@ class Plugin {
         type: "state",
         status: this.link.status,
         note: this.link.note,
+        helper: this.link.helper,
         error: (key && key.error) || "",
         catalog: withCatalog ? this.link.catalog : undefined,
       },

@@ -6,6 +6,8 @@
                               a key picture: {"image": "data:image/png;base64,..."}
     POST /v1/run              {"kind": "keybind" | "sequence", "id": ...} -> {"ok": ...}
     POST /v1/text-size        {"size": 125}: the keys' text size, in percent
+    POST /v1/quit             the Macro Pad helper only: Void Command is opening, so stop
+                              ({"ok": true}). See helper.py.
 
 Every request needs "Authorization: Bearer <token>". The token changes each time the link
 starts and is only written to the link file, which sits in this Windows user's own
@@ -272,6 +274,10 @@ class _Handler(BaseHTTPRequestHandler):
             self._reply(403, {"error": "forbidden"})
             return
         route = urlsplit(self.path).path
+        if route == "/v1/quit" and self.link.helper:
+            self.link.quit.set()
+            self._reply(200, {"ok": True})
+            return
         if route not in ("/v1/run", "/v1/text-size"):
             self._reply(404, {"error": "not found"})
             return
@@ -303,9 +309,11 @@ class _Handler(BaseHTTPRequestHandler):
 class StreamDeckLink:
     """Starts and stops the server, and writes the link file the plug-in reads."""
 
-    def __init__(self, service, path: Path | None = None) -> None:
+    def __init__(self, service, path: Path | None = None, helper: bool = False) -> None:
         self.service = service
         self.path = path or link_path()
+        self.helper = helper  # the Macro Pad helper, with no window: it stops on /v1/quit
+        self.quit = threading.Event()
         self.token = ""
         self.port = 0
         self.last_seen = 0.0
@@ -391,6 +399,7 @@ class StreamDeckLink:
             "token": self.token,
             "pid": os.getpid(),
             "version": __version__,
+            "helper": self.helper,
         }
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")

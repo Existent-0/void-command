@@ -305,6 +305,9 @@ def launch_updater(pending: Path, root: Path) -> None:
     copy = updates_root() / UPDATER_EXE
     shutil.copy2(src, copy)
     from dudecmd import system
+    from dudecmd.streamdeck import helper
+
+    helper.remove_launcher()  # Stream Deck mustn't start the program while it's replaced
 
     subprocess.Popen(  # noqa: S603
         [str(copy), str(pending)],

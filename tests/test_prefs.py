@@ -352,3 +352,35 @@ def test_voice_page_links_to_the_abort_hotkey(qapp, service):  # noqa: F811
     row = next(r for r, _w in d._rows["Voice"] if r.name == "Abort hotkey")
     row.findChild(LinkButton).click()
     assert PAGES[d.nav.currentRow()] == "General" or d.nav.currentRow() == d.pages["General"]
+
+
+def test_keybind_backups_page_lists_and_restores(service, qapp, tmp_path, monkeypatch):  # noqa: F811
+    from pathlib import Path
+
+    from dudecmd import system
+    from dudecmd.binds.backups import Backups
+    from dudecmd.importer.channel import ACTIONMAPS_REL
+    from dudecmd.store.files import data_root
+    from dudecmd.ui import settings as settings_mod
+    from dudecmd.ui.settings import SettingsDialog
+
+    channel = tmp_path / "LIVE"
+    target = channel / ACTIONMAPS_REL
+    target.parent.mkdir(parents=True)
+    target.write_text("<ActionMaps>old</ActionMaps>", encoding="utf-8")
+    service.config["active_channel"] = str(channel)
+    b = Backups(data_root() / "bind-backups" / Path(channel).name)
+    b.take(target, "Added 1 keybind")
+    target.write_text("<ActionMaps>new</ActionMaps>", encoding="utf-8")
+    monkeypatch.setattr(system, "game_running", lambda: False)
+    monkeypatch.setattr(settings_mod, "confirm", lambda *a, **k: True)
+
+    d = SettingsDialog(service, None, "General")
+    d.ensure_all()
+    assert d.backup_list.count() == 1 and "Original" in d.backup_list.item(0).text()
+    assert d.reuse_keys.isChecked()
+    d._restore_backup()
+    assert target.read_text(encoding="utf-8") == "<ActionMaps>old</ActionMaps>"
+    assert d.backup_list.count() == 2  # the one from just before restoring, and the original
+    d.reuse_keys.setChecked(False)
+    assert d.result_config()["binds"]["reuse_across_situations"] is False

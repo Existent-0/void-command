@@ -44,6 +44,14 @@ class Occupancy:
             Use(action.id, action.action_map, action.label, source)
         )
 
+    def remove(self, combo: Combo, action: Action) -> None:
+        """Undo add(): the combo is free again for this action."""
+        left = [u for u in self.uses.get(combo, []) if u.action_id != action.id]
+        if left:
+            self.uses[combo] = left
+        else:
+            self.uses.pop(combo, None)
+
     def users(self, combo: Combo) -> list[Use]:
         return list(self.uses.get(combo, []))
 

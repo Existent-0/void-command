@@ -81,3 +81,20 @@ def test_how_asks_every_time_with_nothing_picked(qapp):
     assert not how.ok.isEnabled()
     how.buttons[DIRECT].setChecked(True)
     assert how.ok.isEnabled() and not how.name.isEnabled()
+
+
+def test_bind_many_picks_voiced_actions_then_plans_distinct_keys(qapp, session):
+    from dudecmd.ui.suggest_dialog import BindManyDialog
+
+    actions = [
+        a for a in session.actions
+        if a.status != STATUS_READY and not any(Combo.from_bind(b) for b in a.binds)
+    ][:8]  # fmt: skip
+    dlg = BindManyDialog(session, actions, voiced={actions[0].id, actions[1].id})
+    assert [a.id for a in dlg.chosen()] == [actions[0].id, actions[1].id]
+    assert dlg.next.isEnabled() and dlg.next.objectName() == "primary"
+    dlg._next()  # to the review page
+    assert dlg.pages.currentIndex() == 1 and dlg.table.topLevelItemCount() == 2
+    changes = dlg.changes()
+    assert len(changes) == 2 and changes[0].combo != changes[1].combo
+    assert dlg.next.text() == "Add Keybinds"

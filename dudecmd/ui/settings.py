@@ -753,6 +753,23 @@ class SettingsDialog(QDialog):
         reload.clicked.connect(self._reload)
         row = g.row("Keybinds", info, reload, keywords="refresh reload binds")
         self.game_info = row.hint_label
+        self.reuse_keys = Switch(
+            "Reuse keys from other situations",
+            (self.cfg.get("binds") or {}).get("reuse_across_situations", True),
+        )
+        g.row(
+            "Reuse keys from other situations",
+            "Suggested keybinds can share a key between flying, driving, and on foot, since "
+            "you're never doing two at once.",
+            self.reuse_keys,
+            keywords="suggest keybind share situation context",
+        )
+        g.row(
+            "Keybind backups",
+            "Your keybinds from before Void Command last changed them, and the original.",
+            opens=lambda: self.open_sub("Keybind Backups"),
+            keywords="backup restore undo keybinds actionmaps",
+        )
         self._fill_active()
 
         g = self._group(lay, "Hotkeys")
@@ -811,7 +828,86 @@ class SettingsDialog(QDialog):
         sl.addWidget(self.folder_info)
         sl.addStretch(1)
         self._sub("Game Folders", sw)
+
+        # Keybind Backups, a page of its own.
+        bw, bl = page(
+            "Keybind Backups",
+            "Void Command backs up your keybinds before it changes them. It keeps your "
+            "original keybinds and the ones from before the latest change.",
+            back=("General", lambda: self.nav_to("General")),
+        )
+        self.backup_list = QListWidget()
+        self.backup_list.setObjectName("keyList")
+        self.backup_list.setMinimumHeight(110)
+        self.restore_btn = QPushButton("Restore")
+        self.restore_btn.clicked.connect(self._restore_backup)
+        self.backup_holder = QWidget()
+        self.backup_holder.setLayout(side_buttons(self.backup_list, self.restore_btn))
+        bl.addWidget(self.backup_holder)
+        self.backup_info = label("", "muted", wrap=True)
+        bl.addWidget(self.backup_info)
+        bl.addStretch(1)
+        self._sub("Keybind Backups", bw)
+        self._fill_backups()
         return w
+
+    def _backups(self):
+        from dudecmd.binds.backups import Backups
+
+        channel = self.cfg.get("active_channel")
+        if not channel:
+            return None
+        return Backups(data_root() / "bind-backups" / Path(channel).name)
+
+    def _fill_backups(self) -> None:
+        from datetime import datetime
+
+        self.backup_list.clear()
+        b = self._backups()
+        items = b.list() if b else []
+        for it in items:
+            when = datetime.fromisoformat(it.time).astimezone().strftime("%d %b %Y, %H:%M")
+            text = f"{when}  ·  {'Original' if it.original else it.summary}"
+            row = QListWidgetItem(text)
+            row.setData(Qt.ItemDataRole.UserRole, it.file)
+            self.backup_list.addItem(row)
+        if items:
+            self.backup_list.setCurrentRow(0)
+        self.backup_info.setText(
+            "" if items else "No backups yet. One is made the first time a keybind is added."
+        )
+        self.backup_info.setVisible(not items)
+        self.backup_holder.setVisible(bool(items))  # no empty box with nothing to restore
+
+    def _restore_backup(self) -> None:
+        from dudecmd.binds.writer import WriteError, restore
+        from dudecmd.importer.channel import ACTIONMAPS_REL
+
+        item = self.backup_list.currentItem()
+        b = self._backups()
+        if item is None or b is None:
+            return
+        if system.game_running():
+            self.backup_info.setText("Close Star Citizen first, so it doesn't write over them.")
+            self.backup_info.setVisible(True)
+            return
+        if not confirm(
+            self,
+            "Restore Keybinds",
+            "Your keybinds go back to this backup. Your current ones are backed up first, so "
+            "you can change your mind.",
+            "Restore",
+        ):
+            return
+        target = Path(self.cfg["active_channel"]) / ACTIONMAPS_REL
+        try:
+            restore(target, b.folder / item.data(Qt.ItemDataRole.UserRole), b)
+        except (WriteError, OSError) as exc:
+            self.backup_info.setText(f"Couldn't restore them. {exc}")
+        else:
+            self.backup_info.setText("Restored. Your keybinds refresh in a moment.")
+            self._fill_backups()
+        self.backup_info.setVisible(True)
 
     def nav_to(self, name: str) -> None:
         if name == "General" and "abort_warn" in self.__dict__:
@@ -2109,6 +2205,7 @@ class SettingsDialog(QDialog):
         c = copy.deepcopy(self.cfg)
         c["channels"] = [self.channels.item(i).text() for i in range(self.channels.count())]
         c["active_channel"] = self.active.currentData() or None
+        c.setdefault("binds", {})["reuse_across_situations"] = self.reuse_keys.isChecked()
         c["audio"]["input_device"] = self.mic.currentData()
         c["audio"]["output_device"] = self.speaker.currentData()
         c["push_to_talk"]["triggers"] = self.triggers.texts()

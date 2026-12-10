@@ -663,3 +663,47 @@ def test_tour_turns_on_ocr_and_mining_scans(service, qapp, monkeypatch):  # noqa
     t.go(len(STOPS))  # closing Settings without saving keeps it on
     assert service.config["screen"] == {"enabled": True, "scan": True}
     w.close()
+
+
+def test_status_bar_undo_shows_with_its_message_only(service, qapp):  # noqa: F811
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.main_window import MainWindow
+    from dudecmd.ui.theme import load_theme
+
+    w = MainWindow(service, Bridge(service), load_theme("void"))
+    w.show()
+    calls = []
+    w.show_undoable("Keybind added: Left Alt + 5.", lambda: calls.append(1) or "Took it back.")
+    assert not w.message_undo.isHidden()
+    w.message_undo.click()
+    assert calls == [1] and w.message_label.text() == "Took it back."
+    assert w.message_undo.isHidden()
+    w.show_undoable("Keybind added.", lambda: "x")
+    w._message("Something else")  # a new message takes the Undo with it
+    assert w.message_undo.isHidden() and w._undo_fn is None
+
+
+def test_status_bar_offers_to_bind_voiced_unbound_actions_once(service, qapp, monkeypatch):  # noqa: F811
+    from dudecmd.binds.combo import Combo
+    from dudecmd.importer.model import STATUS_UNBOUND
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.main_window import MainWindow
+    from dudecmd.ui.theme import load_theme
+
+    w = MainWindow(service, Bridge(service), load_theme("void"))
+    w._clear_message()
+    unbound = [a for a in service.index.actions if a.status == STATUS_UNBOUND]
+    assert unbound and not any(Combo.from_bind(b) for b in unbound[0].binds)
+    w._offer_binds()
+    assert w.message_undo.isHidden()  # no commands on them yet: nothing to offer
+    service.commands.add(unbound[0].id, ["cool it down"])
+    w._offer_binds()
+    assert "1 action has commands" in w.message_label.text()
+    assert w.message_undo.text() == "Bind Them" and not w.message_undo.isHidden()
+    called = []
+    monkeypatch.setattr(w.commands_tab, "bind_unbound", lambda: called.append(1))
+    w.message_undo.click()
+    assert called == [1]
+    w._clear_message()
+    w._offer_binds()
+    assert w.message_undo.isHidden()  # once a session

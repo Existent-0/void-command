@@ -47,6 +47,13 @@ The kept lines go in `tests/copy-allow.txt` for good, with "Jakob's call" as the
 | Q14 | A pinned note shows only in the layout it was pinned in |
 | Contexts | Ship, ground vehicle, and on-foot binds may share a combo; global maps never share. Matches the draft `contexts.json` |
 
-Still open: Q3 (README promise wording, before release), Q4 (his actionmaps.xml),
-Q6 (Hands vs Voice & Macro Pad sets), Q10 (Game.log files), Q13 (Joystick Gremlin
-profile), Q15 (UEX's reply).
+Answered later the same day:
+
+| Q | Decision |
+| --- | --- |
+| Q3 | README and ARCHITECTURE.md, once Epic A ships: "It reads the game's files and leaves them alone, unless you apply a suggested keybind. Then it backs up your keybinds first, and asks how to apply it." Until then the old line stays true |
+| Q4, Q10, Q13 | He shares his actionmaps.xml, his Game.log files, and his Joystick Gremlin profile. Read locally only; anything kept in the repo has names and ids replaced |
+| Q6 | The two purposes are "Hands" and "Voice & Macro Pad" |
+| Q15 | No email needed: UEX's API page says it's free to use for open or closed, paid or free projects. Still be a good citizen (7B.7: no bulk dumps, User-Agent, attribution) |
+
+No spec questions are open.

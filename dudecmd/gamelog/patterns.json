@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "verified": false,
+  "note": "Written from the event descriptions in the December 2026 spec (section 7.2), not from real logs. Check against a LIVE Game.log with tools/check_gamelog.py before trusting it.",
+  "patterns": [
+    {
+      "name": "notification",
+      "why": "Any HUD notification. Every session has some, so none in the first minutes means the log format moved.",
+      "regex": "<SHUDEvent_OnNotification>",
+      "expect_within_min": 10
+    },
+    {
+      "name": "contract_accepted",
+      "regex": "Added notification \"Contract Accepted: (?P<title>.+?):? \"(?=.*MissionId: \\[(?P<mission_id>[0-9A-Fa-f-]+)\\])"
+    },
+    {
+      "name": "contract_shared",
+      "regex": "Added notification \"Contract Shared: (?P<title>.+?):? \"(?:(?=.*MissionId: \\[(?P<mission_id>[0-9A-Fa-f-]+)\\]))?"
+    },
+    {
+      "name": "share_push",
+      "regex": "Received share push message: ownerId\\[(?P<owner_id>[^\\]]*)\\] - missionId\\[(?P<mission_id>[^\\]]*)\\]"
+    },
+    {
+      "name": "new_objective",
+      "regex": "Added notification \"New Objective: (?P<text>.+?):? \"(?:(?=.*MissionId: \\[(?P<mission_id>[0-9A-Fa-f-]+)\\]))?"
+    },
+    {
+      "name": "contract_complete",
+      "regex": "Added notification \"Contract Complete: (?P<title>.+?):? \"(?:(?=.*MissionId: \\[(?P<mission_id>[0-9A-Fa-f-]+)\\]))?"
+    },
+    {
+      "name": "end_mission",
+      "regex": "<EndMission>(?=.*MissionId\\[(?P<mission_id>[0-9A-Fa-f-]+)\\])(?:(?=.*CompletionType\\[(?P<completion>[^\\]]+)\\]))?"
+    },
+    {
+      "name": "mission_ended",
+      "regex": "<MissionEnded>(?:(?=.*mission_id (?P<mission_id>[0-9A-Fa-f-]+)))?"
+    }
+  ]
+}

@@ -20,6 +20,7 @@ dependencies = [
     "miniaudio>=1.59",  # reads sound files for Custom Voices (MIT)
     "pysdl2>=0.9.16",  # joystick/HOTAS push-to-talk (zlib license)
     "pysdl2-dll>=2.30",  # bundled SDL2.dll (zlib license)
+    "onnxruntime>=1.14",  # optical character recognition (MIT); faster-whisper needs it too
 ]
 
 [project.urls]

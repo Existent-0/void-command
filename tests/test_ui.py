@@ -524,6 +524,30 @@ def _drag_gap(qapp, sp, gap, dx, steps=6):
     send(QEvent.Type.MouseButtonRelease, dx, Qt.MouseButton.NoButton)
 
 
+def test_a_dock_jumps_open_with_reduce_motion(service, qapp):
+    """Reduce Motion: docks open and close at once, like every other movement."""
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.sequences_tab import SequencesTab
+    from dudecmd.ui.widgets.common import MOTION
+
+    tab = SequencesTab(service, Bridge(service))
+    tab.resize(1300, 700)
+    tab.show()
+    qapp.processEvents()
+    tab.split.slide_ms = 0
+    tab.dock.set_shown(False)
+    qapp.processEvents()
+    tab.split.slide_ms = 200
+    MOTION["reduced"] = True
+    try:
+        tab.dock.set_shown(True)
+        qapp.processEvents()
+        assert tab.split.sizes()[1] > 400  # already all the way open
+    finally:
+        MOTION["reduced"] = False
+        tab.close()
+
+
 def test_sequence_panels_stop_at_their_narrowest_and_dock_by_arrow(service, qapp):
     """Dragging stops a panel at its narrowest, however far you push; only its arrow docks
     it. Dragging away from a strip brings the panel back. One panel always stays open."""

@@ -65,13 +65,8 @@ QLabel#section {
     font-family: "{title_font}"; font-size: 11pt; color: {accent_light}; font-weight: 600;
     padding-top: 6px;
 }
-QLabel#bigNumber { font-size: 22pt; font-weight: 600; }
-QLabel#statTitle { color: {text}; font-weight: 600; }
 QLabel#statCaption { color: {muted}; font-size: 9pt; }
 QFrame#tip { background: {surface}; border: 1px solid {border}; border-radius: 10px; }
-QLabel#badge {
-    background: {raised}; border: 1px solid {border}; border-radius: 6px; padding: 2px 6px;
-}
 QLabel#notice {
     background: #2A2112; border: 1px solid {warning}; border-radius: 10px; padding: 8px;
 }
@@ -229,7 +224,6 @@ QTreeWidget::item, QListWidget::item { padding: 3px 2px; }
 QListWidget::item { border: none; border-left: 3px solid transparent; border-radius: 4px; }
 QTreeView { show-decoration-selected: 1; }
 QListWidget#keyList::item { padding: 4px 6px; }
-QListWidget#phraseList::item { padding: 3px 8px; margin: 0; }
 QListWidget#searchList::item { padding: 7px 10px; }
 QListWidget#settingsNav, QTreeWidget#settingsNav { padding: 6px; outline: 0; }
 QTreeWidget#settingsNav::item { padding: 7px 8px; border-radius: 6px; }
@@ -276,9 +270,6 @@ QTabBar::tab:hover { color: {text}; }
 
 /* Top bar: the logo menu, pages, actions */
 QFrame#topbar { background: {surface}; border-bottom: 1px solid {border}; }
-QLabel#brand {
-    font-family: "{title_font}"; font-size: 13pt; font-weight: 600; color: {accent_light};
-}
 QFrame#navDivider { background: {border}; }
 QPushButton#navAction, QPushButton#navMute {
     font-family: "{title_font}"; font-size: 11pt;
@@ -348,7 +339,7 @@ QMenu { background: {raised}; border: 1px solid {border}; border-radius: 6px; pa
 QMenu::item { padding: 5px 16px; min-width: 180px; }
 QMenu::separator { height: 1px; background: {border}; margin: 4px 10px; }
 QMenu::item:selected { background: {accent_tint}; }
-QMenu#columnsMenu::item:disabled { color: {faint}; font-size: 8pt; padding: 5px 18px 3px 12px; }
+QMenu#columnsMenu::item:disabled { color: {muted}; font-size: 8pt; padding: 5px 18px 3px 12px; }
 QMenu#columnsMenu::item { min-width: 130px; padding: 6px 18px 6px 10px; }
 QMenu#columnsMenu::indicator { width: 14px; height: 14px; margin-left: 8px; }
 QToolButton#columnsButton {
@@ -372,7 +363,6 @@ QFrame#updateBanner {
     border-bottom: 1px solid {accent};
 }
 QLabel#updateText { color: {text}; font-weight: 600; }
-QProgressBar#updateBar { max-height: 8px; }
 
 /* The main window's panels are flat: edge to edge, split by 1 px lines (the splitter
    draws them), a 48 px heading with a hairline under it. See docs/DESIGN.md. */
@@ -425,7 +415,7 @@ QFrame#tourCard {
 }
 QPushButton#link { background: transparent; border: none; color: {muted}; padding: 6px 4px; }
 QPushButton#link:hover { color: {text}; }
-QPushButton#tipClose { background: transparent; border: none; border-radius: 12px; color: {muted}; padding: 0; font-size: 12px; }
+QPushButton#tipClose { background: transparent; border: none; border-radius: 12px; color: {muted}; padding: 0; font-size: 9pt; }
 QPushButton#tipClose:hover { background: {raised}; color: {text}; }
 
 /* User guide */
@@ -437,10 +427,6 @@ QFrame#overlayBar {
     background: {surface}; border: 1px solid {accent}; border-radius: 10px;
 }
 QFrame#overlayBar QLabel { color: {muted}; font-family: "{title_font}"; font-weight: 600; }
-QLabel#tipText {
-    color: {text}; background: {raised}; border-left: 3px solid {accent}; border-radius: 0;
-    padding: 8px 10px;
-}
 QFrame#callout { background: {raised}; border: 1px solid {accent}; border-radius: 10px; }
 QLabel#calloutTitle {
     font-family: "{title_font}"; font-size: 11pt; font-weight: 600; color: {text};

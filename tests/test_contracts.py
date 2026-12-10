@@ -1,0 +1,197 @@
+"""The Contract Board's data (spec Epic D, D2 and D3): the game's objective templates,
+place and cargo names, the model's merge rules, the store, and the board's views."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from dudecmd.contracts.board import (
+    boxes,
+    boxes_label,
+    by_cargo,
+    by_stop,
+    from_log,
+    one_place,
+)
+from dudecmd.contracts.gamedata import GameData, find, read_objective
+from dudecmd.contracts.model import HISTORY, Contract, ContractStore, Leg
+from dudecmd.gamelog import ContractTracker, Parser
+from dudecmd.importer.localization import parse_global_ini
+
+SAMPLES = Path(__file__).parent / "samples" / "gamelog"
+
+# The game's own template wording (from global.ini), with a few places and cargo names.
+INI = (
+    "\n".join(
+        [
+            "HaulCargo_obj_itemspecifics_01,P=Deliver ~mission(amount)/~mission(total) SCU of ~mission(item) to ~mission(Destination|ListAll)",  # noqa: E501
+            "hauling_collect_objective=Collect ~mission(item) from ~mission(location).",
+            "delivery_pickup_objectivedisplay,P=Pick Up ~mission(item) At ~mission(Location)",
+            "HaulCargo_obj_short_01=Collect Shipment",
+            "hauling_collect_dropoff_objective,P=Collect package #~mission(item|serialnumber) from ~mission(location) and Dropoff #~mission(item|serialnumber) at ~mission(destination)",  # noqa: E501
+            "mission_location_stanton_333=Port Tressler",
+            "mission_location_stanton_335=Everus Harbor",
+            "mission_location_stanton_615=Seraphim Station",
+            "mission_location_pyro_064,P=Carver's Ridge",
+            "mission_location_stanton1100a=an Abandoned Facility on Hurston",
+            "items_commodities_agricium=Agricium",
+            "items_commodities_waste=Waste",
+            "items_commodities_type_waste=Waste",
+            "mission_item_0040=Processed Food",
+        ]
+    ).encode()
+    + b"\n"
+)
+
+
+def game() -> GameData:
+    return GameData.from_ini(parse_global_ini(INI))
+
+
+# -- D3: what the game's text says --
+def test_objective_templates_become_patterns():
+    g = game()
+    o = read_objective("Deliver 0/24 SCU of Agricium to Port Tressler", g.patterns)
+    assert (o.kind, o.item, o.place, o.amount, o.total) == (
+        "deliver",
+        "Agricium",
+        "Port Tressler",
+        0,
+        24,
+    )
+    o = read_objective("Collect Processed Food from Seraphim Station.", g.patterns)
+    assert (o.kind, o.item, o.place) == ("pickup", "Processed Food", "Seraphim Station")
+    assert read_objective("Collect Shipment", g.patterns) is None  # names nothing
+    assert read_objective("Kill all hostiles", g.patterns) is None
+    serial = read_objective(
+        "Collect package #7 from Carver's Ridge and Dropoff #7 at X", g.patterns
+    )
+    assert (serial.kind, serial.item, serial.place) == ("pickup", "7", "Carver's Ridge")
+
+
+def test_a_reworded_template_still_reads():
+    ini = parse_global_ini(INI.replace(b"Deliver ~mission(amount)", b"Bring ~mission(amount)"))
+    ini["haulcargo_obj_itemspecifics_01"] = ini["haulcargo_obj_itemspecifics_01"].replace(
+        "Bring", "Deliver"
+    )  # a patch's new words, still a delivery
+    g = GameData.from_ini(ini)
+    assert read_objective("Deliver 2/8 SCU of Waste to Everus Harbor.", g.patterns).total == 8
+
+
+def test_places_and_cargo_come_from_the_games_labels():
+    g = game()
+    assert g.places["Port Tressler"] == "stanton" and g.places["Carver's Ridge"] == "pyro"
+    assert not any(p.startswith("an ") for p in g.places)  # "an Abandoned Facility on…"
+    assert {"Agricium", "Waste", "Processed Food"} <= g.cargo
+    assert find("Port Tresler", g.places).sure == "sure"
+    assert find("Seraph Station", g.places).sure in ("sure", "guess")
+    unknown = find("Qqqq", g.places)
+    assert unknown.sure == "unknown" and unknown.name == "Qqqq"  # kept as read, marked
+
+
+# -- D2: the model's rules --
+def test_a_hand_set_value_stays_and_a_less_sure_read_doesnt_win():
+    leg = Leg("c:1")
+    assert leg.put("dropoff", "Port Tressler", "guess", "accept")
+    assert leg.put("dropoff", "Everus Harbor", "sure", "hotkey")  # surer wins
+    assert not leg.put("dropoff", "Port Tressler", "guess", "accept")  # less sure loses
+    assert leg.put("dropoff", "Seraphim Station", "sure", "hand")
+    assert not leg.put("dropoff", "Everus Harbor", "sure", "log")  # hand-set stays
+    assert leg.dropoff == "Seraphim Station" and leg.source["dropoff"] == "hand"
+    assert leg.sureness("pickup") == "unknown"
+
+
+def test_the_store_keeps_active_and_a_short_history(tmp_path):
+    store = ContractStore(tmp_path / "contracts.json")
+    for n in range(HISTORY + 3):
+        c = Contract(f"id{n}", title=f"Run {n}", accepted_at=f"2026-12-01T20:{n:02d}:00")
+        store.active[c.id] = c
+        store.end(c, "complete")
+    keep = Contract("live", title="Live", accepted_at="2026-12-01T21:00:00")
+    keep.add_leg().put("cargo", "Waste")
+    store.active[keep.id] = keep
+    store.save()
+    back = ContractStore(tmp_path / "contracts.json")
+    assert list(back.active) == ["live"] and back.active["live"].legs[0].cargo == "Waste"
+    assert len(back.history) == HISTORY and back.history[0].title == f"Run {HISTORY + 2}"
+    (tmp_path / "broken.json").write_text("{nope", encoding="utf-8")
+    assert not ContractStore(tmp_path / "broken.json").active  # a broken file: empty board
+
+
+def test_the_sample_log_fills_the_board(tmp_path):
+    lines = (SAMPLES / "hauling.log").read_text(encoding="utf-8").splitlines()
+    tracker = ContractTracker()
+    tracker.feed_all(Parser().feed_all(lines[:8]))  # up to the first objective
+    store, g = ContractStore(tmp_path / "c.json"), game()
+    for logged in tracker.contracts.values():
+        from_log(store, logged, g)
+    [c] = store.board()
+    assert c.title == "Haul Cargo for Covalex" and c.tags == ["300 Rep"]
+    [leg] = c.legs
+    assert (leg.cargo, leg.dropoff, leg.scu, leg.scu_done) == ("Agricium", "Port Tressler", 24, 0)
+
+    tracker.feed_all(Parser().feed_all(lines[8:]))
+    for logged in tracker.contracts.values():
+        from_log(store, logged, g)
+    assert not store.board()  # both ended
+    statuses = {c.title: (c.status, c.shared) for c in store.history}
+    assert statuses == {
+        "Haul Cargo for Covalex": ("complete", False),
+        "Haul Cargo for Red Wind": ("abandoned", True),
+    }
+
+
+# -- the board's views --
+def _contract(cid, title, *legs):
+    c = Contract(cid, title=title, accepted_at=cid)
+    for cargo, scu, pickup, dropoff in legs:
+        lg = c.add_leg()
+        lg.put("cargo", cargo)
+        lg.put("scu", scu)
+        lg.put("pickup", pickup)
+        lg.put("dropoff", dropoff)
+    return c
+
+
+def test_by_stop_says_what_to_do_where():
+    a = _contract("1", "Covalex A", ("Waste", 12, "Brookfield", "Waukesha"))
+    b = _contract("2", "Covalex B", ("Potassium", 8, "Milwaukee", "Waukesha"))
+    stops = by_stop([a, b])
+    assert [s.place for s in stops] == ["Brookfield", "Milwaukee", "Waukesha"]
+    drop = stops[-1]
+    assert [(s.what, s.cargo, s.scu) for s in drop.steps] == [
+        ("dropoff", "Waste", 12),
+        ("dropoff", "Potassium", 8),
+    ]
+    a.legs[0].done = True
+    assert by_stop([a, b])[-1].place == "Brookfield"  # finished stops go last
+    lines = by_cargo([a, b])
+    assert [(x.cargo, x.scu, x.froms, x.tos) for x in lines] == [
+        ("Potassium", 8, ["Milwaukee"], ["Waukesha"])
+    ]
+
+
+def test_unsure_fields_show_and_pickups_without_a_place_are_left_out():
+    c = Contract("1", title="Red Wind")
+    lg = c.add_leg()
+    lg.put("cargo", "Agricium", "guess")
+    lg.put("dropoff", "Port Tressler")
+    [stop] = by_stop([c])
+    assert stop.place == "Port Tressler" and stop.steps[0].unsure == ["cargo", "scu"]
+
+
+def test_one_place_contracts_and_box_breakdown():
+    c = _contract(
+        "1",
+        "Multi",
+        ("Waste", 4, "A", "Waukesha"),
+        ("Waste", 4, "B", "Waukesha"),
+        ("Waste", 4, "C", "Waukesha"),
+        ("Waste", 4, "D", "Waukesha"),
+    )
+    assert one_place(c) == "4 pickups → Waukesha" and c.kind == "MultiToSingle"
+    assert one_place(_contract("2", "A to B", ("Waste", 4, "A", "B"))) == ""
+    assert boxes(20) == [(8, 2), (4, 1)]
+    assert boxes(15) == [(8, 1), (4, 1), (2, 1), (1, 1)]
+    assert boxes(20, (16, 4)) == [(16, 1), (4, 1)]
+    assert boxes_label(20) == "2 × 8 + 1 × 4" and boxes_label(None) == ""

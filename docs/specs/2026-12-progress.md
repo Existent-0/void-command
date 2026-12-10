@@ -193,7 +193,17 @@ questions). What's below is what's still open.
      keybind ("wave", "salute"), skipping taken or close phrases. "Add to Macro Pad" is
      just a line: once bound they're on the plug-in's list; making Stream Deck buttons
      for them is a later slice (it would mean writing a Stream Deck profile).
-   **Pick up here next:** B3+ need sticks (SDL2 joystick capture, device lists) and B4
-   has a gate with Jakob (before/after actionmaps fixtures for axes). B5 (import a
-   layout file per situation) needs no hardware and is the next one that can be built
-   without him. Also open: move the first-run wizard onto the Builder shell.
+   - B5 (3160535): **Import a Layout File**. Lists Controls/Mappings (or Choose a File),
+     ticks every situation with changes, review, apply. A taken situation matches the
+     file for the device kinds it binds (listed slots copied, cleared ones cleared, the
+     rest back to defaults, like loading it in game). Sticks matched by product name;
+     otherwise a "Which Stick Is Which?" page. Checked read-only on Jakob's two real
+     layouts: his master would change 37 slots over 6 situations (mostly defaults for
+     keys changed since that export), sticks matched by name. Left out, and said on the
+     page: stick axes and `<options>` curves/inversion (B4 gate), and maps no situation
+     covers (camera, debug).
+   **Pick up here next:** what's left of Epic B needs sticks: B3 (SDL2 device list,
+   button and hat capture), B4 (axes, gated on Jakob's before/after fixtures), B6
+   device maps, B8-B11 the Gremlin guide (B10 needs Jakob's Gremlin profile). Also
+   open: move the first-run wizard onto the Builder shell. Otherwise Jakob's in-game
+   checks above.

@@ -16,6 +16,22 @@ sign-off on the Phase 0 audit, so:
 | Branch | What | State |
 | --- | --- | --- |
 | `main` | Spec, audit, design additions draft, copy lint | Done |
+| `phase0-fixes` | Small Drifted fixes from the audit (D-1, D-3, D-4, D-10, A-1, A-2, A-3) | Done, waiting on sign-off |
+| `epic-c-black-hole` | Epic C, all stories except C3 (not needed: see below) and C8 (needs Jakob's screen) | Done, waiting on sign-off |
+
+## Epic C numbers
+
+Measured offscreen with the old and new code, 5 s hovers:
+
+| | Mean frame | p95 | Worst |
+| --- | --- | --- | --- |
+| Before (33 ms coarse timer) | 46.9 ms | 52.0 ms | 55.3 ms |
+| After (precise, screen rate) | 17.0 ms | 17.4 ms | 18.2 ms |
+
+The whole logo paint is about 0.4 ms at 64 px even at 150% scaling, well under the spec's
+1.5 ms, so the layer cache (C3) was skipped. C8 (a screen recording at 100% and 150% on
+Jakob's PC) needs him: hover the logo with `DUDECMD_FRAME_STATS=1` set and the log gets the
+real numbers.
 
 ## Waiting on Jakob
 

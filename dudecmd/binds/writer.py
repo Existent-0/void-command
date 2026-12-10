@@ -286,6 +286,30 @@ def write_changes(path: Path, changes: list[Change], backups: Backups, summary: 
     return Result(len(changes), backup)
 
 
+def save_layout(actionmaps: Path, changes: list[Change], name: str, folder: Path) -> Path:
+    """Save as Layout File: a new layout in Controls/Mappings/ (`folder`) holding the
+    player's keybinds plus `changes`. Never replaces a file that's there, and never touches
+    actionmaps.xml, so it's safe while the game runs. Checked by reading it back."""
+    from dudecmd.binds.layout import layout_text, safe_name
+
+    before = actionmaps.read_bytes().decode("utf-8")
+    text = layout_text(before, changes, name)
+    after = before
+    for c in changes:
+        after = apply_text(after, c)
+    if _rebinds(_parse(text)) != _rebinds(_parse(after)):
+        raise WriteError("The layout file didn't come out right, so it wasn't saved.")
+    folder.mkdir(parents=True, exist_ok=True)
+    base = f"layout_{safe_name(name)}"
+    path = folder / f"{base}.xml"
+    n = 2
+    while path.exists():
+        path = folder / f"{base}_{n}.xml"
+        n += 1
+    _atomic_write(path, text)
+    return path
+
+
 def restore(path: Path, backup: Path, backups: Backups) -> Path:
     """Put a backup back. Takes a backup of the current file first, so it can be undone."""
     text = backup.read_bytes().decode("utf-8")  # before the new backup can prune this one

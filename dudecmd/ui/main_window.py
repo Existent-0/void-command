@@ -287,6 +287,7 @@ class MainWindow(QMainWindow):
         bridge.caption.connect(self.overlay.show_caption)
         bridge.prompt.connect(self._prompt)
         bridge.app.connect(self.app_command)
+        bridge.dictate.connect(lambda said: self.notes.dictate(*said))
         self.overlay.arranged.connect(lambda: self._message("Overlay position saved."))
 
         bridge.state.connect(self._state)

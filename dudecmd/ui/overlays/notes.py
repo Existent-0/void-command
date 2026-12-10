@@ -20,6 +20,7 @@ class Notes(QObject):
         self.manager = manager
         self.folder = folder  # None: the app's notes folder
         self.boxes: list[NoteOverlay] = []
+        self.last: NoteOverlay | None = None  # the note last opened for typing
         for note in load_notes(folder) if folder else load_notes():
             self._add(note)
 
@@ -32,20 +33,41 @@ class Notes(QObject):
         box.show_pinned()
         return box
 
-    def _editing_changed(self, _on: bool) -> None:
+    def _editing_changed(self, on: bool) -> None:
+        box = self.sender()
+        if on and isinstance(box, NoteOverlay):
+            self.last = box
         self.service.notes_editing = any(b.editing for b in self.boxes)
+
+    # -- dictation --
+    def dictate(self, words: str, at_cursor: bool) -> NoteOverlay:
+        """At the cursor of the note being typed in, or as a new line in the note last
+        edited (a new note when there are none)."""
+        editing = [b for b in self.boxes if b.editing]
+        if at_cursor and editing:
+            box = next((b for b in editing if b.text.hasFocus()), None)
+            box = box or (self.last if self.last in editing else editing[0])
+            box.write_at_cursor(words)
+            return box
+        box = self.last if self.last in self.boxes else (self.boxes[-1] if self.boxes else None)
+        if box is None:
+            box = self.new_note(editing=False)
+        self.last = box
+        box.add_line(words)
+        return box
 
     def find(self, note_id: str) -> NoteOverlay | None:
         return next((b for b in self.boxes if b.note.id == note_id), None)
 
-    def new_note(self, name: str = "") -> NoteOverlay:
+    def new_note(self, name: str = "", *, editing: bool = True) -> NoteOverlay:
         n = len(self.boxes) + 1
         note = Note(name=" ".join(name.split()) or ("Note" if n == 1 else f"Note {n}"))
         offset = 30 * (n - 1)  # each new one a little lower, so they don't stack exactly
         note.cfg["geometry"] = [80 + offset, 160 + offset, 400, 240]
         box = self._add(note)
         box.save()
-        box.start_editing()
+        if editing:
+            box.start_editing()
         self.changed.emit()
         return box
 

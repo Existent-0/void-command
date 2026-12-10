@@ -262,6 +262,24 @@ def game_focused() -> bool:
     return os.path.basename(image).lower() == GAME_EXE
 
 
+def game_running() -> bool:
+    """Is Star Citizen running? (It keeps the binds in memory and writes them back when
+    it closes, so the keybind writer waits for it.)"""
+    from dudecmd.system import GAME_EXE
+    from dudecmd.system import windows_input as ws
+
+    return any(n.lower() == GAME_EXE for n in ws.process_names())
+
+
+def keyboard_has_altgr() -> bool:
+    from dudecmd.system import windows_input as ws
+
+    try:
+        return ws.keyboard_has_altgr()
+    except OSError:
+        return False
+
+
 def make_sender(only_when_game_focused: bool):
     from dudecmd.system import windows_input as ws
 

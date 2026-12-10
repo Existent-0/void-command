@@ -379,3 +379,66 @@ def window_focus_guard(hwnd: int):
         return None if foreground_window() == hwnd else "Test window isn't focused."
 
     return guard
+
+
+# -- is a process running, and the keyboard layout (Keybind Writer, Suggest a Keybind) --
+TH32CS_SNAPPROCESS = 0x00000002
+
+
+class PROCESSENTRY32W(ctypes.Structure):
+    _fields_ = (
+        ("dwSize", wintypes.DWORD),
+        ("cntUsage", wintypes.DWORD),
+        ("th32ProcessID", wintypes.DWORD),
+        ("th32DefaultHeapID", ctypes.c_size_t),
+        ("th32ModuleID", wintypes.DWORD),
+        ("cntThreads", wintypes.DWORD),
+        ("th32ParentProcessID", wintypes.DWORD),
+        ("pcPriClassBase", ctypes.c_long),
+        ("dwFlags", wintypes.DWORD),
+        ("szExeFile", ctypes.c_wchar * 260),
+    )
+
+
+kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+kernel32.CreateToolhelp32Snapshot.argtypes = (wintypes.DWORD, wintypes.DWORD)
+kernel32.Process32FirstW.argtypes = (wintypes.HANDLE, ctypes.POINTER(PROCESSENTRY32W))
+kernel32.Process32NextW.argtypes = (wintypes.HANDLE, ctypes.POINTER(PROCESSENTRY32W))
+user32.GetKeyboardLayout.restype = ctypes.c_void_p
+user32.GetKeyboardLayout.argtypes = (wintypes.DWORD,)
+user32.VkKeyScanExW.restype = ctypes.c_short
+user32.VkKeyScanExW.argtypes = (ctypes.c_wchar, ctypes.c_void_p)
+
+
+def process_names() -> list[str]:
+    """The file name of every running process ("StarCitizen.exe")."""
+    snap = kernel32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
+    if not snap or snap == wintypes.HANDLE(-1).value:
+        return []
+    names = []
+    try:
+        entry = PROCESSENTRY32W()
+        entry.dwSize = ctypes.sizeof(PROCESSENTRY32W)
+        ok = kernel32.Process32FirstW(snap, ctypes.byref(entry))
+        while ok:
+            names.append(entry.szExeFile)
+            ok = kernel32.Process32NextW(snap, ctypes.byref(entry))
+    finally:
+        kernel32.CloseHandle(snap)
+    return names
+
+
+# Characters that need AltGr (Ctrl + Alt) on layouts that have it: @ on German, € on
+# French, { on Polish programmer's... A US layout types none of them with Ctrl + Alt.
+_ALTGR_PROBES = "@€{}[]\\|~"
+
+
+def keyboard_has_altgr() -> bool:
+    """Does the keyboard layout in use have AltGr, so Right Alt sends Ctrl + Alt?"""
+    thread = user32.GetWindowThreadProcessId(foreground_window(), None)
+    hkl = user32.GetKeyboardLayout(thread) or user32.GetKeyboardLayout(0)
+    for ch in _ALTGR_PROBES:
+        r = user32.VkKeyScanExW(ch, hkl)
+        if r != -1 and (r >> 8) & 0x06 == 0x06:  # needs Ctrl and Alt together
+            return True
+    return False

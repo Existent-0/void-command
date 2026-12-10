@@ -19,6 +19,7 @@ sign-off on the Phase 0 audit, so:
 | `phase0-fixes` | Small Drifted fixes from the audit (D-1, D-3, D-4, D-10, A-1, A-2, A-3) | Merged into main |
 | `epic-c-black-hole` | Epic C, all stories except C3 (not needed: see below) and C8 (needs Jakob's screen) | Merged into main |
 | `epic-a-core` | Epic A engine, no UI yet: `dudecmd/binds/` (combo, contexts, occupancy, reserved keys, suggestion engine) and the A1 Bind Writer groundwork (text-surgery writer, backups, waiting queue), plus `game_running()` / `keyboard_has_altgr()` in `dudecmd/system/`. Main merged in; backups cut to the original plus the last; A8 report in `docs/specs/2026-12-a8-layers.md`. Now also A5: the Suggest a Keybind dialog, the editor card, ask-every-time apply, Save as Layout File (shape checked against his own export), and waiting keybinds applied when the game closes. Then A6 (Bind Unbound Actions), A7 (tour, one-time tip, status-bar offer), the Keybind Backups page, Undo in the status bar, and the reuse-keys switch. 693 tests pass | Epic A built; waiting on the A1 in-game check |
+| `overlay-system` | O1 registry (`dudecmd/ui/overlays/manager.py`, also feeds the OCR mask), O2 Arrange All with 8 px snapping and an overlap warning, O4 Hide All (hotkeys in Settings › General and the phrase "hide overlays"), O6 screens that go away. 630 tests pass | O3 and O5 left |
 | `gamelog-reader` | D1 groundwork: `dudecmd/gamelog/` (patterns.json marked unverified, parser, contract tracker with dedupe/shares/ends, a tailer that never holds the log open), `tools/check_gamelog.py`. Checked against 577 of his logs: every pattern matches, shares come by id, titles lose their markup. 19 tests | Done, verified |
 
 ## Epic C numbers
@@ -65,12 +66,13 @@ questions). What's below is what's still open.
 1. Phase 0 is signed off and applied on main (2026-12-10): the decisions are in
    `2026-12-decisions.md`, DESIGN.md has sections 11 to 15. Epics can merge as they finish.
 2. Game log: wire the tailer to a 250 ms QTimer (plus a watchdog nudge) and the
-   missing-pattern warning to Diagnostics. Build 10766222 (Dec 2025) logged no HUD
-   notifications, so the warning is real there.
-3. Epic A, left on `epic-a-core`: the activation-mode choice in the Suggest dialog
-   (spec A5, "if there's more than one allowed"); Bind Unbound Actions doesn't keep
-   pairs (On/Off) next to each other yet; the README/ARCHITECTURE/guide/privacy lines
-   (Q3 wording) when it merges. The A1 in-game check (does the game read the written
-   keybind and load the layout file) is the gate before merging to main.
-4. The Contract Board and Price Check are overlay-only (his call), so the Overlay System
-   has to land before D6 and F can be tried; plan D around that.
+   missing-pattern warning to Diagnostics when Epic D starts (milestone 0.18). Build
+   10766222 (Dec 2025) logged no HUD notifications, so the warning is real there.
+3. Epic A on `epic-a-core`: done apart from the README/ARCHITECTURE/guide/privacy lines
+   (Q3 wording) when it merges. Pairs stay together in Bind Unbound Actions. No
+   activation-mode chooser: the profile gives each action one mode, which is kept. The
+   A1 in-game check (does the game read the written keybind and load the layout file) is
+   the gate before merging to main. Suggestions never use F keys, F, or the interact key.
+4. Overlay System on `overlay-system`: O3 (Overlay Focus) waits for the first
+   interactive overlay (Epic E notes); O5 (named layouts) is next. Then Epic E (Notepad),
+   then D. The Contract Board and Price Check are overlay-only.

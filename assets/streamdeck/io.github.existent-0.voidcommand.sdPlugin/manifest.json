@@ -4,7 +4,7 @@
   "Name": "Void Command",
   "Version": "0.13.0.0",
   "Author": "Void Command",
-  "Description": "Press your Star Citizen keybinds and run your Void Command Sequences from Stream Deck buttons.",
+  "Description": "Press your Star Citizen keybinds, run your Void Command Sequences, and open the Contract Board from Stream Deck buttons.",
   "URL": "https://github.com/Existent-0/void-command",
   "Icon": "imgs/plugin/icon",
   "Category": "Void Command",
@@ -32,6 +32,15 @@
       "PropertyInspectorPath": "ui/sequence.html",
       "Controllers": ["Keypad"],
       "States": [{ "Image": "imgs/actions/sequence/key", "TitleAlignment": "bottom", "FontSize": 10 }]
+    },
+    {
+      "UUID": "io.github.existent-0.voidcommand.app",
+      "Name": "Void Command",
+      "Tooltip": "Open the Contract Board, show your notes, hide every overlay, and more.",
+      "Icon": "imgs/actions/app/icon",
+      "PropertyInspectorPath": "ui/app.html",
+      "Controllers": ["Keypad"],
+      "States": [{ "Image": "imgs/actions/app/key", "TitleAlignment": "bottom", "FontSize": 10 }]
     }
   ]
 }

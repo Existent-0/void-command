@@ -232,7 +232,7 @@ class AccessPage:
         self.confirm_phrase.setFixedWidth(160)
         self.phrase_row = g.row(
             "Confirmation phrase",
-            "Your chosen confirmation phrase",
+            "",
             self.confirm_phrase,
             keywords="confirm code",
         )

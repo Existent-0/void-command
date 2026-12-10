@@ -502,9 +502,11 @@ p.link.catalog = {
     items: { "a/gear": { name: "Gear", art: true }, "a/plain": { name: "Plain", art: false } },
   },
   sequences: { items: { s1: { name: "Landing Prep", on: true } } },
+  art: "v1",
 };
+let drawn = "";
 p.link.art = async (kind, id, caption, dim, text) =>
-  id === "a/plain" ? null : `data:image/png;base64,${id}-${caption}-${dim}-${text}`;
+  id === "a/plain" ? null : `data:image/png;base64,${drawn}${id}-${caption}-${dim}-${text}`;
 const KB = "io.github.existent-0.voidcommand.keybind";
 const SQ = "io.github.existent-0.voidcommand.sequence";
 const last = (ctx) => {
@@ -524,8 +526,17 @@ const last = (ctx) => {
   const lit = ["k1", "k2", "k3", "k4", "k5"].map(last);
   p.link.status = "off";
   p.paintAll();
+  const off = ["k1", "k2", "k3"].map(last);
+  p.link.status = "ready";
+  drawn = "new-"; // Void Command updated, and draws its pictures differently
+  p.paintAll();
+  await new Promise((r) => setTimeout(r, 50));
+  const same = last("k1");
+  p.link.catalog.art = "v2";
+  p.paintAll();
+  await new Promise((r) => setTimeout(r, 50));
   clearTimeout(p.timer);
-  console.log(JSON.stringify({ lit, off: ["k1", "k2", "k3"].map(last) }));
+  console.log(JSON.stringify({ lit, off, same, redrawn: last("k1") }));
   process.exit(0);
 })();
 """
@@ -552,6 +563,8 @@ def test_the_plug_in_shows_void_commands_key_pictures():
     assert got["off"][0] == [png + "a/gear-true-true-100", ""]  # dimmed while it can't run
     assert got["off"][1][0].startswith("data:image/svg") and got["off"][1][1] == "Plain"
     assert got["off"][2] == [png + "s1-false-true-100", ""]
+    assert got["same"] == got["lit"][0]  # kept while Void Command's pictures are the same
+    assert got["redrawn"] == [png + "new-a/gear-true-false-100", ""]  # fetched again
 
 
 def test_every_glyph_is_a_drawable_picture(qapp):

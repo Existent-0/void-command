@@ -122,6 +122,7 @@ def catalog(service) -> dict:
             "groups": [{"name": k, "ids": v} for k, v in seq_groups.items()],
         },
         "textSize": text_size(service),
+        "art": keyart.fingerprint(),
         "view": ui.get("category_view")
         if ui.get("category_view") in (CATEGORIZED, IN_GAME)
         else CATEGORIZED,
@@ -306,6 +307,17 @@ class _Handler(BaseHTTPRequestHandler):
         self._reply(200, {"ok": reason is None, "reason": reason or ""})
 
 
+class _Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, request, client_address) -> None:
+        import sys
+
+        if isinstance(sys.exc_info()[1], ConnectionError):
+            return  # the plug-in gave up waiting (Stream Deck closing): nothing to report
+        log.exception("Stream Deck: a request failed")
+
+
 class StreamDeckLink:
     """Starts and stops the server, and writes the link file the plug-in reads."""
 
@@ -355,7 +367,7 @@ class StreamDeckLink:
             return None
         self.token = secrets.token_urlsafe(32)
         try:
-            server = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+            server = _Server(("127.0.0.1", 0), _Handler)
         except OSError as exc:
             log.warning("Stream Deck: couldn't start the link: %s", exc)
             return f"Macro Pad buttons can't reach Void Command: {exc}"

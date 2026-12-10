@@ -186,5 +186,14 @@ questions). What's below is what's still open.
      isn't in yet.
    **For Jakob:** run it once (menu › Keybind Builder…), ideally on a copy; the
    essentials lists and situation names are the first thing to tune.
-   **Pick up here next:** B2 (bulk sets: emotes on a layer, then Macro Pad and voice
-   commands), then Step 10. B3+ need sticks (SDL2 capture) and B4 has a gate with Jakob.
+   - B2 (b6e0ae2): **Bind a Whole Group** (Emotes, Quick Replies, Ship Screens; groups
+     are data in situations.json). Picks a layer of 2+ modifiers, right-hand first (on
+     the LIVE defaults: 34 emotes on Right Ctrl + Right Shift + Right Alt + 1, 2, ...).
+     Step 10 is in for every goal: after Apply it offers one voice command per new
+     keybind ("wave", "salute"), skipping taken or close phrases. "Add to Macro Pad" is
+     just a line: once bound they're on the plug-in's list; making Stream Deck buttons
+     for them is a later slice (it would mean writing a Stream Deck profile).
+   **Pick up here next:** B3+ need sticks (SDL2 joystick capture, device lists) and B4
+   has a gate with Jakob (before/after actionmaps fixtures for axes). B5 (import a
+   layout file per situation) needs no hardware and is the next one that can be built
+   without him. Also open: move the first-run wizard onto the Builder shell.

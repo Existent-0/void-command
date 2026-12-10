@@ -98,3 +98,11 @@ def test_bind_many_picks_voiced_actions_then_plans_distinct_keys(qapp, session):
     changes = dlg.changes()
     assert len(changes) == 2 and changes[0].combo != changes[1].combo
     assert dlg.next.text() == "Add Keybinds"
+
+
+def test_both_dialogs_say_you_can_pick_a_key_for_your_hands(qapp, session):
+    from dudecmd.ui.suggest_dialog import BY_HAND, BindManyDialog, SuggestDialog
+
+    action = _unbound(session)
+    assert SuggestDialog(session, action).by_hand.text() == BY_HAND
+    assert BindManyDialog(session, [action], set()).by_hand.text() == BY_HAND

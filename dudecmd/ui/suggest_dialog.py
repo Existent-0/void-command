@@ -41,6 +41,12 @@ PURPOSES = (
         "presses by accident.",
     ),
 )
+# Suggestions favor keys voice commands and the Macro Pad press for you. Someone who'll
+# press it by hand all the time may want a key of their own (Jakob's ask).
+BY_HAND = (
+    "Pressing it yourself a lot, not just by voice or the Macro Pad? Choose a key that "
+    "suits your hands, or bind it yourself in Star Citizen's keybinding options."
+)
 HOW = {
     DIRECT: (
         "Change My Keybinds",
@@ -131,6 +137,8 @@ class SuggestDialog(QDialog):
         self.warn = label("", "warnText", wrap=True)
         self.warn.setVisible(False)
         lay.addWidget(self.warn)
+        self.by_hand = label(BY_HAND, "muted", wrap=True)
+        lay.addWidget(self.by_hand)
 
         if game_running:
             lay.addWidget(
@@ -357,6 +365,8 @@ class BindManyDialog(QDialog):
         self.warn = label("", "warnText", wrap=True)
         self.warn.setVisible(False)
         rl.addWidget(self.warn)
+        self.by_hand = label(BY_HAND, "muted", wrap=True)
+        rl.addWidget(self.by_hand)
         self.pages.addWidget(review)
 
         buttons = QDialogButtonBox()

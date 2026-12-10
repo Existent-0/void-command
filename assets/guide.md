@@ -54,6 +54,18 @@ Star Citizen lets you add modifier keys to a bind, and each extra layer is a who
 
 Left and right modifiers count as different keys, so a single letter can carry a dozen binds or more. Combos you'd never press by hand are ideal for voice, because Void Command does the pressing and you never have to remember them. Keep your stick binds as they are, add a combo keybind to the same action in Star Citizen, and press **Refresh Binds**.
 
+### Keybind Builder
+
+Open it from the menu: **Keybind Builder**. It asks one question per page, and nothing changes until the last page, where you see every change first.
+
+- **Start Fresh from the Game's Defaults** goes through what matters most with the game's own keys, and puts back anything you changed by accident.
+- **Improve My Keybinds** keeps what you have and fills the gaps.
+- **Add a Set for Voice and the Macro Pad** gives every action with no key a combo nobody presses by accident.
+
+Pick the parts of the game you want (Ship Flight, On Foot, and so on). Each one starts with what matters most, movement first, with the key it has now. **Change** uses the game's default, a suggested free key, or a key you press. Where the game lets something switch with one key or turn on and off with two, you choose: one button, on and off, or both. Both keeps the one key for your hands and puts on and off on combos for voice, so "gear down" never raises the gear. **Everything Else** can give the rest of each part a free combo too.
+
+On the review page, **Apply** asks how to add them, as with Suggest a Keybind: change your keybinds (with a backup) or save a layout file. Your answers are kept, so closing the builder and opening it again picks up where you were. Keyboard & Mouse works today; sticks and gamepads come later.
+
 ### The Command Editor
 
 Select an action and the editor on the right shows everything about it.

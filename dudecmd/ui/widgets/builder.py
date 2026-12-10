@@ -1,0 +1,310 @@
+"""The Builder shell (DESIGN.md §11): one question per page, a step caption, a title and a
+subtitle, and a footer with Back, Next (or Apply) and Cancel. The Keybind Builder uses it;
+the pages only gather answers, and only the last page writes anything.
+
+Choice cards live here too: a name, one muted line, picked with an accent edge. In a radio
+group the arrows move between them and Space picks.
+"""
+
+from __future__ import annotations
+
+from PySide6.QtCore import QEvent, Qt, Signal
+from PySide6.QtWidgets import (
+    QAbstractButton,
+    QButtonGroup,
+    QDialog,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QScrollArea,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+from dudecmd.ui.widgets.common import MOTION, label
+
+
+class ChoiceCard(QPushButton):
+    """A big checkable button: a name and a line under it."""
+
+    def __init__(self, title: str, text: str = "", parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("choiceCard")
+        self.setCheckable(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setAccessibleName(title)
+        self.setAccessibleDescription(text)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(14, 10, 14, 11)
+        lay.setSpacing(2)
+        self.title = label(title, "cardTitle")
+        self.text = label(text, "muted", wrap=True)
+        for w in (self.title, self.text):
+            w.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            lay.addWidget(w)
+        self.text.setVisible(bool(text))
+
+    def sizeHint(self):  # noqa: N802 - the labels decide the height
+        return self.layout().sizeHint()
+
+    def minimumSizeHint(self):  # noqa: N802
+        return self.layout().minimumSize()
+
+    def hasHeightForWidth(self) -> bool:  # noqa: N802
+        return True
+
+    def heightForWidth(self, w: int) -> int:  # noqa: N802
+        return self.layout().heightForWidth(w)
+
+    def changeEvent(self, event) -> None:  # noqa: N802
+        if event.type() == QEvent.Type.EnabledChange:
+            for w in (self.title, self.text):
+                w.setProperty("off", not self.isEnabled())
+                w.style().unpolish(w)
+                w.style().polish(w)
+        super().changeEvent(event)
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802
+        """Arrows move between the cards of one group, the way radio buttons do."""
+        step = {
+            Qt.Key.Key_Down: 1,
+            Qt.Key.Key_Right: 1,
+            Qt.Key.Key_Up: -1,
+            Qt.Key.Key_Left: -1,
+        }.get(event.key())
+        group = self.group()
+        if step is None or group is None:
+            super().keyPressEvent(event)
+            return
+        cards = [b for b in group.buttons() if b.isEnabled() and b.isVisible()]
+        if self in cards:
+            nxt = cards[(cards.index(self) + step) % len(cards)]
+            nxt.setFocus(Qt.FocusReason.TabFocusReason)
+            if group.exclusive():
+                nxt.setChecked(True)
+
+
+def card_group(parent: QWidget, exclusive: bool = True) -> QButtonGroup:
+    g = QButtonGroup(parent)
+    g.setExclusive(exclusive)
+    return g
+
+
+class BuilderPage(QWidget):
+    """One question. `changed` says the answer moved, so Next can wake up."""
+
+    changed = Signal()
+    optional = False  # shows Skip on the left
+    apply_text = ""  # the last page's purple button, "Apply"
+
+    def __init__(self, title: str, subtitle: str = "") -> None:
+        super().__init__()
+        self.title = title
+        self.subtitle = subtitle
+        self.body = QVBoxLayout(self)
+        self.body.setContentsMargins(0, 0, 0, 0)
+        self.body.setSpacing(10)
+
+    def complete(self) -> bool:
+        """Next stays off until this is True."""
+        return True
+
+    def entering(self) -> None:
+        """Just shown: fill in anything that depends on earlier pages."""
+
+
+class BuilderShell(QDialog):
+    """Pages, a caption and title above them, and the footer below."""
+
+    def __init__(self, title: str, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle(title)
+        self.setMinimumSize(640, 520)
+        self.resize(760, 640)
+        self.pages: list[BuilderPage] = []
+        self.index = -1
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(24, 20, 24, 16)
+        lay.setSpacing(4)
+        self.step = label("", "statCaption")
+        self.heading = label("", "title")
+        self.sub = label("", "subtitle", wrap=True)
+        lay.addWidget(self.step)
+        lay.addWidget(self.heading)
+        lay.addWidget(self.sub)
+        lay.addSpacing(12)
+        self.stack = QStackedWidget()
+        lay.addWidget(self.stack, 1)
+        lay.addSpacing(10)
+
+        foot = QHBoxLayout()
+        foot.setSpacing(8)
+        self.skip = QPushButton("Skip")
+        self.skip.setObjectName("rowLink")
+        self.skip.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.skip.clicked.connect(self.next)
+        foot.addWidget(self.skip)
+        foot.addStretch(1)
+        self.back = QPushButton("Back")
+        self.back.clicked.connect(self.previous)
+        self.next_btn = QPushButton("Next")
+        self.next_btn.setObjectName("primary")
+        self.next_btn.clicked.connect(self.next)
+        self.cancel = QPushButton("Cancel")
+        self.cancel.clicked.connect(self.reject)
+        for b in (self.back, self.next_btn, self.cancel):
+            b.setAutoDefault(False)
+            foot.addWidget(b)
+        lay.addLayout(foot)
+        self.swap = None
+
+    # -- pages --
+    def set_pages(self, pages: list[BuilderPage]) -> None:
+        """The pages from here on. Pages already in the stack are kept, the rest added."""
+        for p in pages:
+            if self.stack.indexOf(p) < 0:
+                self.stack.addWidget(p)
+                p.changed.connect(self._update)
+        for p in self.pages:
+            if p not in pages:
+                self.stack.removeWidget(p)
+                p.deleteLater()
+        self.pages = list(pages)
+        self._update()
+
+    def page(self) -> BuilderPage | None:
+        return self.pages[self.index] if 0 <= self.index < len(self.pages) else None
+
+    def go(self, i: int) -> None:
+        if not 0 <= i < len(self.pages):
+            return
+        way = 1 if i > self.index else -1
+        old = self.stack.grab() if self.index >= 0 and not MOTION.get("reduced") else None
+        self.index = i
+        page = self.pages[i]
+        page.entering()
+        self.stack.setCurrentWidget(page)
+        self.heading.setText(page.title)
+        self.sub.setText(page.subtitle)
+        self.sub.setVisible(bool(page.subtitle))
+        self._update()
+        self.went(page)
+        _focus_first(page)
+        if old is not None:
+            self._slide(old, way)
+
+    def went(self, page: BuilderPage) -> None:
+        """Hook: a page was just shown."""
+
+    def _slide(self, old, way: int) -> None:
+        from dudecmd.ui.widgets.chrome import PageSwap
+
+        if self.swap is None:
+            self.swap = PageSwap(self)
+        rect = self.stack.geometry()
+        new = self.grab(rect)
+        self.swap.setGeometry(rect)
+        self.swap.run(old, new, way)
+
+    def next(self) -> None:
+        page = self.page()
+        if page is None or not page.complete():
+            return
+        if self.index == len(self.pages) - 1:
+            self.finish()
+            return
+        self.leaving(page)
+        self.go(self.index + 1)
+
+    def previous(self) -> None:
+        if self.index > 0:
+            self.go(self.index - 1)
+
+    def leaving(self, page: BuilderPage) -> None:
+        """Hook: Next was pressed on this page (it may change the pages after it)."""
+
+    def finish(self) -> None:
+        """Hook: the last page's Apply."""
+        self.accept()
+
+    def _update(self) -> None:
+        page = self.page()
+        n = len(self.pages)
+        self.step.setText(f"Step {self.index + 1} of {n}" if page else "")
+        self.back.setVisible(self.index > 0)
+        last = self.index == n - 1
+        self.next_btn.setText((page.apply_text or "Apply") if last and page else "Next")
+        self.next_btn.setEnabled(bool(page) and page.complete())
+        self.skip.setVisible(bool(page) and page.optional and not last)
+
+    # -- leaving --
+    def has_answers(self) -> bool:
+        return False
+
+    def reject(self) -> None:
+        """Esc and Cancel ask first, when there's something to lose."""
+        if self.has_answers():
+            from dudecmd.ui.widgets.confirm import confirm
+
+            if not confirm(
+                self,
+                "Stop Building?",
+                "Your answers are kept, so you can pick up here next time.",
+                "Stop",
+            ):
+                return
+        super().reject()
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            if self.next_btn.isEnabled() and not isinstance(self.focusWidget(), QAbstractButton):
+                self.next()
+                return
+            if isinstance(self.focusWidget(), ChoiceCard) and self.next_btn.isEnabled():
+                self.next()
+                return
+        super().keyPressEvent(event)
+
+
+def _focus_first(page: QWidget) -> None:
+    """The picked card if there is one, else the first thing Tab reaches."""
+    can = [
+        w
+        for w in page.findChildren(QWidget)
+        if w.focusPolicy() & Qt.FocusPolicy.TabFocus and w.isEnabled()
+    ]
+    picked = [w for w in can if isinstance(w, ChoiceCard) and w.isChecked()]
+    target = (picked or can or [page])[0]
+    target.setFocus(Qt.FocusReason.TabFocusReason)
+
+
+class _Column(QWidget):
+    """Scrolls rather than squeezing its rows (segments have no height of their own)."""
+
+    def minimumSizeHint(self):  # noqa: N802
+        from PySide6.QtCore import QSize
+
+        return QSize(0, self.layout().sizeHint().height())
+
+
+def scroll_body(page: BuilderPage) -> QVBoxLayout:
+    """A scrolling column for long pages (the essentials, the review)."""
+    area = QScrollArea()
+    area.setWidgetResizable(True)
+    area.setFrameShape(QScrollArea.Shape.NoFrame)
+    area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+    inner = _Column()
+    inner.setObjectName("builderScroll")
+    lay = QVBoxLayout(inner)
+    lay.setContentsMargins(0, 0, 6, 0)
+    lay.setSpacing(6)
+    area.setWidget(inner)
+    page.body.addWidget(area, 1)
+    return lay
+
+
+def tag(text: str, name: str = "muted") -> QLabel:
+    w = label(text, name)
+    w.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
+    return w

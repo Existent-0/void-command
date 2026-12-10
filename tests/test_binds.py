@@ -10,7 +10,7 @@ import pytest
 from dudecmd.binds.combo import Combo, layer_label
 from dudecmd.binds.contexts import Contexts, default_contexts
 from dudecmd.binds.occupancy import Occupancy
-from dudecmd.binds.reserved import WHY_ALTGR, WHY_OWN, Reserved
+from dudecmd.binds.reserved import WHY_ALTGR, WHY_OWN, Reserved, is_f_key
 from dudecmd.binds.suggest import (
     HANDS,
     VOICE,
@@ -141,6 +141,29 @@ def test_reserved_keys_and_combos():
     assert r.allows(Combo.make("k", "ralt"))
 
 
+def test_f_keys_the_letter_f_and_the_interact_key_are_never_suggested():
+    r = Reserved.load(interact_keys={"g"})
+    for combo in ("lalt+f2", "rctrl+f13", "f24", "lctrl+f", "f", "g", "lalt+g"):
+        assert not r.suggestable(Combo.parse(combo)), combo
+    assert r.allows(Combo.parse("lctrl+f"))  # a player may still pick it themselves
+    assert r.suggestable(Combo.parse("lalt+k"))
+
+
+def test_the_interact_key_follows_the_players_binds():
+    from types import SimpleNamespace
+
+    from dudecmd.binds.session import interact_keys
+    from dudecmd.importer.model import Bind
+
+    def act(aid, *binds):
+        return SimpleNamespace(id=aid, binds=list(binds))
+
+    moved = act("player_choice/pc_interaction_mode", Bind("keyboard", 1, "g", source="user"))
+    seat = act("spaceship_view/v_view_interact", Bind("keyboard", 1, "f"))
+    other = act("spaceship_general/v_eject", Bind("keyboard", 1, "y", ["ralt"]))
+    assert interact_keys([moved, seat, other]) == {"g", "f"}
+
+
 def test_altgr_layouts_never_get_right_alt():
     r = Reserved.load(altgr=True)
     assert r.why(Combo.make("k", "ralt")) == WHY_ALTGR
@@ -242,6 +265,7 @@ def _check_never_collides(acts, altgr=False):
             for s in sg.suggest(a, purpose):
                 assert fresh.is_free(s.combo, a.action_map, None, ignore=a.id), s
                 assert res.allows(s.combo), s
+                assert not is_f_key(s.combo.key) and s.combo.key != "f", s  # never F
                 assert s.combo.game_text() not in own
                 assert not (altgr and "ralt" in s.combo.modifiers)
     picks = Suggester(acts, Occupancy.build(acts), res).suggest_many(targets, VOICE)
@@ -249,6 +273,7 @@ def _check_never_collides(acts, altgr=False):
     assert len(combos) == len(set(combos))  # no two picks share a combo
     for c in combos:
         assert fresh.is_free(c, "", None)
+        assert not is_f_key(c.key) and c.key != "f", c
 
 
 @pytest.mark.parametrize("altgr", [False, True])

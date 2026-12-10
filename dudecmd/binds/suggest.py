@@ -265,12 +265,12 @@ class Suggester:
         for layer in self.layers:
             for key in CANDIDATE_KEYS:
                 combo = Combo(layer, key)
-                if self.reserved.allows(combo):
+                if self.reserved.suggestable(combo):
                     out.append(combo)
         return out
 
     def free(self, combo: Combo, action: Action) -> bool:
-        return self.reserved.allows(combo) and self.occupancy.is_free(
+        return self.reserved.suggestable(combo) and self.occupancy.is_free(
             combo, action.action_map, self.contexts, ignore=action.id
         )
 

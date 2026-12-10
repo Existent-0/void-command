@@ -18,7 +18,7 @@ sign-off on the Phase 0 audit, so:
 | `main` | Spec, audit, design additions draft, copy lint | Done |
 | `phase0-fixes` | Small Drifted fixes from the audit (D-1, D-3, D-4, D-10, A-1, A-2, A-3) | Merged into main |
 | `epic-c-black-hole` | Epic C, all stories except C3 (not needed: see below) and C8 (needs Jakob's screen) | Merged into main |
-| `epic-a-core` | Epic A engine, no UI yet: `dudecmd/binds/` (combo, contexts, occupancy, reserved keys, suggestion engine) and the A1 Bind Writer groundwork (text-surgery writer, backups, waiting queue), plus `game_running()` / `keyboard_has_altgr()` in `dudecmd/system/`. Main merged in; backups cut to the original plus the last; A8 report in `docs/specs/2026-12-a8-layers.md`. 669 tests pass | Engine done; UI not started |
+| `epic-a-core` | Epic A engine, no UI yet: `dudecmd/binds/` (combo, contexts, occupancy, reserved keys, suggestion engine) and the A1 Bind Writer groundwork (text-surgery writer, backups, waiting queue), plus `game_running()` / `keyboard_has_altgr()` in `dudecmd/system/`. Main merged in; backups cut to the original plus the last; A8 report in `docs/specs/2026-12-a8-layers.md`. Now also A5: the Suggest a Keybind dialog, the editor card, ask-every-time apply, Save as Layout File (shape checked against his own export), and waiting keybinds applied when the game closes. 684 tests pass | A5 done; A6, A7, Backups page and Undo next |
 | `gamelog-reader` | D1 groundwork: `dudecmd/gamelog/` (patterns.json marked unverified, parser, contract tracker with dedupe/shares/ends, a tailer that never holds the log open), `tools/check_gamelog.py`. Checked against 577 of his logs: every pattern matches, shares come by id, titles lose their markup. 19 tests | Done, verified |
 
 ## Epic C numbers
@@ -67,8 +67,10 @@ questions). What's below is what's still open.
 2. Game log: wire the tailer to a 250 ms QTimer (plus a watchdog nudge) and the
    missing-pattern warning to Diagnostics. Build 10766222 (Dec 2025) logged no HUD
    notifications, so the warning is real there.
-3. Epic A UI: the Suggest a Keybind panel on top of `epic-a-core`, the apply step that
-   asks every time (edit directly or save a layout file), then the Keybind Backups page
-   and the Undo bar.
+3. Epic A, still to build on `epic-a-core`: A6 (Bind Unbound Actions, many at once), A7
+   (tour stop, one-time tip, status-bar offer), the Keybind Backups page with Restore,
+   Undo in the status bar, a Settings switch for "Reuse keys from other situations" (on
+   by default per his call; today it's only `config["binds"]`), and the README line from
+   Q3 when it merges. A1's in-game demo is still the gate before merging.
 4. The Contract Board and Price Check are overlay-only (his call), so the Overlay System
    has to land before D6 and F can be tried; plan D around that.

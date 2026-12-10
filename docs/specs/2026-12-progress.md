@@ -145,9 +145,18 @@ questions). What's below is what's still open.
    - F6 (c6a99bc): the star system you're in, from `<RequestLocationInventory>`
      location keys (`gamelog/places.py`; 471 of 576 sessions name one, every key maps
      but INVALID_LOCATION_ID). Price Check and the card start there.
-   **Pick up here:** a pinned result (spec F5 "pin"); vehicles (F6's other half). Needs
-   Jakob: the next design round, whether Price Check should also join Overlay Focus, and
-   the wording.
+   - Pin (4a15dda): Pin keeps one result on screen as the quick card; survives restarts
+     using stored prices (no call), refreshed when Price Check opens.
+   - Vehicles (b0547a4): ships and ground vehicles, buy and rent, no player market. Their
+     UEX page answered 503 when checked, so Open on UEX opens UEX's vehicle list.
+   - Fixed: any error made the client back off from everything and say "asked to slow
+     down". Now only a 429 says that; a 4xx doesn't hold anything back.
+   **Epic F is done** apart from these, all for later: Jakob's next design round;
+   whether Price Check joins Overlay Focus; Open on UEX for single listings (the listing
+   page URL isn't known); a Diagnostics line for UEX calls (the counts are in Settings ›
+   Price Check, a deviation from 7B.9); raw ore quality notes; vehicle page links.
+   **Pick up here next:** the other epics' open items (Epic B, Keybind Builder, is the
+   biggest left), or Jakob's in-game checks listed above.
    Changelog draft: **Price Check.** Look up what commodities and items sell for, where,
    and what players are asking, from UEX. Type a name, or say "price check" and the name.
    Off until you turn it on.

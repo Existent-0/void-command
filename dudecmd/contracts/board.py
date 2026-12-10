@@ -7,6 +7,7 @@ cargo, from where to where?" (By Cargo). They're plain data, so the overlay only
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 from dudecmd.contracts.gamedata import GameData, find, read_objective
@@ -33,10 +34,79 @@ def from_log(store: ContractStore, logged, game: GameData) -> Contract | None:
     c.tags = c.tags or list(logged.tags)
     for text in logged.objectives:
         _objective(c, text, game)
+    _title_route(c, game)
+    nyx_gateway(c, game)
     if logged.outcome is not None and c.status == "active":
         when = logged.ended.isoformat() if logged.ended else ""
         store.end(c, _status(logged.outcome), when)
     return c
+
+
+NYX_GATEWAY = "Nyx Gateway"
+# What a place reads as when the game didn't fill it in.
+_PLACEHOLDER = re.compile(r"~mission\(|[\[\]<>{}%]|^\W*$|^(location|destination|unknown)$", re.I)
+
+
+def route_from_title(title: str) -> tuple[str | None, str | None]:
+    """The places in a hauling title's last part: "Gaslight > Ruin Station", "to Ruin
+    Station", "from Port Tressler". None: the title doesn't say; "": it's left blank."""
+    route = title.split("|")[-1].strip() if "|" in title else ""
+    if ">" in route:
+        a, b = route.split(">", 1)
+        return a.strip(), b.strip()
+    low = route.lower()
+    if low.startswith("to ") or low == "to":
+        return None, route[3:].strip()
+    if low.startswith("from ") or low == "from":
+        return route[5:].strip(), None
+    return None, None
+
+
+def _title_route(c: Contract, game: GameData) -> None:
+    """Fill places the objectives didn't give from the title. Untracked and shared
+    contracts log no objectives, but their titles often name the route."""
+    frm, to = route_from_title(c.title)
+    if frm is None and to is None:
+        return
+    if not c.legs:
+        c.add_leg()
+    many = len(c.legs) > 1  # the title doesn't say which leg: only a guess then
+    for name, read in (("pickup", frm), ("dropoff", to)):
+        if not read or _PLACEHOLDER.search(read):
+            continue
+        found = find(read, game.places)
+        if found.sure == "unknown":
+            continue
+        sure = "guess" if many and found.sure == "sure" else found.sure
+        for leg in c.legs:
+            if not getattr(leg, name):
+                leg.put(name, found.name, sure, "title")
+
+
+def nyx_gateway(c: Contract, game: GameData) -> None:
+    """A game bug on Red Wind hauling in Pyro: a destination that shows the same station
+    as the pickup, or a placeholder, is really Nyx Gateway. Marked as a guess, so the
+    board shows ~Nyx Gateway; anything the player set stays."""
+    places = [p for lg in c.legs for p in (lg.pickup, lg.dropoff) if p]
+    frm, to = route_from_title(c.title)
+    places += [p for p in (frm, to) if p]
+    in_pyro = any(game.places.get(p) == "pyro" for p in places)
+    if not (in_pyro or game.is_red_wind(c.title)):
+        return
+    title_blank = to is not None and (not to or bool(_PLACEHOLDER.search(to)))
+    title_twice = bool(frm and to and frm.lower() == to.lower())
+    for leg in c.legs:
+        if leg.source.get("dropoff") == "hand" or leg.dropoff == NYX_GATEWAY:
+            continue
+        twice = bool(leg.dropoff) and leg.dropoff == leg.pickup
+        unreadable = bool(leg.dropoff) and (
+            leg.sure.get("dropoff") == "unknown" or bool(_PLACEHOLDER.search(leg.dropoff))
+        )
+        missing = not leg.dropoff and title_blank
+        if twice or unreadable or missing or (title_twice and leg.dropoff == to):
+            leg.dropoff = NYX_GATEWAY
+            leg.sure["dropoff"] = "guess"
+            leg.source["dropoff"] = "fix"
 
 
 def _objective(c: Contract, text: str, game: GameData) -> None:

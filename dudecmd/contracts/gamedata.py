@@ -11,7 +11,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from rapidfuzz import fuzz, process
 
@@ -21,6 +21,9 @@ _TEMPLATE_KEYS = re.compile(
 )
 _PLACEHOLDER = re.compile(r"~mission\((\w+)(?:\|[^)]*)?\)")
 _PLACE_KEY = re.compile(r"^mission_location_([a-z]+)_?\d+[a-z]?$")
+_GATEWAY_KEY = re.compile(r"^([a-z]+)_[a-z]+_jpstation$", re.IGNORECASE)  # Pyro_Nyx_JPStation
+_RED_WIND_TITLE = re.compile(r"^RedWind_HaulCargo\w*_title\w*$", re.IGNORECASE)
+_TOKEN = re.compile(r"~mission\([^)]*\)")
 _ITEM_KEYS = re.compile(r"^(items_commodities_(?!type_)\w+|mission_item_\d+)$")
 SURE, GUESS = 90.0, 75.0  # fuzzy scores: at or above SURE is sure, above GUESS a guess
 
@@ -106,6 +109,21 @@ def places(ini: dict[str, str]) -> dict[str, str]:
         m = _PLACE_KEY.match(key)
         if m and name and not name.startswith(("a ", "an ")):
             out.setdefault(name, m.group(1))
+    for key, name in ini.items():  # jump point stations aren't mission locations
+        m = _GATEWAY_KEY.match(key)
+        if m and name:
+            out.setdefault(name, m.group(1).lower())
+    return out
+
+
+def red_wind_titles(ini: dict[str, str]) -> list[re.Pattern[str]]:
+    """Red Wind's hauling titles. Some name Red Wind, others are "Hauler Needed for ...
+    Shipment" templates; a "~mission(...)" token matches any words."""
+    out = []
+    for key, text in ini.items():
+        if _RED_WIND_TITLE.match(key) and text:
+            parts = [re.escape(" ".join(p.split())) for p in _TOKEN.split(text)]
+            out.append(re.compile("^" + r".+?".join(parts) + "$", re.IGNORECASE))
     return out
 
 
@@ -144,10 +162,14 @@ class GameData:
     patterns: list[ObjectivePattern]
     places: dict[str, str]
     cargo: set[str]
+    red_wind: list[re.Pattern[str]] = field(default_factory=list)
 
     @classmethod
     def from_ini(cls, ini: dict[str, str]) -> GameData:
-        return cls(objective_patterns(ini), places(ini), commodities(ini))
+        return cls(objective_patterns(ini), places(ini), commodities(ini), red_wind_titles(ini))
+
+    def is_red_wind(self, title: str) -> bool:
+        return "red wind" in title.lower() or any(p.match(title) for p in self.red_wind)
 
     @classmethod
     def empty(cls) -> GameData:

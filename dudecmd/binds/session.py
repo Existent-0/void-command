@@ -136,23 +136,13 @@ class BindSession:
         return self.suggester.suggest(self.by_id.get(action.id, action), purpose, limit)
 
     def plan(self, actions: list[Action], purpose: str = HANDS) -> list[Suggestion | None]:
-        """A free key for each action, none of them the same: each pick counts as taken
-        for the next ones. None where nothing fits. Leaves the session as it was."""
-        out: list[Suggestion | None] = []
-        added: list[tuple[Combo, Action]] = []
-        try:
-            for a in actions:
-                a = self.by_id.get(a.id, a)
-                found = self.suggester.suggest(a, purpose, 1)
-                s = found[0] if found else None
-                out.append(s)
-                if s is not None:
-                    self.occupancy.add(s.combo, a)
-                    added.append((s.combo, a))
-        finally:
-            for combo, a in added:
-                self.occupancy.remove(combo, a)
-        return out
+        """A free key for each action, none of them the same, pairs side by side. None
+        where nothing fits. Leaves the session as it was."""
+        actions = [self.by_id.get(a.id, a) for a in actions]
+        picks = self.suggester.suggest_many(actions, purpose)
+        for aid, s in picks.items():  # suggest_many counts its picks as taken
+            self.occupancy.remove(s.combo, self.by_id.get(aid))
+        return [picks.get(a.id) for a in actions]
 
     def unbound_partner(self, action: Action) -> Action | None:
         """The other half of a pair (Increase / Decrease) when it has no keyboard bind too."""

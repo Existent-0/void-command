@@ -280,6 +280,23 @@ advapi32.GetTokenInformation.argtypes = (
 )
 
 
+VK_LWIN, VK_OEM_PERIOD = 0x5B, 0xBE
+
+
+def open_emoji_picker() -> bool:
+    """Win+. into whichever of our windows has focus (a note the player is typing in).
+    A key press the player asked for, by clicking the note's emoji button."""
+    try:
+        for vk, up in ((VK_LWIN, False), (VK_OEM_PERIOD, False), (VK_OEM_PERIOD, True),
+                       (VK_LWIN, True)):  # fmt: skip
+            inp = INPUT(type=INPUT_KEYBOARD)
+            inp.ki = KEYBDINPUT(vk, 0, KEYEVENTF_KEYUP if up else 0, 0, INJECTED_TAG)
+            _send(inp)
+    except OSError:
+        return False
+    return True
+
+
 def foreground_window() -> int:
     return user32.GetForegroundWindow() or 0
 

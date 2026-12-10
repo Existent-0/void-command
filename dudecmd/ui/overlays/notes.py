@@ -40,7 +40,7 @@ class Notes(QObject):
         n = len(self.boxes) + 1
         note = Note(name=" ".join(name.split()) or ("Note" if n == 1 else f"Note {n}"))
         offset = 30 * (n - 1)  # each new one a little lower, so they don't stack exactly
-        note.cfg["geometry"] = [80 + offset, 160 + offset, 320, 240]
+        note.cfg["geometry"] = [80 + offset, 160 + offset, 400, 240]
         box = self._add(note)
         box.save()
         box.start_editing()

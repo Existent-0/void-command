@@ -37,6 +37,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QPushButton,
+    QSizePolicy,
     QTextEdit,
     QVBoxLayout,
     QWidget,
@@ -48,7 +49,21 @@ from dudecmd.ui.widgets.common import PALETTE
 IDLE_S = 20  # editing closes after this long with no mouse or typing
 SAVE_MS = 1000  # changes save this long after the last one
 GRIP = 7  # px around the edge that resize the note while editing
-MIN_W, MIN_H = 260, 120  # room for the toolbar, and a line or two of text
+MIN_W, MIN_H = 340, 120  # room for the toolbar, and a line or two of text
+SIZES = (("Small", 9), ("Normal", 11), ("Large", 14), ("Huge", 18))
+OWN_FONTS = ("Lato", "Saira Semi Condensed")  # Void Command's own
+# Fonts the system already has, listed only when installed. Never bundled for notes.
+SYSTEM_FONTS = ("Segoe UI", "Consolas", "Georgia", "Cascadia Mono", "Sans Serif", "Serif",
+                "Monospace", "DejaVu Sans", "DejaVu Serif", "DejaVu Sans Mono")  # fmt: skip
+
+
+def note_fonts() -> list[str]:
+    from PySide6.QtGui import QFontDatabase
+
+    have = set(QFontDatabase.families())
+    return [*OWN_FONTS, *(f for f in SYSTEM_FONTS if f in have)]  # ours ship with the app
+
+
 RADIUS = 10
 CHECKED = QTextBlockFormat.MarkerType.Checked
 UNCHECKED = QTextBlockFormat.MarkerType.Unchecked
@@ -69,6 +84,30 @@ def pin_icon(filled: bool, color: str) -> QIcon:
     p.drawLine(16, 17, 16, 29)
     p.end()
     return QIcon(pm)
+
+
+class TitleLabel(QLabel):
+    """The note's name. A long one ends in "…" instead of being cut mid-letter."""
+
+    def __init__(self, text: str) -> None:
+        super().__init__()
+        self.setMinimumWidth(24)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.set_full(text)
+
+    def set_full(self, text: str) -> None:
+        self.full = text
+        self.setToolTip(f"{text}\nDrag to move the note")
+        self._fit()
+
+    def _fit(self) -> None:
+        self.setText(
+            self.fontMetrics().elidedText(self.full, Qt.TextElideMode.ElideRight, self.width())
+        )
+
+    def resizeEvent(self, e) -> None:  # noqa: N802
+        super().resizeEvent(e)
+        self._fit()
 
 
 class NoteText(QTextEdit):
@@ -199,10 +238,9 @@ class NoteOverlay(QWidget):
         bl = QHBoxLayout(self.bar)
         bl.setContentsMargins(6, 2, 2, 2)
         bl.setSpacing(2)
-        self.title = QLabel(note.name)
+        self.title = TitleLabel(note.name)
         self.title.setObjectName("noteTitle")
         self.title.setCursor(Qt.CursorShape.SizeAllCursor)
-        self.title.setToolTip("Drag to move the note")
         bl.addWidget(self.title, 1)
         self.text = NoteText()
         self.buttons: dict[str, QPushButton] = {}
@@ -226,6 +264,22 @@ class NoteOverlay(QWidget):
             QShortcut(QKeySequence(shortcut), self, fn)
         QShortcut(QKeySequence("Ctrl+2"), self, lambda: self.set_heading(2))
         QShortcut(QKeySequence("Ctrl+0"), self, lambda: self.set_heading(0))
+        self.style_btn = QPushButton("Aa")
+        self.style_btn.setObjectName("noteTool")
+        self.style_btn.setFixedSize(30, 26)
+        self.style_btn.setToolTip("Text size and font")
+        self.style_btn.setAccessibleName("Text size and font")
+        self.style_btn.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.style_btn.clicked.connect(self._style_menu)
+        bl.addWidget(self.style_btn)
+        self.emoji_btn = QPushButton("☺")
+        self.emoji_btn.setObjectName("noteTool")
+        self.emoji_btn.setFixedSize(28, 26)
+        self.emoji_btn.setToolTip("Emoji (Win+.)")
+        self.emoji_btn.setAccessibleName("Emoji")
+        self.emoji_btn.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.emoji_btn.clicked.connect(self.emoji)
+        bl.addWidget(self.emoji_btn)
         self.pin = QPushButton()
         self.pin.setObjectName("noteTool")
         self.pin.setFixedSize(28, 26)
@@ -276,7 +330,7 @@ class NoteOverlay(QWidget):
         g = self.cfg.get("geometry")
         if isinstance(g, (list, tuple)) and len(g) == 4:
             return self.fit(QRect(int(g[0]), int(g[1]), max(MIN_W, g[2]), max(MIN_H, g[3])))
-        return self.fit(QRect(80, 160, 320, 240))
+        return self.fit(QRect(80, 160, 400, 240))
 
     def fit(self, r: QRect) -> QRect:
         from dudecmd.ui.overlay import fit_on_screen
@@ -481,13 +535,75 @@ class NoteOverlay(QWidget):
         c.endEditBlock()
         self._active()
 
+    def _style_menu(self) -> None:
+        from PySide6.QtWidgets import QMenu
+
+        m = QMenu(self)
+        size = int(self.text.fontPointSize() or self.note.look.get("size", 11))
+        for name, pt in SIZES:
+            a = m.addAction(name)
+            a.setCheckable(True)
+            a.setChecked(pt == size)
+            a.triggered.connect(lambda _=False, p=pt: self.set_size(p))
+        m.addSeparator()
+        current = self.text.currentFont().family()
+        for fam in note_fonts():
+            a = m.addAction(fam)
+            a.setCheckable(True)
+            a.setChecked(fam == current)
+            a.setFont(QFont(fam))
+            a.triggered.connect(lambda _=False, f=fam: self.set_font(f))
+        m.exec(self.style_btn.mapToGlobal(self.style_btn.rect().bottomLeft()))
+        self._active()
+
+    def set_size(self, pt: int) -> None:
+        """The selection's size, or the whole note's when nothing is selected."""
+        if self.text.textCursor().hasSelection():
+            fmt = QTextCharFormat()
+            fmt.setFontPointSize(pt)
+            self._merge(fmt)
+        else:
+            self.note.look["size"] = pt
+            self._apply_look()
+            self.save_timer.start()
+
+    def set_font(self, family: str) -> None:
+        if self.text.textCursor().hasSelection():
+            fmt = QTextCharFormat()
+            fmt.setFontFamilies([family])
+            self._merge(fmt)
+        else:
+            self.note.look["font"] = family
+            self._apply_look()
+            self.save_timer.start()
+
+    def emoji(self) -> None:
+        """The system's own emoji picker, into this note."""
+        from PySide6.QtWidgets import QToolTip
+
+        from dudecmd import system
+
+        if not self.editing:
+            self.start_editing()
+        self.activateWindow()
+        self.text.setFocus()
+        if not system.open_emoji_picker():
+            QToolTip.showText(
+                self.emoji_btn.mapToGlobal(self.emoji_btn.rect().bottomLeft()),
+                "Your desktop has no emoji picker Void Command can open. Paste emoji instead.",
+                self.emoji_btn,
+            )
+        self._active()
+
     # -- look and saving --
     def _apply_look(self) -> None:
-        from dudecmd.ui.access import high_contrast
+        from dudecmd.ui.access import TEXT_SIZES, access, high_contrast
 
         look = self.note.look
         f = QFont(look.get("font") or "Lato")
-        f.setPointSizeF(float(look.get("size", 11)))
+        # Settings › Accessibility › Text size, on top of the note's own size.
+        scale = TEXT_SIZES.get(access(self.service.config).get("text_size", "normal"), 1.0)
+        f.setPointSizeF(float(look.get("size", 11)) * scale)
         self.text.document().setDefaultFont(f)
         color = PALETTE["text"]
         self.text.setStyleSheet(
@@ -507,7 +623,7 @@ class NoteOverlay(QWidget):
     def rename(self, name: str) -> None:
         name = " ".join(name.split()) or "Note"
         self.note.name = self.overlay_name = name
-        self.title.setText(name)
+        self.title.set_full(name)
         self.setAccessibleName(f"Note: {name}")
         self.save()
 

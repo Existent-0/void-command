@@ -288,6 +288,11 @@ def focus_window(handle: int) -> bool:
     return False
 
 
+def open_emoji_picker() -> bool:
+    """Desktops differ (GNOME: Ctrl+.; others have none). Not opened from here yet."""
+    return False
+
+
 def own_window_in_front() -> bool:
     """Keys can't be held back here (evdev reads the devices), so this never needs to."""
     return False

@@ -269,6 +269,12 @@ def active_window() -> int:
     return ws.foreground_window()
 
 
+def open_emoji_picker() -> bool:
+    from dudecmd.system import windows_input as ws
+
+    return ws.open_emoji_picker()
+
+
 def own_window_in_front() -> bool:
     """Is one of Void Command's own windows the active one?"""
     from dudecmd.system import windows_input as ws

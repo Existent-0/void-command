@@ -318,10 +318,20 @@ class GroupTree(QTreeWidget):
 
     def scrollContentsBy(self, dx: int, dy: int) -> None:  # noqa: N802
         super().scrollContentsBy(dx, dy)
-        # The rows were moved as they are (see solid_ground); only the pinned heading
-        # and the strip it was copied into need drawing again.
-        h = max(self._pin_rect.height(), self.sizeHintForRow(0), 1)
-        self.viewport().update(QRect(0, 0, self.viewport().width(), h + abs(dy) + 1))
+        repaint_pinned(self, max(self._pin_rect.height(), self.sizeHintForRow(0), 1))
+
+
+def repaint_pinned(view, h: int) -> None:
+    """After a list with a pinned heading scrolls: the rows were moved as they are (see
+    solid_ground), the pinned heading with them. Draw again the top strip, as tall as the
+    heading plus how far it moved, in pixels. (dy in scrollContentsBy counts rows when the
+    list scrolls a row at a time, and the scroll bar has already moved by then, so neither
+    says how far: a strip only dy tall left copies of the heading down the list on every
+    scroll up.)"""
+    offset = view.verticalOffset()
+    moved = abs(offset - getattr(view, "_pin_offset", 0))  # a list starts at the top
+    view._pin_offset = offset
+    view.viewport().update(QRect(0, 0, view.viewport().width(), h + moved + 1))
 
 
 class CountDelegate(QStyledItemDelegate):

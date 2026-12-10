@@ -6,7 +6,7 @@ with a colored edge, then fades away.
 
 The Arrange Overlay hotkey (or Settings › Overlays › Arrange) turns on arrange mode: the
 box takes the mouse, shows drag handles on every edge and corner, and a small toolbar
-underneath sets the text size, text color and background. Done, Esc or the hotkey again
+underneath sets the text sizes, text color and background. Done, Esc or the hotkey again
 saves it.
 
 A sequence's message step ("🚀 Reload missiles") shows on this overlay, or on a second
@@ -71,6 +71,7 @@ SHOW_CHOICES = {
     "command": "Only the command",
 }
 FONT_RANGE = (9, 48)
+BODY_RANGE = (7, 48)  # the small lines can go a little smaller
 
 # What a result looks like: (status, caption)
 OK, MISS, FAIL = "ok", "miss", "fail"
@@ -215,14 +216,29 @@ class ArrangeBar(QFrame):
         lay = QHBoxLayout(self)
         lay.setContentsMargins(12, 8, 8, 8)
         lay.setSpacing(10)
-        lay.addWidget(QLabel("Text"))
-        self.size = QSpinBox()
-        self.size.setRange(*FONT_RANGE)
-        self.size.setSuffix(" pt")
-        self.size.setValue(int(cfg["font_size"]))
-        self.size.setToolTip("Text size")
-        self.size.valueChanged.connect(lambda v: overlay.set_style(font_size=v))
-        lay.addWidget(self.size)
+        # Two text sizes: the header (what happened, a Sequence's name, the ores) and the
+        # body under it (what was heard, the message, the signature).
+        head_key, body_key = overlay.size_keys
+        head, body = overlay.text_sizes()
+        what_head, what_body = overlay.size_hints
+        self.size = self.body_size = None
+        for text, key, value, rng, tip in (
+            ("Header", head_key, head, FONT_RANGE, what_head),
+            ("Body", body_key, body, BODY_RANGE, what_body),
+        ):
+            lay.addWidget(QLabel(text))
+            spin = QSpinBox()
+            spin.setRange(*rng)
+            spin.setSuffix(" pt")
+            spin.setValue(value)
+            spin.setAccessibleName(f"{text} size")
+            spin.setToolTip(tip)
+            spin.valueChanged.connect(lambda v, k=key: overlay.set_style(**{k: v}))
+            lay.addWidget(spin)
+            if self.size is None:
+                self.size = spin
+            else:
+                self.body_size = spin
         self.color = ColorButton(cfg["color"])
         self.color.changed.connect(lambda c: overlay.set_style(color=c))
         lay.addWidget(self.color)
@@ -336,6 +352,42 @@ class Overlay(QWidget):
 
             self.service.config[self.key] = dict(DEFAULTS[self.key])
         return self.service.config[self.key]
+
+    @property
+    def size_keys(self) -> tuple[str, str]:
+        """The config keys of the header and body text sizes. The Command Overlay's are
+        its headline and the lines under it; the other two once had one size, font_size,
+        that both came from (see text_sizes)."""
+        return ("font_size", "body_size") if not self.messages_only else ("head_size", "body_size")
+
+    @property
+    def size_hints(self) -> tuple[str, str]:
+        """What the header and the body are in this box (the Arrange bar's tooltips)."""
+        if self.scan_mode:
+            return "The ores and how many", "The signature and the rarity tags"
+        if self.messages_only:
+            return "The Sequence's name", "The message"
+        return "What happened", "What was heard, and why"
+
+    def text_sizes(self) -> tuple[int, int]:
+        """(header, body) in points."""
+        cfg = self.cfg
+        if not self.messages_only:
+            return int(cfg.get("font_size", HEAD_SIZE)), int(cfg.get("body_size", BODY_SIZE))
+        size = int(cfg.get("font_size", 18 if self.scan_mode else 22))
+        if self.scan_mode:
+            head, body = max(8, size - 4), max(7, round(size * 0.42))
+        else:
+            head, body = max(8, round(size * 0.62)), size
+        return int(cfg.get("head_size") or head), int(cfg.get("body_size") or body)
+
+    def _message_sizes(self) -> tuple[int, int]:
+        """(caption, message) for a Sequence's message. On the Command Overlay it follows
+        the headline size; Custom Messages has its own two sizes."""
+        if self.messages_only:
+            return self.text_sizes()
+        size = int(self.cfg.get("font_size", 15))
+        return max(8, round(size * 0.62)), size
 
     @property
     def enabled(self) -> bool:
@@ -654,7 +706,8 @@ class Overlay(QWidget):
     # -- drawing --
     def _strip(self, max_width: float) -> _Strip:
         scan = _scan_preview() if self.arranging else self.scan
-        return _Strip(scan, self.title_font, int(self.cfg.get("font_size", 18)), max_width)
+        head, body = self.text_sizes()
+        return _Strip(scan, self.title_font, head, body, max_width)
 
     def _scan_height(self, width: int) -> int:
         """How tall Mining Signatures has to be at this width to show everything."""
@@ -715,7 +768,7 @@ class Overlay(QWidget):
         show = self.cfg.get("show", "both")
         lines: list[tuple[str, QFont, QColor]] = []
         if message:  # one big line in the message's own color
-            f = QFont(title_font, size)
+            f = QFont(title_font, self._message_sizes()[1])
             f.setWeight(QFont.Weight.DemiBold)
             lines.append((command, f, QColor(accent if not self.arranging else text_color)))
             return lines
@@ -866,12 +919,11 @@ class Overlay(QWidget):
             if h != self.height():
                 self.resize(self.width(), h)
             return
-        size = int(self.cfg.get("font_size", 15))
         text = QColor(self.cfg.get("color", PALETTE["text"]))
         lines = self._lines(
             self.status, self.heard, self.command, self.note, text, text, self.status == MESSAGE
         )
-        cap_h = QFontMetrics(QFont(self.title_font, max(8, round(size * 0.62)))).height() + 4
+        cap_h = QFontMetrics(QFont(self.title_font, self._message_sizes()[0])).height() + 4
         need = 1 + 10 + cap_h + sum(QFontMetrics(f).height() + 2 for _t, f, _c in lines) + 12
         h = max(self.saved_geometry().height(), int(need))
         if h != self.height():
@@ -937,7 +989,7 @@ class Overlay(QWidget):
             p.end()
             return
         title_font = self.title_font
-        size = int(cfg.get("font_size", 15))
+        cap_size = self._message_sizes()[0]
         text_color = QColor(cfg.get("color", PALETTE["text"]))
         left = r.left() + 18
         width = r.width() - 30
@@ -954,14 +1006,14 @@ class Overlay(QWidget):
         lines = self._lines(status, heard, command, note, accent, text_color, message)
         # A small box may not fit the caption line: then it joins the status row instead.
         if self.reply and not self.arranging:
-            cap_h = QFontMetrics(QFont(title_font, max(8, round(size * 0.62)))).height() + 4
+            cap_h = QFontMetrics(QFont(title_font, cap_size)).height() + 4
             need = cap_h + sum(QFontMetrics(f).height() + 2 for _t, f, _c in lines)
             if y + need > r.bottom() - 4:
                 lines.pop()
                 caption = f"{caption}  ·  🔊 {self.reply}"
 
         # Caption row: status dot and what happened.
-        cap = QFont(title_font, max(8, round(size * 0.62)))
+        cap = QFont(title_font, cap_size)
         cap.setWeight(QFont.Weight.DemiBold)
         cap.setLetterSpacing(QFont.SpacingType.PercentageSpacing, 104)
         fm = QFontMetrics(cap)
@@ -1083,10 +1135,11 @@ class _Strip:
     with a dot between them and wrap whole when they don't fit. The signature goes on a
     small line underneath."""
 
-    def __init__(self, scan, title_font: str, size: int, max_width: float) -> None:
-        self.name = QFont(title_font, max(8, size - 4))
+    def __init__(self, scan, title_font: str, head: int, body: int, max_width: float) -> None:
+        """head: the ores' size in points; body: the signature line and rarity tags."""
+        self.name = QFont(title_font, max(8, head))
         self.name.setWeight(QFont.Weight.DemiBold)
-        self.small = QFont(title_font, max(7, round(size * 0.42)))
+        self.small = QFont(title_font, max(7, body))
         self.small.setWeight(QFont.Weight.DemiBold)
         self.small.setLetterSpacing(QFont.SpacingType.PercentageSpacing, 110)
         self.fm, self.fm_small = QFontMetrics(self.name), QFontMetrics(self.small)

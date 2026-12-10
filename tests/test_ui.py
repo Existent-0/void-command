@@ -1678,3 +1678,35 @@ def test_say_a_command_suggests_what_it_heard_most(service, qapp, monkeypatch):
     d.phrase.setText("gear dawn")
     assert d.result_text() == "gear dawn"
     d.close()
+
+
+def test_pinned_heading_redraws_as_far_as_the_rows_moved(qapp):
+    """Scrolling up a row at a time, dy counts rows and the scroll bar has already moved:
+    the strip drawn again must cover how far the pinned heading moved, in pixels, or copies
+    of it are left down the list."""
+    from PySide6.QtCore import QRect
+    from PySide6.QtWidgets import QTreeWidgetItem
+
+    from dudecmd.ui.widgets.groups import COUNT_ROLE, GROUP_ROLE, GroupTree
+
+    t = GroupTree()
+    t.setHeaderHidden(True)
+    t.resize(400, 400)
+    head = QTreeWidgetItem(["Camera and Views"])
+    head.setData(0, GROUP_ROLE, "camera")
+    head.setData(0, COUNT_ROLE, (0, 60))
+    t.addTopLevelItem(head)
+    head.addChildren([QTreeWidgetItem([f"Save View {i}"]) for i in range(60)])
+    head.setExpanded(True)
+    t.show()
+    qapp.processEvents()
+    bar = t.verticalScrollBar()
+    bar.setValue(30)
+    qapp.processEvents()
+    drawn: list[QRect] = []
+    real = t.viewport().update
+    t.viewport().update = lambda *a: drawn.append(a[0]) if a else real()
+    row = t.visualItemRect(head.child(40)).height()
+    bar.setValue(27)  # up three rows
+    assert drawn and drawn[-1].height() >= 3 * row + row
+    t.close()

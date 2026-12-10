@@ -366,7 +366,7 @@ def test_mining_signatures_is_one_strip_with_the_value_underneath(qapp):
     from dudecmd.ui.overlay import PALETTE, _Strip
 
     def strip(value, width=2000):
-        return _Strip(Scan(value, tuple(identify(value))), "Segoe UI", 18, width)
+        return _Strip(Scan(value, tuple(identify(value))), "Segoe UI", 14, 8, width)
 
     one = strip(6340)
     assert [[m.text for m, _w in line] for line in one.lines] == [["Quantainium × 2"]]

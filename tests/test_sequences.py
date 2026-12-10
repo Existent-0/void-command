@@ -1218,3 +1218,55 @@ def test_steps_drag_with_the_lists_own_drag(qapp, service):
     drag(4, QPoint(mid(0).x(), lst.visualItemRect(lst.item(0)).top() + 1), cancel=True)
     assert [s.wait_ms for s in seq.steps] == [200, 300, 400, 500, 100]  # Escape: no move
     ed.close()
+
+
+def test_a_key_press_step_can_be_added_and_changed(service, qapp, monkeypatch):
+    """Key Press: any key, pressed as it is. Esc counts as a key there (Cancel cancels)."""
+    from dudecmd.store.commands import GENERIC
+    from dudecmd.triggers.capture import CaptureState
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.sequences_tab import SequencesTab
+
+    tab = SequencesTab(service, Bridge(service))
+    tab.new_sequence()
+    seq = service.commands.sequences[0]
+    ed = tab.editor
+    keys = iter(["lshift+f2", "escape"])
+    monkeypatch.setattr(ed, "_pick_key", lambda _title: _choice(next(keys)))
+    ed._add_key()
+    (st,) = seq.steps
+    assert (st.action_id, st.bind_choice) == (GENERIC, "keyboard:lshift+f2")
+    ed.steps.setCurrentRow(0)
+    assert ed.key_row.isVisibleTo(ed) and ed.key_text.text() == "Left Shift + F2"
+    assert not ed.bind_row.isVisibleTo(ed)
+    assert "Press Left Shift + F2" in ed.steps.item(0).text()
+    ed._change_key()
+    assert seq.steps[0].bind_choice == "keyboard:escape"
+    plan = plan_sequence(seq, service.index.actions, {})
+    assert plan.steps[0].plan is not None  # it can be pressed
+    # Any key step can be held down for the steps after it, and let go later.
+    ed.steps.setCurrentRow(0)
+    assert ed.press_how_row.isVisibleTo(ed)
+    ed.press_how.setCurrentIndex(ed.press_how.findData("down"))
+    assert seq.steps[0].held == "down" and "Hold Down: Press Esc" in ed.steps.item(0).text()
+    assert ed.step_title.text() == "Hold Down: Press Esc" and not ed.hold_row.isVisibleTo(ed)
+    # Click At and Slide can be added by hand too, then placed with the numbers.
+    from dudecmd.store.commands import CLICK_STEP, SLIDE_STEP
+
+    ed._add_mouse_step(CLICK_STEP)
+    ed._add_mouse_step(SLIDE_STEP)
+    assert [st.type for st in seq.steps[1:]] == [CLICK_STEP, SLIDE_STEP]
+    assert seq.steps[2].x2 == seq.steps[2].x + 200
+    assert ed.mouse_box.isVisibleTo(ed)
+    # Capturing: Esc cancels a hotkey, but is the key itself for a Key Press.
+    got = []
+    CaptureState(got.append).key(0x01, False, True)
+    CaptureState(got.append, escape_cancels=False).key(0x01, False, True)
+    assert got == [None, "escape"]
+
+
+def _choice(trigger: str) -> str:
+    from dudecmd.pipeline import key_choice
+
+    *mods, token = trigger.split("+")
+    return key_choice(token, mods)

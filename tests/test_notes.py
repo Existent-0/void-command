@@ -199,3 +199,52 @@ def test_note_phrases_are_app_commands():
     assert APP_PHRASES["app:edit_notes"] == ["edit notes"]
     assert APP_PHRASES["app:show_notes"] == ["show notes"]
     assert APP_PHRASES["app:hide_notes"] == ["hide notes"]
+
+
+# -- typing in a note while push-to-talk works (spec 7A.5) --
+def test_our_own_keys_are_held_back_only_while_typing_in_a_note():
+    from dudecmd.system.events import HookEvent
+    from dudecmd.triggers.base import (
+        HookTriggerSource,
+        HotkeyState,
+        PushToTalkState,
+        TriggerRouter,
+        parse_triggers,
+    )
+
+    talks = []
+    router = TriggerRouter(
+        [
+            PushToTalkState(parse_triggers(["capslock"]), lambda: talks.append(1), lambda: None),
+            HotkeyState(parse_triggers(["lalt+v"]), lambda: None),
+        ]
+    )
+    src = HookTriggerSource(router)
+    caps = parse_triggers(["capslock"])[0].key_id
+    v = parse_triggers(["v"])[0].key_id
+    lalt = parse_triggers(["lalt"])[0].key_id
+
+    def press(key_id, ours=False):
+        _, scan, ext = key_id
+        return src._on_event(HookEvent("key", True, 0.0, scan=scan, extended=ext, ours=ours))
+
+    typing = [False]
+    src.hold_back = lambda: typing[0]
+    assert press(caps) is False and talks == [1]  # not typing in a note: passes on
+    typing[0] = True
+    assert press(caps) is True  # still push-to-talk, but Caps Lock doesn't flip
+    assert press(v) is True  # a hotkey's main key doesn't type either
+    assert press(lalt) is False  # modifiers always pass on
+    assert press(parse_triggers(["k"])[0].key_id) is False  # any other key types as usual
+    assert press(caps, ours=True) is False  # our own key presses are never held
+
+
+def test_editing_a_note_tells_the_service(service, qapp, tmp_path, focus_calls):  # noqa: F811
+    from dudecmd.ui.overlays.manager import OverlayManager
+    from dudecmd.ui.overlays.notes import Notes
+
+    notes = Notes(service, OverlayManager(service), tmp_path)
+    box = notes.new_note()
+    assert service.notes_editing is True
+    box.stop_editing()
+    assert service.notes_editing is False

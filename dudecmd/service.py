@@ -160,6 +160,7 @@ class VoiceService:
         self._ocr = None  # the OCR engine, while Optical Character Recognition is on
         self._ocr_lock = threading.Lock()
         self.on_scan: list[Callable[[object], None]] = []  # a mining scan value read on screen
+        self.notes_editing = False  # a note takes keys now (set by the UI)
         self.overlay_windows: tuple[int, ...] = ()  # the overlays, never read (set by the UI)
 
     @staticmethod
@@ -554,6 +555,8 @@ class VoiceService:
             self.router.states = states  # read on every event, so a swap is enough
         if self.source is None:
             source = HookTriggerSource(self.router)
+            # Typing in a note: push-to-talk still works, but its key doesn't type there.
+            source.hold_back = lambda: self.notes_editing and system.own_window_in_front()
             try:
                 source.start()
                 self.source = source

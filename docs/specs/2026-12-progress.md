@@ -16,10 +16,13 @@ sign-off on the Phase 0 audit, so:
 | Branch | What | State |
 | --- | --- | --- |
 | `main` | Spec, audit, design additions draft, copy lint | Done |
-| `phase0-fixes` | Small Drifted fixes from the audit (D-1, D-3, D-4, D-10, A-1, A-2, A-3) | Done, waiting on sign-off |
-| `epic-c-black-hole` | Epic C, all stories except C3 (not needed: see below) and C8 (needs Jakob's screen) | Done, waiting on sign-off |
-| `epic-a-core` | Epic A engine, no UI yet: `dudecmd/binds/` (combo, contexts, occupancy, reserved keys, suggestion engine) and the A1 Bind Writer groundwork (text-surgery writer, backups, waiting queue), plus `game_running()` / `keyboard_has_altgr()` in `dudecmd/system/`. 656 tests pass | Engine done; UI not started |
-| `gamelog-reader` | D1 groundwork: `dudecmd/gamelog/` (patterns.json marked unverified, parser, contract tracker with dedupe/shares/ends, a tailer that never holds the log open), `tools/check_gamelog.py`, made-up samples. 15 tests | Done; patterns need real logs (Q10) |
+| `phase0-fixes` | Small Drifted fixes from the audit (D-1, D-3, D-4, D-10, A-1, A-2, A-3) | Merged into main |
+| `epic-c-black-hole` | Epic C, all stories except C3 (not needed: see below) and C8 (needs Jakob's screen) | Merged into main |
+| `epic-a-core` | Epic A engine, no UI yet: `dudecmd/binds/` (combo, contexts, occupancy, reserved keys, suggestion engine) and the A1 Bind Writer groundwork (text-surgery writer, backups, waiting queue), plus `game_running()` / `keyboard_has_altgr()` in `dudecmd/system/`. Main merged in; backups cut to the original plus the last; A8 report in `docs/specs/2026-12-a8-layers.md`. Now also A5: the Suggest a Keybind dialog, the editor card, ask-every-time apply, Save as Layout File (shape checked against his own export), and waiting keybinds applied when the game closes. Then A6 (Bind Unbound Actions), A7 (tour, one-time tip, status-bar offer), the Keybind Backups page, Undo in the status bar, and the reuse-keys switch. 693 tests pass | Epic A built; waiting on the A1 in-game check |
+| `overlay-system` | O1 registry (`dudecmd/ui/overlays/manager.py`, also feeds the OCR mask), O2 Arrange All with 8 px snapping and an overlap warning, O4 Hide All (hotkeys in Settings › General and the phrase "hide overlays"), O5 named layouts (Settings › Overlays, tray, "<name> layout"), O6 screens that go away. 633 tests pass | O3 left (waits for an interactive overlay) |
+| `epic-e-notepad` | Off `overlay-system`. E1 and the core of E2: notes with editing / closed states, the pin, saving (JSON plus a Markdown copy), heading/bold/italic/lists/check boxes by toolbar, shortcuts and list typing, paste rules; O3 Overlay Focus (hotkeys plus "overlay focus", "edit notes", "show notes", "hide notes"); Settings › Overlays › Notes and the tray menu. New system helpers `active_window` / `focus_window`. Then: push-to-talk keys held back while typing in a note (7A.5, Windows hook may now return 1 for our own keys only); size steps, fonts, emoji button (Win+.), Note Look with presets and the 4.5:1 check (E3); export/import and editable phrases (E4); E5 brought forward at Jakob's ask: dictation (push-to-talk writes at the cursor while typing in a note; "note, <words>" adds a line), and the clipboard both ways (Markdown as the plain text). 660 tests pass | Done but for the in-game checks |
+| `epic-d-contracts` | Off `epic-e-notepad`, with `gamelog-reader` merged in. D3: global.ini objective templates become patterns (24 on LIVE), places with their system (1,673), cargo (418), RapidFuzz matching as sure/guess/unknown. D2: Contract/Leg model with sureness and source per field (hand-set never overwritten), atomic store with a 20-contract history, merge from the log, views as plain data (By Stop, By Cargo, one-place collapse, box breakdown). D1 finished: LogWatch polls Game.log every 250 ms from the main window. Checked on his last 150 logs (counts only): every hauling objective reads, every leg's place sure. D6/D7: the Contract Board overlay (By Stop / By Contract / By Cargo, cross off, drag stops to reorder, fill in ~ and ? fields, hide and remove), the passive strip (off by default), Contract Board keys, "show contracts", "hide contracts", "next stop", tray item, Settings › Overlays › Contracts. Notes and the board share one base class (`ui/overlays/panel.py`). Every test now gets its own data folder. Then: a third Macro Pad action, **Void Command** (Contract Board, next stop, notes, Overlay Focus, Hide All); contracts dropped between sessions leave the board; routes from titles; the Pyro Nyx Gateway fix; D8 (guide sections for Notes and the board, tour text, a status line on Settings › Overlays › Contracts). 709 tests pass | Done apart from D4/D5 (see Next steps) |
+| `gamelog-reader` | D1 groundwork: `dudecmd/gamelog/` (patterns.json marked unverified, parser, contract tracker with dedupe/shares/ends, a tailer that never holds the log open), `tools/check_gamelog.py`. Checked against 577 of his logs: every pattern matches, shares come by id, titles lose their markup. 19 tests | Done, verified |
 
 ## Epic C numbers
 
@@ -40,18 +43,15 @@ real numbers.
 His answers so far are in `2026-12-decisions.md` (audit 1 to 6, the wording, most spec
 questions). What's below is what's still open.
 
-1. The audit's section 5 decisions (`docs/audit/2026-12-design-audit.md`).
-2. Spec questions Q1 to Q16 (spec section 9). Defaults are being used meanwhile.
-3. `dudecmd/binds/contexts.json` is a draft: which action maps can share a combo.
-   Unknown maps count as clashing with everything until he reviews it.
+1. Nothing on the audit: all of section 5 is answered.
+2. No spec questions are open.
+3. (Answered: A8's proposals, in `2026-12-decisions.md`.)
 4. The suggestion reasons (`WHY` in `suggest.py`) and the writer's error lines are draft
    copy for his approval.
 5. A1 needs his in-game demo: write a bind to a copy, launch the game, check it took.
    Save as Layout File needs one real layout he exported from the game.
-6. A8 (analyzing his own layers) needs his `actionmaps.xml`; not read yet, per the gate.
-7. A few `Game.log` files from hauling sessions, including a shared contract and an
-   untracked one (Q10 / D1).
-8. Copy lint: 5 strings parked in `tests/copy-allow.txt` for his call.
+6. (Done: his actionmaps.xml, 577 Game.logs, and his Gremlin profile were read locally.)
+8. The copy lint's allow list now holds only the lines he chose to keep.
 
 ## Findings worth knowing
 
@@ -65,11 +65,98 @@ questions). What's below is what's still open.
 
 ## Next steps
 
-1. After the audit sign-off: merge `phase0-fixes`, update DESIGN.md / WRITING.md /
-   ARCHITECTURE.md from the decisions, then merge the Epic C branch.
-2. Game log: when Jakob shares a few Game.log files (Q10), run
-   `python tools/check_gamelog.py <files>`, fix `patterns.json`, swap the made-up
-   samples for trimmed real ones, and set `verified` to true. Then wire the tailer to a
-   250 ms QTimer (plus a watchdog nudge) and the missing-pattern warning to Diagnostics.
-3. Epic A UI: the Suggest a Keybind panel on top of `epic-a-core`, then the Keybind
-   Backups page and the Undo bar.
+1. Phase 0 is signed off and applied on main (2026-12-10): the decisions are in
+   `2026-12-decisions.md`, DESIGN.md has sections 11 to 15. Epics can merge as they finish.
+2. Game log: wire the tailer to a 250 ms QTimer (plus a watchdog nudge) and the
+   missing-pattern warning to Diagnostics when Epic D starts (milestone 0.18). Build
+   10766222 (Dec 2025) logged no HUD notifications, so the warning is real there.
+3. Epic A on `epic-a-core`: done apart from the README/ARCHITECTURE/guide/privacy lines
+   (Q3 wording) when it merges. Pairs stay together in Bind Unbound Actions. No
+   activation-mode chooser: the profile gives each action one mode, which is kept. The
+   A1 in-game check (does the game read the written keybind and load the layout file) is
+   the gate before merging to main. Suggestions never use F keys, F, or the interact key.
+4. Overlay System on `overlay-system`: O3 (Overlay Focus) waits for the first
+   interactive overlay (Epic E notes). Layouts have no hotkey of their own yet (phrase,
+   tray and Settings do it).
+5. Notepad on `epic-e-notepad` is done (E1–E4, O3). Needs Jakob in game: focus goes
+   back to Star Citizen when editing closes; Win+. opens the emoji picker in a note;
+   a Caps Lock (or other) push-to-talk talks while typing in a note but doesn't type.
+   Also: dictation into a note, and copy/paste with Discord. Later refinement: a
+   push-to-talk clip is capped at 8 s (MAX_CLIP_S), about 20 words of dictation. 
+6. Epic D on `epic-d-contracts`: D1–D3, D6–D8 done. Jakob (2026-12-10): reading game
+   files instead of OCR is fine as an option. What the log can and can't do, from his
+   577 logs (counts only):
+   - Tracked contracts: every objective reads, with cargo, SCU and both places.
+   - 601 of 797 hauling contracts logged no objectives at all (untracked when accepted,
+     or shared). Their titles name the route ("Checkmate > Ruin Station", "to Ruin
+     Station"), which now fills 319 more drop-offs (510 of 797 have one). Cargo and SCU
+     stay "?" for those, to fill by hand.
+   - At login the game re-announces every held contract in one burst (79 of 79 sessions,
+     within 4 ms). Not re-announced = gone (322 of 328 never came back), so 60 s after
+     the burst they move to history as "gone".
+   **Pick up here (if wanted):** D4/D5, screen reading for untracked and shared contracts'
+   cargo and SCU. Optional now: the board works from the log and titles alone. Run every
+   place it reads through `board.nyx_gateway` (Jakob: on Red Wind hauling in Pyro, a
+   destination showing the pickup's station twice, or a placeholder, is really Nyx
+   Gateway; the fix never fired on his logs because the bug is on screen, not in the log).
+   Verify in game: the guide says the game only logs objectives for a contract tracked
+   when it's accepted (from the spec's research, consistent with the 601).
+   Data courier objectives ("Deliver Seismic Data to …'s Freight Elevator") don't read
+   yet: no cargo template covers them.
+   Diagnostics: the log reader's status went on Settings › Overlays › Contracts instead
+   (amber when expected lines are missing); Diagnostics is about voice timing.
+   Copy on the board is Jakob's to change later ("No contracts yet. Accept one in game and
+   it shows here.", the Remove confirm, "Show Them"); he said do our best for now.
+   Changelog draft for the release that ships this:
+   - **Contract Board.** Your hauling contracts over the game, by stop, contract or cargo,
+     read from the game's log as you play. Cross off legs, reorder stops, fill in what the
+     log didn't say. Open it with a key, "show contracts", the tray, or a macro pad button.
+   - **Notes.** Notes over the game you can type in, with check boxes, a pin, and writing
+     by voice ("take a note").
+   - **Macro pad controls.** A new Void Command button for the Contract Board, next stop,
+     notes, Overlay Focus and Hide All.
+7. Epic F (Price Check) on `epic-f-prices`, off `epic-d-contracts`: F0–F5 done.
+   - UEX's public API needs no token (Q15). Calls run only while Price Check is open or a
+     price is asked for, at most one every 1.2 s, backing off on errors and 429s. Answers
+     are cached in `market.sqlite` for UEX's own Cache-Control times and shown offline
+     with their age. The commodity and item list is fetched while the overlay is open and
+     kept 7 days; loading stops when UEX stops answering.
+   - Overlay only (Q16): its own Price Check keys, tray item, macro pad control, and "price
+     check" phrase. Not part of Overlay Focus. Off by default in Settings › Overlays ›
+     Price Check, which also has the lookup phrases and the call counts.
+   - Voice: "price check X", "price of X", "going rate for X", "how much is X" open on the
+     answer, or on the choices when it's close. A command of the player's own, said in
+     full, still wins. Search is local (rapidfuzz on the cached list, 12–53 ms) with 21
+     aliases ("quant", "lara", "rmc", "cmat").
+   - Commodities: Where to Sell / Where to Buy per SCU with demand or stock, by star
+     system. Items: Where to Buy / Where to Sell. Players: 7- and 30-day averages, marked
+     "a rough guide" under 3 listings, and the live listings on request. Every row has its
+     age; the footer credits UEX.
+   - Privacy policy, guide and README updated (the policy now also covers the game log
+     the Contract Board reads, which it was missing).
+   - Jakob (2026-12-10) called the first layout "text walls" and wants it professional:
+     clear, segmented, intuitive, over several iterations. Second pass (abe3208): three
+     tiles that sum up a pick and act as tabs, tables with aligned columns and ages
+     (green under a day, amber over a week), two-column search results. Expect more
+     rounds; his notes lead.
+   - Quick card (his ask): "price check X" shows a passive card with the three numbers
+     for 15 s, or the choices when unsure. Settings › Price Check › Quick card turns it
+     off (then a spoken lookup opens Price Check).
+   - F6 (c6a99bc): the star system you're in, from `<RequestLocationInventory>`
+     location keys (`gamelog/places.py`; 471 of 576 sessions name one, every key maps
+     but INVALID_LOCATION_ID). Price Check and the card start there.
+   - Pin (4a15dda): Pin keeps one result on screen as the quick card; survives restarts
+     using stored prices (no call), refreshed when Price Check opens.
+   - Vehicles (b0547a4): ships and ground vehicles, buy and rent, no player market. Their
+     UEX page answered 503 when checked, so Open on UEX opens UEX's vehicle list.
+   - Fixed: any error made the client back off from everything and say "asked to slow
+     down". Now only a 429 says that; a 4xx doesn't hold anything back.
+   **Epic F is done** apart from these, all for later: Jakob's next design round;
+   whether Price Check joins Overlay Focus; Open on UEX for single listings (the listing
+   page URL isn't known); a Diagnostics line for UEX calls (the counts are in Settings ›
+   Price Check, a deviation from 7B.9); raw ore quality notes; vehicle page links.
+   **Pick up here next:** the other epics' open items (Epic B, Keybind Builder, is the
+   biggest left), or Jakob's in-game checks listed above.
+   Changelog draft: **Price Check.** Look up what commodities and items sell for, where,
+   and what players are asking, from UEX. Type a name, or say "price check" and the name.
+   Off until you turn it on.

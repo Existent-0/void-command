@@ -42,7 +42,7 @@ questions). What's below is what's still open.
 
 1. Nothing on the audit: all of section 5 is answered.
 2. No spec questions are open.
-3. A8's three proposals (weights, Shift + F keys, a Layer Template): see the A8 report.
+3. (Answered: A8's proposals, in `2026-12-decisions.md`.)
 4. The suggestion reasons (`WHY` in `suggest.py`) and the writer's error lines are draft
    copy for his approval.
 5. A1 needs his in-game demo: write a bind to a copy, launch the game, check it took.

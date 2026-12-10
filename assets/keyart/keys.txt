@@ -18,7 +18,7 @@
 spaceship_movement/v_toggle_landing_system | icon_common_landing_gear@left62+toggle |  | Gear
 spaceship_movement/v_deploy_landing_system | icon_common_landing_gear |  | Gear Down | on
 spaceship_movement/v_retract_landing_system | icon_common_landing_gear@left62+up |  | Gear Up
-spaceship_movement/v_atc_request | icon_services_ship_landing |  | Landing
+spaceship_movement/v_atc_request | icon_services_ship_landing |  | Request Landing
 spaceship_movement/v_atc_loading_area_request | icon_common_3D_cargo_boxes |  | Loading
 spaceship_movement/v_vtol_toggle | icon_common_VTOL | toggle | VTOL
 spaceship_movement/v_vtol_on | icon_common_VTOL |  | VTOL On | on

@@ -164,6 +164,7 @@ def test_result_rows(uex):
 
 
 # -- the overlay and voice ----------------------------------------------------------------
+from PySide6.QtCore import Qt  # noqa: E402
 from test_ui import qapp, service  # noqa: E402, F401
 from test_voice import index  # noqa: E402, F401
 
@@ -191,7 +192,7 @@ def price_check(service, qapp, tmp_path, monkeypatch):  # noqa: F811
     monkeypatch.setattr(system, "focus_window", lambda h: True)
     fake = FakeUex()
     client = api.UexClient(fetch=fake, sleep=lambda s: None)
-    pc = PriceCheck(service, client, Cache(client, tmp_path / "market.sqlite"))
+    pc = PriceCheck(service, client=client, cache=Cache(client, tmp_path / "market.sqlite"))
     yield pc, fake
     pc.stop_editing()
 
@@ -213,12 +214,15 @@ def test_type_a_name_and_see_where_to_sell(price_check):
     assert pc.list.item(0).data(256).name == "Agricium"
     pc._open_selected()
     assert pc.stack.currentIndex() == 1 and pc.view == "sell"
-    assert _wait(lambda: "aUEC" in _text(pc))
-    text = _text(pc)
-    assert "/ SCU" in text and "Prices from" in pc.footer.text()
-    pc._pick_view(2)  # Players
-    assert _wait(lambda: "Players" in _text(pc) and "7 days" in _text(pc))
-    assert "few listings" in _text(pc)
+    assert _wait(lambda: "12,000" in _text(pc))
+    assert "aUEC / SCU" in _text(pc) and "Prices from" in pc.footer.text()
+    best = pc.tiles[0]  # the tile sums up the list under it
+    assert best.value.text() == "12,000" and "ARC-L4" in best.sub.text()
+    assert pc.tiles[1].value.text() == "6,840"  # cheapest to buy, worked out from the same rows
+    pc.tiles[2].click()  # Players
+    assert pc.view == "players"
+    assert _wait(lambda: "7 days" in _text(pc))
+    assert "few" in _text(pc) and "rough guide" in pc.tiles[2].sub.text()
     from PySide6.QtWidgets import QPushButton
 
     [more] = [
@@ -227,7 +231,7 @@ def test_type_a_name_and_see_where_to_sell(price_check):
     more.click()
     assert _wait(lambda: "test_seller_one" in _text(pc))
     assert "sold_already" not in _text(pc)
-    assert pc.cfg["recent"][0] == ["commodity", 1]
+    assert pc.service.config["prices"]["recent"][0] == ["commodity", 1]
 
 
 def test_a_spoken_lookup_opens_on_the_answer(price_check):
@@ -250,6 +254,43 @@ def _text(pc) -> str:
 
     w = pc.scroll.widget()
     return " | ".join(x.text() for x in w.findChildren(QLabel)) if w else ""
+
+
+@pytest.fixture
+def card(price_check):
+    from dudecmd.ui.overlays.price_card import PriceCard
+
+    pc, fake = price_check
+    c = PriceCard(pc.service, pc.data)
+    yield c, fake
+    c.dismiss()
+
+
+def test_a_spoken_lookup_shows_the_quick_card(card):
+    c, fake = card
+    c.lookup("agri")
+    assert c.isVisible()  # straight away, saying it's looking
+    assert _wait(lambda: c.tiles[0].value.text() == "12,000")
+    assert c.name.text() == "Agricium" and c.tiles[1].value.text() == "6,840"
+    assert _wait(lambda: c.tiles[2].value.text() not in ("", "–"))
+    assert "From UEX" in c.foot.text()
+    assert c.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents) or not c.editing
+    c._time_up()
+    assert not c.isVisible()
+
+
+def test_the_card_offers_choices_when_it_isnt_sure(card):
+    c, fake = card
+    c.lookup("orc helmet")
+    assert _wait(lambda: "Did you mean" in c.note.text())
+    assert "ORC-mkX" in c.note.text() and c.entry is None
+
+
+def test_the_card_stays_hidden_under_hide_all(card):
+    c, fake = card
+    c.suppressed = True
+    c.lookup("agri")
+    assert not c.isVisible()
 
 
 def test_saying_price_check_and_a_name_looks_it_up(index, tmp_path):  # noqa: F811
@@ -281,7 +322,7 @@ def test_loading_stops_when_uex_stops_answering(price_check):
     catalog.load(pc.cache, calls=1)  # only the commodities were saved last time
     fake.down = True
     pc.start_editing()
-    assert _wait(lambda: not pc._loading)
+    assert _wait(lambda: not pc.data.loading)
     assert "Searching the saved list" in pc.status_label.text()
     calls = len(fake.urls)
     assert not _wait(lambda: len(fake.urls) > calls, 0.5)  # no more tries in a loop

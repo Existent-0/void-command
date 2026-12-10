@@ -134,6 +134,7 @@ DEFAULTS: dict = {
     "prices": {
         "enabled": False,
         "phrases": ["price check", "price of", "going rate for", "how much is"],
+        "card": True,  # a spoken lookup shows the quick card; False opens Price Check
     },
     # Settings › Screen Reading: off until the user turns it on. Reads only while Star
     # Citizen is the active window. "scan": identify mining scan signatures.

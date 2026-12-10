@@ -109,7 +109,7 @@ def rates(rows: list) -> list[Rate]:
         for r in rows
         if (r.get("currency") or "UEC") == "UEC" and _num(r.get("listings_count")) > 0
     ]
-    out.sort(key=lambda x: (x.operation, x.quality))
+    out.sort(key=lambda x: (x.operation != "sell", x.quality))  # players selling first
     return out
 
 
@@ -152,3 +152,52 @@ def age(seconds: float) -> str:
 
 def since(epoch: float, now: float | None = None) -> str:
     return age((now or time.time()) - epoch) if epoch else ""
+
+
+FRESH_S = 24 * 3600  # reported in the last day
+OLD_S = 7 * 86400  # a week or more: worth a warning
+
+
+def shop(terminal: str) -> str:
+    """ "Admin - ARC-L4" -> "Admin"; "TDD - Trade and Development Division - Area 18" ->
+    "TDD". The rest repeats the place."""
+    return terminal.split(" - ")[0].strip() or terminal
+
+
+def amount(v: float) -> str:
+    """A price without its unit, for a column headed aUEC: 12,000; 3.2M."""
+    if v <= 0:
+        return "–"
+    if v >= 1_000_000:
+        return f"{v / 1_000_000:.1f}M".replace(".0M", "M")
+    if v >= 100_000:
+        return f"{v / 1000:.0f}k"
+    return f"{v:,.0f}" if v >= 100 else f"{v:,.2f}".rstrip("0").rstrip(".")
+
+
+def short_age(epoch: float, now: float | None = None) -> str:
+    """ "now", "40 min", "3 h", "2 d": for an age column."""
+    if not epoch:
+        return ""
+    s = max(0, int((now or time.time()) - epoch))
+    if s < 90:
+        return "now"
+    if s < 90 * 60:
+        return f"{round(s / 60)} min"
+    if s < 36 * 3600:
+        return f"{round(s / 3600)} h"
+    return f"{round(s / 86400)} d"
+
+
+def freshness(epoch: float, now: float | None = None) -> str:
+    """fresh | normal | old, for the age's color."""
+    if not epoch:
+        return "normal"
+    s = (now or time.time()) - epoch
+    return "fresh" if s < FRESH_S else ("old" if s >= OLD_S else "normal")
+
+
+def going_rate(rs: list[Rate]) -> Rate | None:
+    """The one rate to quote: players selling, from the most listings."""
+    selling = [r for r in rs if r.operation == "sell"] or rs
+    return max(selling, key=lambda r: r.listings, default=None)

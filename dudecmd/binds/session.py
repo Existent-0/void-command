@@ -94,6 +94,7 @@ class BindSession:
             default_keys=Occupancy.build(defaults).keys_in_any_form(),
             own_hotkeys=own_hotkeys(config),
             altgr=altgr,
+            interact_keys=interact_keys(actions),
         )
         self.contexts: Contexts | None = (
             default_contexts() if reuse_across_situations(config) else None
@@ -241,6 +242,20 @@ class BindSession:
         q.clear()
         q.to_config(self.config)
         return result
+
+
+def interact_keys(actions: list[Action]) -> set[str]:
+    """The keys the player interacts with (the game's F unless they moved it)."""
+    from dudecmd.binds.reserved import INTERACT_ACTIONS
+
+    out = set()
+    for a in actions:
+        if a.id in INTERACT_ACTIONS:
+            for b in a.binds:
+                combo = Combo.from_bind(b)
+                if combo is not None:
+                    out.add(combo.key)
+    return out
 
 
 def _slot(c: Change) -> tuple:

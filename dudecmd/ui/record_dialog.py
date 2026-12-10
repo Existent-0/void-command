@@ -6,7 +6,7 @@ pick which one you meant. Timings can be fine-tuned in the editor afterwards.
 
 Left clicks and drags are kept at the spot you made them (Click At and Slide steps), and a
 key held while other things happen becomes a Hold Down step and a Let Go step. Any key can
-be a Generic Key instead: pressed as it is, whatever it's bound to.
+be a Key Press instead: pressed as it is, whatever it's bound to.
 
 With Optical Character Recognition on, each left click in the game takes a picture of the
 game window as the button goes down. After Stop, the text under each click is read, and a
@@ -78,7 +78,7 @@ LINUX_MOUSE_NOTE = (
 AFTER = "Tick any you didn't mean to record and delete them."
 CHECK = 4  # the tick-box column (shown first)
 HOLD_CHOICES = (500, 1000, 1500, 2000, 3000, 5000)  # ms, besides Tap and what you held
-GENERIC_TEXT = "Generic Key"
+GENERIC_TEXT = "Key Press"
 GENERIC_PICK = -1  # combo data: press the key as it is
 LEAVE_OUT = -2  # combo data: a key with no keybind, not made generic
 OVERLAP_NOTE = (

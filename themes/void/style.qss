@@ -248,6 +248,11 @@ QTableWidget::item:selected:hover { background: {accent_tint}; color: #FFFFFF; }
 QListWidget::item:selected { border-left: 3px solid {accent_light}; }
 QTreeView::branch:selected { background: transparent; }
 QTreeWidget::item:hover, QListWidget::item:hover { background: {raised}; }
+/* The Sequences list draws its own hover, inside a folder's edges: Qt's ran across the
+   whole row, out past the folder. */
+QTreeWidget#sequenceList::item:hover { background: transparent; }
+QTreeWidget#sequenceList::item:selected,
+QTreeWidget#sequenceList::item:selected:hover { background: {accent_tint}; color: #FFFFFF; }
 /* Small uppercase labels (the style uppercases them). */
 QHeaderView { background: transparent; }
 QHeaderView::section {

@@ -1707,7 +1707,7 @@ class SettingsDialog(QDialog):
         arrange_msg.setAccessibleName("Arrange Custom Messages")
         arrange_msg.setToolTip(
             "Shows the Custom Messages box so you can move it, resize it, and set its text "
-            "size, background, and how long it stays. Settings comes back when you're done."
+            "sizes, background, and how long it stays. Settings comes back when you're done."
         )
         arrange_msg.clicked.connect(self._arrange_message_overlay)
         g.row(
@@ -1721,9 +1721,7 @@ class SettingsDialog(QDialog):
         self.ov_size.setRange(*FONT_RANGE)
         self.ov_size.setSuffix(" pt")
         self.ov_size.setValue(int(o.get("font_size", 16)))
-        g.row(
-            "Headline size", "What happened", _width(self.ov_size, NUMBER_W), keywords="text font"
-        )
+        g.row("Header size", "What happened", _width(self.ov_size, NUMBER_W), keywords="text font")
         self.ov_body = QSpinBox()
         self.ov_body.setRange(*FONT_RANGE)
         self.ov_body.setSuffix(" pt")
@@ -1837,7 +1835,7 @@ class SettingsDialog(QDialog):
         b = QPushButton("Arrange")
         b.setAccessibleName("Arrange Mining Signatures")
         b.setToolTip(
-            "Shows the Mining Signatures box so you can move it and set its text size and "
+            "Shows the Mining Signatures box so you can move it and set its text sizes and "
             "background. Settings comes back when you're done."
         )
         b.clicked.connect(lambda: self._arrange("scan_overlay"))

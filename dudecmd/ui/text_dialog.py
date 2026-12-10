@@ -44,7 +44,7 @@ ABOUT = {
     ),
     TYPE_STEP: (
         "Types this into whatever has the keyboard, like a box clicked just before. To "
-        "send it, add a Generic Key step for Enter after."
+        "send it, add a Key Press step for Enter after."
     ),
 }
 EXAMPLES = {

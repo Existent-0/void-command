@@ -59,6 +59,8 @@ from dudecmd.store.commands import (
     CLICK_STEP,
     CLICK_TEXT_STEP,
     GENERIC,
+    HOLD_DOWN,
+    LET_GO,
     MAIN_OVERLAY,
     MAX_ACTIONS,
     MAX_CAPTION_LEN,
@@ -74,6 +76,7 @@ from dudecmd.store.commands import (
     MIN_MOUSE_GAP_MS,
     MOUSE_STEPS,
     OWN_OVERLAY,
+    SLIDE_STEP,
     TEXT_STEPS,
     TYPE_STEP,
     WAIT_STEP,
@@ -110,6 +113,7 @@ from dudecmd.ui.widgets.settings_rows import Switch
 
 ROLE = Qt.ItemDataRole.UserRole
 ADD_SEQUENCE_TIP = "Can be used to combine multiple sequences into a new sequence."
+KEY_PRESS_TIP = "Press a key as it is, like Enter or Left Shift + F2, whatever it does in the game."
 SHARE_FILTER = "Void Command sequences (*.json)"
 INTRO = (
     "A sequence presses several actions in order when you say one command. For example, "
@@ -134,6 +138,13 @@ def minimum_text(game_ms: int, minimum_ms: int) -> str:
 
 def _seconds(ms: int) -> str:
     return f"{ms} ms" if ms < 1000 else f"{ms / 1000:g} s"
+
+
+def held_label(step: SequenceStep, label_: str) -> str:
+    """ "Hold Down: Press W" / "Let Go: Press W", or the label as it is."""
+    if step.held == HOLD_DOWN:
+        return f"Hold Down: {label_}"
+    return f"Let Go: {label_}" if step.held == LET_GO else label_
 
 
 def step_text(ps: PlannedStep | None, step: SequenceStep, number: int, label_: str) -> str:
@@ -162,6 +173,12 @@ def step_text(ps: PlannedStep | None, step: SequenceStep, number: int, label_: s
         text = f"{number}.  Message: “{shown or '(empty)'}”"
         if step.overlay == OWN_OVERLAY:
             text += "   · Custom Messages"
+    elif step.held:  # down until a Let Go step, or up: no time to hold it for
+        text = f"{number}.  {held_label(step, label_)}"
+        if ps is not None and ps.plan is None:
+            text += f"   · ⚠ skipped: {ps.problem}"
+        elif step.delay_after_ms:
+            text += f"   · then {step.delay_after_ms} ms"
     else:
         text = f"{number}.  {label_}"
         if ps is not None and ps.plan is not None:
@@ -502,6 +519,11 @@ class SequenceEditor(FitScroll):
         self.add_action.clicked.connect(self._add_actions)
         self.add_action.setAccessibleName("Add Action")
         self.add_action.setToolTip("Add actions from your keybinds")
+        self.add_key = QPushButton("Key Press")
+        self.add_key.setAccessibleName("Add Key Press")
+        set_icon(self.add_key, "keyboard")
+        self.add_key.setToolTip(KEY_PRESS_TIP)
+        self.add_key.clicked.connect(self._add_key)
         self.add_seq = QPushButton("Sequence")
         self.add_seq.setAccessibleName("Add Sequence")
         set_icon(self.add_seq, "layers")
@@ -529,6 +551,14 @@ class SequenceEditor(FitScroll):
         text_menu.addSeparator()
         text_menu.addAction("Type Text", lambda: self._add_text_step(TYPE_STEP))
         self.add_text.setMenu(text_menu)
+        self.add_mouse = QPushButton("Mouse")
+        self.add_mouse.setAccessibleName("Add Mouse")
+        set_icon(self.add_mouse, "mouse")
+        self.add_mouse.setToolTip("Click a spot on the screen, or drag from one spot to another.")
+        mouse_menu = QMenu(self.add_mouse)
+        mouse_menu.addAction("Click At", lambda: self._add_mouse_step(CLICK_STEP))
+        mouse_menu.addAction("Slide", lambda: self._add_mouse_step(SLIDE_STEP))
+        self.add_mouse.setMenu(mouse_menu)
         self.record = QPushButton("Record")
         set_icon(self.record, "record")
         self.record.setToolTip("Press keys the way you would in the game and turn them into steps.")
@@ -543,11 +573,13 @@ class SequenceEditor(FitScroll):
         add_row.setContentsMargins(0, 0, 0, 0)
         for b in (
             self.add_action,
+            self.add_key,
             self.add_seq,
             self.record,
             self.add_wait,
             self.add_msg,
             self.add_text,
+            self.add_mouse,
         ):
             add_row.addWidget(b)
         tools = QHBoxLayout()
@@ -616,6 +648,35 @@ class SequenceEditor(FitScroll):
         h.addWidget(field_label("Key to press"))
         h.addWidget(self.bind_pick, 1)
         sl.addWidget(self.bind_row)
+        # A Key Press step: its key, and Change to press a new one.
+        self.key_text = label("", "keyBox")
+        self.key_change = QPushButton("Change")
+        self.key_change.setToolTip("Press a different key for this step")
+        self.key_change.clicked.connect(self._change_key)
+        self.key_text.setFixedHeight(self.key_change.sizeHint().height())
+        self.key_row = QWidget()
+        h = QHBoxLayout(self.key_row)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.addWidget(field_label("Key to press"))
+        h.addWidget(self.key_text, 1)
+        h.addWidget(self.key_change)
+        sl.addWidget(self.key_row)
+        # Press it, or keep it down for the steps after it until a Let Go step.
+        self.press_how = QComboBox()
+        for text, held in (("Press", ""), ("Hold Down", HOLD_DOWN), ("Let Go", LET_GO)):
+            self.press_how.addItem(text, held)
+        self.press_how.setToolTip(
+            "Hold Down keeps the key down for the steps after it, until a Let Go step for "
+            "the same key."
+        )
+        self.press_how.currentIndexChanged.connect(self._press_how_changed)
+        self.press_how_row = QWidget()
+        h = QHBoxLayout(self.press_how_row)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.addWidget(field_label("How to press"))
+        h.addWidget(self.press_how)
+        h.addStretch(1)
+        sl.addWidget(self.press_how_row)
         self.press_info = label("", "muted", wrap=True)
         sl.addWidget(self.press_info)
         self.goto_btn = QPushButton("Show in Commands")
@@ -919,9 +980,11 @@ class SequenceEditor(FitScroll):
         self.total.setStyleSheet(f"color: {color};")
         full = len(self.seq.steps) >= MAX_STEPS
         self.add_action.setEnabled(not full and n < MAX_ACTIONS)
+        self.add_key.setEnabled(not full and n < MAX_ACTIONS)
         self.record.setEnabled(not full and n < MAX_ACTIONS)
         self.add_wait.setEnabled(not full)
         self.add_msg.setEnabled(not full)
+        self.add_mouse.setEnabled(not full)
         others = [s for s in self.service.commands.sequences if s is not self.seq and s.steps]
         self.add_seq.setEnabled(not full and bool(others))
         self.dup.setEnabled(not full and self.steps.currentRow() >= 0)
@@ -967,6 +1030,8 @@ class SequenceEditor(FitScroll):
         # Each row is shown or hidden once, as it ends up. Hiding the box you're typing in,
         # even for a moment, sends the cursor on to the next box.
         self.bind_row.setVisible(is_action and not self.simple and st.action_id != GENERIC)
+        self.key_row.setVisible(is_action and st.action_id == GENERIC)
+        self.press_how_row.setVisible(is_action and not self.simple)
         self.press_info.setVisible(is_action and not self.simple)
         self.delay_row.setVisible((is_action or is_mouse or is_text) and not self.simple)
         self.wait_row.setVisible(st.type == WAIT_STEP)
@@ -997,7 +1062,7 @@ class SequenceEditor(FitScroll):
                 self.text_find.setText(st.text)
             self.text_info.setText(
                 "Types this into whatever has the keyboard, like a box clicked just before. "
-                "To send it, add a Generic Key step for Enter after."
+                "To send it, add a Key Press step for Enter after."
             )
             self._type_warning(st)
             self._loading = False
@@ -1047,7 +1112,10 @@ class SequenceEditor(FitScroll):
             self.wait.setValue(st.wait_ms)
             self._loading = False
             return
-        self.step_title.setText(self._action_label(st.action_id, st))
+        self.step_title.setText(held_label(st, self._action_label(st.action_id, st)))
+        if st.action_id == GENERIC:
+            self.key_text.setText(key_label(st.bind_choice))
+        self.press_how.setCurrentIndex(max(0, self.press_how.findData(st.held)))
         self.delay.setValue(st.delay_after_ms)
         a = self.service.action(st.action_id or "")
         self.bind_pick.clear()
@@ -1084,6 +1152,15 @@ class SequenceEditor(FitScroll):
         plan = ps.plan
         self.goto_btn.setVisible(False)
         self.press_info.setStyleSheet("")
+        if st.held:  # down until a Let Go, or up: no time to hold it for
+            self.hold_row.setVisible(False)
+            self.press_info.setText(
+                "Keeps the key down for the steps after it, until a Let Go step for the same "
+                "key. Without one, it's let go when the sequence ends."
+                if st.held == HOLD_DOWN
+                else "Lets go of the key an earlier Hold Down step kept down."
+            )
+            return
         timing = self._timing()
         if plan.family == HOLD:
             # The shortest hold the game accepts (+ margin) is the spin box's floor.
@@ -1380,7 +1457,8 @@ class SequenceEditor(FitScroll):
         )
         self.mouse_info.setText(
             f"{describe(st)}.{how} It goes to the same spot every time, so keep the game's "
-            "window and resolution the same. Record again to put it somewhere new."
+            "window and resolution the same. Change the numbers, or record again, to put it "
+            "somewhere new."
         )
 
     def _caption_changed(self, text: str) -> None:
@@ -1484,6 +1562,49 @@ class SequenceEditor(FitScroll):
         it = self.steps.currentItem()
         if it is not None:
             it.setText(step_text(None, st, self.steps.currentRow() + 1, ""))
+
+    def _pick_key(self, title: str) -> str | None:
+        """Ask for a key to press: the bind_choice of a Key Press step, or None."""
+        from dudecmd.pipeline import key_choice
+        from dudecmd.ui.widgets.triggers import TriggerDialog
+
+        dlg = TriggerDialog(self, title=title, what="Press the key to add.", keys_only=True)
+        if dlg.exec() != QDialog.DialogCode.Accepted or not dlg.result_text:
+            return None
+        *mods, token = dlg.result_text.split("+")
+        return key_choice(token, mods)
+
+    def _add_key(self) -> None:
+        choice = self._pick_key("Add Key Press")
+        if choice:
+            self._insert([SequenceStep(ACTION_STEP, GENERIC, choice)])
+
+    def _change_key(self) -> None:
+        st = self._current_step()
+        if st is None or st.action_id != GENERIC:
+            return
+        choice = self._pick_key("Change Key")
+        if choice:
+            st.bind_choice = choice
+            self._save()
+
+    def _press_how_changed(self) -> None:
+        st = self._current_step()
+        if self._loading or st is None or st.type != ACTION_STEP:
+            return
+        st.held = self.press_how.currentData() or ""
+        self._save()
+
+    def _add_mouse_step(self, kind: str) -> None:
+        """A click or slide at the middle of the main screen: change the numbers to put it
+        where it goes, or record one instead."""
+        from PySide6.QtGui import QGuiApplication
+
+        c = QGuiApplication.primaryScreen().geometry().center()
+        step = SequenceStep(kind, x=c.x(), y=c.y(), delay_after_ms=max(MIN_MOUSE_GAP_MS, 500))
+        if kind == SLIDE_STEP:
+            step.x2, step.y2 = c.x() + 200, c.y()
+        self._insert([step], defaults=False)
 
     def _add_wait(self) -> None:
         self._insert([SequenceStep(WAIT_STEP, wait_ms=self._pref("wait_ms"))])
@@ -1604,6 +1725,13 @@ def body_rect(r: QRect, inside: bool) -> QRect:
 
 def item_body(view, it) -> QRect:
     return body_rect(view.visualItemRect(it), bool(it.data(0, IN_ROLE)))
+
+
+def panel_inside(view, r: QRect) -> QRect:
+    """Row r's part of a folder's panel, inside its edges (each edge is one pixel, at
+    INSET in from the list's sides)."""
+    w = view.viewport().width()
+    return QRect(INSET + 1, r.top(), w - 2 * INSET - 2, r.height())
 
 
 def paint_panel(p: QPainter, view, r: QRect, part: str, fill: str = "surface") -> None:
@@ -1754,17 +1882,24 @@ class SequenceRow(QStyledItemDelegate):
                 level = 2 if hover and view.grip_hover else 1 if hover else 0
                 self.paint_grip(p, self.grip_rect(head), level)
             return
+        # The row's tint (picked, or under the mouse) stays inside its folder's edges. The
+        # list's stylesheet turns off Qt's own hover band, which ran across the whole row.
+        selected = bool(option.state & QStyle.StateFlag.State_Selected)
+        hovered = bool(option.state & QStyle.StateFlag.State_MouseOver)
         if inside:
             paint_panel(p, view, option.rect, "middle")
-            p.save()
-            p.setClipRect(body_rect(option.rect, True).adjusted(-INDENT + 1, 0, 0, 0))
-            _plain_background(self, p, option, index)
-            p.restore()
+            tint = panel_inside(view, option.rect)
         else:
+            tint = QRect(option.rect)
+        p.save()
+        p.setClipRect(tint)
+        if selected:
             _plain_background(self, p, option, index)
+        elif hovered:
+            p.fillRect(tint, QColor(PALETTE["raised"]))
+        p.restore()
         r = body_rect(option.rect, inside)
         on = bool(index.data(ON_ROLE))
-        selected = bool(option.state & QStyle.StateFlag.State_Selected)
         faint = QColor(PALETTE.get("faint", PALETTE["muted"]))
         p.save()
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -1775,12 +1910,20 @@ class SequenceRow(QStyledItemDelegate):
         small = QFont(option.font)
         small.setPointSizeF(max(7.0, option.font.pointSizeF() - 1))
         sfm = QFontMetrics(small)
-        steps_text = f"{steps} step" + ("" if steps == 1 else "s")
+        count = f"{steps} step" + ("" if steps == 1 else "s")
         needs_ocr = bool(index.data(NEEDS_OCR_ROLE)) and on
-        if needs_ocr:
-            steps_text = f"Requires OCR · {steps_text}"
-        steps_w = sfm.horizontalAdvance(steps_text)
         line1 = QRect(r.left() + metrics.PAD + self.NUDGE + self.TEXT_GAP, sw.top(), 0, sw.height())
+        tf = title_font(option.font)
+        tf.setPointSizeF(option.font.pointSizeF() + 1)
+        tf.setWeight(QFont.Weight.DemiBold)
+        # The name keeps room for a few letters: in a narrow list (or with larger text) the
+        # note on the right gets shorter first, down to just "OCR".
+        keep = QFontMetrics(tf).horizontalAdvance("Hornet")
+        tries = [f"Requires OCR · {count}", "Requires OCR", "OCR"] if needs_ocr else [count]
+        for steps_text in tries:
+            steps_w = sfm.horizontalAdvance(steps_text)
+            if sw.left() - 10 - steps_w - 10 - line1.left() >= keep:
+                break
         p.setFont(small)
         p.setPen(QColor(PALETTE["error" if needs_ocr else "muted"]))
         p.drawText(
@@ -1788,9 +1931,6 @@ class SequenceRow(QStyledItemDelegate):
             Qt.AlignmentFlag.AlignVCenter,
             steps_text,
         )
-        tf = title_font(option.font)
-        tf.setPointSizeF(option.font.pointSizeF() + 1)
-        tf.setWeight(QFont.Weight.DemiBold)
         p.setFont(tf)
         p.setPen(QColor("#FFFFFF" if selected else PALETTE["text"]) if on else faint)
         name_w = sw.left() - 10 - steps_w - 10 - line1.left()
@@ -2024,11 +2164,10 @@ class SequenceList(QTreeWidget):
         p.end()
 
     def scrollContentsBy(self, dx: int, dy: int) -> None:  # noqa: N802
+        from dudecmd.ui.widgets.groups import repaint_pinned
+
         super().scrollContentsBy(dx, dy)
-        # The rows were moved as they are (see solid_ground); only the pinned heading
-        # and the strip it was copied into need drawing again.
-        h = max(self._pin_rect.height(), metrics.GROUP)
-        self.viewport().update(QRect(0, 0, self.viewport().width(), h + abs(dy) + 1))
+        repaint_pinned(self, max(self._pin_rect.height(), self.sizeHintForRow(0), metrics.GROUP))
 
     def leaveEvent(self, event) -> None:  # noqa: N802
         if self._pin_hover:

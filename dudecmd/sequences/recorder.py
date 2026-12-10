@@ -19,7 +19,7 @@ Two more kinds of step come out of a recording:
 Switching windows isn't part of it: once anything is pressed in Star Citizen, only what
 was pressed there is kept (see in_game_only).
 
-Any key can also be kept as a generic key: it presses that key as it is, whatever it's
+Any key can also be kept as a Key Press: it presses that key as it is, whatever it's
 bound to (Enter in a menu, a number key). A key with no keybind is left out unless it's
 made generic.
 """

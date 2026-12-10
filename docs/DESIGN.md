@@ -75,6 +75,12 @@ Rules that came from real bugs:
 - Widgets that paint themselves read colors from `PALETTE`, which includes the derived
   shades (`hairline`, `faint`, `field_border`...). Never look one up in the theme's raw
   palette: it only has the base colors, and a missing one crashed the window.
+- **A row's tint stays inside the row's own shape.** Qt paints a tree row's hover color
+  (`::item:hover`) across the whole row before the row draws. A row that draws something
+  smaller, like a sequence inside a folder's panel, turns that off for its list in the
+  stylesheet and paints its own hover and selection inside the panel's edges, never over
+  them (`SequenceRow`, `panel_inside`). Check every list row by hovering it and selecting
+  it: the tint must not run past a card, a panel or a rounded corner.
 
 ## 4. Type
 
@@ -160,8 +166,14 @@ Everything in the main window sits on a 4 px grid. The numbers live in
   with the same stylesheet again. The flat lists in the main window paint their own plain
   background (`solid_ground` in `widgets/common.py`), so scrolling moves the drawn rows
   and draws only the new strip; anything a list paints on top in a fixed place (the
-  pinned group heading) redraws its own strip in `scrollContentsBy`. Tested in
-  `tests/test_ui.py` (`test_nothing_redraws_while_the_window_sits_idle`).
+  pinned group heading) redraws its own strip in `scrollContentsBy`, as tall as itself
+  plus how far the rows moved **in pixels** (`repaint_pinned` in `widgets/groups.py`).
+  Never size that strip from `dy`: a list that scrolls a row at a time passes rows, not
+  pixels, and the scroll bar has already moved by then. A strip that short left copies of
+  the heading all the way down the list on every scroll up. Check it by scrolling up
+  slowly on the real screen (offscreen pictures redraw everything and hide it). Tested in
+  `tests/test_ui.py` (`test_nothing_redraws_while_the_window_sits_idle`,
+  `test_pinned_heading_redraws_as_far_as_the_rows_moved`).
 - **Headings fit.** A column is never narrower than its heading in the small-capitals
   header font (`header_font`), at every text size.
 - **The tour stays on screen.** Each stop lights up one box, kept inside the window, and
@@ -171,6 +183,13 @@ Everything in the main window sits on a 4 px grid. The numbers live in
   click.
 - **Random, not a sentence.** A choice that means "pick any of these at random" says
   `Random`.
+- **Everything by hand.** Anything the app can do, you can also set up yourself, not only
+  get from recording or importing. Every kind of Sequence step has a button that adds it
+  and a way to change it afterwards (Key Press: a key as it is, whatever it does in the
+  game). A hint never tells you to add something there's no button for.
+- **Two text sizes over the game.** Every overlay has a header size and a body size,
+  both in its Arrange bar (`ArrangeBar`, `Overlay.text_sizes`). One size for everything
+  made the small lines unreadable or the header huge.
 
 ## 6. Dialogs
 

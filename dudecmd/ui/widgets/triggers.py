@@ -26,7 +26,16 @@ RAW = Qt.ItemDataRole.UserRole
 class TriggerDialog(QDialog):
     """ "Press the button or key you want to use" - captures one trigger."""
 
-    def __init__(self, parent=None, title: str = "Add Push-to-Talk", what: str = "") -> None:
+    def __init__(
+        self,
+        parent=None,
+        title: str = "Add Push-to-Talk",
+        what: str = "",
+        keys_only: bool = False,
+    ) -> None:
+        """keys_only: for a key to press, like a Sequence's Key Press step. Joysticks
+        aren't listened to (they can't be pressed), and Esc is a key like any other:
+        Cancel cancels."""
         super().__init__(parent)
         self.setWindowTitle(title)
         self.result_text: str | None = None
@@ -41,7 +50,10 @@ class TriggerDialog(QDialog):
         lay.addWidget(
             label(
                 "Keyboard keys (with modifiers, like holding Left Alt and pressing V), mouse "
-                "buttons 3–5, and joystick or HOTAS buttons all work. Press Esc to cancel.",
+                "buttons 3–5, and joystick or HOTAS buttons all work. Press Esc to cancel."
+                if not keys_only
+                else "Any key works, with modifiers too, like holding Left Shift and pressing "
+                "F2. So do mouse buttons 3–5.",
                 "subtitle",
                 wrap=True,
             )
@@ -57,14 +69,21 @@ class TriggerDialog(QDialog):
         from dudecmd.triggers.capture import TriggerCapture
 
         self._qt = QtCall()
-        capture = TriggerCapture(lambda v: self._qt.call(lambda: self._done(v)))
+        self.keys_only = keys_only
+        capture = TriggerCapture(
+            lambda v: self._qt.call(lambda: self._done(v)),
+            joystick=not keys_only,
+            escape_cancels=not keys_only,
+        )
         self._capture = capture
         try:
             capture.start()
         except (system.SystemProblem, OSError) as exc:
             self.status.setText(str(exc))
             self.status.setWordWrap(True)
-        lay.insertWidget(lay.count() - 1, label(self._joystick_status(), "muted", wrap=True))
+        if not keys_only:
+            status = label(self._joystick_status(), "muted", wrap=True)
+            lay.insertWidget(lay.count() - 1, status)
 
     def _joystick_status(self) -> str:
         """Which joysticks are being listened to, so a silent stick is easy to diagnose."""
@@ -81,6 +100,12 @@ class TriggerDialog(QDialog):
             )
         names = [name + (f" #{occ}" if occ > 1 else "") for _guid, occ, name in devices]
         return "Joysticks: " + ", ".join(names)
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802 - Qt override
+        if self.keys_only and event.key() == Qt.Key.Key_Escape:
+            event.accept()  # Esc is being captured as the key, not closing this
+            return
+        super().keyPressEvent(event)
 
     def _done(self, value: str | None) -> None:
         self._stop()

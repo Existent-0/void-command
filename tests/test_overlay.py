@@ -84,3 +84,34 @@ def test_arranging_takes_the_mouse_and_saves_the_box(service, qapp):  # noqa: F8
     assert o.windowFlags() & Qt.WindowType.WindowTransparentForInput
     o.bar.close()
     o.close()
+
+
+def test_each_overlay_has_a_header_and_a_body_size(service, qapp):  # noqa: F811
+    """The Arrange bar sets both text sizes of whichever box it's arranging. Custom
+    Messages and Mining Signatures start from their one old size until changed."""
+    service.config["overlay"]["enabled"] = True
+    o = Overlay(service, save=lambda: None)
+    o.arrange()
+    o.bar.size.setValue(20)
+    o.bar.body_size.setValue(15)
+    assert (service.config["overlay"]["font_size"], service.config["overlay"]["body_size"]) == (
+        20,
+        15,
+    )
+    assert o.text_sizes() == (20, 15)
+    o.end_arrange()
+    o.bar.close()
+    o.close()
+    for key, old in (("message_overlay", (14, 22)), ("scan_overlay", (14, 8))):
+        box = Overlay(service, save=lambda: None, key=key)
+        assert box.text_sizes() == old  # from font_size, as before
+        box.arrange()
+        assert (box.bar.size.value(), box.bar.body_size.value()) == old
+        box.bar.size.setValue(30)
+        box.bar.body_size.setValue(11)
+        assert service.config[key]["head_size"] == 30 and service.config[key]["body_size"] == 11
+        assert box.text_sizes() == (30, 11)
+        box.grab()  # draws with them
+        box.end_arrange()
+        box.bar.close()
+        box.close()

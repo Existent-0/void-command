@@ -15,11 +15,13 @@ class CaptureState:
     """Turns raw presses into a trigger: "lalt+v", "capslock", "mouse4".
 
     A normal key finishes the capture with the modifiers held at that moment. A modifier
-    pressed and released alone becomes the trigger itself (e.g. "rctrl"). Escape cancels.
+    pressed and released alone becomes the trigger itself (e.g. "rctrl"). Escape cancels,
+    unless escape_cancels is off.
     """
 
-    def __init__(self, on_done: Callable[[str | None], None]) -> None:
+    def __init__(self, on_done: Callable[[str | None], None], escape_cancels: bool = True) -> None:
         self.on_done = on_done
+        self.escape_cancels = escape_cancels  # off: Esc is captured like any other key
         self.mods: list[str] = []
         self.done = False
 
@@ -34,7 +36,7 @@ class CaptureState:
         token = token_for_scan(scan, extended)
         if token is None:
             return
-        if token == "escape" and down:
+        if token == "escape" and down and self.escape_cancels:
             self._finish(None)
             return
         if token in MODIFIER_TOKENS:
@@ -64,10 +66,15 @@ class CaptureState:
 class TriggerCapture:
     """Listen to the keyboard, mouse and joysticks until one trigger is captured."""
 
-    def __init__(self, on_done: Callable[[str | None], None], joystick: bool = True) -> None:
+    def __init__(
+        self,
+        on_done: Callable[[str | None], None],
+        joystick: bool = True,
+        escape_cancels: bool = True,
+    ) -> None:
         from dudecmd import system
 
-        self.state = CaptureState(on_done)
+        self.state = CaptureState(on_done, escape_cancels)
         self.hooks = system.input_hooks(self._on_event)
         self.hub = None
         if joystick:

@@ -143,14 +143,15 @@ VOID = {
         f'<path {_T} stroke-width="6" d="M18 46 H34 L42 28 L54 62 L62 42 H82"/>'
         f'<path {_T} stroke-width="7" d="M50 72 V86 M34 88 H66"/>'
     ),
-    # A ring station on its spine, twin towers above, seen at an angle.
+    # A ring station on its spine, twin towers above and a small ring below, at an angle.
     "request-landing": (
-        '<g transform="rotate(-16 50 50)">'
-        f'<path {_T} stroke-width="5" d="M50 18 V96"/>'
-        f'<ellipse {_T} stroke-width="8" cx="50" cy="54" rx="42" ry="15"/>'
-        '<ellipse cx="50" cy="54" rx="9" ry="5" fill="#fff"/>'
-        f'<rect {_F} stroke-width="3" x="40" y="4" width="8" height="30" rx="1.5"/>'
-        f'<rect {_F} stroke-width="3" x="52" y="4" width="8" height="30" rx="1.5"/>'
+        '<g transform="rotate(-28 50 50)">'
+        f'<path {_T} stroke-width="5" d="M50 30 V98"/>'
+        f'<ellipse {_T} stroke-width="8" cx="50" cy="52" rx="42" ry="15"/>'
+        '<ellipse cx="50" cy="52" rx="9" ry="5" fill="#fff"/>'
+        f'<rect {_F} stroke-width="3" x="40" y="0" width="8" height="28" rx="1.5"/>'
+        f'<rect {_F} stroke-width="3" x="52" y="0" width="8" height="28" rx="1.5"/>'
+        f'<ellipse {_T} stroke-width="5" cx="50" cy="84" rx="16" ry="5.5"/>'
         "</g>"
     ),
     # Power from one source split three ways.

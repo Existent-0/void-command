@@ -184,13 +184,13 @@ def test_notes_load_at_start_and_pinned_ones_show(service, qapp, tmp_path):  # n
     from dudecmd.ui.overlays.notes import Notes
 
     up = Note(name="Up", pinned=True)
-    up.cfg["geometry"] = [100, 100, 300, 200]
+    up.cfg["geometry"] = [100, 100, 360, 200]
     save_note(up, tmp_path)
     save_note(Note(name="Down"), tmp_path)
     notes = Notes(service, OverlayManager(service), tmp_path)
     shown = {b.note.name: b.isVisible() for b in notes.boxes}
     assert shown == {"Up": True, "Down": False}
-    assert notes.find(up.id).geometry() == QRect(100, 100, 300, 200)
+    assert notes.find(up.id).geometry() == QRect(100, 100, 360, 200)
 
 
 def test_note_phrases_are_app_commands():
@@ -248,3 +248,33 @@ def test_editing_a_note_tells_the_service(service, qapp, tmp_path, focus_calls):
     assert service.notes_editing is True
     box.stop_editing()
     assert service.notes_editing is False
+
+
+def test_size_and_font_go_to_the_selection_or_the_whole_note(service, qapp, tmp_path):  # noqa: F811
+    from dudecmd.ui.overlays.note import note_fonts
+
+    box = _box(service, tmp_path)
+    box.start_editing()
+    box.text.setPlainText("Crusader")
+    box.set_size(18)  # nothing selected: the whole note
+    assert box.note.look["size"] == 18
+    c = box.text.textCursor()
+    c.select(QTextCursor.SelectionType.Document)
+    box.text.setTextCursor(c)
+    box.set_size(9)
+    assert box.note.look["size"] == 18 and "font-size:9pt" in box.text.toHtml()
+    fonts = note_fonts()
+    assert fonts[:2] == ["Lato", "Saira Semi Condensed"]  # the system's only if installed
+    box.text.setTextCursor(QTextCursor(box.text.document()))
+    box.set_font(fonts[-1])
+    assert box.note.look["font"] == fonts[-1]
+
+
+def test_the_emoji_button_opens_the_systems_picker(service, qapp, tmp_path, monkeypatch):  # noqa: F811
+    from dudecmd import system
+
+    opened = []
+    monkeypatch.setattr(system, "open_emoji_picker", lambda: opened.append(1) or True)
+    box = _box(service, tmp_path)
+    box.emoji_btn.click()
+    assert opened == [1] and box.editing  # it opens editing first, so the emoji lands here

@@ -65,10 +65,10 @@ def _num(v) -> float:
 
 
 def places(rows: list, side: str, system: str = "") -> list[Place]:
-    """Where to `sell` (best price first) or `buy` (cheapest first), optionally in one
-    star system."""
-    price_key = "price_sell" if side == "sell" else "price_buy"
-    scu_key = "scu_sell_stock" if side == "sell" else "scu_buy"
+    """Where to `sell` (best price first), `buy` or `rent` (cheapest first), optionally
+    in one star system."""
+    price_key = {"sell": "price_sell", "buy": "price_buy", "rent": "price_rent"}[side]
+    scu_key = {"sell": "scu_sell_stock", "buy": "scu_buy"}.get(side, "")
     out = []
     for r in rows:
         price = _num(r.get(price_key))
@@ -76,7 +76,7 @@ def places(rows: list, side: str, system: str = "") -> list[Place]:
             continue
         if system and (r.get("star_system_name") or "").lower() != system.lower():
             continue
-        scu = r.get(scu_key)
+        scu = r.get(scu_key) if scu_key else None
         out.append(
             Place(
                 str(r.get("terminal_name") or ""),
@@ -169,7 +169,7 @@ def amount(v: float) -> str:
     if v <= 0:
         return "–"
     if v >= 1_000_000:
-        return f"{v / 1_000_000:.1f}M".replace(".0M", "M")
+        return f"{v / 1_000_000:.2f}".rstrip("0").rstrip(".") + "M"  # 2.01M, 1.5M, 10M
     if v >= 100_000:
         return f"{v / 1000:.0f}k"
     return f"{v:,.0f}" if v >= 100 else f"{v:,.2f}".rstrip("0").rstrip(".")

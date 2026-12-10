@@ -15,7 +15,7 @@ from dudecmd.market import results
 from dudecmd.market.api import UexError
 from dudecmd.market.catalog import Entry
 from dudecmd.ui.overlays.panel import PanelOverlay
-from dudecmd.ui.overlays.price_data import PriceData, prices_cfg, resources
+from dudecmd.ui.overlays.price_data import VIEWS, PriceData, prices_cfg, resources, summarize
 from dudecmd.ui.overlays.price_parts import Elided, Tile
 from dudecmd.ui.widgets.common import label
 
@@ -137,18 +137,14 @@ class PriceCard(PanelOverlay):
         self.note.setText("")
         self.note.setVisible(False)
         self._tiles_visible(True)
-        heads = (
-            ("Best sell", "Best buy", "Players ask")
-            if e.kind == "commodity"
-            else ("Cheapest", "Sells for", "Players ask")
-        )
-        for t, h in zip(self.tiles, heads, strict=True):
-            t.heading.setText(h)
-            t.show_value("", "", "Asking UEX")
-        for key in ("shops", "players"):
-            req = resources(e).get(key)
-            if req is None:
-                self.answers[key] = "none"
+        views = VIEWS[e.kind]
+        for n, t in enumerate(self.tiles):
+            t.setVisible(n < len(views))
+            if n < len(views):
+                t.heading.setText(views[n][1])
+                t.show_value("", "", "Asking UEX")
+        for key, req in resources(e).items():
+            if key == "listings":
                 continue
             if not fetch:  # the pin at start-up: what's stored, no call
                 self.answers[key] = self.data.stored(req[0], req[1]) or UexError(
@@ -170,35 +166,12 @@ class PriceCard(PanelOverlay):
         e = self.entry
         if e is None:
             return
-        shops, players = self.answers.get("shops"), self.answers.get("players")
-        sides = ("sell", "buy") if e.kind == "commodity" else ("buy", "sell")
-        unit = "/ SCU" if e.kind == "commodity" else ""  # aUEC is said once, below
         here = self.data.here
-        for t, side in zip(self.tiles[:2], sides, strict=True):
-            if shops is None:
-                continue
-            if isinstance(shops, (UexError, str)):
-                t.show_value("–", "", str(shops) if self.showing_pin else "UEX can't be reached")
-                continue
-            # Where you are first (from the game log); anywhere when it isn't sold there.
-            rows = (here and results.places(shops.data, side, here)) or results.places(
-                shops.data, side
-            )
-            if rows:
-                p = rows[0]
-                where = p.where if p.system == here else f"{p.where}, {p.system}"
-                t.show_value(results.amount(p.price), unit, where)
-            else:
-                t.show_value("–", "", "No shop " + ("buys it" if side == "sell" else "sells it"))
-        t = self.tiles[2]
-        if players is not None:
-            ok = players if not isinstance(players, (UexError, str)) else None
-            r = results.going_rate(results.rates(ok.data)) if ok else None
-            if r is None:
-                t.show_value("–", "", "No listings lately")
-            else:
-                n = f"{r.listings} listing{'s' if r.listings != 1 else ''}"
-                t.show_value(results.amount(r.average), "", n + (", rough" if r.thin else ""))
+        for t, (_v, _h, value, unit, sub) in zip(
+            self.tiles, summarize(e, self.answers, here, fallback=True, short=True), strict=False
+        ):
+            t.show_value(value, unit, sub)
+        shops = self.answers.get("shops")
         if shops is not None and not isinstance(shops, (UexError, str)):
             text = f"Prices in aUEC from UEX, asked {results.age(shops.age_s())}"
             if self.showing_pin:

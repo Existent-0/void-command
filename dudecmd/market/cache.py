@@ -16,7 +16,7 @@ from pathlib import Path
 
 from dudecmd.market.api import UexClient, UexError
 
-CATALOG = {"categories", "commodities", "items", "terminals", "star_systems"}
+CATALOG = {"categories", "commodities", "items", "vehicles", "terminals", "star_systems"}
 CATALOG_DAYS = 7
 
 

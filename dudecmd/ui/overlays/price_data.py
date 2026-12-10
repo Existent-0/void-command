@@ -23,8 +23,80 @@ def prices_cfg(config: dict) -> dict:
     return config.setdefault("prices", {})
 
 
+# Per kind, the tiles in order: (view, tile heading, list heading). The view is also the
+# side passed to results.places.
+VIEWS = {
+    "commodity": (
+        ("sell", "Best sell", "Where to sell"),
+        ("buy", "Best buy", "Where to buy"),
+        ("players", "Players ask", "What players ask"),
+    ),
+    "item": (
+        ("buy", "Cheapest", "Where to buy"),
+        ("sell", "Sells for", "Where to sell"),
+        ("players", "Players ask", "What players ask"),
+    ),
+    "vehicle": (
+        ("buy", "Cheapest", "Where to buy"),
+        ("rent", "Rent from", "Where to rent"),
+    ),
+}
+ANSWER_FOR = {"players": "players", "rent": "rentals"}  # view -> answer key; else "shops"
+NONE_TEXT = {"sell": "No shop buys it", "buy": "No shop sells it", "rent": "No shop rents it"}
+
+
+def summarize(e: Entry, answers: dict, system: str = "", *, fallback: bool = False, short=False):
+    """What each tile says: [(view, heading, value, unit, sub)].
+
+    `system` limits shops to one star system; with `fallback`, a view with nothing there
+    quotes the best anywhere and names its system. `short` units are for the card, which
+    says aUEC once."""
+    from dudecmd.market import results
+
+    unit = "aUEC / SCU" if e.kind == "commodity" else "aUEC"
+    if short:
+        unit = "/ SCU" if e.kind == "commodity" else ""
+    out = []
+    for view, heading, _title in VIEWS[e.kind]:
+        ans = answers.get(ANSWER_FOR.get(view, "shops"))
+        if ans is None:
+            out.append((view, heading, "", "", "Asking UEX"))
+            continue
+        ok = ans if not isinstance(ans, (str, UexError)) else None
+        if view == "players":
+            r = results.going_rate(results.rates(ok.data)) if ok else None
+            if r is None:
+                out.append((view, heading, "–", "", "No listings lately"))
+            else:
+                n = f"{r.listings} listing{'s' if r.listings != 1 else ''}"
+                rough = (", rough" if short else ", a rough guide") if r.thin else ""
+                out.append(
+                    (view, heading, results.amount(r.average), "" if short else "aUEC", n + rough)
+                )
+            continue
+        if ok is None:
+            why = str(ans) if isinstance(ans, UexError) else "UEX can't be reached"
+            out.append((view, heading, "–", "", why))
+            continue
+        rows = results.places(ok.data, view, system)
+        if not rows and fallback and system:
+            rows = results.places(ok.data, view)
+        if not rows:
+            out.append((view, heading, "–", "", NONE_TEXT[view]))
+            continue
+        p = rows[0]
+        where = p.where if not system or p.system == system else f"{p.where}, {p.system}"
+        out.append((view, heading, results.amount(p.price), unit, where))
+    return out
+
+
 def resources(e: Entry) -> dict[str, tuple[str, dict]]:
     """What to ask UEX for one entry: its shops, and what players ask."""
+    if e.kind == "vehicle":
+        return {
+            "shops": ("vehicles_purchases_prices", {"id_vehicle": e.id}),
+            "rentals": ("vehicles_rentals_prices", {"id_vehicle": e.id}),
+        }
     shops = (
         ("commodities_prices", {"id_commodity": e.id})
         if e.kind == "commodity"

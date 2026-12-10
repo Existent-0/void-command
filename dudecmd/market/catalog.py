@@ -1,7 +1,7 @@
-"""What can be looked up: commodities and items, from UEX's catalog in the cache.
+"""What can be looked up: commodities, items and vehicles, from UEX's catalog in the cache.
 
-Commodities come in one call. Items need one call per category, so `fill` takes them a
-few at a time while Price Check is open, and search works on what's there so far.
+Commodities and vehicles come in one call each. Items need one call per category, so they
+arrive a few at a time while Price Check is open, and search works on what's there so far.
 """
 
 from __future__ import annotations
@@ -15,12 +15,12 @@ COMMODITIES_CATEGORY = 36  # items that are commodities: the commodity list has 
 
 @dataclass(frozen=True)
 class Entry:
-    kind: str  # commodity | item
+    kind: str  # commodity | item | vehicle
     id: int
     name: str
     slug: str = ""
     code: str = ""  # commodities: "QUAN"
-    group: str = ""  # "Commodity", or the item's category: "Helmets"
+    group: str = ""  # "Commodity", the item's category ("Helmets"), "Ship", "Ground vehicle"
     id_item: int = 0  # a commodity's item id, for the player market
 
 
@@ -29,11 +29,14 @@ class Catalog:
     entries: list[Entry] = field(default_factory=list)
     item_categories: list[tuple[int, str]] = field(default_factory=list)  # (id, name)
     loaded: set[int] = field(default_factory=set)  # item categories in `entries`
+    vehicles: bool = False  # the vehicle list is in `entries`
 
     @property
     def complete(self) -> bool:
-        return bool(self.item_categories) and all(
-            c in self.loaded for c, _n in self.item_categories
+        return (
+            bool(self.item_categories)
+            and self.vehicles
+            and all(c in self.loaded for c, _n in self.item_categories)
         )
 
     def by_id(self, kind: str, entry_id: int) -> Entry | None:
@@ -64,6 +67,22 @@ def item_entries(rows: list, group: str) -> list[Entry]:
     ]
 
 
+def vehicle_entries(rows: list) -> list[Entry]:
+    """Ships and ground vehicles, by their full name: "Drake Cutlass Black"."""
+    return [
+        Entry(
+            "vehicle",
+            int(r["id"]),
+            str(r.get("name_full") or r["name"]),
+            str(r.get("slug") or ""),
+            "",
+            "Ground vehicle" if r.get("is_ground_vehicle") else "Ship",
+        )
+        for r in rows
+        if r.get("name")
+    ]
+
+
 def item_categories(rows: list) -> list[tuple[int, str]]:
     return [
         (int(r["id"]), str(r["name"]))
@@ -89,14 +108,17 @@ def load(cache: Cache, *, calls: int = 0) -> Catalog:
         except Exception:  # noqa: BLE001 - offline: whatever is stored
             return cache.cached(resource, **params)
 
-    for resource in ("commodities", "categories"):
+    for resource in ("commodities", "categories", "vehicles"):
         ans = take(resource)
         if ans is None:
             continue
         if resource == "commodities":
             cat.entries += commodity_entries(ans.data)
-        else:
+        elif resource == "categories":
             cat.item_categories = item_categories(ans.data)
+        else:
+            cat.entries += vehicle_entries(ans.data)
+            cat.vehicles = True
     for cid, name in cat.item_categories:
         ans = take("items", id_category=cid)
         if ans is not None:

@@ -317,6 +317,11 @@ class Overlay(QWidget):
         self.body_font = body_font or "Segoe UI"
         self.save = save or (lambda: None)  # writes the config to disk
         self.arranging = False
+        # The Overlay System (ui/overlays/manager.py) sets these when it registers the box.
+        self.manager = None
+        self.overlay_name = ""
+        self.suppressed = False  # Hide All: keep track of results, but don't show them
+        self.overlap = False  # Arrange All: it sits on top of another overlay
         self.status = "idle"  # idle | listening | working | ok | miss | fail
         self.caption = ""
         self.heard = ""
@@ -419,8 +424,12 @@ class Overlay(QWidget):
         g = self.cfg.get("geometry")
         if isinstance(g, (list, tuple)) and len(g) == 4:
             r = QRect(int(g[0]), int(g[1]), max(MIN_W, int(g[2])), max(MIN_H, int(g[3])))
-            return fit_on_screen(r, self._below, self._height, self.scan_mode)
+            return self.fit(r)
         return default_geometry(self._below, self._height, self.scan_mode)
+
+    def fit(self, r: QRect) -> QRect:
+        """r if it's still on a screen, else this box's own default spot."""
+        return fit_on_screen(r, self._below, self._height, self.scan_mode)
 
     def set_style(self, **values) -> None:
         self.cfg.update(values)
@@ -570,6 +579,8 @@ class Overlay(QWidget):
         self.note = note
         if not keep_reply:
             self.reply = ""
+        if self.suppressed:  # Hide All: nothing shows, and nothing animates unseen
+            return
         self.linger.stop()
         self.fade.stop()
         self.setWindowOpacity(1.0)
@@ -620,7 +631,8 @@ class Overlay(QWidget):
         else:
             self.arrange()
 
-    def arrange(self) -> None:
+    def arrange(self, bar: bool = True) -> None:
+        """bar=False: Arrange All, where one bar serves every overlay."""
         self.arranging = True
         self.linger.stop()
         self.fade.stop()
@@ -631,16 +643,18 @@ class Overlay(QWidget):
         self._set_click_through(False)
         self.show()
         self.raise_()
-        if self.bar is None:
-            self.bar = ArrangeBar(self)
-            self.bar.done.connect(self.end_arrange)
-        self.bar.follow(self.geometry())
-        self.bar.show()
-        self.bar.raise_()
-        self.bar.activateWindow()
+        if bar:
+            if self.bar is None:
+                self.bar = ArrangeBar(self)
+                self.bar.done.connect(self.end_arrange)
+            self.bar.follow(self.geometry())
+            self.bar.show()
+            self.bar.raise_()
+            self.bar.activateWindow()
         self.update()
 
-    def end_arrange(self) -> None:
+    def end_arrange(self, quiet: bool = False) -> None:
+        """quiet: Arrange All ends them all and says so once."""
         if not self.arranging:
             return
         self.arranging = False
@@ -650,8 +664,10 @@ class Overlay(QWidget):
         if self.bar is not None:
             self.bar.hide()
         self._set_click_through(True)
+        self.overlap = False
         self._hide_now()
-        self.arranged.emit()
+        if not quiet:
+            self.arranged.emit()
 
     def _edge(self, pos: QPoint) -> str:
         """Which part of the box the mouse is on: "" (inside) or a mix of l/r/t/b."""
@@ -692,16 +708,24 @@ class Overlay(QWidget):
             return
         edge, start, g0 = self._drag
         d = QCursor.pos() - start
-        self.setGeometry(resize_rect(g0, edge, d.x(), d.y()))
-        if self.bar is not None:
+        r = resize_rect(g0, edge, d.x(), d.y())
+        if self.manager is not None and self.manager.arranging_all:
+            r = self.manager.snap(self, r, edge)
+        self.setGeometry(r)
+        if self.bar is not None and self.bar.isVisible():
             self.bar.follow(self.geometry())
+        if self.manager is not None:
+            self.manager.moved()
 
     def mouseReleaseEvent(self, _event) -> None:  # noqa: N802 - Qt override
         self._drag = None
 
     def keyPressEvent(self, event) -> None:  # noqa: N802 - Qt override
         if self.arranging and event.key() in (Qt.Key.Key_Escape, Qt.Key.Key_Return):
-            self.end_arrange()
+            if self.manager is not None and self.manager.arranging_all:
+                self.manager.end_arrange_all()
+            else:
+                self.end_arrange()
 
     # -- drawing --
     def _strip(self, max_width: float) -> _Strip:
@@ -1054,15 +1078,29 @@ class Overlay(QWidget):
         p.end()
 
     def _paint_arrange(self, p: QPainter, r: QRectF) -> None:
-        """Arrange mode: how to move it, and a handle on each corner."""
+        """Arrange mode: how to move it, and a handle on each corner. In Arrange All the
+        bar says how, so the corner says which overlay it is instead, and the edge turns to
+        a warning while it covers another one."""
         hint = QFont(self.body_font, 8)
         p.setFont(hint)
-        p.setPen(QColor(PALETTE["muted"]))
-        p.drawText(
-            r.adjusted(14, 0, -14, -6),
-            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignBottom,
-            "Drag to move · drag an edge or corner to resize",
-        )
+        corner = r.adjusted(14, 0, -14, -6)
+        bottom_right = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignBottom
+        if self.manager is not None and self.manager.arranging_all:
+            p.setPen(QColor(PALETTE["warning"] if self.overlap else PALETTE["text"]))
+            p.drawText(
+                corner,
+                bottom_right,
+                self.overlay_name + ("  ·  Covers another overlay" if self.overlap else ""),
+            )
+            if self.overlap:
+                p.save()
+                p.setPen(QPen(QColor(PALETTE["warning"]), 2))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawRoundedRect(r.adjusted(1, 1, -1, -1), RADIUS, RADIUS)
+                p.restore()
+        else:
+            p.setPen(QColor(PALETTE["muted"]))
+            p.drawText(corner, bottom_right, "Drag to move · drag an edge or corner to resize")
         # Corner handles
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor(PALETTE["accent_light"]))

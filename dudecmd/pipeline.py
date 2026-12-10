@@ -55,6 +55,7 @@ APP_PHRASES = {
     "app:diagnostics": ["open diagnostics"],
     "app:settings": ["open settings"],
     "app:show": ["show void command"],
+    "app:overlays": ["hide overlays", "show overlays"],
 }
 APP_LABELS = {
     "app:release": "Let go of held keys",
@@ -67,6 +68,7 @@ APP_LABELS = {
     "app:diagnostics": "Open the Diagnostics page",
     "app:settings": "Open Settings",
     "app:show": "Show Void Command",
+    "app:overlays": "Hide or show the overlays",
 }
 CONFIRM_S = 10.0  # how long a risky command waits for "confirm"
 WAKE_TRIES = 3  # after the wake phrase, how many misses in a row can be retried

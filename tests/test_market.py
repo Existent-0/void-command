@@ -328,3 +328,17 @@ def test_loading_stops_when_uex_stops_answering(price_check):
     assert not _wait(lambda: len(fake.urls) > calls, 0.5)  # no more tries in a loop
     pc.search.setText("quant")
     assert pc.list.count() and pc.list.item(0).data(256).name == "Quantainium"
+
+
+def test_where_you_are_comes_first(card, price_check):
+    c, fake = card
+    pc, _fake = price_check
+    pc.data.here = "Pyro"
+    c.lookup("agri")
+    assert _wait(lambda: c.tiles[0].value.text() not in ("", "–"))
+    assert c.tiles[0].value.text() == "10,000"  # Rod's Fuel 'N Supplies, the best in Pyro
+    pc.start_editing()
+    pc.search.setText("agri")
+    pc._open_selected()
+    assert _wait(lambda: pc.system.count() > 1)
+    assert pc.system.currentText() == "Pyro"

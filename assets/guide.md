@@ -219,7 +219,7 @@ Three tiles at the top sum up what you picked. Click one to see its whole list b
 - **Commodities:** **Best sell** and **Best buy**, per SCU, with how much each shop wants or has.
 - **Items:** **Cheapest** to buy and what it **Sells for**.
 - **Players ask:** what players asked for it on UEX over the last 7 and 30 days. With only a few listings, it says it's a rough guide. **Show Listings** shows the listings up right now.
-- Pick a star system to see only its shops.
+- Pick a star system to see only its shops. Price Check starts on the system you're in, which it learns from the game's log when you open an inventory or terminal. The quick card does the same, and says where when the best price is in another system.
 - **Open on UEX** opens its page on uexcorp.space.
 
 Every price says how old it is, because players report them by hand: green for the last day, amber for over a week. When UEX can't be reached, Price Check shows the prices it got last time and says how old they are.

@@ -143,15 +143,21 @@ class PriceCard(PanelOverlay):
         shops, players = self.answers.get("shops"), self.answers.get("players")
         sides = ("sell", "buy") if e.kind == "commodity" else ("buy", "sell")
         unit = "aUEC / SCU" if e.kind == "commodity" else "aUEC"
+        here = self.data.here
         for t, side in zip(self.tiles[:2], sides, strict=True):
             if shops is None:
                 continue
             if isinstance(shops, (UexError, str)):
                 t.show_value("–", "", "UEX can't be reached")
                 continue
-            rows = results.places(shops.data, side)
+            # Where you are first (from the game log); anywhere when it isn't sold there.
+            rows = (here and results.places(shops.data, side, here)) or results.places(
+                shops.data, side
+            )
             if rows:
-                t.show_value(results.amount(rows[0].price), unit, rows[0].where)
+                p = rows[0]
+                where = p.where if p.system == here else f"{p.where}, {p.system}"
+                t.show_value(results.amount(p.price), unit, where)
             else:
                 t.show_value("–", "", "No shop " + ("buys it" if side == "sell" else "sells it"))
         t = self.tiles[2]

@@ -37,6 +37,11 @@
     {
       "name": "mission_ended",
       "regex": "<MissionEnded>(?:(?=.*mission_id (?P<mission_id>[0-9A-Fa-f-]+)))?(?:(?=.*mission_state MISSION_STATE_(?P<state>[A-Z_]+)))?"
+    },
+    {
+      "name": "location",
+      "why": "Where the player opened an inventory or terminal: the star system for Price Check (F6).",
+      "regex": "<RequestLocationInventory> .*?Location\\[(?P<location>[^\\]]+)\\]"
     }
   ]
 }

@@ -622,13 +622,30 @@ class MainWindow(QMainWindow):
         self.log_timer.stop()
         self.log_watch = None
         channel = self.service.config.get("active_channel")
-        if not channel or not (self.service.config.get("contracts") or {}).get("enabled", True):
+        board, prices = self._log_readers()
+        if not channel or not (board or prices):
             return
         self.game_data = game_data_for(channel)
         self.log_watch = LogWatch(
-            channel, self.contracts, self.game_data, on_change=self._contracts_changed
+            channel,
+            self.contracts,
+            self.game_data,
+            on_change=self._contracts_changed,
+            contracts=board,
+            on_place=self._place_changed,
         )
         self.log_timer.start()
+
+    def _log_readers(self) -> tuple[bool, bool]:
+        """Who wants the game log: the Contract Board, and Price Check (your star system)."""
+        c = self.service.config
+        return (
+            bool((c.get("contracts") or {}).get("enabled", True)),
+            bool((c.get("prices") or {}).get("enabled")),
+        )
+
+    def _place_changed(self, system: str) -> None:
+        self.price_data.here = system
 
     def _game_data(self):
         from dudecmd.contracts.gamedata import GameData
@@ -835,7 +852,7 @@ class MainWindow(QMainWindow):
         old_ptt = talk_triggers(self.service.config)
         old_mode = talk_mode(self.service.config)
         old_look = copy.deepcopy(self.service.config.get("access"))
-        old_reading = (self.service.config.get("contracts") or {}).get("enabled", True)
+        old_reading = self._log_readers()
         dlg = SettingsDialog(self.service, self, page, draft)
         code = dlg.exec()
         accepted = code == SettingsDialog.DialogCode.Accepted
@@ -865,7 +882,7 @@ class MainWindow(QMainWindow):
             else:
                 self._reload_pages()
             self.overlay.settings_changed()
-            if (self.service.config.get("contracts") or {}).get("enabled", True) != old_reading:
+            if self._log_readers() != old_reading:
                 self._watch_log()  # the game log switch: start or stop reading
             self._contracts_changed()  # the strip, box breakdown
             s = self.service.config.get("screen", {})

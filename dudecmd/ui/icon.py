@@ -149,6 +149,7 @@ def paint_icon(
     infall: float | None = None,
     zoom: float = 1.0,
     swell: float = SWELL,
+    amount: float | None = None,
 ) -> None:
     """Draw on a size x size canvas (256-unit design, scaled). `bars`: the disk color.
 
@@ -158,8 +159,13 @@ def paint_icon(
     `hole` draws the hole and its glow larger (1.0 is the app icon) without the disk.
     `infall` (seconds) draws streaks of light spiraling in, as strong as `lit`.
     `zoom` draws everything but the tile larger, kept inside it.
+    `amount` (0..1) sets how full the breath is directly, in place of `breath` (the menu
+    logo works out its own breath and settling).
     """
-    b = 0.0 if breath is None else breath_amount(breath) * lit
+    if amount is not None:
+        b = amount
+    else:
+        b = 0.0 if breath is None else breath_amount(breath) * lit
     hr = HOLE_R * hole
     grown = hr * (1 + swell * b)  # the hole as big as it is right now
     s = size / 256.0

@@ -143,6 +143,7 @@ These are consistent in the code and missing from the docs. Each is a candidate 
 | D-15 | §5 Layout, keep your place, parent first | Holds | Tested | — | — |
 | D-16 | §8 Linux warnings | Holds | Mouse steps, active window, Match My Desktop | — | — |
 | D-17 | §9 Icons | Holds | 24 × 24 line icons | — | — |
+| D-18 | §1 No hex colors in the stylesheet except the listed ones | **Drifted** | `style.qss`: `#notice` background `#2A2112` (the toggle warning), `#primary:hover` and `#talk:hover` `#8A63BC` | Derive `warning_wash` and `accent_hover` in `derived_colors`. Decision 4 | Low |
 
 ### Words (WRITING.md)
 
@@ -206,8 +207,9 @@ say otherwise:
 3. **The wizard's purple buttons (D-2, D-13):** one purple button per wizard page (Next), with
    Read My Keybinds, Add, and Run Speed Test as raised buttons? This sets the rule for the
    Keybind Builder too. Default: yes, one primary.
-4. **The mining "Rare" blue (D-7):** add a palette color for it, or reuse `accent_light`
-   and drop Epic's? Default: add `info` to the palette.
+4. **Colors outside the palette (D-7, D-18):** add an `info` color for the mining "Rare" blue,
+   and derive `warning_wash` and `accent_hover` for the stylesheet's three loose hex values?
+   Default: yes.
 5. **Copy (W-1 to W-15):** approve, reword, or keep each. Anything you wrote yourself stays.
 6. **Spec defaults (S-1 to S-6):** OK?
 7. **The new shared patterns** (spec section 3) are drafted in

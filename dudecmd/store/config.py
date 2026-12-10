@@ -54,6 +54,8 @@ DEFAULTS: dict = {
         "mute_hotkeys": [],  # any of these turns voice commands off and on
         "overlay_hotkey": None,  # no longer used: the Arrange overlay key was taken out
     },
+    # Suggest a Keybind: ship, vehicle, and on-foot keybinds may share a key.
+    "binds": {"reuse_across_situations": True},
     # Your own default timings, used wherever a hold or wait hasn't been set by hand.
     "preferences": {
         "hold_ms": 0,  # 0: the shortest hold the game accepts; never less than that

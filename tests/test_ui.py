@@ -1768,3 +1768,20 @@ def test_pinned_heading_redraws_as_far_as_the_rows_moved(qapp):
     bar.setValue(27)  # up three rows
     assert drawn and drawn[-1].height() >= 3 * row + row
     t.close()
+
+
+def test_a_one_time_tip_for_unbound_actions_with_commands(service, qapp):
+    from dudecmd.binds.combo import Combo
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.commands_tab import CommandEditor
+
+    unbound = next(a for a in service.index.actions if not any(Combo.from_bind(b) for b in a.binds))
+    service.commands.add(unbound.id, ["cool it down"])
+    ed = CommandEditor(service, Bridge(service))
+    ed.show()
+    ed.show_action(unbound.id)
+    assert ed.suggest_card.objectName() == "tip" and not ed.suggest_close.isHidden()
+    ed.suggest_close.click()
+    assert service.config["ui"]["bind_tip_seen"] is True
+    assert ed.suggest_card.objectName() == "panel" and ed.suggest_close.isHidden()
+    assert not ed.suggest_btn.isHidden()  # the card stays; only the tip goes

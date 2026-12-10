@@ -140,3 +140,55 @@ def test_a_layout_file_leaves_actionmaps_alone(session):
     assert out.how == LAYOUT and out.layout.parent == session.mappings
     assert session.actionmaps.read_bytes() == before
     assert f"kb1_{combo.game_text()}" in out.layout.read_text(encoding="utf-8")
+
+
+def test_undo_puts_a_direct_change_back(session):
+    from dudecmd.binds.writer import WriteError
+
+    action = _unbound(session)
+    combo = session.suggest(action)[0].combo
+    before = session.actionmaps.read_bytes()
+    changes = [session.change(action, combo)]
+    out = session.apply(changes, DIRECT, "Added 1 keybind", game_running=False)
+    with pytest.raises(WriteError):
+        session.undo(out, changes, game_running=True)  # the game would write over it
+    assert session.undo(out, changes, game_running=False)
+    assert session.actionmaps.read_bytes() == before
+    other = next(
+        a for a in session.actions
+        if a.action_map == action.action_map and a.id != action.id
+    )  # fmt: skip
+    assert session.problem(combo, other) is None  # free again
+
+
+def test_undo_takes_a_waiting_change_off_the_list(session):
+    action = _unbound(session)
+    combo = session.suggest(action)[0].combo
+    changes = [session.change(action, combo)]
+    out = session.apply(changes, DIRECT, "Added 1 keybind", game_running=True)
+    assert session.undo(out, changes, game_running=True)
+    assert "pending_binds" not in session.config
+
+
+def test_a_layout_file_has_nothing_to_undo(session):
+    action = _unbound(session)
+    changes = [session.change(action, session.suggest(action)[0].combo)]
+    out = session.apply(changes, LAYOUT, "x", layout_name="Test", game_running=False)
+    assert not session.undo(out, changes, game_running=False) and out.layout.exists()
+
+
+def test_a_plan_gives_each_action_its_own_free_key(session):
+    actions = [a for a in session.actions if not any(Combo.from_bind(b) for b in a.binds)][:12]
+    before = {c: list(u) for c, u in session.occupancy.uses.items()}
+    plan = session.plan(actions)
+    combos = [s.combo for s in plan if s is not None]
+    assert len(actions) >= 4 and len(combos) == len(actions)  # the sample has four
+    assert len(set(combos)) == len(combos)
+    same_map = {}
+    for a, s in zip(actions, plan, strict=True):
+        if s is not None:
+            key = (a.action_map, s.combo)
+            assert key not in same_map, (a.id, same_map.get(key))
+            same_map[key] = a.id
+            assert session.problem(s.combo, a) is None
+    assert session.occupancy.uses == before  # planning leaves nothing taken

@@ -3,6 +3,9 @@ how to add it (Jakob's call: ask every time), change the keybinds or save a layo
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import NamedTuple
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QButtonGroup,
@@ -10,9 +13,15 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFrame,
     QHBoxLayout,
+    QHeaderView,
     QLineEdit,
+    QListWidget,
+    QListWidgetItem,
     QPushButton,
     QRadioButton,
+    QStackedWidget,
+    QTreeWidget,
+    QTreeWidgetItem,
     QVBoxLayout,
     QWidget,
 )
@@ -282,6 +291,223 @@ class HowDialog(QDialog):
         self.ok.setEnabled(how is not None and (how != LAYOUT or bool(self.name.text().strip())))
 
 
+class BindManyDialog(QDialog):
+    """Bind Unbound Actions (A6): pick actions, pick who presses them, check the keys."""
+
+    def __init__(
+        self, session: BindSession, actions: list[Action], voiced: set[str], parent=None
+    ) -> None:
+        super().__init__(parent)
+        self.session = session
+        self.all = actions
+        self.picked: dict[str, Combo | None] = {}
+        self.purpose = HANDS
+        self.setWindowTitle("Bind Unbound Actions")
+        self.resize(560, 600)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(20, 18, 20, 14)
+        lay.setSpacing(10)
+        self.title = label("Bind Unbound Actions", "title")
+        lay.addWidget(self.title)
+        self.subtitle = label("", "subtitle", wrap=True)
+        lay.addWidget(self.subtitle)
+        self.pages = QStackedWidget()
+        lay.addWidget(self.pages, 1)
+
+        # 1: which actions, and who presses them.
+        pick = QWidget()
+        pl = QVBoxLayout(pick)
+        pl.setContentsMargins(0, 0, 0, 0)
+        pl.setSpacing(10)
+        pl.addWidget(label("Who Presses Them", "section"))
+        seg, self._purpose_group, self.purpose_buttons = _segments(PURPOSES, self._set_purpose)
+        pl.addLayout(seg)
+        pl.addWidget(label("Actions", "section"))
+        self.list = QListWidget()
+        self.list.setObjectName("keyList")
+        for a in actions:
+            it = QListWidgetItem(a.label)
+            it.setData(Qt.ItemDataRole.UserRole, a.id)
+            it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            it.setCheckState(Qt.CheckState.Checked if a.id in voiced else Qt.CheckState.Unchecked)
+            self.list.addItem(it)
+        self.list.itemChanged.connect(lambda _it: self._update())
+        pl.addWidget(self.list, 1)
+        self.pages.addWidget(pick)
+
+        # 2: the keys, each one changeable.
+        review = QWidget()
+        rl = QVBoxLayout(review)
+        rl.setContentsMargins(0, 0, 0, 0)
+        self.table = QTreeWidget()
+        self.table.setObjectName("keyList")
+        self.table.setHeaderLabels(["Action", "Keybind"])
+        self.table.setRootIsDecorated(False)
+        self.table.header().setStretchLastSection(False)
+        self.table.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self.table.header().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        self.table.itemDoubleClicked.connect(lambda it, _c: self._change(it))
+        rl.addWidget(self.table, 1)
+        own = QHBoxLayout()
+        self.change_btn = QPushButton("Choose Another Key")
+        self.change_btn.clicked.connect(lambda: self._change(self.table.currentItem()))
+        own.addWidget(self.change_btn)
+        own.addStretch(1)
+        rl.addLayout(own)
+        self.warn = label("", "warnText", wrap=True)
+        self.warn.setVisible(False)
+        rl.addWidget(self.warn)
+        self.pages.addWidget(review)
+
+        buttons = QDialogButtonBox()
+        self.back = buttons.addButton("Back", QDialogButtonBox.ButtonRole.ResetRole)
+        self.back.clicked.connect(lambda: self._go(0))
+        self.next = buttons.addButton("Next", QDialogButtonBox.ButtonRole.ActionRole)
+        self.next.setObjectName("primary")
+        self.next.clicked.connect(self._next)
+        buttons.addButton(QDialogButtonBox.StandardButton.Cancel)
+        buttons.rejected.connect(self.reject)
+        lay.addWidget(buttons)
+        self.purpose_buttons[HANDS].setChecked(True)
+        self._go(0)
+
+    def chosen(self) -> list[Action]:
+        ids = {
+            self.list.item(i).data(Qt.ItemDataRole.UserRole)
+            for i in range(self.list.count())
+            if self.list.item(i).checkState() == Qt.CheckState.Checked
+        }
+        return [a for a in self.all if a.id in ids]
+
+    def _set_purpose(self, purpose: str) -> None:
+        self.purpose = purpose
+
+    def _go(self, page: int) -> None:
+        self.pages.setCurrentIndex(page)
+        self.back.setVisible(page == 1)
+        self.next.setText("Add Keybinds" if page == 1 else "Next")
+        self.subtitle.setText(
+            "Pick the actions to bind. The ones that already have commands are picked."
+            if page == 0
+            else "Each one is free and none of them share a key. Double-click a row to "
+            "pick another key."
+        )
+        self._update()
+
+    def _next(self) -> None:
+        if self.pages.currentIndex() == 0:
+            self._plan()
+            self._go(1)
+        else:
+            self.accept()
+
+    def _plan(self) -> None:
+        actions = self.chosen()
+        plan = self.session.plan(actions, self.purpose)
+        self.picked = {a.id: (s.combo if s else None) for a, s in zip(actions, plan, strict=True)}
+        self.table.clear()
+        for a in actions:
+            it = QTreeWidgetItem([a.label, ""])
+            it.setData(0, Qt.ItemDataRole.UserRole, a.id)
+            self.table.addTopLevelItem(it)
+            self._show_row(it)
+        if self.table.topLevelItemCount():
+            self.table.setCurrentItem(self.table.topLevelItem(0))
+
+    def _show_row(self, it: QTreeWidgetItem) -> None:
+        combo = self.picked.get(it.data(0, Qt.ItemDataRole.UserRole))
+        it.setText(1, combo.label() if combo else "No free key fits")
+
+    def _change(self, it: QTreeWidgetItem | None) -> None:
+        if it is None:
+            return
+        from dudecmd.ui.widgets.triggers import TriggerDialog
+
+        aid = it.data(0, Qt.ItemDataRole.UserRole)
+        action = self.session.action(aid)
+        dlg = TriggerDialog(
+            self,
+            title="Choose a Key",
+            what=f"Press the key you want for {action.label}, with any modifiers.",
+            keys_only=True,
+        )
+        if dlg.exec() != QDialog.DialogCode.Accepted or not dlg.result_text:
+            return
+        if dlg.result_text.startswith("mouse"):
+            self._say("Pick a keyboard key. Mouse buttons can be bound in the game.")
+            return
+        combo = Combo.parse(dlg.result_text)
+        problem = self.session.problem(combo, action)
+        if problem is None and any(c == combo for k, c in self.picked.items() if k != aid):
+            problem = "Another action here already has it."
+        if problem:
+            self._say(problem)
+            return
+        self.picked[aid] = combo
+        self._show_row(it)
+        self._say("")
+
+    def _say(self, text: str) -> None:
+        self.warn.setText(f"⚠ {text}" if text else "")
+        self.warn.setVisible(bool(text))
+
+    def _update(self) -> None:
+        if self.pages.currentIndex() == 0:
+            self.next.setEnabled(bool(self.chosen()))
+        else:
+            self.next.setEnabled(any(self.picked.values()))
+            self.change_btn.setEnabled(self.table.topLevelItemCount() > 0)
+
+    def changes(self):
+        return [
+            self.session.change(self.session.action(aid), combo)
+            for aid, combo in self.picked.items()
+            if combo is not None
+        ]
+
+    def summary(self) -> str:
+        n = len(self.changes())
+        return f"Added {n} keybind{'s' if n != 1 else ''}"
+
+
+def bind_many(parent, service, actions: list[Action], voiced: set[str]) -> Told | None:
+    """Bind Unbound Actions, start to finish. None if the player canceled."""
+    from dudecmd import system
+    from dudecmd.binds.writer import WriteError
+
+    session = session_for(service)
+    if session is None:
+        return Told("Pick your Star Citizen folder first, in Settings › General.")
+    running = system.game_running()
+    dlg = BindManyDialog(session, actions, voiced, parent)
+    if dlg.exec() != QDialog.DialogCode.Accepted:
+        return None
+    changes = dlg.changes()
+    if not changes:
+        return None
+    how = HowDialog(parent)
+    if how.exec() != QDialog.DialogCode.Accepted or how.how() is None:
+        return None
+    try:
+        out = session.apply(changes, how.how(), dlg.summary(), layout_name=how.name.text(),
+                            game_running=running)  # fmt: skip
+    except (WriteError, OSError) as exc:
+        return Told(f"Couldn't add the keybinds. {exc}")
+    n = len(changes)
+    many = f"{n} keybind{'s' if n != 1 else ''}"
+    undo = undo_for(service, session, out, changes)
+    if out.how == LAYOUT:
+        return Told(
+            f"Saved {out.layout.name} with {many}. Load it in Star Citizen's keybinding options."
+        )
+    if out.how == "queued":
+        from dudecmd.store.config import save_config
+
+        save_config(service.config)
+        return Told(f"{many.capitalize()} are added when Star Citizen closes.", undo)
+    return Told(f"Added {many}.", undo)
+
+
 def session_for(service) -> BindSession | None:
     """The bind session for the current import, built once (it reads the game data)."""
     from pathlib import Path
@@ -289,15 +515,46 @@ def session_for(service) -> BindSession | None:
     channel = service.config.get("active_channel")
     if not channel:
         return None
+    from dudecmd.binds.session import reuse_across_situations
+
+    key = (channel, reuse_across_situations(service.config))
     cached = getattr(service, "_bind_session", None)
-    if cached is not None and cached[0] is service.index:
-        return cached[1]
+    if cached is not None and cached[0] is service.index and cached[1] == key:
+        return cached[2]
     session = BindSession.build(Path(channel), service.config)
-    service._bind_session = (service.index, session)
+    service._bind_session = (service.index, key, session)
     return session
 
 
-def suggest_keybind(parent, service, action: Action) -> str | None:
+class Told(NamedTuple):
+    """What to tell the player, and how to take it back (None: nothing to undo)."""
+
+    text: str
+    undo: Callable[[], str] | None = None
+
+
+def undo_for(service, session: BindSession, out, changes) -> Callable[[], str] | None:
+    if out.how == LAYOUT:
+        return None
+
+    def undo() -> str:
+        from dudecmd import system
+        from dudecmd.binds.writer import WriteError
+        from dudecmd.store.config import save_config
+
+        try:
+            session.undo(out, changes, game_running=system.game_running())
+        except (WriteError, OSError) as exc:
+            return f"Couldn't undo it. {exc}"
+        if out.how == "queued":
+            save_config(service.config)
+        n = len(changes)
+        return f"Took back {n} keybind{'s' if n != 1 else ''}."
+
+    return undo
+
+
+def suggest_keybind(parent, service, action: Action) -> Told | None:
     """The whole flow for one action. Returns what to tell the player, or None if they
     canceled."""
     from PySide6.QtGui import QGuiApplication
@@ -312,7 +569,7 @@ def suggest_keybind(parent, service, action: Action) -> str | None:
     finally:
         QGuiApplication.restoreOverrideCursor()
     if session is None:
-        return "Pick your Star Citizen folder first, in Settings › General."
+        return Told("Pick your Star Citizen folder first, in Settings › General.")
     dlg = SuggestDialog(session, action, game_running=running, parent=parent)
     if dlg.exec() != QDialog.DialogCode.Accepted or dlg.picked is None:
         return None
@@ -325,15 +582,18 @@ def suggest_keybind(parent, service, action: Action) -> str | None:
         out = session.apply(changes, how.how(), dlg.summary(), layout_name=how.name.text(),
                             game_running=running)  # fmt: skip
     except (WriteError, OSError) as exc:
-        return f"Couldn't add the keybind. {exc}"
+        return Told(f"Couldn't add the keybind. {exc}")
+    undo = undo_for(service, session, out, changes)
     if out.how == LAYOUT:
-        return f"Saved {out.layout.name} with {keys}. Load it in Star Citizen's keybinding options."
+        return Told(
+            f"Saved {out.layout.name} with {keys}. Load it in Star Citizen's keybinding options."
+        )
     if out.how == "queued":
         from dudecmd.store.config import save_config
 
         save_config(service.config)  # it waits in the settings until the game closes
-        return f"{keys} is added when Star Citizen closes."
-    return f"Keybind added: {keys}."
+        return Told(f"{keys} is added when Star Citizen closes.", undo)
+    return Told(f"Keybind added: {keys}.", undo)
 
 
 def apply_waiting(service) -> str | None:

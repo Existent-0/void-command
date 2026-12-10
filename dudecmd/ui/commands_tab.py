@@ -316,7 +316,18 @@ class CommandEditor(FitScroll):
         sc = QVBoxLayout(self.suggest_card)
         sc.setSpacing(8)
         self.suggest_text = label("", wrap=True)
-        sc.addWidget(self.suggest_text)
+        # The first time, it's a tip (Phrase Coach style) with ✕ to put it away.
+        self.suggest_close = QPushButton("✕")
+        self.suggest_close.setObjectName("tipClose")
+        self.suggest_close.setFixedSize(24, 24)
+        self.suggest_close.setToolTip("Don't show this tip again")
+        self.suggest_close.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.suggest_close.clicked.connect(self._tip_seen)
+        head = QHBoxLayout()
+        head.setSpacing(8)
+        head.addWidget(self.suggest_text, 1)
+        head.addWidget(self.suggest_close, 0, Qt.AlignmentFlag.AlignTop)
+        sc.addLayout(head)
         self.suggest_btn = QPushButton("Suggest a Keybind")
         set_icon(self.suggest_btn, "keyboard")
         self.suggest_btn.clicked.connect(self._suggest_keybind)
@@ -525,22 +536,47 @@ class CommandEditor(FitScroll):
             f"{c.action_map}/{c.action}" == a.id
             for c in PendingQueue.from_config(self.service.config).changes
         )
-        self.suggest_text.setText(
-            "Its new keybind is added when Star Citizen closes."
-            if waiting
-            else "No keyboard bind yet. Void Command can suggest one that's free."
+        cmd = self.service.commands.for_action(a.id)
+        tip = (
+            not waiting
+            and bool(cmd and cmd.phrases)
+            and not self.service.config["ui"].get("bind_tip_seen")
         )
+        if waiting:
+            text = "Its new keybind is added when Star Citizen closes."
+        elif tip:
+            text = (
+                "Your commands for this can't run until it has a keyboard bind. Void "
+                "Command can suggest one that's free, and add it for you."
+            )
+        else:
+            text = "No keyboard bind yet. Void Command can suggest one that's free."
+        self.suggest_text.setText(text)
+        if self.suggest_card.objectName() != ("tip" if tip else "panel"):
+            self.suggest_card.setObjectName("tip" if tip else "panel")
+            self.suggest_card.style().unpolish(self.suggest_card)
+            self.suggest_card.style().polish(self.suggest_card)
+        self.suggest_close.setVisible(tip)
         self.suggest_btn.setVisible(not waiting)
         self.suggest_card.setVisible(True)
+
+    def _tip_seen(self) -> None:
+        self.service.config["ui"]["bind_tip_seen"] = True
+        self._show_suggest(self.action)
 
     def _suggest_keybind(self) -> None:
         if self.action is None:
             return
         from dudecmd.ui.suggest_dialog import suggest_keybind
 
-        msg = suggest_keybind(self.window(), self.service, self.action)
-        if msg:
-            self.service.message(msg)
+        self.service.config["ui"]["bind_tip_seen"] = True  # found it: no need for the tip
+        told = suggest_keybind(self.window(), self.service, self.action)
+        if told is not None:
+            win = self.window()
+            if hasattr(win, "show_undoable"):
+                win.show_undoable(told.text, told.undo)
+            else:
+                self.service.message(told.text)
         self._show_suggest(self.action)
 
     def _show_press(self, a: Action | None, cmd: Command | None) -> None:
@@ -1068,6 +1104,12 @@ class CommandsTab(QWidget):
         crl.setContentsMargins(metrics.PAD, 4, metrics.PAD - 4, 4)
         crl.setSpacing(metrics.GAP)
         crl.addWidget(self.filters, 1, Qt.AlignmentFlag.AlignVCenter)
+        # Under the Unbound filter: give many of them a keybind at once.
+        self.bind_many_btn = QPushButton("Bind Unbound Actions")
+        set_icon(self.bind_many_btn, "keyboard")
+        self.bind_many_btn.clicked.connect(self.bind_unbound)
+        self.bind_many_btn.setVisible(self.filters.current() == "unbound")
+        crl.addWidget(self.bind_many_btn, 0, Qt.AlignmentFlag.AlignVCenter)
         crl.addWidget(self.columns_btn, 0, Qt.AlignmentFlag.AlignVCenter)
         cl.addWidget(chips)
         self.actions.itemSelectionChanged.connect(self._selected)
@@ -1186,7 +1228,25 @@ class CommandsTab(QWidget):
 
     def _filter_changed(self, key: str) -> None:
         self.service.config["ui"]["filter"] = key
+        self.bind_many_btn.setVisible(key == "unbound")
         self.refresh()
+
+    def unbound_actions(self) -> list[Action]:
+        return [a for a in self.service.index.actions if a.status == STATUS_UNBOUND]
+
+    def bind_unbound(self) -> None:
+        from dudecmd.ui.suggest_dialog import bind_many
+
+        voiced = {c.action_id for c in self.service.commands.commands if c.phrases}
+        told = bind_many(self.window(), self.service, self.unbound_actions(), voiced)
+        if told is None:
+            return
+        win = self.window()
+        if hasattr(win, "show_undoable"):
+            win.show_undoable(told.text, told.undo)
+        else:
+            self.service.message(told.text)
+        self.editor.show_action(self.editor.action_id)
 
     def _filters_moved(self, order: list[str]) -> None:
         self.service.config["ui"]["filter_order"] = order

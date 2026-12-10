@@ -64,8 +64,9 @@ STOPS = (
     Stop(
         "Your Actions",
         "Pick an action to give it commands. Ready ones work by voice straight away. "
-        "Unbound and Needs Key ones start working once they have a keyboard bind in the "
-        "game. The filters narrow the list, and you can drag them into your own order.",
+        "Unbound and Needs Key ones start working once they have a keyboard bind, and Void "
+        "Command can suggest one that's free. The filters narrow the list, and you can "
+        "drag them into your own order.",
         ("commands_tab.actions",),
         "commands",
     ),

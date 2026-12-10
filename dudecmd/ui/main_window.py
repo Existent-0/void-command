@@ -499,9 +499,17 @@ class MainWindow(QMainWindow):
         self.message_label = CenteredMessage()
         self.message_label.setObjectName("statusMessage")
         sb.addWidget(self.message_label, 1)
+        # Undo for the message beside it (a keybind just added), only while it shows.
+        self.message_undo = QPushButton("Undo")  # or another one-click answer to it
+        self.message_undo.setObjectName("statusLink")
+        self.message_undo.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.message_undo.clicked.connect(self._undo_message)
+        self.message_undo.setVisible(False)
+        self._undo_fn = None
+        sb.addWidget(self.message_undo)
         self._message_timer = QTimer(self)
         self._message_timer.setSingleShot(True)
-        self._message_timer.timeout.connect(lambda: self.message_label.setText(""))
+        self._message_timer.timeout.connect(self._clear_message)
         # Bottom-right: the creator's referral code (click to copy) and Donate.
         from dudecmd import REFERRAL_CODE
         from dudecmd.ui.widgets.common import coins_icon
@@ -578,10 +586,61 @@ class MainWindow(QMainWindow):
         self._set_name()
         self.commands_tab.reload()
         self.sequences_tab.reload()
+        if index.actions:
+            QTimer.singleShot(1500, self._offer_binds)  # after the window settles
+
+    def _clear_message(self) -> None:
+        self.message_label.setText("")
+        self.message_undo.setVisible(False)
+        self._undo_fn = None
+
+    def show_undoable(self, text: str, undo=None, button: str = "Undo") -> None:
+        """A message with a button beside it (Undo, usually), shown for longer than a
+        plain one, so there's time to read and decide. undo() returns what to say next,
+        or None."""
+        self._message(text)
+        self._undo_fn = undo
+        self.message_undo.setText(button)
+        self.message_undo.setVisible(undo is not None)
+        if undo is not None:
+            self._message_timer.start(20000)
+
+    def _undo_message(self) -> None:
+        fn, self._undo_fn = self._undo_fn, None
+        self.message_undo.setVisible(False)
+        if fn is None:
+            return
+        said = fn()
+        if said:
+            self._message(said)
+        else:
+            self._clear_message()
+
+    def _offer_binds(self) -> None:
+        """Once a session: actions with commands that can't run for want of a keybind."""
+        if getattr(self, "_offered_binds", False) or self.message_label.text():
+            return  # never over another message: the next import can offer it
+        voiced = {c.action_id for c in self.service.commands.commands if c.phrases}
+        n = sum(1 for a in self.commands_tab.unbound_actions() if a.id in voiced)
+        if not n:
+            return
+        self._offered_binds = True
+        noun = "action has" if n == 1 else "actions have"
+        self.show_undoable(
+            f"{n} {noun} commands but no keybind, so they can't run yet.",
+            self._bind_them,
+            "Bind Them",
+        )
+
+    def _bind_them(self) -> None:
+        self.show_page("Commands")
+        self.commands_tab.bind_unbound()
 
     def _message(self, text: str) -> None:
         self.message_label.setText(text)
         self.message_label.setToolTip(text)
+        self.message_undo.setVisible(False)
+        self._undo_fn = None
         self._message_timer.start(8000)
         from dudecmd.ui.access import announce
 

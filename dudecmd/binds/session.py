@@ -18,7 +18,7 @@ from dudecmd.binds.occupancy import Occupancy
 from dudecmd.binds.queue import PendingQueue, ready_to_apply
 from dudecmd.binds.reserved import Reserved
 from dudecmd.binds.suggest import HANDS, Suggester, Suggestion, find_partner
-from dudecmd.binds.writer import Change, Result, save_layout, write_changes
+from dudecmd.binds.writer import Change, Result, WriteError, restore, save_layout, write_changes
 from dudecmd.importer.model import STATUS_READY, Action
 
 MAPPINGS_REL = Path("user/client/0/Controls/Mappings")
@@ -134,6 +134,25 @@ class BindSession:
     def suggest(self, action: Action, purpose: str = HANDS, limit: int = 5) -> list[Suggestion]:
         return self.suggester.suggest(self.by_id.get(action.id, action), purpose, limit)
 
+    def plan(self, actions: list[Action], purpose: str = HANDS) -> list[Suggestion | None]:
+        """A free key for each action, none of them the same: each pick counts as taken
+        for the next ones. None where nothing fits. Leaves the session as it was."""
+        out: list[Suggestion | None] = []
+        added: list[tuple[Combo, Action]] = []
+        try:
+            for a in actions:
+                a = self.by_id.get(a.id, a)
+                found = self.suggester.suggest(a, purpose, 1)
+                s = found[0] if found else None
+                out.append(s)
+                if s is not None:
+                    self.occupancy.add(s.combo, a)
+                    added.append((s.combo, a))
+        finally:
+            for combo, a in added:
+                self.occupancy.remove(combo, a)
+        return out
+
     def unbound_partner(self, action: Action) -> Action | None:
         """The other half of a pair (Increase / Decrease) when it has no keyboard bind too."""
         p = find_partner(self.by_id.get(action.id, action), self.actions)
@@ -183,6 +202,30 @@ class BindSession:
                 self.occupancy.add(c.combo, a)
         return Outcome(DIRECT, result=result)
 
+    def undo(self, outcome: Outcome, changes: list[Change], *, game_running: bool) -> bool:
+        """Take back what apply() just did. A waiting change leaves the queue; a direct one
+        puts the backup back. A layout file is the player's to keep. False: nothing to undo."""
+        if outcome.how == "queued":
+            q = PendingQueue.from_config(self.config)
+            drop = {_slot(c) for c in changes}
+            q.changes = [c for c in q.changes if _slot(c) not in drop]
+            if not q.changes:
+                q.clear()
+            q.to_config(self.config)
+            return True
+        if outcome.how != DIRECT or outcome.result is None or outcome.result.backup is None:
+            return False
+        if game_running:
+            raise WriteError("Close Star Citizen first, so it doesn't write over them.")
+        if not outcome.result.backup.exists():
+            raise WriteError("Its backup is gone. Restore one in Settings › General.")
+        restore(self.actionmaps, outcome.result.backup, self.backups())
+        for c in changes:
+            a = self.by_id.get(f"{c.action_map}/{c.action}")
+            if a is not None and c.combo is not None:
+                self.occupancy.remove(c.combo, a)
+        return True
+
     def apply_pending(self, *, game_running: bool, now: float | None = None) -> Result | None:
         """Write the queued changes once the game has closed and the file is quiet."""
         q = PendingQueue.from_config(self.config)
@@ -198,6 +241,10 @@ class BindSession:
         q.clear()
         q.to_config(self.config)
         return result
+
+
+def _slot(c: Change) -> tuple:
+    return (c.action_map, c.action, c.device, c.instance)
 
 
 def bound(action: Action) -> bool:

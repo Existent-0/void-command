@@ -48,8 +48,15 @@ class OverlayManager(QObject):
         window.overlay_name = name
         self._sync_ids()
 
+    def unregister(self, window) -> None:
+        self.entries = [e for e in self.entries if e.window is not window]
+        self._sync_ids()
+
     def windows(self) -> list:
         return [e.window for e in self.entries]
+
+    def interactive(self) -> list:
+        return [e.window for e in self.entries if e.interactive]
 
     def name_of(self, window) -> str:
         return next((e.name for e in self.entries if e.window is window), "")
@@ -82,6 +89,27 @@ class OverlayManager(QObject):
     def toggle_hidden(self) -> bool:
         self.set_hidden(not self.hidden)
         return self.hidden
+
+    # -- O3: Overlay Focus --
+    def anything_editing(self) -> bool:
+        return any(getattr(w, "editing", False) for w in self.interactive())
+
+    def toggle_focus(self) -> bool:
+        """One key for every overlay you can click: all of them take the mouse and keys,
+        or all go back to click-through and the game gets focus again. Returns True when
+        they're clickable now."""
+        boxes = self.interactive()
+        if not boxes:
+            return False
+        if self.anything_editing():
+            for w in boxes:
+                w.stop_editing()
+            return False
+        if self.hidden:
+            self.set_hidden(False)
+        for w in boxes:
+            w.start_editing()
+        return True
 
     # -- O2: Arrange All --
     def arrange_all(self) -> None:
@@ -178,6 +206,8 @@ class OverlayManager(QObject):
         for w in self.windows():
             g = w.saved_geometry()
             saved[w.key] = {"geometry": [g.x(), g.y(), g.width(), g.height()]}
+            if hasattr(w, "set_pinned"):  # notes keep their pin per layout
+                saved[w.key]["pinned"] = bool(w.note.pinned)
         saved["overlay"] = {**saved.get("overlay", {}), "enabled": self._command_shows()}
         self.layouts()[name] = saved
         self._save()
@@ -193,6 +223,10 @@ class OverlayManager(QObject):
                 w.cfg["geometry"] = list(part["geometry"])
                 if w.isVisible() or w.arranging:
                     w.setGeometry(w.saved_geometry())
+            if "pinned" in part and hasattr(w, "set_pinned"):
+                w.pin.setChecked(bool(part["pinned"]))  # saves, and shows or hides it
+                if not w.editing and not w.arranging:
+                    w.show_pinned()
         if "enabled" in (layout.get("overlay") or {}):
             self.service.config.setdefault("overlay", {})["enabled"] = layout["overlay"]["enabled"]
             for w in self.windows():

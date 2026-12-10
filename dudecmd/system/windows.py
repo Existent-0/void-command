@@ -262,6 +262,19 @@ def game_focused() -> bool:
     return os.path.basename(image).lower() == GAME_EXE
 
 
+def active_window() -> int:
+    """The window in front, to give focus back to later (an interactive overlay)."""
+    from dudecmd.system import windows_input as ws
+
+    return ws.foreground_window()
+
+
+def focus_window(handle: int) -> bool:
+    from dudecmd.system import windows_input as ws
+
+    return ws.focus_window(handle)
+
+
 def make_sender(only_when_game_focused: bool):
     from dudecmd.system import windows_input as ws
 

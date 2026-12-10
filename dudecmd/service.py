@@ -539,12 +539,14 @@ class VoiceService:
         abort = parse_triggers(b.get("abort_hotkeys") or [], self.message)
         mute = parse_triggers(b.get("mute_hotkeys") or [], self.message)
         hide = parse_triggers(b.get("hide_overlay_hotkeys") or [], self.message)
+        focus = parse_triggers(b.get("overlay_focus_hotkeys") or [], self.message)
         states = [
             PushToTalkState(ptt, self._ptt_down, self._ptt_up),
             HotkeyState(abort, self.abort),
             HotkeyState(mute, lambda: self.set_muted(not self.muted)),
             # Hide All runs on the UI thread, like a spoken app command.
             HotkeyState(hide, lambda: self._emit(self.on_app, "overlays")),
+            HotkeyState(focus, lambda: self._emit(self.on_app, "focus")),
         ]
         if self.router is None:
             self.router = TriggerRouter(states)
@@ -559,7 +561,7 @@ class VoiceService:
                 # Joystick push-to-talk can still work, so carry on.
                 log.warning("Can't watch the keyboard: %s", exc)
                 self.message(str(exc))
-        wants_joy = any(t.joy is not None for t in [*ptt, *abort, *mute, *hide])
+        wants_joy = any(t.joy is not None for t in [*ptt, *abort, *mute, *hide, *focus])
         if wants_joy and self.joy_source is None:
             from dudecmd.triggers.joystick import JoystickTriggerSource
 
@@ -725,7 +727,7 @@ class VoiceService:
             self.open_mic()
         else:
             self.set_open_mic()
-        hotkeys = ("abort_hotkeys", "mute_hotkeys", "hide_overlay_hotkeys")
+        hotkeys = ("abort_hotkeys", "mute_hotkeys", "hide_overlay_hotkeys", "overlay_focus_hotkeys")
         if old["push_to_talk"] != new["push_to_talk"] or any(
             old["behavior"].get(k) != new["behavior"].get(k) for k in hotkeys
         ):

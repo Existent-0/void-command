@@ -62,7 +62,7 @@ class Contract:
     giver: str = ""
     accepted_at: str = ""  # ISO time
     ended_at: str = ""
-    status: str = "active"  # active | complete | failed | abandoned
+    status: str = "active"  # active | complete | failed | abandoned | gone (not held)
     shared: bool = False
     hidden: bool = False  # off the board, still tracked
     tags: list[str] = field(default_factory=list)

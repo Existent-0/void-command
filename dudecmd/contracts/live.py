@@ -7,12 +7,21 @@ still held again at login.
 
 A pattern that should have matched by now but hasn't is recorded as a quiet warning
 (`warnings`) for Diagnostics, never an error.
+
+Contracts dropped while the game wasn't being read: at login the game announces every
+contract still held, all at once (in 79 of 79 sessions of real logs, within 4 ms of the
+session's first "Contract Accepted"). A contract from an earlier session that isn't in that
+burst almost never turns up again (322 of 328). So once the burst is SETTLE_S old, a
+contract from the log that this session hasn't mentioned goes to the history as "gone".
+Contracts the player added by hand are never touched.
 """
 
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from dudecmd.contracts.board import from_log
@@ -22,6 +31,7 @@ from dudecmd.gamelog import ContractTracker, Parser, Tailer
 
 log = logging.getLogger(__name__)
 LOG_NAME = "Game.log"
+SETTLE_S = 60  # after the login burst, held contracts not in it are gone
 
 
 def game_data_for(channel: str | Path | None, cache_root: Path | None = None) -> GameData:
@@ -52,20 +62,65 @@ class LogWatch:
         self.parser = Parser()
         self.tracker = ContractTracker()
         self.warnings: list[str] = []
+        self._start_session()
         self.tailer = Tailer(
             Path(channel) / LOG_NAME, self._lines, on_new_session=self._new_session
         )
 
     def poll(self) -> int:
-        return self.tailer.poll()
+        n = self.tailer.poll()
+        if n == 0:  # caught up with the log
+            self._settle(caught_up=True)
+        return n
 
     def _new_session(self) -> None:
         self.parser.reset()
         self.tracker = ContractTracker()
+        self._start_session()
+
+    def _start_session(self) -> None:
+        # Held from before: contracts the log gave us (not hand-made ones).
+        self.held = {cid for cid in self.store.active if not cid.startswith("hand-")}
+        self.mentioned: set[str] = set()
+        self.login_at: datetime | None = None  # the burst, in log time
+        self.login_seen = 0.0  # ... and when we read it
+        self.latest: datetime | None = None
+        self.settled = False
+
+    def _settle(self, caught_up: bool = False) -> None:
+        """Past the login burst: move held contracts it didn't name to the history."""
+        if self.settled or self.login_at is None:
+            return
+        by_log = self.latest is not None and self.latest - self.login_at >= timedelta(
+            seconds=SETTLE_S
+        )
+        by_clock = caught_up and time.monotonic() - self.login_seen >= SETTLE_S
+        if not (by_log or by_clock):
+            return
+        self.settled = True
+        gone = [
+            self.store.active[cid]
+            for cid in sorted(self.held - self.mentioned)
+            if cid in self.store.active
+        ]
+        if not gone:
+            return
+        when = datetime.now(UTC).isoformat()
+        for c in gone:
+            self.store.end(c, "gone", when)
+        log.info("Game.log: %d contract(s) from before weren't announced at login.", len(gone))
+        self._save()
+        self.on_change()
 
     def _lines(self, lines: list[str]) -> None:
         changed = False
         for event in self.parser.feed_all(lines):
+            if event.mission_id:
+                self.mentioned.add(event.mission_id)
+            if event.time is not None:
+                self.latest = event.time
+            if event.kind == "contract_accepted" and self.login_at is None and event.time:
+                self.login_at, self.login_seen = event.time, time.monotonic()
             logged = self.tracker.feed(event)
             if logged is not None and logged.mission_id:
                 from_log(self.store, logged, self.game)
@@ -75,8 +130,12 @@ class LogWatch:
                 self.warnings.append(name)
                 log.warning("Game.log: no %s line yet; the game may have changed it.", name)
         if changed:
-            try:
-                self.store.save()
-            except OSError as exc:
-                log.warning("Couldn't save contracts: %s", exc)
+            self._save()
             self.on_change()
+        self._settle()
+
+    def _save(self) -> None:
+        try:
+            self.store.save()
+        except OSError as exc:
+            log.warning("Couldn't save contracts: %s", exc)

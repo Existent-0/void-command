@@ -18,8 +18,8 @@ sign-off on the Phase 0 audit, so:
 | `main` | Spec, audit, design additions draft, copy lint | Done |
 | `phase0-fixes` | Small Drifted fixes from the audit (D-1, D-3, D-4, D-10, A-1, A-2, A-3) | Merged into main |
 | `epic-c-black-hole` | Epic C, all stories except C3 (not needed: see below) and C8 (needs Jakob's screen) | Merged into main |
-| `epic-a-core` | Epic A engine, no UI yet: `dudecmd/binds/` (combo, contexts, occupancy, reserved keys, suggestion engine) and the A1 Bind Writer groundwork (text-surgery writer, backups, waiting queue), plus `game_running()` / `keyboard_has_altgr()` in `dudecmd/system/`. Main merged in; backups cut to the original plus the last. 669 tests pass | Engine done; UI not started |
-| `gamelog-reader` | D1 groundwork: `dudecmd/gamelog/` (patterns.json marked unverified, parser, contract tracker with dedupe/shares/ends, a tailer that never holds the log open), `tools/check_gamelog.py`, made-up samples. 15 tests | Done; patterns need real logs (Q10) |
+| `epic-a-core` | Epic A engine, no UI yet: `dudecmd/binds/` (combo, contexts, occupancy, reserved keys, suggestion engine) and the A1 Bind Writer groundwork (text-surgery writer, backups, waiting queue), plus `game_running()` / `keyboard_has_altgr()` in `dudecmd/system/`. Main merged in; backups cut to the original plus the last; A8 report in `docs/specs/2026-12-a8-layers.md`. 669 tests pass | Engine done; UI not started |
+| `gamelog-reader` | D1 groundwork: `dudecmd/gamelog/` (patterns.json marked unverified, parser, contract tracker with dedupe/shares/ends, a tailer that never holds the log open), `tools/check_gamelog.py`. Checked against 577 of his logs: every pattern matches, shares come by id, titles lose their markup. 19 tests | Done, verified |
 
 ## Epic C numbers
 
@@ -41,15 +41,13 @@ His answers so far are in `2026-12-decisions.md` (audit 1 to 6, the wording, mos
 questions). What's below is what's still open.
 
 1. Nothing on the audit: all of section 5 is answered.
-2. Spec questions still open: Q3, Q4, Q6, Q10, Q13, Q15. Defaults meanwhile.
-3. (Answered: `contexts.json` sharing across ship, vehicle, and on foot is approved.)
+2. No spec questions are open.
+3. A8's three proposals (weights, Shift + F keys, a Layer Template): see the A8 report.
 4. The suggestion reasons (`WHY` in `suggest.py`) and the writer's error lines are draft
    copy for his approval.
 5. A1 needs his in-game demo: write a bind to a copy, launch the game, check it took.
    Save as Layout File needs one real layout he exported from the game.
-6. A8 (analyzing his own layers) needs his `actionmaps.xml`; not read yet, per the gate.
-7. A few `Game.log` files from hauling sessions, including a shared contract and an
-   untracked one (Q10 / D1).
+6. (Done: his actionmaps.xml, 577 Game.logs, and his Gremlin profile were read locally.)
 8. The copy lint's allow list now holds only the lines he chose to keep.
 
 ## Findings worth knowing
@@ -66,10 +64,9 @@ questions). What's below is what's still open.
 
 1. Phase 0 is signed off and applied on main (2026-12-10): the decisions are in
    `2026-12-decisions.md`, DESIGN.md has sections 11 to 15. Epics can merge as they finish.
-2. Game log: when Jakob shares a few Game.log files (Q10), run
-   `python tools/check_gamelog.py <files>`, fix `patterns.json`, swap the made-up
-   samples for trimmed real ones, and set `verified` to true. Then wire the tailer to a
-   250 ms QTimer (plus a watchdog nudge) and the missing-pattern warning to Diagnostics.
+2. Game log: wire the tailer to a 250 ms QTimer (plus a watchdog nudge) and the
+   missing-pattern warning to Diagnostics. Build 10766222 (Dec 2025) logged no HUD
+   notifications, so the warning is real there.
 3. Epic A UI: the Suggest a Keybind panel on top of `epic-a-core`, the apply step that
    asks every time (edit directly or save a layout file), then the Keybind Backups page
    and the Undo bar.

@@ -42,6 +42,7 @@ class PriceData(QObject):
     _done = Signal(object)  # (callback, result) from a worker thread
     catalog_changed = Signal()
     status = Signal(str)  # a line about the list: loading, or UEX can't be reached
+    pin_changed = Signal()  # pinned, unpinned, or worth asking UEX again
 
     def __init__(self, service, client: UexClient | None = None, cache=None) -> None:
         super().__init__()
@@ -69,10 +70,14 @@ class PriceData(QObject):
         return prices_cfg(self.service.config)
 
     # -- the list --
-    def ensure_catalog(self) -> None:
+    def load_saved(self) -> None:
+        """The list as stored, without asking UEX."""
         if self.catalog is None:
-            self.catalog = catalog_mod.load(self.cache)  # what's stored: no calls
+            self.catalog = catalog_mod.load(self.cache)
             self.index = Index(self.catalog.entries)
+
+    def ensure_catalog(self) -> None:
+        self.load_saved()
         if self.loading:
             return
         if (
@@ -153,6 +158,26 @@ class PriceData(QObject):
             if e is not None:
                 out.append(e)
         return out
+
+    # -- the pin: one result kept on screen (spec 7B.6) --
+    def pinned(self) -> Entry | None:
+        key = self.cfg.get("pinned")
+        if not key:
+            return None
+        self.load_saved()
+        return self.catalog.by_id(key[0], int(key[1]))
+
+    def set_pinned(self, e: Entry | None) -> None:
+        self.cfg["pinned"] = [e.kind, e.id] if e is not None else None
+        self.save()
+        self.pin_changed.emit()
+
+    def stored(self, resource: str, params: dict):
+        """The last answer for this, however old, without a call; None if there's none."""
+        try:
+            return self.cache.cached(resource, **params)
+        except Exception:  # noqa: BLE001 - a damaged store just means nothing to show
+            return None
 
     # -- prices --
     def fetch(self, resource: str, params: dict, callback) -> None:

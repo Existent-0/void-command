@@ -165,6 +165,7 @@ def test_result_rows(uex):
 
 # -- the overlay and voice ----------------------------------------------------------------
 from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtWidgets import QLabel  # noqa: E402
 from test_ui import qapp, service  # noqa: E402, F401
 from test_voice import index  # noqa: E402, F401
 
@@ -273,7 +274,7 @@ def test_a_spoken_lookup_shows_the_quick_card(card):
     assert _wait(lambda: c.tiles[0].value.text() == "12,000")
     assert c.name.text() == "Agricium" and c.tiles[1].value.text() == "6,840"
     assert _wait(lambda: c.tiles[2].value.text() not in ("", "–"))
-    assert "From UEX" in c.foot.text()
+    assert "from UEX" in c.foot.text()
     assert c.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents) or not c.editing
     c._time_up()
     assert not c.isVisible()
@@ -342,3 +343,51 @@ def test_where_you_are_comes_first(card, price_check):
     pc._open_selected()
     assert _wait(lambda: pc.system.count() > 1)
     assert pc.system.currentText() == "Pyro"
+
+
+def test_a_pinned_result_stays_on_screen(card, price_check):
+    c, fake = card
+    pc, _ = price_check
+    pc.service.config.setdefault("prices", {})["enabled"] = True
+    pc.start_editing()
+    assert _wait(lambda: pc.catalog is not None and pc.catalog.complete)
+    pc.search.setText("agri")
+    pc._open_selected()
+    assert _wait(lambda: pc.tiles[0].value.text() == "12,000")
+    assert pc.pin.text() == "Pin"
+    pc.pin.click()
+    assert pc.pin.text() == "Unpin" and pc.service.config["prices"]["pinned"] == ["commodity", 1]
+    assert _wait(lambda: c.isVisible() and c.tiles[0].value.text() == "12,000")
+    assert c.showing_pin and not c._hide.isActive()  # no timer: it stays
+    assert "Pinned" in c.foot.text() and c.status == "shown"
+
+    c.lookup("venture")  # a spoken lookup goes over it for a while
+    assert _wait(lambda: c.name.text() == "Venture Helmet White")
+    assert c._hide.isActive()
+    c._time_up()
+    assert c.isVisible() and c.name.text() == "Agricium" and c.showing_pin
+
+    pc.back()
+    pc.search.setText("")
+    assert "Pinned" in pc.list.itemWidget(pc.list.item(0)).findChildren(QLabel)[1].text()
+    pc._open_selected()
+    pc.pin.click()  # Unpin
+    assert not c.isVisible() and pc.service.config["prices"]["pinned"] is None
+
+
+def test_the_pin_comes_back_at_start_without_asking_uex(card, price_check):
+    c, fake = card
+    pc, _ = price_check
+    pc.service.config.setdefault("prices", {})["enabled"] = True
+    catalog.load(pc.cache, calls=9)
+    pc.cache.get("commodities_prices", id_commodity=1)
+    pc.service.config["prices"]["pinned"] = ["commodity", 1]
+    calls = len(fake.urls)
+    c.show_pinned()
+    assert c.isVisible() and c.name.text() == "Agricium"
+    assert c.tiles[0].value.text() == "12,000"
+    assert len(fake.urls) == calls  # what's stored, no call
+
+    pc.service.config["prices"]["enabled"] = False  # turned off: the pin goes too
+    c.show_pinned()
+    assert not c.isVisible()

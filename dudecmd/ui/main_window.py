@@ -301,6 +301,7 @@ class MainWindow(QMainWindow):
         self.overlays.register(self.prices, "Price Check")  # its own key, not Overlay Focus
         self.price_card = PriceCard(service, self.price_data)
         self.overlays.register(self.price_card, "Price Card")
+        QTimer.singleShot(0, self.price_card.show_pinned)  # what's stored: no call
         self.log_watch = None
         self.log_timer = QTimer(self)
         self.log_timer.setInterval(POLL_MS)
@@ -885,6 +886,7 @@ class MainWindow(QMainWindow):
             if self._log_readers() != old_reading:
                 self._watch_log()  # the game log switch: start or stop reading
             self._contracts_changed()  # the strip, box breakdown
+            self.price_card.show_pinned()  # Price Check turned off: the pin goes too
             s = self.service.config.get("screen", {})
             if not (s.get("enabled") and s.get("scan")) and not self.scan_overlay.arranging:
                 self.scan_overlay.clear()  # turned off: take any results down too

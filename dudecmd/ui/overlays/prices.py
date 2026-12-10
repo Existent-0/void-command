@@ -187,6 +187,11 @@ class PriceCheck(PanelOverlay):
         names.addWidget(self.name)
         names.addWidget(self.kind)
         head.addLayout(names, 1)
+        self.pin = QPushButton("Pin")
+        self.pin.setObjectName("boardAction")
+        self.pin.setToolTip("Keeps this one on screen while you play, as a small card")
+        self.pin.clicked.connect(self._toggle_pin)
+        head.addWidget(self.pin, 0, Qt.AlignmentFlag.AlignTop)
         self.open_uex = QPushButton("Open on UEX")
         self.open_uex.setObjectName("boardAction")
         self.open_uex.setToolTip("Opens its page on uexcorp.space in your browser")
@@ -251,6 +256,8 @@ class PriceCheck(PanelOverlay):
 
     def opened(self) -> None:
         self.data.ensure_catalog()
+        if self.data.pinned() is not None:
+            self.data.pin_changed.emit()  # open: a good moment to bring the pin up to date
         self.search.setFocus()
         self.search.selectAll()
         if not self.search.text() and self.entry is None:
@@ -301,14 +308,15 @@ class PriceCheck(PanelOverlay):
         self.list_heading.setVisible(True)
         self.empty.setVisible(False)
 
-    def _fill(self, entries: list[Entry]) -> None:
+    def _fill(self, entries: list[Entry], pinned: Entry | None = None) -> None:
         self.list.clear()
         for e in entries:
+            group = f"Pinned · {e.group}" if pinned is not None and e == pinned else e.group
             it = QListWidgetItem()
             it.setData(Qt.ItemDataRole.UserRole, e)
-            it.setToolTip(f"{e.name}, {e.group}")
-            it.setData(Qt.ItemDataRole.AccessibleTextRole, f"{e.name}, {e.group}")
-            row = ResultRow(e.name, e.group)
+            it.setToolTip(f"{e.name}, {group}")
+            it.setData(Qt.ItemDataRole.AccessibleTextRole, f"{e.name}, {group}")
+            row = ResultRow(e.name, group)
             it.setSizeHint(row.sizeHint())
             self.list.addItem(it)
             self.list.setItemWidget(it, row)
@@ -318,8 +326,11 @@ class PriceCheck(PanelOverlay):
         self.spare.setVisible(not self.list.count())
 
     def _show_recent(self) -> None:
-        recent = self.data.recent()
-        self._fill(recent)
+        pinned = self.data.pinned()
+        recent = [e for e in self.data.recent() if e != pinned]
+        if pinned is not None:
+            recent.insert(0, pinned)
+        self._fill(recent, pinned)
         self.list_heading.setText("Recent")
         self.list_heading.setVisible(bool(recent))
         self.empty.setVisible(not recent)
@@ -357,6 +368,7 @@ class PriceCheck(PanelOverlay):
         self.data.remember(e)
         self.name.setText(e.name)
         self.kind.setText(e.group)
+        self._pin_text()
         for t, (_view, heading, _title) in zip(self.tiles, VIEWS[e.kind], strict=True):
             t.heading.setText(heading)
         self.answers = {}
@@ -534,6 +546,23 @@ class PriceCheck(PanelOverlay):
         if ans.error:
             text += ", offline"
         self.updated.setText(text)
+
+    def _pin_text(self) -> None:
+        on = self.entry is not None and self.data.pinned() == self.entry
+        self.pin.setText("Unpin" if on else "Pin")
+        self.pin.setToolTip(
+            "Takes the card off the screen"
+            if on
+            else "Keeps this one on screen while you play, as a small card"
+        )
+
+    def _toggle_pin(self) -> None:
+        if self.entry is None:
+            return
+        self._active()
+        on = self.data.pinned() == self.entry
+        self.data.set_pinned(None if on else self.entry)
+        self._pin_text()
 
     def _open_on_uex(self) -> None:
         if self.entry is not None:

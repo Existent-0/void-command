@@ -24,8 +24,8 @@ CHOICES = 3
 
 
 class PriceCard(PanelOverlay):
-    MIN_W, MIN_H = 360, 120
-    DEFAULT = QRect(80, 520, 480, 150)
+    MIN_W, MIN_H = 380, 130
+    DEFAULT = QRect(80, 520, 520, 170)
 
     def __init__(self, service, data: PriceData, parent=None) -> None:
         super().__init__(service, "price_card", "Price Card", parent)
@@ -33,7 +33,9 @@ class PriceCard(PanelOverlay):
         self.entry: Entry | None = None
         self.answers: dict[str, object] = {}
         self.words = ""
+        self.showing_pin = False
         self.setAccessibleName("Price card")
+        data.pin_changed.connect(lambda: self.show_pinned(fetch=True))
         self._hide = QTimer(self)
         self._hide.setSingleShot(True)
         self._hide.timeout.connect(self._time_up)
@@ -46,8 +48,6 @@ class PriceCard(PanelOverlay):
         head.addWidget(self.name, 1)
         self.kind = label("", "tableHeading")
         head.addWidget(self.kind)
-        self.foot = label("", "priceFoot")
-        head.addWidget(self.foot)
         lay.addLayout(head)
         self.tiles_row = QHBoxLayout()
         self.tiles_row.setSpacing(8)
@@ -57,6 +57,8 @@ class PriceCard(PanelOverlay):
         lay.addLayout(self.tiles_row)
         self.note = label("", "muted", wrap=True)
         lay.addWidget(self.note)
+        self.foot = Elided("", "priceFoot")
+        lay.addWidget(self.foot)
         lay.addStretch(1)
         self._set_interactive(False)
         self.setGeometry(self.saved_geometry())
@@ -73,11 +75,29 @@ class PriceCard(PanelOverlay):
         """Never clickable: only Arrange All moves it."""
 
     def show_when_closed(self) -> None:
-        if self.entry is None and not self.words:
-            self.hide()
+        if self._hide.isActive():
+            return  # a lookup is up: it goes back to the pin, or away, on its own
+        self.show_pinned(fetch=False)
+
+    def _on(self) -> bool:
+        return bool(prices_cfg(self.service.config).get("enabled"))
+
+    # -- the pin --
+    def show_pinned(self, fetch: bool = False) -> None:
+        """Show the pinned result, if there is one; hide when there isn't."""
+        e = self.data.pinned() if self._on() else None
+        if e is None:
+            self.showing_pin = False
+            if not self._hide.isActive() and not self.arranging:
+                self.hide()
+            return
+        if self._hide.isActive():
+            return  # after the lookup that's up
+        self.show_entry(e, remember=False, fetch=fetch, pinned=True)
 
     # -- a lookup --
     def lookup(self, words: str) -> None:
+        self.showing_pin = False
         self.words = words
         self.entry = None
         self.answers = {}
@@ -105,9 +125,14 @@ class PriceCard(PanelOverlay):
 
         self.data.resolve(words, answered)
 
-    def show_entry(self, e: Entry) -> None:
+    def show_entry(
+        self, e: Entry, *, remember: bool = True, fetch: bool = True, pinned: bool = False
+    ) -> None:
         self.entry = e
-        self.data.remember(e)
+        self.answers = {}
+        self.showing_pin = pinned
+        if remember:
+            self.data.remember(e)
         self._head(e.name, e.group)
         self.note.setText("")
         self.note.setVisible(False)
@@ -125,6 +150,11 @@ class PriceCard(PanelOverlay):
             if req is None:
                 self.answers[key] = "none"
                 continue
+            if not fetch:  # the pin at start-up: what's stored, no call
+                self.answers[key] = self.data.stored(req[0], req[1]) or UexError(
+                    "Open Price Check to update"
+                )
+                continue
 
             def done(answer, key=key, e=e):
                 if e is not self.entry:
@@ -134,7 +164,7 @@ class PriceCard(PanelOverlay):
 
             self.data.fetch(req[0], req[1], done)
         self._render()
-        self._show()
+        self._show(timed=not pinned)
 
     def _render(self) -> None:
         e = self.entry
@@ -142,13 +172,13 @@ class PriceCard(PanelOverlay):
             return
         shops, players = self.answers.get("shops"), self.answers.get("players")
         sides = ("sell", "buy") if e.kind == "commodity" else ("buy", "sell")
-        unit = "aUEC / SCU" if e.kind == "commodity" else "aUEC"
+        unit = "/ SCU" if e.kind == "commodity" else ""  # aUEC is said once, below
         here = self.data.here
         for t, side in zip(self.tiles[:2], sides, strict=True):
             if shops is None:
                 continue
             if isinstance(shops, (UexError, str)):
-                t.show_value("–", "", "UEX can't be reached")
+                t.show_value("–", "", str(shops) if self.showing_pin else "UEX can't be reached")
                 continue
             # Where you are first (from the game log); anywhere when it isn't sold there.
             rows = (here and results.places(shops.data, side, here)) or results.places(
@@ -168,39 +198,46 @@ class PriceCard(PanelOverlay):
                 t.show_value("–", "", "No listings lately")
             else:
                 n = f"{r.listings} listing{'s' if r.listings != 1 else ''}"
-                t.show_value(results.amount(r.average), "aUEC", n + (", rough" if r.thin else ""))
+                t.show_value(results.amount(r.average), "", n + (", rough" if r.thin else ""))
         if shops is not None and not isinstance(shops, (UexError, str)):
-            text = f"From UEX, asked {results.age(shops.age_s())}"
+            text = f"Prices in aUEC from UEX, asked {results.age(shops.age_s())}"
+            if self.showing_pin:
+                text = "Pinned · " + text
             self.foot.setText(text + (", offline" if shops.error else ""))
 
     # -- showing and hiding --
     def _head(self, name: str, group: str) -> None:
         self.name.setText(name)
         self.kind.setText(group)
-        self.foot.setText("From UEX")
+        self.foot.setText("Pinned" if self.showing_pin else "From UEX")
 
     def _tiles_visible(self, on: bool) -> None:
         for t in self.tiles:
             t.setVisible(on)
         self.note.setVisible(not on)
 
-    def _show(self) -> None:
+    def _show(self, timed: bool = True) -> None:
         if self.suppressed or self.arranging:
             return
-        self.setGeometry(self.saved_geometry())
+        if not self.isVisible():
+            self.setGeometry(self.saved_geometry())
         self.show()
         self.raise_()
-        seconds = float(prices_cfg(self.service.config).get("card_s") or SHOW_S)
-        self._hide.start(int(seconds * 1000))
+        if timed:
+            seconds = float(prices_cfg(self.service.config).get("card_s") or SHOW_S)
+            self._hide.start(int(seconds * 1000))
 
     def _time_up(self) -> None:
-        if not self.arranging:
-            self.hide()
+        """A lookup's time is up: back to the pin, or away."""
+        if self.arranging:
+            return
+        self._hide.stop()
+        self.words = ""
+        self.show_pinned(fetch=False)
 
     def dismiss(self) -> None:
         self._hide.stop()
-        if not self.arranging:
-            self.hide()
+        self._time_up()
 
     def arranging_changed(self) -> None:
         if self.arranging and self.entry is None:
@@ -216,11 +253,12 @@ class PriceCard(PanelOverlay):
                 strict=True,
             ):
                 t.heading.setText(h)
-                t.show_value(v, "aUEC / SCU" if v != "–" else "", s)
+                t.show_value(v, "/ SCU" if v != "–" else "", s)
         elif not self.arranging:
-            if self.entry is None:
-                self.words = ""
+            self.words = ""
+            self._hide.stop()
             self.hide()
+            self.show_pinned(fetch=False)
 
     def geometry_kept(self) -> None:
         self.data.save()

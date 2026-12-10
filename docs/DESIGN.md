@@ -292,6 +292,13 @@ from `ui/wizard.py`'s `_Page`).
 - **It remembers.** Answers are kept in `config["builder"]`, so a closed builder reopens where
   it left off.
 - **Esc** asks before throwing answers away, and only when there are some.
+- **Confirm by input** (Jakob's rule). Wherever a player could mix things up (which stick
+  is which, left or right, which axis, which way is forward, inverted or not), don't ask
+  them to pick from a list. Ask them to do it ("Press any button on the stick for these
+  binds", "Push the stick as if you want the nose to go down") and let the input answer,
+  then say what was heard ("Your stick 2: VKB Gladiator R"). Where players expect a
+  direction (pulling back pitches up), the movement settles it, so nobody has to think
+  about "invert". A list stays as the fallback, and anything assumed is said out loud.
 - **Keyboard:** Enter is Next when Next is enabled. Every choice is reachable with Tab and
   arrows.
 - **Motion:** pages slide 14 px and fade, 200 ms, the same as a tab change. Reduce Motion

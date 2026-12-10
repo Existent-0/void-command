@@ -1,0 +1,48 @@
+"""Hear which stick the player presses a button on (the confirm-by-input rule: when a
+player could mix things up, ask them to do it and let the input answer).
+
+Listens through the shared JoystickHub only while started; presses arrive on SDL's thread
+and are handed to Qt's through a signal.
+"""
+
+from __future__ import annotations
+
+from PySide6.QtCore import QObject, Signal
+
+from dudecmd.binds.devices import SdlStick
+
+
+class StickListener(QObject):
+    pressed = Signal(object, int)  # SdlStick, button (1-based)
+
+    def __init__(self, parent: QObject | None = None, hub=None) -> None:
+        super().__init__(parent)
+        self._hub = hub
+        self.on = False
+
+    def hub(self):
+        if self._hub is None:
+            from dudecmd.triggers.joystick import JoystickHub
+
+            self._hub = JoystickHub.shared()
+        return self._hub
+
+    def start(self) -> None:
+        if not self.on:
+            self.on = True
+            self.hub().add_listener(self._button)
+
+    def stop(self) -> None:
+        if self.on:
+            self.on = False
+            self.hub().remove_listener(self._button)
+
+    def connected(self) -> list[SdlStick]:
+        return [SdlStick(g, o, n) for g, o, n in self.hub().table.connected()]
+
+    def error(self) -> str | None:
+        return self.hub().error
+
+    def _button(self, b, down: bool) -> None:  # SDL's thread
+        if down:
+            self.pressed.emit(SdlStick(b.guid, b.occurrence, b.name), b.button)

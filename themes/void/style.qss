@@ -517,3 +517,4 @@ QLabel#keyChip {
     padding: 2px 8px; color: {text};
 }
 QLabel#keyChip[none="true"] { color: {muted}; }
+QLabel#accentText { color: {accent_light}; }

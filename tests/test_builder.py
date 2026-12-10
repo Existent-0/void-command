@@ -540,6 +540,7 @@ def test_builder_import_walk(qapp, import_session, tmp_path):
         {1: "Some Other Stick"},
     )
     w = _builder(import_session)
+    w.stick_hub = FakeHub([])
     w.page().findChildren(ChoiceCard)[4].click()  # Import a Layout File
     w.next()
     assert isinstance(w.page(), FilePage) and not w.next_btn.isEnabled()
@@ -606,3 +607,105 @@ def test_another_file_starts_with_every_part_ticked(qapp, import_session):
     w.next()
     assert isinstance(w.page(), ReviewPage)
     assert any(p.new == "V" for p in w.planned())
+
+
+# -- which stick is which, by pressing a button on it --
+DI = "-0000-0000-0000-504944564944"
+
+
+def test_ids_from_sdl_and_the_game():
+    from dudecmd.binds import devices as D
+
+    assert D.sdl_ids("0300f80034120000adbe000000000000") == (0x1234, 0xBEAD)
+    assert D.game_ids(f"vJoy Device  {{BEAD1234{DI}}}") == (0x1234, 0xBEAD)
+    assert D.sdl_ids("not a guid") is None
+    assert D.game_ids("Keyboard") is None
+
+
+def test_a_press_finds_the_games_stick(tmp_path):
+    from dudecmd.binds import devices as D
+
+    am = tmp_path / "actionmaps.xml"
+    am.write_text(
+        "<ActionMaps><ActionProfiles>"
+        f'<options type="joystick" instance="1" Product="Pedals {{01002FFF{DI}}}"/>'
+        f'<options type="joystick" instance="2" Product="vJoy Device  {{BEAD1234{DI}}}"/>'
+        f'<options type="joystick" instance="3" Product="vJoy Device  {{BEAD1234{DI}}}"/>'
+        "</ActionProfiles></ActionMaps>"
+    )
+    game = D.game_sticks(am)
+    assert [g.instance for g in game] == [1, 2, 3] and game[0].name == "Pedals"
+    vjoy = "0300f80034120000adbe000000000000"
+    pedals = "0300f800ff2f00000001000000000000"
+    sdl = [D.SdlStick(vjoy, 1, "vJoy Device"), D.SdlStick(vjoy, 2, "vJoy Device"),
+           D.SdlStick(pedals, 1, "Pedals")]  # fmt: skip
+    m = D.game_stick_for(sdl[2], sdl, game)
+    assert (m.stick.instance, m.assumed) == (1, False)
+    m = D.game_stick_for(sdl[1], sdl, game)
+    assert (m.stick.instance, m.assumed) == (3, True)  # twins: paired in order, and said so
+    other = D.SdlStick("03000000aaaa0000bbbb000000000000", 1, "Throttle")
+    assert D.game_stick_for(other, sdl + [other], game) is None
+
+
+class FakeHub:
+    def __init__(self, sticks):
+        from dudecmd.triggers.joystick import DeviceTable
+
+        self.error = None
+        self.listeners = []
+        self.table = DeviceTable()
+        for i, (guid, name) in enumerate(sticks):
+            self.table.add(i, guid, name)
+
+    def add_listener(self, fn):
+        self.listeners.append(fn)
+
+    def remove_listener(self, fn):
+        self.listeners.remove(fn)
+
+    def press(self, index, button=1):
+        b = self.table.button(index, button - 1)
+        for fn in list(self.listeners):
+            fn(b, True)
+
+
+def test_which_stick_is_which_by_pressing(qapp, import_session):
+    from dudecmd.binds.session import MAPPINGS_REL
+    from dudecmd.ui.keybind_builder import SticksPage
+    from dudecmd.ui.widgets.builder import ChoiceCard
+
+    s = import_session
+    s.actionmaps.write_text(
+        "<ActionMaps><ActionProfiles>"
+        f'<options type="joystick" instance="1" Product="VKB Gladiator L {{0200231D{DI}}}"/>'
+        f'<options type="joystick" instance="2" Product="VKB Gladiator R {{0201231D{DI}}}"/>'
+        "</ActionProfiles></ActionMaps>"
+    )
+    _layout(
+        s.channel / MAPPINGS_REL / "layout_friend_exported.xml",
+        _rb(FLIGHT, "v_space_brake", "js1_button3") + _rb(FLIGHT, "v_strafe_back", "js2_button4"),
+        {1: "Virpil Alpha R", 2: "Virpil Alpha L"},
+    )
+    hub = FakeHub([("030000001d2300000002000000000000", "VKB Gladiator L"),
+                   ("030000001d2300000102000000000000", "VKB Gladiator R")])  # fmt: skip
+    w = _builder(s)
+    w.stick_hub = hub
+    w.page().findChildren(ChoiceCard)[4].click()
+    w.next()
+    w.page().findChildren(ChoiceCard)[0].click()
+    w.next()
+    page = w.page()
+    assert isinstance(page, SticksPage) and page.active == 1 and hub.listeners
+    hub.press(1)  # the file's right stick: the player squeezes their right one
+    qapp.processEvents()
+    assert w.answers.devices == {"1": 2} and page.active == 2
+    hub.press(0)
+    qapp.processEvents()
+    assert w.answers.devices == {"1": 2, "2": 1} and page.active is None
+    assert not hub.listeners  # all answered: stops listening
+    assert "Your stick 1: VKB Gladiator L" in page.rows[1][2].text()
+    w.next()
+    w.next()
+    changes = {(c.action, c.device, c.instance) for c in w.changes()}
+    assert ("v_space_brake", "joystick", 2) in changes
+    assert ("v_strafe_back", "joystick", 1) in changes

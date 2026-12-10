@@ -24,6 +24,7 @@ Recognition, input, importing and playback each run off the UI thread, so the in
 | Audio in and out | sounddevice (PortAudio) |
 | Sound files | miniaudio |
 | Joystick input | SDL2 via PySDL2 |
+| Reading the screen | PP-OCRv5 mobile models on onnxruntime, Windows only, off by default |
 | Game files | A ZIP64 reader with zstandard, and a CryXmlB converter |
 | File watching | watchdog |
 | Packaging | PyInstaller (one folder), Inno Setup on Windows, AppImage on Linux |
@@ -35,11 +36,14 @@ dudecmd/
   app.py           entry point and startup
   service.py       ties the pieces together for the UI
   pipeline.py      trigger → capture → recognize → match → execute
+  changelog.py     reads CHANGELOG.md for What's New
   importer/        reads actions, names and binds from the game
   speech/          audio capture, the Whisper engine, the speed test
   matching/        normalizing, matching, conflicts, the phrase coach, wake phrases
   input/           key names, activation modes, pressing binds
   sequences/       running and recording Sequences
+  ocr/             optical character recognition: capture, reading, mining signatures
+  streamdeck/      the Macro Pad plug-ins and the helper that runs while the app is closed
   triggers/        push-to-talk on keys, mouse buttons and joysticks
   feedback/        voice packs, playback, custom voices
   store/           settings, command sets, sharing

@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from dudecmd.ui.widgets.common import PALETTE
+from dudecmd.ui.widgets.common import MOTION, PALETTE
 
 SLIDE_MS = 180  # docking and undocking glide this long
 MIN_MIDDLE = 300  # what the panel in the middle keeps when a side panel comes back
@@ -304,7 +304,7 @@ class DockSplitter(QSplitter):
 
     def _glide(self, start: list[int], end: list[int], closing=()) -> None:
         self._stop()
-        if self.slide_ms <= 0 or not self.isVisible():
+        if self.slide_ms <= 0 or MOTION["reduced"] or not self.isVisible():
             self.setSizes(end)
             self._settle_mins()
             return

@@ -143,6 +143,13 @@ VOID = {
         f'<path {_T} stroke-width="6" d="M18 46 H34 L42 28 L54 62 L62 42 H82"/>'
         f'<path {_T} stroke-width="7" d="M50 72 V86 M34 88 H66"/>'
     ),
+    # Calling the tower for a pad: the ship, its radio call, and the landing pad.
+    "request-landing": (
+        f'<g transform="translate(-6 -16) scale(.8)">{_HULL}</g>'
+        f'<path {_T} stroke-width="7" d="M62 14 Q72 26 62 38 M74 4 Q92 26 74 48"/>'
+        f'<ellipse {_T} stroke-width="7" cx="50" cy="78" rx="42" ry="16"/>'
+        f'<path {_T} stroke-width="7" d="M38 71 V85 M62 71 V85 M38 78 H62"/>'
+    ),
     # Power from one source split three ways.
     "resources": (
         '<path fill="#fff" d="M56 2 L32 40 H48 L42 62 L68 22 H52 Z"/>'

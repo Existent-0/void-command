@@ -1031,7 +1031,11 @@ class VoicePipeline:
         exact = match.accepted and match.score >= EXACT_SCORE
         if words is None or (exact and not (match.command_id or "").startswith(APP)):
             return None  # one of the player's own commands, said in full, wins
-        return words.rstrip(" .?!")
+        words = words.rstrip(" .?!")
+        first, _, rest = words.partition(" ")
+        if rest and first.lower() in ("a", "an", "the", "some"):  # "price of a P8-SC"
+            words = rest
+        return words
 
     def _price(self, words, match, transcript, recognized_ms) -> Decision:
         self.last_transcript = transcript

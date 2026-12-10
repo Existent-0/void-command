@@ -3,12 +3,12 @@
 
 # Void Command Privacy Policy
 
-Last updated: December 8, 2026
+Last updated: December 10, 2026
 
 Void Command runs entirely on your PC. It has no accounts, advertising, analytics, or
 telemetry, and it does not collect or transmit what you say, what appears on your screen,
 or your settings. This policy describes what the app accesses, where that information is
-kept, and the one circumstance in which it connects to the internet.
+kept, and the circumstances in which it connects to the internet.
 
 ## Information Collected
 
@@ -63,6 +63,8 @@ it.
 | Keybinds read from the game's files | `%APPDATA%\VoidCommand\cache` | `~/.config/VoidCommand/cache` |
 | Update downloads and a single rollback backup | `%LOCALAPPDATA%\VoidCommand\updates` | The AppImage's folder |
 | Stream Deck connection file | `%LOCALAPPDATA%\VoidCommand` | Not used |
+| Contracts read from the game's log, and the stop order you set | `%APPDATA%\VoidCommand\contracts.json` | `~/.config/VoidCommand/contracts.json` |
+| Prices and the commodity and item list from UEX, kept so they work offline | `%APPDATA%\VoidCommand\market.sqlite` | `~/.config/VoidCommand/market.sqlite` |
 
 The application log is limited to six files of 1 MB each. Log files and troubleshooting
 output may include file paths on your PC, which can contain your Windows username. These
@@ -82,7 +84,8 @@ reinstall. To remove them as well, delete `Documents\Void Command` and
 
 ## Internet Connections
 
-Void Command connects to the internet solely to provide updates.
+Void Command connects to the internet to provide updates and, if you turn on Price Check,
+to look up prices.
 
 - **Update checks.** At startup, Void Command asks GitHub whether a newer version is
   available. The request includes the app's version number and no information about you.
@@ -94,13 +97,24 @@ Void Command connects to the internet solely to provide updates.
   Void Command will then check for updates only when you select **Check Now** or **Check
   for Updates…** from the menu.
 
+- **Price Check.** Price Check is disabled by default and can be enabled in **Settings ›
+  Overlays › Price Check**. When enabled, Void Command asks UEX (uexcorp.space), a
+  community price site, for prices only while Price Check is open or when you ask for a
+  price. A request names the commodity or item, and includes the app's version number and
+  no information about you; no UEX account or key is used. As with any web request, UEX
+  receives your IP address. Answers are kept on your PC so they can be shown again without
+  asking. Settings shows how many requests were made in the last hour and day.
+
 Certain buttons, such as those for release notes, the project's GitHub page, and Ko-fi,
 open a page in your web browser. This occurs only when you select them.
 
 ## Star Citizen
 
-Void Command reads your keybinds from Star Citizen's files on your PC. A future version may
-also read gameplay information that Star Citizen makes available, or send information to
+Void Command reads your keybinds from Star Citizen's files on your PC. When the Contract
+Board is on (**Settings › Overlays › Contracts**), it also reads the game's log file as you
+play to find the hauling contracts you have accepted. It only reads the log; it never
+changes it or writes to its folder, and what it finds stays on your PC. A future version may
+also read other gameplay information that Star Citizen makes available, or send information to
 the game through channels the game provides, in order to support gameplay features. Should
 that change what information is exchanged or with whom, this policy will be updated before
 the feature is released.
@@ -123,8 +137,9 @@ shared only with whoever you send it to.
 
 Void Command does not sell, share, or disclose any data, as it does not collect any.
 
-The only external service the app contacts is GitHub, for updates, and GitHub's privacy
-statement governs the requests it receives. Donations made through Ko-fi are subject to
+The only external services the app contacts are GitHub, for updates, and, if you turn on
+Price Check, UEX, for prices. Each one's privacy statement governs the requests it
+receives. Donations made through Ko-fi are subject to
 Ko-fi's privacy policy.
 
 ## Children

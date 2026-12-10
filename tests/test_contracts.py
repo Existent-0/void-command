@@ -33,6 +33,11 @@ INI = (
             "mission_location_stanton_335=Everus Harbor",
             "mission_location_stanton_615=Seraphim Station",
             "mission_location_pyro_064,P=Carver's Ridge",
+            "mission_location_pyro_100=Ruin Station",
+            "mission_location_pyro_101=Checkmate",
+            "Pyro_Nyx_JPStation=Nyx Gateway",
+            "Stanton_Nyx_JPStation=Nyx Gateway",
+            "RedWind_HaulCargo_AToB_title_01=~mission(ReputationRank) Hauler Needed for Direct ~mission(CargoGradeToken) Shipment",  # noqa: E501
             "mission_location_stanton1100a=an Abandoned Facility on Hurston",
             "items_commodities_agricium=Agricium",
             "items_commodities_waste=Waste",
@@ -307,3 +312,61 @@ def test_settings_says_what_the_log_reader_is_doing(tmp_path):
     assert describe(cfg, w) == ("Reading the game log. 0 contracts on the board.", False)
     w.warnings.append("contract_accepted")
     assert describe(cfg, w)[1] is True and "1 kind of line" in describe(cfg, w)[0]
+
+
+def _logged(title: str, objectives=()):
+    from dudecmd.gamelog.contracts import Contract as Logged
+
+    lg = Logged("m1", title, None)
+    lg.objectives.extend(objectives)
+    return lg
+
+
+def test_untracked_contracts_take_their_route_from_the_title(tmp_path):
+    store, g = ContractStore(tmp_path / "c.json"), game()
+    c = from_log(store, _logged("Senior | Stellar Large Haul | Checkmate > Ruin Station"), g)
+    [leg] = c.legs
+    assert (leg.pickup, leg.dropoff, leg.source["dropoff"]) == (
+        "Checkmate",
+        "Ruin Station",
+        "title",
+    )
+    store = ContractStore(tmp_path / "c2.json")
+    c = from_log(store, _logged("Member | Stellar Medium Haul | to Port Tressler"), g)
+    assert c.legs[0].dropoff == "Port Tressler"
+    from dudecmd.contracts.board import route_from_title
+
+    assert route_from_title("Bounty | LRT (Solo Craft, Avg. Support)") == (None, None)
+    assert route_from_title("Haul | from Ruin Station") == ("Ruin Station", None)
+
+
+def test_pyro_red_wind_bug_routes_to_nyx_gateway(tmp_path):
+    """A Pyro destination showing the pickup's station again, or a placeholder, is really
+    Nyx Gateway. Marked as a guess; a hand-set value stays."""
+    g = game()
+    assert g.places["Nyx Gateway"] == "pyro"
+    assert g.is_red_wind("Senior Hauler Needed for Direct Grade A Shipment")
+    assert g.is_red_wind("Red Wind Direct Cargo Haul") and not g.is_red_wind("Covalex Haul")
+
+    store = ContractStore(tmp_path / "c.json")
+    c = from_log(store, _logged("Senior | Stellar Large Haul | Ruin Station > Ruin Station"), g)
+    [leg] = c.legs
+    assert (leg.pickup, leg.dropoff, leg.sureness("dropoff")) == (
+        "Ruin Station",
+        "Nyx Gateway",
+        "guess",
+    )
+
+    store = ContractStore(tmp_path / "c2.json")
+    lines = ["Deliver 0/12 SCU of Waste to ~mission(Destination)"]
+    c = from_log(store, _logged("Senior Hauler Needed for Direct Grade A Shipment", lines), g)
+    assert c.legs[0].dropoff == "Nyx Gateway" and c.legs[0].source["dropoff"] == "fix"
+
+    leg = c.legs[0]
+    leg.put("dropoff", "Checkmate", "sure", "hand")
+    from_log(store, _logged("Senior Hauler Needed for Direct Grade A Shipment", lines), g)
+    assert leg.dropoff == "Checkmate"  # the player's word stands
+
+    store = ContractStore(tmp_path / "c3.json")  # Stanton, not Red Wind: left alone
+    c = from_log(store, _logged("Haul | Port Tressler > Port Tressler"), g)
+    assert c.legs[0].dropoff == "Port Tressler"

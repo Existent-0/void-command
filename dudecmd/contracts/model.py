@@ -16,7 +16,7 @@ from pathlib import Path
 
 from dudecmd.store.files import data_root
 
-SOURCES = ("log", "accept", "hotkey", "hand")
+SOURCES = ("log", "title", "fix", "accept", "hotkey", "hand")
 SURENESS = {"unknown": 0, "guess": 1, "sure": 2}
 HISTORY = 20  # ended contracts kept, newest first
 FIELDS = ("cargo", "pickup", "dropoff", "scu")

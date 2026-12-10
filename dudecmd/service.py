@@ -552,6 +552,7 @@ class VoiceService:
         mute = parse_triggers(b.get("mute_hotkeys") or [], self.message)
         hide = parse_triggers(b.get("hide_overlay_hotkeys") or [], self.message)
         focus = parse_triggers(b.get("overlay_focus_hotkeys") or [], self.message)
+        board = parse_triggers(b.get("contract_board_hotkeys") or [], self.message)
         states = [
             PushToTalkState(ptt, self._ptt_down, self._ptt_up),
             HotkeyState(abort, self.abort),
@@ -559,6 +560,7 @@ class VoiceService:
             # Hide All runs on the UI thread, like a spoken app command.
             HotkeyState(hide, lambda: self._emit(self.on_app, "overlays")),
             HotkeyState(focus, lambda: self._emit(self.on_app, "focus")),
+            HotkeyState(board, lambda: self._emit(self.on_app, "contracts")),
         ]
         if self.router is None:
             self.router = TriggerRouter(states)
@@ -741,7 +743,13 @@ class VoiceService:
             self.open_mic()
         else:
             self.set_open_mic()
-        hotkeys = ("abort_hotkeys", "mute_hotkeys", "hide_overlay_hotkeys", "overlay_focus_hotkeys")
+        hotkeys = (
+            "abort_hotkeys",
+            "mute_hotkeys",
+            "hide_overlay_hotkeys",
+            "overlay_focus_hotkeys",
+            "contract_board_hotkeys",
+        )
         if old["push_to_talk"] != new["push_to_talk"] or any(
             old["behavior"].get(k) != new["behavior"].get(k) for k in hotkeys
         ):

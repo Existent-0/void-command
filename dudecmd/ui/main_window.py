@@ -281,9 +281,17 @@ class MainWindow(QMainWindow):
         from dudecmd.ui.overlays.notes import Notes
 
         self.notes = Notes(service, self.overlays, parent=self)
+        from dudecmd.contracts.model import ContractStore
         from dudecmd.gamelog.tailer import POLL_MS
+        from dudecmd.ui.overlays.contracts import ContractBoard, ContractStrip
 
-        self.contracts = None  # the Contract Board's store, once a game folder is known
+        self.contracts = ContractStore()  # the Contract Board's contracts
+        self.game_data = None  # place and cargo names, once a game folder is known
+        self.board = ContractBoard(service, self.contracts, game=self._game_data)
+        self.strip = ContractStrip(service, self.contracts)
+        self.board.changed.connect(self.strip.refresh)
+        self.overlays.register(self.board, "Contract Board", interactive=True)
+        self.overlays.register(self.strip, "Contract Strip")
         self.log_watch = None
         self.log_timer = QTimer(self)
         self.log_timer.setInterval(POLL_MS)
@@ -600,17 +608,26 @@ class MainWindow(QMainWindow):
     def _watch_log(self) -> None:
         """Follow Game.log in the active game folder. Read-only; nothing is sent."""
         from dudecmd.contracts.live import LogWatch, game_data_for
-        from dudecmd.contracts.model import ContractStore
 
         self.log_timer.stop()
         self.log_watch = None
         channel = self.service.config.get("active_channel")
         if not channel or not (self.service.config.get("contracts") or {}).get("enabled", True):
             return
-        if getattr(self, "contracts", None) is None:
-            self.contracts = ContractStore()
-        self.log_watch = LogWatch(channel, self.contracts, game_data_for(channel))
+        self.game_data = game_data_for(channel)
+        self.log_watch = LogWatch(
+            channel, self.contracts, self.game_data, on_change=self._contracts_changed
+        )
         self.log_timer.start()
+
+    def _game_data(self):
+        from dudecmd.contracts.gamedata import GameData
+
+        return self.game_data or GameData.empty()
+
+    def _contracts_changed(self) -> None:
+        self.board.refresh()
+        self.strip.refresh()
 
     def _poll_log(self) -> None:
         if self.log_watch is not None:
@@ -914,6 +931,17 @@ class MainWindow(QMainWindow):
                 self._message("No overlays to click yet. Add a note from the tray menu.")
             else:
                 self.overlays.toggle_focus()
+        elif name == "contracts":  # the Contract Board key: open or close it
+            self.board.toggle_editing()
+        elif name == "show_contracts":
+            self.board.start_editing()
+        elif name == "hide_contracts":
+            self.board.stop_editing()
+        elif name == "next_stop":
+            from dudecmd.contracts.board import summary
+
+            text = summary(self.contracts.board(), self.contracts.stop_order)
+            self.overlay.show_message(text or "No contracts on the board.")
         elif name == "edit_notes":
             self.notes.edit_all()
         elif name == "show_notes":

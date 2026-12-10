@@ -54,6 +54,7 @@ DEFAULTS: dict = {
         "mute_hotkeys": [],  # any of these turns voice commands off and on
         "hide_overlay_hotkeys": [],  # any of these hides every overlay, and brings them back
         "overlay_focus_hotkeys": [],  # notes take the mouse and keys, and give them back
+        "contract_board_hotkeys": [],  # open and close the Contract Board
         "overlay_hotkey": None,  # no longer used: the Arrange overlay key was taken out
     },
     # Your own default timings, used wherever a hold or wait hasn't been set by hand.
@@ -115,7 +116,12 @@ DEFAULTS: dict = {
     "streamdeck": {"enabled": False, "text_size": 100},
     # Notes over the game (spec 7A.6): the phrases, editable like abort_phrases.
     # The Contract Board (spec Epic D). Reads Game.log while on; nothing is sent anywhere.
-    "contracts": {"enabled": True, "box_sizes": [8, 4, 2, 1]},
+    "contracts": {
+        "enabled": True,
+        "strip_on": False,  # the passive strip with the next stop
+        "show_boxes": False,  # each amount split into boxes
+        "box_sizes": [8, 4, 2, 1],
+    },
     "notes": {
         "show_phrases": ["show notes"],
         "hide_phrases": ["hide notes"],

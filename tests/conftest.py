@@ -59,3 +59,13 @@ def make_channel(tmp_path, profile_xml, actionmaps_xml, global_ini):
         return ch
 
     return _make
+
+
+@pytest.fixture(autouse=True)
+def _own_data_folder(tmp_path_factory, monkeypatch):
+    """Every test gets its own app data folder, so nothing reads or writes the player's
+    (notes, contracts, settings). Tests that need a particular one set it themselves."""
+    import os
+
+    if "DUDECMD_HOME" not in os.environ:
+        monkeypatch.setenv("DUDECMD_HOME", str(tmp_path_factory.mktemp("home")))

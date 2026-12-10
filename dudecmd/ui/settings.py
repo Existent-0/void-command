@@ -188,6 +188,7 @@ RESET = {
             )
         ),
     ],
+    "Contracts": [("contracts", k) for k in ("enabled", "strip_on", "show_boxes", "box_sizes")],
     "Notes": [
         ("notes", k) for k in ("show_phrases", "hide_phrases", "edit_phrases", "dictate_phrases")
     ],
@@ -221,6 +222,16 @@ FIELD_W = 200  # text boxes and drop-downs on the right of a row
 NUMBER_W = 130  # number boxes
 CHIPS_W = 320  # chip lists (wake phrases, filler words), wide enough for a few per line
 SLIDER_W = 180
+
+
+def parse_box_sizes(text: str) -> list[int]:
+    """ "8, 4, 2, 1" -> [8, 4, 2, 1]: whole SCU sizes, largest first, no repeats."""
+    sizes = set()
+    for part in text.replace(";", ",").split(","):
+        part = part.strip()
+        if part.isdigit() and 0 < int(part) <= 1000:
+            sizes.add(int(part))
+    return sorted(sizes, reverse=True)
 
 
 def page(title: str, subtitle: str = "", back: tuple[str, object] | None = None):
@@ -794,6 +805,15 @@ class SettingsDialog(QDialog):
             "Lets you click and type in your notes, and again to go back to the game.",
             below=self.focus_keys,
             keywords="overlay focus notes edit click interactive",
+        )
+        self.board_keys = TriggerList(
+            self.service, b.get("contract_board_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add"
+        )
+        g.row(
+            "Contract Board keys",
+            "Opens the Contract Board over the game, and closes it again.",
+            below=self.board_keys,
+            keywords="contract board hauling cargo hotkey",
         )
         self.hotkey_warn = g.note(label("", "errorText", wrap=True))
         self.hotkey_warn.setVisible(False)
@@ -1755,6 +1775,12 @@ class SettingsDialog(QDialog):
             opens=lambda: self.open_sub("Notes"),
             keywords="notes notepad checklist pin new note",
         )
+        g.row(
+            "Contracts",
+            "",
+            opens=lambda: self.open_sub("Contracts"),
+            keywords="contract board strip hauling cargo boxes scu",
+        )
         arrange = QPushButton("Arrange")
         arrange.setAccessibleName("Arrange Command Overlay")
         arrange.setToolTip(
@@ -1822,6 +1848,55 @@ class SettingsDialog(QDialog):
         self.overlay_warn = g.note(label("", "errorText", wrap=True))
         self.overlay_warn.setVisible(False)
         lay.addStretch(1)
+
+        # The Contract Board (spec Epic D). Saved with the rest of Settings.
+        cw, cl = page(
+            "Contracts",
+            "Void Command reads the game's log as you play and lists the contracts you "
+            "accept, by stop, by contract, or by cargo. Open the board with a Contract "
+            "Board key (Settings › General › Hotkeys) or say “show contracts”. Nothing "
+            "leaves your computer.",
+            back=("Overlays", lambda: self.nav_to("Overlays")),
+        )
+        k = self.cfg.get("contracts") or {}
+        cg = self._group(cl, "Contract Board")
+        self.contracts_on = Switch("Read the game log", bool(k.get("enabled", True)))
+        cg.row(
+            "Read the game log",
+            "How the board learns about your contracts. Off: the board stays empty.",
+            self.contracts_on,
+            keywords="game log contracts read",
+        )
+        self.strip_on = Switch("Contract strip", bool(k.get("strip_on")))
+        cg.row(
+            "Contract strip",
+            "A thin line over the game with your next stop. Move it with Arrange All.",
+            self.strip_on,
+            keywords="strip next stop",
+        )
+        self.boxes_on = Switch("Box breakdown", bool(k.get("show_boxes")))
+        cg.row(
+            "Box breakdown",
+            "Shows each amount as cargo boxes, largest first: 20 SCU is 2 × 8 + 1 × 4.",
+            self.boxes_on,
+            keywords="boxes scu breakdown",
+        )
+        self.box_sizes = QLineEdit(", ".join(str(n) for n in k.get("box_sizes") or [8, 4, 2, 1]))
+        self.box_sizes.setAccessibleName("Box sizes")
+        self.box_sizes.setPlaceholderText("8, 4, 2, 1")
+        cg.row(
+            "Box sizes",
+            "In SCU, the sizes your ship takes, separated by commas.",
+            _width(self.box_sizes, NUMBER_W * 2),
+            keywords="box sizes scu",
+        )
+        self.boxes_on.toggled.connect(self.box_sizes.setEnabled)
+        self.box_sizes.setEnabled(self.boxes_on.isChecked())
+        open_board = QPushButton("Open the Contract Board")
+        open_board.clicked.connect(self._open_board)
+        cg.row("Contract Board", "", open_board, keywords="open board")
+        cl.addStretch(1)
+        self._sub("Contracts", cw)
 
         # Notes, a page of its own. Notes save as you go, so these act straight away.
         nw, nl = page(
@@ -1897,6 +1972,11 @@ class SettingsDialog(QDialog):
         self._sub("Notes", nw)
         self._fill_notes()
         return w
+
+    def _open_board(self) -> None:
+        board = getattr(self.parent(), "board", None)
+        if board is not None:
+            board.start_editing()
 
     # -- notes --
     def _notes(self):
@@ -2418,6 +2498,17 @@ class SettingsDialog(QDialog):
             if v in ptt:
                 return "General", f"Mute key {trigger_label(v)} is also a push-to-talk key."
         focus = self.focus_keys.texts()
+        for v in self.board_keys.texts():
+            if v in ptt:
+                return (
+                    "General",
+                    f"Contract Board key {trigger_label(v)} is also a push-to-talk key.",
+                )
+            if v in aborts or v in mutes or v in self.hide_keys.texts() or v in focus:
+                return (
+                    "General",
+                    f"{trigger_label(v)} can't be both a Contract Board key and another hotkey.",
+                )
         for v in focus:
             if v in ptt:
                 return (
@@ -2501,6 +2592,12 @@ class SettingsDialog(QDialog):
         c["behavior"]["mute_hotkeys"] = self.mute_keys.texts()
         c["behavior"]["hide_overlay_hotkeys"] = self.hide_keys.texts()
         c["behavior"]["overlay_focus_hotkeys"] = self.focus_keys.texts()
+        c["behavior"]["contract_board_hotkeys"] = self.board_keys.texts()
+        k = c.setdefault("contracts", {})
+        k["enabled"] = self.contracts_on.isChecked()
+        k["strip_on"] = self.strip_on.isChecked()
+        k["show_boxes"] = self.boxes_on.isChecked()
+        k["box_sizes"] = parse_box_sizes(self.box_sizes.text()) or [8, 4, 2, 1]
         c.setdefault("notes", {})
         for key, field in self.note_phrase_fields.items():
             c["notes"][f"{key}_phrases"] = clean_wake_phrases(field.values())

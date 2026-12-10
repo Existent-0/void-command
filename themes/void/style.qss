@@ -427,6 +427,15 @@ QLabel#noteTitle { color: {muted}; font-size: 9pt; padding-left: 2px; }
 QPushButton#noteTool { background: transparent; border: none; border-radius: 6px; color: {text}; padding: 0; font-weight: 600; }
 QPushButton#noteTool:hover { background: {raised}; }
 QPushButton#noteTool:focus { border: 1px solid {accent_light}; }
+/* The Contract Board: rows on the panel's own background */
+QScrollArea#boardScroll, QScrollArea#boardScroll > QWidget > QWidget#boardBody { background: transparent; }
+QFrame#boardRow { background: transparent; border: none; }
+QFrame#boardRow QLabel, QWidget#boardBody QLabel { color: {text}; background: transparent; }
+QLabel#boardPlace { font-size: 11pt; }
+QPushButton#boardAction { background: transparent; border: 1px solid {border}; border-radius: 6px; color: {muted}; padding: 2px 10px; font-size: 9pt; min-height: 0; }
+QPushButton#boardAction:hover { color: {text}; background: {raised}; }
+QPushButton#boardAction:focus { border-color: {accent_light}; }
+QLabel#stripText { color: {text}; background: transparent; }
 
 /* User guide */
 QTextBrowser#guide { background: {surface}; border: 1px solid {hairline}; border-radius: 10px; padding: 6px 12px; }

@@ -88,11 +88,11 @@ class Stop:
         return all(s.done for s in self.steps)
 
 
-def by_stop(contracts: list[Contract]) -> list[Stop]:
-    """Each place with what to pick up and drop off there. Pickups come before the drops
-    they feed; otherwise the order the player gave the legs."""
+def by_stop(contracts: list[Contract], order: list[str] | None = None) -> list[Stop]:
+    """Each place with what to pick up and drop off there. The player's own order first
+    (places they dragged); then pickups before the drops they feed. Finished stops last."""
     stops: dict[str, Stop] = {}
-    order: dict[str, int] = {}
+    rank_of: dict[str, int] = {}
     for c in contracts:
         for lg in sorted(c.legs, key=lambda lg: lg.order):
             unsure = [f for f in ("cargo", "scu") if lg.sureness(f) != "sure"]
@@ -101,12 +101,16 @@ def by_stop(contracts: list[Contract]) -> list[Stop]:
                     continue  # pickups aren't in the log; most legs never have one
                 stop = stops.setdefault(place, Stop(place, []))
                 rank = lg.order + (0 if what == "pickup" else 1000)
-                order[place] = min(order.get(place, rank), rank)
+                rank_of[place] = min(rank_of.get(place, rank), rank)
                 extra = [] if lg.sureness(what) == "sure" else [what]
                 stop.steps.append(
                     Step(what, lg.cargo, lg.scu, c.title, lg.id, lg.done, unsure + extra)
                 )
-    return sorted(stops.values(), key=lambda s: (s.done, order[s.place]))
+    mine = {p: i for i, p in enumerate(order or [])}
+    return sorted(
+        stops.values(),
+        key=lambda s: (s.done, mine.get(s.place, len(mine)), rank_of[s.place]),
+    )
 
 
 @dataclass
@@ -153,3 +157,36 @@ def boxes_label(scu: int | None, sizes=DEFAULT_BOXES) -> str:
     if not scu:
         return ""
     return " + ".join(f"{n} × {size}" for size, n in boxes(scu, sizes))
+
+
+def move_stop(order: list[str], stops: list[Stop], place: str, to: int) -> list[str]:
+    """The new stop order after the player moves one stop to position `to`."""
+    places = [s.place for s in stops]
+    if place not in places:
+        return order
+    places.remove(place)
+    places.insert(max(0, min(to, len(places))), place)
+    return places
+
+
+def summary(contracts: list[Contract], order: list[str] | None = None) -> str:
+    """For the strip and "next stop": the next thing to do, or a count."""
+    stops = [s for s in by_stop(contracts, order) if not s.done and s.place]
+    if not stops:
+        n = len(contracts)
+        return f"{n} contract{'s' if n != 1 else ''}" if n else ""
+    s = stops[0]
+    todo = [x for x in s.steps if not x.done]
+    picks = [x for x in todo if x.what == "pickup"]
+    drops = [x for x in todo if x.what == "dropoff"]
+    parts = []
+    if picks:
+        parts.append("pick up " + " · ".join(_amount(x) for x in picks))
+    if drops:
+        parts.append("drop off " + " · ".join(_amount(x) for x in drops))
+    return f"Next: {s.place}: {', '.join(parts)}"
+
+
+def _amount(step: Step) -> str:
+    scu = f"{step.scu} SCU " if step.scu else ""
+    return f"{scu}{step.cargo or 'cargo'}"

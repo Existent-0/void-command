@@ -65,3 +65,9 @@ A8 (from `2026-12-a8-layers.md` on `epic-a-core`):
 | Soften the lone-modifier (−6 → −1) and per-modifier (−3 → −1.5) weights | Yes, done |
 | Allow Shift + F1 to F12 for numbered sets | No: F keys stay out entirely |
 | An optional Layer Template from his patterns | Yes, optional, in the Keybind Builder (Epic B) |
+
+## Later decisions
+
+- 2026-12-10: Suggestions never use an F key (F1 to F24) in any combo, the letter F, or
+  the player's own interact key (on foot or in a seat), with or without modifiers. A key
+  the player picks themselves is still allowed. On `epic-a-core`.

@@ -20,7 +20,7 @@ sign-off on the Phase 0 audit, so:
 | `epic-c-black-hole` | Epic C, all stories except C3 (not needed: see below) and C8 (needs Jakob's screen) | Merged into main |
 | `epic-a-core` | Epic A engine, no UI yet: `dudecmd/binds/` (combo, contexts, occupancy, reserved keys, suggestion engine) and the A1 Bind Writer groundwork (text-surgery writer, backups, waiting queue), plus `game_running()` / `keyboard_has_altgr()` in `dudecmd/system/`. Main merged in; backups cut to the original plus the last; A8 report in `docs/specs/2026-12-a8-layers.md`. Now also A5: the Suggest a Keybind dialog, the editor card, ask-every-time apply, Save as Layout File (shape checked against his own export), and waiting keybinds applied when the game closes. Then A6 (Bind Unbound Actions), A7 (tour, one-time tip, status-bar offer), the Keybind Backups page, Undo in the status bar, and the reuse-keys switch. 693 tests pass | Epic A built; waiting on the A1 in-game check |
 | `overlay-system` | O1 registry (`dudecmd/ui/overlays/manager.py`, also feeds the OCR mask), O2 Arrange All with 8 px snapping and an overlap warning, O4 Hide All (hotkeys in Settings › General and the phrase "hide overlays"), O5 named layouts (Settings › Overlays, tray, "<name> layout"), O6 screens that go away. 633 tests pass | O3 left (waits for an interactive overlay) |
-| `epic-e-notepad` | Off `overlay-system`. E1 and the core of E2: notes with editing / closed states, the pin, saving (JSON plus a Markdown copy), heading/bold/italic/lists/check boxes by toolbar, shortcuts and list typing, paste rules; O3 Overlay Focus (hotkeys plus "overlay focus", "edit notes", "show notes", "hide notes"); Settings › Overlays › Notes and the tray menu. New system helpers `active_window` / `focus_window`. 644 tests pass | E3, E4 and the push-to-talk check left |
+| `epic-e-notepad` | Off `overlay-system`. E1 and the core of E2: notes with editing / closed states, the pin, saving (JSON plus a Markdown copy), heading/bold/italic/lists/check boxes by toolbar, shortcuts and list typing, paste rules; O3 Overlay Focus (hotkeys plus "overlay focus", "edit notes", "show notes", "hide notes"); Settings › Overlays › Notes and the tray menu. New system helpers `active_window` / `focus_window`. Then: push-to-talk keys held back while typing in a note (7A.5, Windows hook may now return 1 for our own keys only); size steps, fonts, emoji button (Win+.), Note Look with presets and the 4.5:1 check (E3); export/import and editable phrases (E4). 654 tests pass | Done except E5 (dictation, later) and the in-game checks |
 | `gamelog-reader` | D1 groundwork: `dudecmd/gamelog/` (patterns.json marked unverified, parser, contract tracker with dedupe/shares/ends, a tailer that never holds the log open), `tools/check_gamelog.py`. Checked against 577 of his logs: every pattern matches, shares come by id, titles lose their markup. 19 tests | Done, verified |
 
 ## Epic C numbers
@@ -77,9 +77,7 @@ questions). What's below is what's still open.
 4. Overlay System on `overlay-system`: O3 (Overlay Focus) waits for the first
    interactive overlay (Epic E notes). Layouts have no hotkey of their own yet (phrase,
    tray and Settings do it).
-5. Notepad on `epic-e-notepad`, left: push-to-talk keys must not type into a note
-   that's being edited (7A.5, in `dudecmd/system/`; needs a look at the hooks); text
-   size steps, fonts and emoji (Win+. with the note's window), look settings with the
-   contrast check (E3); export/import and editable note phrases (E4); Text size scaling.
-   Needs Jakob in game: focus goes back to Star Citizen when editing closes, and Win+.
-   works in a note. Then D. The Contract Board and Price Check are overlay-only.
+5. Notepad on `epic-e-notepad` is done (E1–E4, O3). Needs Jakob in game: focus goes
+   back to Star Citizen when editing closes; Win+. opens the emoji picker in a note;
+   a Caps Lock (or other) push-to-talk talks while typing in a note but doesn't type.
+   E5 (dictate into a note) comes after it ships. Then D. The Contract Board and Price Check are overlay-only.

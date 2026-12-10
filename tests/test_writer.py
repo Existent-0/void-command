@@ -63,6 +63,14 @@ def test_every_other_line_stays_as_it_was(name):
     assert not check(BEFORE, after, CASES[name])  # reads back exactly, nothing else moved
 
 
+def test_windows_line_endings_stay_windows_line_endings():
+    crlf = BEFORE.replace("\n", "\r\n")
+    for changes in CASES.values():
+        after = _apply(crlf, changes)
+        assert "\n" not in after.replace("\r\n", "")  # no bare line feeds crept in
+        assert after.replace("\r\n", "\n") == _apply(BEFORE, changes)
+
+
 def test_a_self_closing_action_opens_up():
     text = BEFORE.replace(
         '   <action name="wave">\n'
@@ -107,6 +115,16 @@ def test_write_backs_up_first_and_reads_back(game, backups):
     [b] = backups.list()
     assert b.summary == "Added 2 keybinds" and b.original
     assert not list(game.parent.glob(".actionmaps-*"))  # no temporary file left behind
+
+
+def test_a_windows_file_is_written_and_restored_with_its_line_endings(game, backups):
+    crlf = BEFORE.replace("\n", "\r\n").encode("utf-8")
+    game.write_bytes(crlf)
+    result = write_changes(game, CASES["several"], backups, "Added 2 keybinds")
+    written = game.read_bytes()
+    assert b"\r\n" in written and b"\n" not in written.replace(b"\r\n", b"")
+    restore(game, result.backup, backups)
+    assert game.read_bytes() == crlf
 
 
 def test_a_damaged_file_is_never_touched(game, backups):

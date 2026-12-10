@@ -1,8 +1,6 @@
 # Strings the copy lint lets through on purpose, one exact string per line.
-# Each one is waiting on Jakob's call in docs/audit/2026-12-design-audit.md (section 4, copy).
+# Each one is Jakob's call, kept as written (docs/specs/2026-12-decisions.md).
 # When a string is rewritten, delete its line here; a stale line fails the test.
 Donations aren't set up yet. Thanks for thinking of it!
-Can be used to combine multiple sequences into a new sequence.
 Void Command can use optical character recognition (OCR) to read Star Citizen text on-screen, which can be used to enhance Sequence features. Enabling OCR can also support a built-in mining signature identifier, which can translate mining signatures on-screen through an overlay message.
 Click the logo to open, save, and share command sets. Quick Search (Ctrl+K) jumps to anything, and the User Guide (F1) explains every feature. That's the tour. Enjoy the flight!
-Browse…

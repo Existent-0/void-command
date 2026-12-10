@@ -11,6 +11,14 @@ from it (`derived_colors` in `dudecmd/ui/theme.py`). Never write a hex color int
 or the stylesheet unless it's one of the few fixed ones listed here (white selected text,
 the delete button's dark reds).
 
+Colors with their own rules, outside the palette:
+
+- **The black hole art** (the icon, the splash, the Macro Pad pictures) has its own colors,
+  in `ui/icon.py`, `ui/splash.py`, and `streamdeck/keyart.py`.
+- **Colors a player picks** (Custom Message colors, the overlay text color) are theirs.
+- **High Contrast and Color Vision** have their own palettes in `ui/access.py`. Every role
+  in the palette needs a value in `HIGH_CONTRAST` too.
+
 | Role | Used for |
 | --- | --- |
 | `background` | Window and dialog backgrounds |
@@ -28,6 +36,9 @@ the delete button's dark reds).
 | `faint` | Decoration only (never text someone needs to read) |
 | `success` / `warning` / `error` | Status: ran, didn't catch it, couldn't run |
 | `danger_text` | The text on a delete or remove button |
+| `info` | Information that isn't a status, like mining's Rare |
+| `accent_hover` | A primary button under the mouse (derived) |
+| `warning_wash` | Behind a warning card (derived) |
 
 ## 2. Contrast (WCAG 2.1 AA, and a bit more)
 
@@ -49,13 +60,16 @@ Every control has a look for each state. A new kind of control needs all of them
 | Control | Normal | Hover | Focus | Pressed / checked | Disabled |
 | --- | --- | --- | --- | --- | --- |
 | Button | `raised`, `border` edge | `accent` edge | outline (focus setting) | `accent_deep` | `muted` text |
-| Primary button (`#primary`) | `accent` fill | lighter fill | outline | `accent_deep` | **flat:** `raised` fill, `border` edge, `muted` text |
+| Primary button (`#primary`) | `accent` fill | `accent_hover` fill | outline | `accent_deep` | **flat:** `raised` fill, `border` edge, `muted` text |
 | Delete button (`#danger`) | `danger_text` on dark red | white on red | outline | darker red | flat like any disabled button |
 | Text box / number / drop-down | `raised`, `field_border` edge | `muted` edge | `accent` edge | — | `surface` fill, `border` edge, `muted` text |
 | Chip (`#chip`), segment (`#segment`) | quiet | `raised` | outline | `accent_tint` + `accent` edge, `text` | `muted` |
 | List row | — | `raised` | — | `accent_tint`, white text, `accent_light` left edge | `muted` |
 | Switch (`Switch`) | `raised` track, `field_border` edge, `muted` knob | `accent` edge | `accent_light` ring (Tab only) | `accent` track, white knob | 45% opacity |
 | Link (`#rowLink`) | `accent_light` text, no box | `text`, underlined | outline | — | `muted` |
+| Choice card (wizard) | `surface`, `border` edge, radio, `cardTitle` name, one-line explanation | `accent` edge | outline | `accent_wash` fill, `accent` edge | `muted` text |
+| Callout: tip | `surface` box with an icon, a title, and steps | — | — | — | — |
+| Callout: warning (`#notice`) | `warning_wash` fill, `warning` edge | — | — | — | — |
 
 Rules that came from real bugs:
 
@@ -94,8 +108,14 @@ Rules that came from real bugs:
 | Warning line | `warnText` | Body, `warning`, starts with ⚠ |
 | Settings group heading | `groupTitle` | Body, 9 pt, semi-bold, `accent_light` |
 | Setting name / hint | `rowName` / `rowHint` | Body `text` / 9 pt `muted` |
+| Gallery and column headings | `galleryHeading`, `header_font` | 8.5 pt, semi-bold, small capitals, `muted` |
+| Editor title, editable name | `editorTitle`, `titleEdit` | Title font, 14 pt, semi-bold |
+| Big number | `statValue` | Title font, 15 pt, semi-bold |
+| Step number | `stepNumber` | 8 pt, semi-bold, `accent_light` on `accent_tint` |
 
-Text sizes are in points so Settings › Accessibility › Text size scales them all.
+The sizes in use are 8, 8.5, 9, 9.5, 10 (body), 11, 13 (the dock buttons' glyphs), 14, and
+15 pt. A new style picks one of these. Text sizes are in points so Settings ›
+Accessibility › Text size scales them all.
 
 ## 5. Layout
 
@@ -115,6 +135,14 @@ Text sizes are in points so Settings › Accessibility › Text size scales them
   and selection: wrap the refill in `keep_scroll(list)` from `widgets/common.py`. After a
   removal, the row that took the removed one's place is selected, so Remove can go again.
   Tested in `tests/test_sequences.py` (`..._keeps_your_place`).
+- **Reduce motion, everywhere.** Every painted animation checks `MOTION["reduced"]`, and
+  every window checks `reduce_motion(config)`. With it on, things jump to where they end up.
+- **Overlays stay on a real screen.** An overlay keeps its saved box only on a screen that
+  still exists, and falls back to the main screen.
+- **Hotkeys live in one place:** Settings › General › Hotkeys, as lists of keys you add and
+  remove. A new hotkey goes there.
+- **A window opened from a Settings row** (like Arrange) closes Settings for a moment and
+  reopens it with your unsaved changes.
 - **Parent first, then show or hide.** A widget shown or hidden before it has a parent
   becomes a window of its own for a moment (about 30 ms each on Windows). Build every row
   and label inside its parent (`SettingRow(..., parent=)`, `SettingsGroup(title, parent)`)
@@ -203,6 +231,11 @@ Pop-ups look like Export Sequences and Add Message:
    then Cancel. The primary button is disabled until there's something to do.
 6. Margins 20, 18, 20, 14; spacing 10.
 
+The wizard (and the Keybind Builder) is a run of pages, each with a step caption, a `title`,
+a `subtitle`, and Back, Next, Cancel at the bottom. **Next is the only purple button on a
+page.** Buttons that do something on the page (Read My Keybinds, Add, Run Speed Test) are
+raised buttons.
+
 ## 7. Words
 
 The full rules for wording are in `docs/WRITING.md`. The short version:
@@ -239,3 +272,112 @@ Red variants end in `-red`. Buttons get an icon with `set_icon(button, name)`.
    on, and gaps that grew.
 3. Any new rule learned from a bug goes into section 3 and, if it can be measured, into
    `tests/test_design.py`.
+
+## 11. Multi-step flows (the Builder)
+
+The first-run wizard and the Keybind Builder share one shell (`ui/widgets/builder.py`, built
+from `ui/wizard.py`'s `_Page`).
+
+- **Every page:** a step caption (`statCaption`, "Step 2 of 6"), a `title`, and a `subtitle`.
+  One question per page.
+- **Choices:** chips or segments for a handful of short answers (§6). **Choice cards** when
+  each answer needs a sentence: a `cardTitle` name, one `muted` line under it, an optional
+  small picture. A picked card gets `accent_tint` and an `accent` edge. Cards are a radio
+  group: arrows move between them, Space picks.
+- **Footer, bottom right:** Back, then the `#primary` Next (or Apply on the last page), then
+  Cancel. Next stays disabled until the page has an answer. An optional step has Skip as a
+  `#rowLink` on the left. One purple button per page: anything else on the page is raised.
+- **Nothing is written until the review page.** Every page before it only gathers answers.
+  The review page lists every change (§12) and is the only page with Apply.
+- **It remembers.** Answers are kept in `config["builder"]`, so a closed builder reopens where
+  it left off.
+- **Esc** asks before throwing answers away, and only when there are some.
+- **Keyboard:** Enter is Next when Next is enabled. Every choice is reachable with Tab and
+  arrows.
+- **Motion:** pages slide 14 px and fade, 200 ms, the same as a tab change. Reduce Motion
+  just switches.
+
+Tests: `test_builder_footer_order`, `test_builder_next_waits_for_an_answer`,
+`test_builder_has_one_primary_per_page`.
+
+| Control | Normal | Hover | Focus | Picked | Disabled |
+| --- | --- | --- | --- | --- | --- |
+| Choice card | `surface`, `border` edge | `raised` | outline | `accent_tint` fill, `accent` edge, `text` | `muted` text |
+
+## 12. Writing to the game's files (the Bind Writer)
+
+Void Command changes a game file only through `dudecmd/binds/writer.py`. No other code
+writes to Star Citizen's folder.
+
+- **Only `actionmaps.xml`**, and in it only `<rebind>` elements and the `<options>` children
+  for inversion and curves. Never `Data.p4k`, `user.cfg`, or anything else. Save as Layout
+  File writes a new file in `Controls/Mappings/` and never touches one that's there.
+- **Never while the game runs.** Changes wait in a queue and the app says "Applies when Star
+  Citizen closes". After the game closes and the file has been quiet for 3 s, they apply.
+- **Ask every time.** Each time keybinds are applied, the player picks: change my keybinds
+  directly, or save a layout file to import in the game. Nothing is remembered.
+- **Back up first, every time**, to `<app data>/bind-backups/<channel>/`. Two are kept: the
+  very first one ("Original") and the file from before the latest change. Restoring takes
+  a backup first too.
+- **Smallest change.** Only the target actions change; everything else is written back in
+  the same order. Written to a temporary file in the same folder, then swapped in.
+- **Checked after writing.** The file is read back with the importer. If anything other than
+  the intended changes moved, the backup goes back and the player is told.
+- **Shown before applying.** A review list in the player's words: the in-game action name,
+  old bind → new bind, and the device. Nothing technical.
+- **Undo** for 30 s in the status bar after every apply ("3 keybinds added. Undo").
+- **Only the picked channel** (LIVE, PTU, EPTU, TECH-PREVIEW).
+
+Tests: golden files in `tests/samples/writer/`, and a test that nothing outside
+`dudecmd/binds/writer.py` opens a game file for writing.
+
+## 13. Interactive overlays
+
+Overlays are click-through and never take focus, except these two states:
+
+- **Arrange** (exists): the mouse moves and resizes them.
+- **Interactive** (new): the overlay takes the mouse (and the keyboard, for notes). It shows a
+  1 px `accent` edge and a small hint saying how to leave ("Esc or Ctrl+Shift+O to return",
+  with the player's real key).
+- Entering interactive is always something the player did: a hotkey or a phrase. Never
+  automatic.
+- Leaving it (Esc, the same key again, or 20 s with no mouse or typing) puts focus back on
+  the game window.
+- Interactive overlays use the same look settings, arrange mode, and Overlay Preferences
+  group as the others, and the same drag-by-the-grip list (§5) for reordering.
+- Every overlay is hidden from OCR reads, through the overlay registry (§15).
+
+Tests: `test_interactive_overlay_edge_contrast` (the `accent` edge against the overlay's
+background passes 3:1 at every background opacity it allows),
+`test_interactive_overlay_goes_passive_after_idle`.
+
+## 14. Reading the game log
+
+`Game.log` is read the way the binds are: only read, shared access, and forgiving.
+
+- `dudecmd/gamelog/`: a tailer (file watching plus a 250 ms tail, never blocking the game,
+  handling the file being recreated at launch) and a parser that turns known lines into
+  events.
+- **Patterns live in data** (`gamelog/patterns.json`, with a version), so a patch that
+  changes a line is fixed by editing data.
+- When a pattern the app expects hasn't matched in a session, it notes it quietly in
+  Diagnostics instead of failing.
+- `tools/check_gamelog.py` runs the parser over old logs after each patch.
+- Nothing from the log is ever sent anywhere, and nothing is written to the log folder.
+
+## 15. Many overlays at once (the Overlay System)
+
+- **Each overlay is its own window**, managed together by one registry
+  (`ui/overlays/manager.py`). Everything that touches every overlay goes through it,
+  including the OCR mask.
+- **Arrange All** shows every overlay with its handles and name. Edges snap to each other and
+  to the screen (8 px). Overlapping boxes get a `warning` edge. Esc or Done saves them all.
+  Each overlay's own Arrange stays.
+- **Overlay Focus**: one hotkey and phrase makes every interactive overlay clickable, and puts
+  them all back.
+- **Hide All**: one hotkey and phrase hides every overlay, and brings back the ones that were
+  showing.
+- **Layouts**: a named arrangement ("Hauling", "Mining") stores which overlays show, where, and
+  how big. Nothing else.
+- **Stacking:** interactive above passive, and the one in use on top. An overlay whose screen
+  is gone moves to the main screen.

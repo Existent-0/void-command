@@ -1,8 +1,7 @@
 # Proposed DESIGN.md Additions
 
-Draft text for the new shared patterns in spec section 3, written to drop into
-`docs/DESIGN.md` as sections 11 to 15 once Jakob has read the audit. Section 5 of the audit
-(decision 7) asks for the go-ahead. Measurable rules list the test that will check them.
+Adopted into DESIGN.md (sections 11 to 15) and WRITING.md §4 on 2026-12-10, with the
+Bind Writer section changed to Jakob's decisions. Kept here as the reviewed draft.
 
 ---
 

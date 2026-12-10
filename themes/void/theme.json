@@ -17,6 +17,7 @@
     "muted": "#9D96AE",
     "success": "#3FB68B",
     "warning": "#E0A23A",
-    "error": "#E05561"
+    "error": "#E05561",
+    "info": "#6FA8E8"
   }
 }

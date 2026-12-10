@@ -7,7 +7,7 @@ import json
 
 import pytest
 from PySide6.QtCore import QMimeData, QRect, Qt
-from PySide6.QtGui import QTextCursor
+from PySide6.QtGui import QColor, QTextCursor
 from PySide6.QtTest import QTest
 from test_ui import qapp, service  # noqa: F401
 from test_voice import index  # noqa: F401
@@ -278,3 +278,57 @@ def test_the_emoji_button_opens_the_systems_picker(service, qapp, tmp_path, monk
     box = _box(service, tmp_path)
     box.emoji_btn.click()
     assert opened == [1] and box.editing  # it opens editing first, so the emoji lands here
+
+
+# -- the look (7A.2, 7A.7) --
+def test_every_preset_passes_contrast_and_nearest_passing_does():
+    from dudecmd.store.notes import (
+        DARK_TEXT,
+        LIGHT_TEXT,
+        MIN_CONTRAST,
+        PRESETS,
+        contrast,
+        nearest_passing,
+        text_for,
+    )
+
+    for _name, bg, fg in PRESETS:
+        assert contrast(fg, bg) >= MIN_CONTRAST, _name
+    assert text_for("#000000") == LIGHT_TEXT and text_for("#FFFFFF") == DARK_TEXT
+    for bg in ("#7A6F8C", "#808080", "#3F6FAF", "#C04040"):
+        fg = text_for(bg)
+        fixed = nearest_passing(bg, fg)
+        assert contrast(fg, fixed) >= MIN_CONTRAST
+    assert nearest_passing("#14121C", LIGHT_TEXT) == "#14121C"  # already fine: unchanged
+
+
+def test_look_dialog_previews_warns_and_cancel_puts_it_back(service, qapp, tmp_path):  # noqa: F811
+    from dudecmd.store.notes import MIN_CONTRAST, contrast
+    from dudecmd.ui.overlays.note_look import NoteLookDialog
+
+    box = _box(service, tmp_path)
+    d = NoteLookDialog(box)
+    paper = next(s for s in d.swatches if "Paper" in s.text())
+    paper.click()
+    assert box.note.look["background"] == "#F1EDE3" and box.ink == box.note.look["text"]
+    assert paper.text().startswith("✓") and d.warn_row.isHidden()
+    d.set_background("#808080", "#ECE8F4")  # mid gray with light text: hard to read
+    assert not d.warn_row.isHidden() and d.fix.text().startswith("Use #")
+    d.fix.click()
+    look = box.note.look
+    assert contrast(look["text"], look["background"]) >= MIN_CONTRAST and d.warn_row.isHidden()
+    d.opacity.setValue(50)
+    assert look["opacity"] == 0.5
+    d.reject()
+    assert box.note.look["background"] == "#14121C" and box.note.look["opacity"] == 0.85
+
+
+def test_high_contrast_overrides_a_notes_colors(service, qapp, tmp_path):  # noqa: F811
+    from dudecmd.ui.widgets.common import PALETTE
+
+    box = _box(service, tmp_path)
+    box.note.look.update(background="#F1EDE3", text="#16141C")
+    service.config.setdefault("access", {})["high_contrast"] = "on"
+    box._apply_look()
+    assert box.ink == PALETTE["text"]
+    assert box._background().name() == QColor(PALETTE["background"]).name()

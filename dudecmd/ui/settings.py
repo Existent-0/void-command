@@ -1835,6 +1835,8 @@ class SettingsDialog(QDialog):
         self.note_new.clicked.connect(self._new_note)
         self.note_edit = QPushButton("Edit")
         self.note_edit.clicked.connect(self._edit_note)
+        self.note_look = QPushButton("Look")
+        self.note_look.clicked.connect(self._look_note)
         self.note_rename = QPushButton("Rename")
         self.note_rename.clicked.connect(self._rename_note)
         self.note_delete = QPushButton("Delete")
@@ -1842,7 +1844,12 @@ class SettingsDialog(QDialog):
         holder = QWidget()
         holder.setLayout(
             side_buttons(
-                self.note_list, self.note_new, self.note_edit, self.note_rename, self.note_delete
+                self.note_list,
+                self.note_new,
+                self.note_edit,
+                self.note_look,
+                self.note_rename,
+                self.note_delete,
             )
         )
         nl.addWidget(holder)
@@ -1870,7 +1877,7 @@ class SettingsDialog(QDialog):
             self.note_list.setCurrentRow(0)
         self.notes_info.setText("" if boxes else "No notes yet.")
         self.notes_info.setVisible(not boxes)
-        for btn in (self.note_edit, self.note_rename, self.note_delete):
+        for btn in (self.note_edit, self.note_look, self.note_rename, self.note_delete):
             btn.setEnabled(bool(boxes))
         self.note_new.setEnabled(notes is not None)
 
@@ -1890,6 +1897,11 @@ class SettingsDialog(QDialog):
         box = self._current_note()
         if box is not None:
             box.start_editing()
+
+    def _look_note(self) -> None:
+        box = self._current_note()
+        if box is not None:
+            box.edit_look(self)
 
     def _rename_note(self) -> None:
         from PySide6.QtWidgets import QInputDialog

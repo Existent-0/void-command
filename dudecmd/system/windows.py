@@ -269,6 +269,13 @@ def active_window() -> int:
     return ws.foreground_window()
 
 
+def own_window_in_front() -> bool:
+    """Is one of Void Command's own windows the active one?"""
+    from dudecmd.system import windows_input as ws
+
+    return ws.window_pid(ws.foreground_window()) == os.getpid()
+
+
 def focus_window(handle: int) -> bool:
     from dudecmd.system import windows_input as ws
 

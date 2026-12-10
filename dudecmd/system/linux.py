@@ -288,6 +288,11 @@ def focus_window(handle: int) -> bool:
     return False
 
 
+def own_window_in_front() -> bool:
+    """Keys can't be held back here (evdev reads the devices), so this never needs to."""
+    return False
+
+
 def cursor_position() -> tuple[int, int] | None:
     """X11 only: Wayland doesn't tell apps where the pointer is outside their windows."""
     if not focus_check_available():

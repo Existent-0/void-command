@@ -24,10 +24,14 @@ class Notes(QObject):
     def _add(self, note: Note) -> NoteOverlay:
         box = NoteOverlay(self.service, note, self.folder)
         box.changed.connect(self.changed)
+        box.editing_changed.connect(self._editing_changed)
         self.manager.register(box, note.name, interactive=True)
         self.boxes.append(box)
         box.show_pinned()
         return box
+
+    def _editing_changed(self, _on: bool) -> None:
+        self.service.notes_editing = any(b.editing for b in self.boxes)
 
     def find(self, note_id: str) -> NoteOverlay | None:
         return next((b for b in self.boxes if b.note.id == note_id), None)
@@ -52,6 +56,7 @@ class Notes(QObject):
         self.boxes.remove(box)
         delete_note(box.note.id, self.folder)
         box.deleteLater()
+        self._editing_changed(False)
         self.changed.emit()
 
     # -- all at once ("show notes", "hide notes", "edit notes") --

@@ -774,6 +774,15 @@ class SettingsDialog(QDialog):
             below=self.mute_keys,
             keywords="mute pause off",
         )
+        self.hide_keys = TriggerList(
+            self.service, b.get("hide_overlay_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add"
+        )
+        g.row(
+            "Hide overlays keys",
+            "Hides every overlay, and brings them back.",
+            below=self.hide_keys,
+            keywords="hide all overlays screenshot stream",
+        )
         self.hotkey_warn = g.note(label("", "errorText", wrap=True))
         self.hotkey_warn.setVisible(False)
         self.mute_keys.changed.connect(self._abort_overlaps)
@@ -1690,6 +1699,18 @@ class SettingsDialog(QDialog):
 
         # Where each overlay sits first, then how the Command Overlay looks.
         g = self._group(lay, "Overlay Preferences")
+        arrange_all = QPushButton("Arrange All")
+        arrange_all.setToolTip(
+            "Shows every overlay at once so you can lay out the whole screen. Edges snap "
+            "to each other. Settings comes back when you're done."
+        )
+        arrange_all.clicked.connect(lambda: self._arrange("all"))
+        g.row(
+            "All overlays",
+            "",
+            arrange_all,
+            keywords="arrange all move layout snap overlays",
+        )
         arrange = QPushButton("Arrange")
         arrange.setAccessibleName("Arrange Command Overlay")
         arrange.setToolTip(
@@ -2030,8 +2051,9 @@ class SettingsDialog(QDialog):
         (the main window opens Settings again on this page when you're done), and let the
         overlay show its new look while you move it. Nothing else is saved yet."""
         self.draft = self.result_config()
-        live = self.service.config.setdefault(key, {})
-        live.update({k: v for k, v in self.draft[key].items() if k != "geometry"})
+        for k in ("overlay", "message_overlay", "scan_overlay") if key == "all" else (key,):
+            live = self.service.config.setdefault(k, {})
+            live.update({n: v for n, v in self.draft.get(k, {}).items() if n != "geometry"})
         self.arrange_target = key
         self.done(self.ARRANGE)
 
@@ -2062,6 +2084,9 @@ class SettingsDialog(QDialog):
             ),
             "an Open Mic key": set(self._om_keys or []) if "_om_keys" in self.__dict__ else set(),
             "a Mute key": set(self.mute_keys.texts()) if "mute_keys" in self.__dict__ else set(),
+            "a Hide overlays key": (
+                set(self.hide_keys.texts()) if "hide_keys" in self.__dict__ else set()
+            ),
         }
         index = getattr(self.service, "index", None)
         for v in self.abort_keys.texts():
@@ -2101,6 +2126,17 @@ class SettingsDialog(QDialog):
         for v in mutes:
             if v in ptt:
                 return "General", f"Mute key {trigger_label(v)} is also a push-to-talk key."
+        for v in self.hide_keys.texts():
+            if v in ptt:
+                return (
+                    "General",
+                    f"Hide overlays key {trigger_label(v)} is also a push-to-talk key.",
+                )
+            if v in aborts or v in mutes:
+                return (
+                    "General",
+                    f"{trigger_label(v)} can't be both a Hide overlays key and another hotkey.",
+                )
         return "", ""
 
     # -- apply --
@@ -2160,6 +2196,7 @@ class SettingsDialog(QDialog):
         c["behavior"]["abort_phrases"] = clean_wake_phrases(self.abort_phrases.values())
         c["behavior"].pop("abort_hotkey", None)
         c["behavior"]["mute_hotkeys"] = self.mute_keys.texts()
+        c["behavior"]["hide_overlay_hotkeys"] = self.hide_keys.texts()
         c["behavior"].pop("mute_hotkey", None)
         c["behavior"]["overlay_hotkey"] = None  # the Arrange overlay key is gone
         o = c["overlay"]

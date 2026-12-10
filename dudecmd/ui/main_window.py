@@ -268,11 +268,15 @@ class MainWindow(QMainWindow):
             lambda: self._message("Mining Signatures position saved.")
         )
         bridge.scan.connect(self._scan)
-        # The screen reader paints over the overlays before reading, so it never reads its
-        # own results back.
-        service.overlay_windows = tuple(
-            int(box.winId()) for box in (self.overlay, self.message_overlay, self.scan_overlay)
-        )
+        # Every overlay goes through one manager: Hide All, Arrange All, screens, and the
+        # screen reader's mask (it paints over them, so it never reads its own results).
+        from dudecmd.ui.overlays.manager import OverlayManager
+
+        self.overlays = OverlayManager(service, self)
+        self.overlays.register(self.overlay, "Command Overlay")
+        self.overlays.register(self.message_overlay, "Custom Messages")
+        self.overlays.register(self.scan_overlay, "Mining Signatures")
+        self.overlays.arranged.connect(lambda: self._message("Overlay positions saved."))
         bridge.seq_message.connect(self._seq_message)
         bridge.state.connect(self.overlay.set_state)
         bridge.partial.connect(self.overlay.show_partial)
@@ -806,9 +810,14 @@ class MainWindow(QMainWindow):
     def _arrange_then_settings(self, key: str, draft: dict) -> None:
         """An Arrange button in Settings: show that overlay to move, then open Settings
         again on the Overlay page, with the changes you hadn't saved still there."""
-        box = {"message_overlay": self.message_overlay, "scan_overlay": self.scan_overlay}.get(
-            key, self.overlay
-        )
+        if key == "all":
+            box, start = self.overlays, self.overlays.arrange_all
+        else:
+            box = {
+                "message_overlay": self.message_overlay,
+                "scan_overlay": self.scan_overlay,
+            }.get(key, self.overlay)
+            start = box.arrange
 
         def back() -> None:
             box.arranged.disconnect(back)
@@ -819,7 +828,7 @@ class MainWindow(QMainWindow):
 
         box.arranged.connect(back)
         self.overlay.settings_changed()
-        QTimer.singleShot(150, box.arrange)
+        QTimer.singleShot(150, start)
 
     def _seq_message(self, payload) -> None:
         """A sequence's message step ran: show it on the overlay the step picked."""
@@ -843,6 +852,9 @@ class MainWindow(QMainWindow):
         """A spoken app command (Settings › Accessibility › Voice control)."""
         if name == "mute":
             self.set_muted(True)
+        elif name == "overlays":  # Hide All, or bring them back
+            hidden = self.overlays.toggle_hidden()
+            self._message("Overlays hidden." if hidden else "Overlays showing again.")
         elif name == "show":
             self.bring_to_front()
         elif name == "settings":

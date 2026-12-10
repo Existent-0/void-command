@@ -1,0 +1,184 @@
+"""One registry for every overlay (spec 3.5, O1), and what works on all of them at once:
+Hide All (O4), Arrange All with snapping (O2), and screens that come and go (O6).
+
+Each overlay stays its own window. The manager only knows about them: their names, whether
+they take clicks, and where they sit. Nothing here runs at rest; it acts on a hotkey, a
+phrase, a button, or a screen change.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from PySide6.QtCore import QObject, QRect, Signal
+from PySide6.QtGui import QGuiApplication
+
+SNAP = 8  # px: edges this close to another edge, or a screen's, line up with it
+
+
+@dataclass
+class Entry:
+    window: object  # an Overlay (or anything with the same few methods)
+    name: str  # what the player calls it: "Command Overlay", "Mining Signatures"
+    interactive: bool = False  # takes clicks when Overlay Focus is on (notes, the board)
+
+
+class OverlayManager(QObject):
+    hidden_changed = Signal(bool)
+    arranged = Signal()  # Arrange All ended and every position was saved
+
+    def __init__(self, service, parent=None) -> None:
+        super().__init__(parent)
+        self.service = service
+        self.entries: list[Entry] = []
+        self.hidden = False
+        self._were_showing: list[object] = []
+        self.arranging_all = False
+        self.bar = None
+        app = QGuiApplication.instance()
+        if app is not None:
+            app.screenRemoved.connect(lambda _s: self.refit())
+            app.screenAdded.connect(lambda _s: self.refit())
+            app.primaryScreenChanged.connect(lambda _s: self.refit())
+
+    # -- O1: the registry --
+    def register(self, window, name: str, *, interactive: bool = False) -> None:
+        self.entries.append(Entry(window, name, interactive))
+        window.manager = self
+        window.overlay_name = name
+        self._sync_ids()
+
+    def windows(self) -> list:
+        return [e.window for e in self.entries]
+
+    def name_of(self, window) -> str:
+        return next((e.name for e in self.entries if e.window is window), "")
+
+    def _sync_ids(self) -> None:
+        """The screen reader paints over every overlay, so it never reads its own results
+        back. A new overlay is covered as soon as it's registered."""
+        self.service.overlay_windows = tuple(int(w.winId()) for w in self.windows())
+
+    # -- O4: Hide All --
+    def set_hidden(self, on: bool) -> None:
+        if on == self.hidden:
+            return
+        self.hidden = on
+        if on:
+            self._were_showing = [w for w in self.windows() if w.isVisible()]
+            for w in self.windows():
+                w.suppressed = True
+                if not w.arranging:
+                    w.hide()
+        else:
+            for w in self.windows():
+                w.suppressed = False
+            for w in self._were_showing:
+                if getattr(w, "status", "idle") != "idle" or getattr(w, "keeps_showing", False):
+                    w.show()
+            self._were_showing = []
+        self.hidden_changed.emit(on)
+
+    def toggle_hidden(self) -> bool:
+        self.set_hidden(not self.hidden)
+        return self.hidden
+
+    # -- O2: Arrange All --
+    def arrange_all(self) -> None:
+        if self.arranging_all:
+            return
+        self.arranging_all = True
+        for w in self.windows():
+            w.arrange(bar=False)
+        from dudecmd.ui.overlays.arrange_all import ArrangeAllBar
+
+        if self.bar is None:
+            self.bar = ArrangeAllBar(self)
+            self.bar.done.connect(self.end_arrange_all)
+        self.bar.place()
+        self.bar.show()
+        self.bar.raise_()
+        self.bar.activateWindow()
+        self.moved()
+
+    def end_arrange_all(self) -> None:
+        if not self.arranging_all:
+            return
+        self.arranging_all = False
+        if self.bar is not None:
+            self.bar.hide()
+        for w in self.windows():
+            w.end_arrange(quiet=True)
+        self.arranged.emit()
+
+    def snap(self, window, r: QRect, edge: str) -> QRect:
+        """Line up the edges being moved with nearby edges of the other overlays and of
+        the screen. edge: "" moves the whole box; otherwise the l/r/t/b being dragged."""
+        xs, ys = self._lines(window, r)
+        moving = edge or "lrtb"
+        dx = _nearest([r.left(), r.right() + 1], xs) if "l" in moving or "r" in moving else 0
+        dy = _nearest([r.top(), r.bottom() + 1], ys) if "t" in moving or "b" in moving else 0
+        if not edge:
+            return r.translated(dx, dy)
+        out = QRect(r)
+        if "l" in edge:
+            d = _nearest([r.left()], xs)
+            out.setLeft(r.left() + d)
+        if "r" in edge:
+            d = _nearest([r.right() + 1], xs)
+            out.setRight(r.right() + d)
+        if "t" in edge:
+            d = _nearest([r.top()], ys)
+            out.setTop(r.top() + d)
+        if "b" in edge:
+            d = _nearest([r.bottom() + 1], ys)
+            out.setBottom(r.bottom() + d)
+        return out
+
+    def _lines(self, window, r: QRect) -> tuple[list[int], list[int]]:
+        xs, ys = [], []
+        for w in self.windows():
+            if w is window or not w.isVisible():
+                continue
+            g = w.geometry()
+            xs += [g.left(), g.right() + 1]
+            ys += [g.top(), g.bottom() + 1]
+        screen = QGuiApplication.screenAt(r.center()) or QGuiApplication.primaryScreen()
+        if screen is not None:
+            a = screen.availableGeometry()
+            xs += [a.left(), a.right() + 1]
+            ys += [a.top(), a.bottom() + 1]
+        return xs, ys
+
+    def overlapping(self, window) -> bool:
+        g = window.geometry()
+        return any(
+            w is not window and w.isVisible() and w.geometry().intersects(g) for w in self.windows()
+        )
+
+    def moved(self) -> None:
+        """After any move in Arrange All: mark the boxes that sit on top of another."""
+        for w in self.windows():
+            over = self.arranging_all and self.overlapping(w)
+            if getattr(w, "overlap", False) != over:
+                w.overlap = over
+                w.update()
+
+    # -- O6: screens --
+    def refit(self) -> None:
+        """A screen went away or came back: anything showing off-screen moves onto the
+        main screen instead of vanishing. Hidden ones are fitted when they next show."""
+        for w in self.windows():
+            if w.isVisible():
+                w.setGeometry(w.fit(w.geometry()))
+
+
+def _nearest(edges: list[int], lines: list[int]) -> int:
+    """The smallest shift (within SNAP) that puts one of `edges` on one of `lines`."""
+    best = 0
+    for e in edges:
+        for line in lines:
+            d = line - e
+            if abs(d) <= SNAP and (best == 0 or abs(d) < abs(best)):
+                best = d
+    return best

@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from dudecmd.binds import builder as B
-from dudecmd.binds.combo import Combo
+from dudecmd.binds.combo import Combo, layer_label
 from dudecmd.binds.session import BindSession
 from dudecmd.binds.situations import Situation, Situations
 from dudecmd.ui.widgets.builder import (
@@ -47,6 +47,12 @@ GOALS = (
         "Add a Set for Voice and the Macro Pad",
         "Give every unbound action a combo nobody presses by accident, so voice commands "
         "and the Macro Pad can press it for you.",
+    ),
+    (
+        B.GROUP,
+        "Bind a Whole Group",
+        "Emotes and the like: every one gets a combo on the same modifier keys, ready for "
+        "voice commands and the Macro Pad.",
     ),
 )
 
@@ -108,6 +114,7 @@ class GoalPage(BuilderPage):
 
     def _pick(self, goal: str) -> None:
         self.wiz.answers.goal = goal
+        self.wiz._rebuild()  # so the step count is right before Next
         self.changed.emit()
 
     def complete(self) -> bool:
@@ -374,6 +381,88 @@ class RestPage(BuilderPage):
         self.changed.emit()
 
 
+# -- a whole group (B2) --
+class GroupPage(BuilderPage):
+    def __init__(self, wiz: KeybindBuilder) -> None:
+        super().__init__("Which Group?", "Every action in it with no key gets one.")
+        self.wiz = wiz
+        options = []
+        for g in wiz.data.groups:
+            n = len(B.group_actions(wiz.session, wiz.data, g.id))
+            text = f"{g.about} {n} without a key." if n else f"{g.about} All have a key."
+            options.append((g.id, g.name, text))
+        cards = _cards(self, options, wiz.answers.group, self._pick)
+        for gid, card in cards.items():
+            card.setEnabled(bool(B.group_actions(wiz.session, wiz.data, gid)))
+        self.body.addStretch(1)
+
+    def _pick(self, gid: str) -> None:
+        if self.wiz.answers.group != gid:
+            self.wiz.answers.layer = None
+        self.wiz.answers.group = gid
+        self.changed.emit()
+
+    def complete(self) -> bool:
+        return bool(B.group_actions(self.wiz.session, self.wiz.data, self.wiz.answers.group))
+
+
+class LayerPage(BuilderPage):
+    def __init__(self, wiz: KeybindBuilder) -> None:
+        super().__init__(
+            "Which Modifier Keys?",
+            "The whole group goes on one set of modifier keys you'd never hold by hand. "
+            "Voice commands and the Macro Pad do the holding.",
+        )
+        self.wiz = wiz
+        self.box = QVBoxLayout()
+        self.body.addLayout(self.box)
+        self.body.addStretch(1)
+        self.built_for = None
+
+    def entering(self) -> None:
+        a = self.wiz.answers
+        if self.built_for == a.group:
+            return
+        self.built_for = a.group
+        while self.box.count():
+            it = self.box.takeAt(0)
+            if it.layout():
+                while it.layout().count():
+                    w = it.layout().takeAt(0).widget()
+                    if w:
+                        w.deleteLater()
+        actions = B.group_actions(self.wiz.session, self.wiz.data, a.group)
+        layers = B.layers_for(self.wiz.session, actions)
+        if a.layer not in {x.text for x in layers}:
+            a.layer = layers[0].text if layers else None
+        options = []
+        for x in layers:
+            mine = (
+                "None of your keybinds use them."
+                if not x.used
+                else f"{x.used} of your keybinds use them."
+            )
+            options.append((x.text, layer_label(x.modifiers), f"Room for {x.free}. {mine}"))
+        grid = QGridLayout()
+        grid.setSpacing(8)
+        group = card_group(self)
+        for i, (key, title, text) in enumerate(options):
+            c = ChoiceCard(title, text)
+            group.addButton(c)
+            c.setChecked(key == a.layer)
+            c.toggled.connect(lambda on, k=key: on and self._pick(k))
+            grid.addWidget(c, i, 0)
+        self.box.addLayout(grid)
+        self.changed.emit()
+
+    def _pick(self, layer: str) -> None:
+        self.wiz.answers.layer = layer
+        self.changed.emit()
+
+    def complete(self) -> bool:
+        return bool(self.wiz.answers.layer)
+
+
 # -- 7. review --
 class ReviewPage(BuilderPage):
     apply_text = "Apply"
@@ -457,7 +546,9 @@ class KeybindBuilder(BuilderShell):
         self.note = label("", "warnText", wrap=True)
         self.note.setVisible(False)
         self.layout().insertWidget(self.layout().count() - 1, self.note)
-        self._fixed = [GoalPage(self), SetupPage(self), SituationsPage(self)]
+        self._goal = GoalPage(self)
+        self._fixed = [self._goal]
+        self._kept: dict[str, BuilderPage] = {}
         self._built_for = None
         self._rebuild()
         start = next((i for i, p in enumerate(self.pages) if _key(p) == self.answers.page), 0)
@@ -475,8 +566,13 @@ class KeybindBuilder(BuilderShell):
         if key == self._built_for:
             return
         self._built_for = key
-        pages: list[BuilderPage] = list(self._fixed)
+        pages: list[BuilderPage] = [self._goal]
         old = {_key(p): p for p in self.pages}
+        if a.goal == B.GROUP:
+            pages += [self._keep(GroupPage), self._keep(LayerPage), ReviewPage(self)]
+            self.set_pages(pages)
+            return
+        pages += [self._keep(SetupPage), self._keep(SituationsPage)]
         sits = [self.data.get(s) for s in a.situations]
         if a.goal != B.VOICE_SET:
             for s in sits:
@@ -488,8 +584,18 @@ class KeybindBuilder(BuilderShell):
         pages.append(ReviewPage(self))
         self.set_pages(pages)
 
+    def keeps(self, page: BuilderPage) -> bool:
+        return page is self._goal or page in self._kept.values()
+
+    def _keep(self, kind) -> BuilderPage:
+        """Pages that only gather answers stay the same widget while the goal moves."""
+        name = kind.__name__
+        if name not in self._kept:
+            self._kept[name] = kind(self)
+        return self._kept[name]
+
     def leaving(self, page: BuilderPage) -> None:
-        if page in self._fixed:
+        if page is self._goal or isinstance(page, SituationsPage | SetupPage):
             self._rebuild()
 
     def went(self, page: BuilderPage) -> None:
@@ -504,9 +610,12 @@ class KeybindBuilder(BuilderShell):
     def has_answers(self) -> bool:
         return not self.answers.empty()
 
-    def changes(self):
+    def planned(self) -> list[B.Planned]:
         page = self.pages[-1]
-        return [p.change() for p in page.planned] if isinstance(page, ReviewPage) else []
+        return list(page.planned) if isinstance(page, ReviewPage) else []
+
+    def changes(self):
+        return [p.change() for p in self.planned()]
 
     def finish(self) -> None:
         self.answers.to_config(self.config)
@@ -557,11 +666,44 @@ def build_keybinds(parent, service):
         return Told(f"Couldn't change the keybinds. {exc}")
     B.clear(service.config)
     save_config(service.config)
+    added = offer_voice_commands(parent, service, dlg.planned())
     undo = undo_for(service, session, out, changes)
+    also = f" Added {added} voice command{'s' if added != 1 else ''}." if added else ""
     if out.how == LAYOUT:
         return Told(
-            f"Saved {out.layout.name} with {many}. Load it in Star Citizen's keybinding options."
+            f"Saved {out.layout.name} with {many}. Load it in Star Citizen's keybinding "
+            f"options.{also}"
         )
     if out.how == "queued":
-        return Told(f"{many.capitalize()} change when Star Citizen closes.", undo)
-    return Told(f"Changed {many}.", undo)
+        return Told(f"{many.capitalize()} change when Star Citizen closes.{also}", undo)
+    return Told(f"Changed {many}.{also}", undo)
+
+
+def offer_voice_commands(parent, service, planned: list[B.Planned]) -> int:
+    """Step 10: offer a voice command for each new keybind that has none. Returns how
+    many were added."""
+    from dudecmd.ui.widgets.confirm import confirm
+
+    cs = service.commands
+    have = {c.action_id for c in cs.commands if c.phrases}
+    fresh = [p for p in planned if p.combo is not None and p.action.id not in have]
+    fillers = tuple(service.config.get("recognition", {}).get("fillers") or ())
+    phrases = B.voice_phrases(fresh, cs.all_phrases(), fillers)
+    if not phrases:
+        return 0
+    n = len(phrases)
+    examples = " or ".join(f"“{s}”" for s in list(phrases.values())[:2])
+    if not confirm(
+        parent,
+        "Add Voice Commands?",
+        f"One for each new keybind, named after it: say {examples} to press it. "
+        f"{n} command{'s' if n != 1 else ''}. You can change the phrases on the Commands page.",
+        "Add Commands",
+    ):
+        return 0
+    for aid, phrase in phrases.items():
+        cmd = cs.add(aid)
+        if phrase not in cmd.phrases:
+            cmd.phrases.append(phrase)
+    service.commands_changed()
+    return n

@@ -10,10 +10,10 @@ from __future__ import annotations
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 
-from dudecmd.binds.combo import Combo
+from dudecmd.binds.combo import MOD_ORDER, Combo
 from dudecmd.binds.session import BindSession
 from dudecmd.binds.situations import Choice, Situation, Situations
-from dudecmd.binds.suggest import HANDS, VOICE
+from dudecmd.binds.suggest import CANDIDATE_KEYS, HANDS, VOICE, all_layers
 from dudecmd.binds.writer import Change
 from dudecmd.importer.display import key_name
 from dudecmd.importer.model import KEYBOARD, MOUSE, Action, Bind
@@ -22,6 +22,7 @@ from dudecmd.importer.model import KEYBOARD, MOUSE, Action, Bind
 FRESH = "fresh"  # start from the game's defaults
 IMPROVE = "improve"  # keep what you have, fill the gaps
 VOICE_SET = "voice"  # a set only voice and the Macro Pad press
+GROUP = "group"  # a whole group (emotes) on one layer
 
 KBM = "kbm"
 
@@ -50,6 +51,8 @@ class Answers:
     choices: dict[str, str] = field(default_factory=dict)  # choice toggle id -> answer
     rest: dict[str, str] = field(default_factory=dict)  # situation id -> answer
     page: str = ""
+    group: str | None = None  # GROUP: a group id
+    layer: str | None = None  # GROUP: its modifiers, "rctrl+ralt"
 
     @classmethod
     def from_config(cls, config: dict) -> Answers:
@@ -62,6 +65,8 @@ class Answers:
             dict(d.get("choices") or {}),
             dict(d.get("rest") or {}),
             d.get("page", ""),
+            d.get("group"),
+            d.get("layer"),
         )
 
     def to_config(self, config: dict) -> None:
@@ -73,6 +78,8 @@ class Answers:
             "choices": dict(self.choices),
             "rest": dict(self.rest),
             "page": self.page,
+            "group": self.group,
+            "layer": self.layer,
         }
 
     def empty(self) -> bool:
@@ -238,6 +245,8 @@ def holding(session: BindSession, planned: list[Planned]):
 def plan(session: BindSession, data: Situations, answers: Answers) -> list[Planned]:
     """Everything the answers change, in situation order. Suggestions never reuse a key
     another planned change already has."""
+    if answers.goal == GROUP:
+        return plan_group(session, data, answers)
     out: list[Planned] = []
     sits = [s for s in (data.get(sid) for sid in answers.situations) if s is not None]
     voice_only = answers.goal == VOICE_SET
@@ -329,4 +338,106 @@ def check(session: BindSession, planned: list[Planned]) -> dict[str, str]:
             elif users:
                 more = f" and {len(users) - 1} more" if len(users) > 1 else ""
                 out[p.action.id] = f"Already used by {users[0].label}{more}"
+    return out
+
+
+# -- a whole group on one layer (B2) --
+def layer_text(layer: frozenset[str]) -> str:
+    return "+".join(m for m in MOD_ORDER if m in layer)
+
+
+def layer_of(text: str | None) -> frozenset[str]:
+    return frozenset(t for t in (text or "").split("+") if t)
+
+
+def group_actions(session: BindSession, data: Situations, gid: str | None) -> list[Action]:
+    """The group's actions with no keyboard or mouse bind, that the game's menu shows."""
+    g = data.group(gid) if gid else None
+    if g is None:
+        return []
+    return [
+        a for a in session.actions if a.action_map in g.maps and a.label_key and not kbm_binds(a)
+    ]
+
+
+def free_on(session: BindSession, layer: frozenset[str], actions: list[Action]) -> list[Combo]:
+    """Free keys on a layer for these actions, in the suggester's key order."""
+    amap = actions[0].action_map if actions else "default"
+    probe = actions[0] if actions else None
+    out = []
+    for key in CANDIDATE_KEYS:
+        combo = Combo(layer, key)
+        if not session.reserved.suggestable(combo):
+            continue
+        if session.occupancy.is_free(
+            combo, amap, session.contexts, ignore=probe.id if probe else None
+        ):
+            out.append(combo)
+    return out
+
+
+@dataclass
+class Layer:
+    modifiers: frozenset[str]
+    free: int
+    used: int  # your keybinds already on it
+
+    @property
+    def text(self) -> str:
+        return layer_text(self.modifiers)
+
+
+def layers_for(session: BindSession, actions: list[Action], limit: int = 4) -> list[Layer]:
+    """Layers to put a group on: two or more modifiers (nobody presses those by hand), with
+    room for the whole group, emptiest first."""
+    used = session.occupancy.layers()
+    out = []
+    for layer in all_layers():
+        if len(layer) < 2:
+            continue
+        free = len(free_on(session, layer, actions))
+        if free >= max(1, len(actions)):
+            out.append(Layer(layer, free, used.get(layer, 0)))
+    from dudecmd.binds.suggest import _base
+
+    def rank(x: Layer):
+        score, _ = _base(Combo(x.modifiers, "k"), VOICE)
+        return (x.used, -score, -x.free, sorted(x.modifiers))
+
+    out.sort(key=rank)
+    return out[:limit]
+
+
+def plan_group(session: BindSession, data: Situations, answers: Answers) -> list[Planned]:
+    actions = group_actions(session, data, answers.group)
+    layer = layer_of(answers.layer)
+    if not actions or not layer:
+        return []
+    combos = free_on(session, layer, actions)
+    sit = data.of_map(actions[0].action_map)
+    sid = sit.id if sit else ""
+    return [
+        Planned(sid, a, "", c, "Voice & Macro Pad") for a, c in zip(actions, combos, strict=False)
+    ]
+
+
+# -- after: voice commands for the new keybinds (step 10) --
+def voice_phrases(
+    planned: list[Planned], others: dict[str, list[str]], fillers: tuple[str, ...] = ()
+) -> dict[str, str]:
+    """Action id -> a phrase to say, from the usual phrase suggestions. Skips a phrase
+    that's the same as, or close to, one in `others` (command id -> phrases) or one picked
+    earlier in this list. Short words are allowed, as in the editor ("wave")."""
+    from dudecmd.matching.conflicts import DEFAULT_FILLERS, check_phrases
+    from dudecmd.matching.suggest import suggest
+
+    out: dict[str, str] = {}
+    pool = {k: list(v) for k, v in others.items()}
+    for p in planned:
+        for s in suggest(p.action.name, p.action.label):
+            if check_phrases("", [s], pool, fillers or DEFAULT_FILLERS):
+                continue
+            out[p.action.id] = s
+            pool[f"new:{p.action.id}"] = [s]
+            break
     return out

@@ -127,7 +127,7 @@ class Notes(QObject):
         if not self.boxes:
             self.new_note()
             return True
-        return self.manager.toggle_focus()
+        return self.manager.toggle_focus(only=self.boxes)
 
     def stop_all(self) -> None:
         for b in self.boxes:

@@ -94,14 +94,15 @@ class OverlayManager(QObject):
     def anything_editing(self) -> bool:
         return any(getattr(w, "editing", False) for w in self.interactive())
 
-    def toggle_focus(self) -> bool:
+    def toggle_focus(self, only: list | None = None) -> bool:
         """One key for every overlay you can click: all of them take the mouse and keys,
         or all go back to click-through and the game gets focus again. Returns True when
-        they're clickable now."""
-        boxes = self.interactive()
+        they're clickable now. `only`: just these ("edit notes" opens notes, not the
+        Contract Board)."""
+        boxes = self.interactive() if only is None else list(only)
         if not boxes:
             return False
-        if self.anything_editing():
+        if any(getattr(w, "editing", False) for w in boxes):
             for w in boxes:
                 w.stop_editing()
             return False

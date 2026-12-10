@@ -215,7 +215,9 @@ class ContractBoard(PanelOverlay):
         if not cfg.get("show_boxes"):
             return ""
         text = boxes_label(scu, cfg.get("box_sizes") or (8, 4, 2, 1))
-        return f"  {_muted('(' + text + ')')}" if text else ""
+        if not text:
+            return ""
+        return "  " + _muted("(" + text.replace(" ", "\u00a0") + ")")  # one line
 
     # By Stop
     def _stop_row(self, stop) -> QWidget:

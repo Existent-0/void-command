@@ -71,6 +71,7 @@ QLabel#notice {
     background: {warning_wash}; border: 1px solid {warning}; border-radius: 10px; padding: 8px;
 }
 QLabel#errorText { color: {error}; }
+QLabel#warningText { color: {warning}; }
 QLabel#okText { color: {success}; }
 QLabel#warnText { color: {warning}; }
 

@@ -1867,6 +1867,8 @@ class SettingsDialog(QDialog):
             self.contracts_on,
             keywords="game log contracts read",
         )
+        self.log_status = cg.note(label("", "muted", wrap=True))
+        self._show_log_status()
         self.strip_on = Switch("Contract strip", bool(k.get("strip_on")))
         cg.row(
             "Contract strip",
@@ -1877,7 +1879,8 @@ class SettingsDialog(QDialog):
         self.boxes_on = Switch("Box breakdown", bool(k.get("show_boxes")))
         cg.row(
             "Box breakdown",
-            "Shows each amount as cargo boxes, largest first: 20 SCU is 2 × 8 + 1 × 4.",
+            "Shows each amount as cargo boxes, largest first: 20 SCU is "
+            "2\u00a0×\u00a08 + 1\u00a0×\u00a04.",
             self.boxes_on,
             keywords="boxes scu breakdown",
         )
@@ -1972,6 +1975,15 @@ class SettingsDialog(QDialog):
         self._sub("Notes", nw)
         self._fill_notes()
         return w
+
+    def _show_log_status(self) -> None:
+        from dudecmd.contracts.live import describe
+
+        text, warn = describe(self.cfg, getattr(self.parent(), "log_watch", None))
+        self.log_status.setText(text)
+        self.log_status.setObjectName("warningText" if warn else "muted")
+        self.log_status.style().unpolish(self.log_status)
+        self.log_status.style().polish(self.log_status)
 
     def _open_board(self) -> None:
         board = getattr(self.parent(), "board", None)

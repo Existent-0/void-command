@@ -88,6 +88,17 @@ The app already sounds the way it should in most places. Copy that voice:
 - Never anyone's personal details. The only personal link is the Ko-fi link.
 - Wording the owner wrote stays exactly as written, even where it breaks a rule here.
 
+Names for the December features:
+
+- **Keybind Builder** (the guided flow), **Suggest a Keybind**, **Bind Unbound Actions**.
+- **Setup** (Keyboard & Mouse, HOTAS, HOSAS, HOSAM, HOTAM, Gamepad), always with a plain
+  explanation the first time it appears on a page.
+- **Situation** (Ship Flight, On Foot...), **Purpose** (Hands, Voice & Macro Pad),
+  **layer** (a set of modifier keys).
+- **Contract Board**, **Contract Strip**, **Read Contract**, **Notes**, **Price Check**,
+  **Overlay Focus**, **Hide All**, **Arrange All**, **layout** (overlays).
+- **Keybind Backups**, **Restore**, **Save as Layout File**.
+
 ## 5. Before you commit text
 
 Read it out loud as if you were telling a friend in voice chat. Then:

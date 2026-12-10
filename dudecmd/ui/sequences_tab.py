@@ -112,7 +112,7 @@ from dudecmd.ui.widgets.rows import set_icon, theme_icon
 from dudecmd.ui.widgets.settings_rows import Switch
 
 ROLE = Qt.ItemDataRole.UserRole
-ADD_SEQUENCE_TIP = "Can be used to combine multiple sequences into a new sequence."
+ADD_SEQUENCE_TIP = "Combines sequences into a new one."
 KEY_PRESS_TIP = "Press a key as it is, like Enter or Left Shift + F2, whatever it does in the game."
 SHARE_FILTER = "Void Command sequences (*.json)"
 INTRO = (

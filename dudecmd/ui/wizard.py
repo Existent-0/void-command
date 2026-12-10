@@ -68,7 +68,7 @@ class GamePage(_Page):
         )
         self.path = QLineEdit(wiz.cfg.get("active_channel") or "")
         self.path.setPlaceholderText(f"Like {system.EXAMPLE_GAME_FOLDER}")
-        browse = QPushButton("Browse\u2026")
+        browse = QPushButton("Browse")
         browse.clicked.connect(self._browse)
         self.lay.addLayout(row(self.path, browse, stretch_end=False))
         found = find_game_folders()
@@ -77,7 +77,6 @@ class GamePage(_Page):
         if found:
             self.lay.addWidget(label("Found: " + ", ".join(found), "muted", wrap=True))
         self.import_btn = QPushButton("Read My Keybinds")
-        self.import_btn.setObjectName("primary")
         self.import_btn.clicked.connect(self._import)
         self.progress = QProgressBar()
         self.progress.setRange(0, 0)
@@ -171,6 +170,7 @@ class MicPage(_Page):
         )
         self.talk = QPushButton("\U0001f399  Hold and say \u201clanding gear\u201d")
         self.talk.setObjectName("talk")
+        self.talk.setProperty("quiet", True)  # Next is the page's one purple button
         self.talk.pressed.connect(self._down)
         self.talk.released.connect(self._up)
         self.lay.addWidget(self.talk)
@@ -179,7 +179,7 @@ class MicPage(_Page):
         self.lay.addWidget(
             label(
                 "If the meter doesn't move when you talk, pick another microphone. Virtual "
-                "mics (SteelSeries Sonar, NVIDIA Broadcast\u2026) are fine.",
+                "mics (SteelSeries Sonar or NVIDIA Broadcast) are fine.",
                 "muted",
                 wrap=True,
             )
@@ -215,7 +215,6 @@ class PttPage(_Page):
             "command. It still works in the game as usual.",
         )
         self.triggers = TriggerList(wiz.service, wiz.cfg["push_to_talk"]["triggers"], 120)
-        self.triggers.add_btn.setObjectName("primary")
         self.triggers.changed.connect(self._update)
         self.lay.addWidget(self.triggers)
         self.lay.addStretch(1)
@@ -245,7 +244,6 @@ class RecognitionPage(_Page):
         self.tier.setCurrentIndex(max(0, self.tier.findData(wiz.cfg["recognition"]["tier"])))
         self.tier.currentIndexChanged.connect(self._tier)
         test = QPushButton("Run Speed Test")
-        test.setObjectName("primary")
         test.clicked.connect(self._test)
         self.result = label("", wrap=True)
         self.lay.addWidget(self.tier)

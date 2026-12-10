@@ -1104,7 +1104,7 @@ class Overlay(QWidget):
 RARITY_COLORS = {
     "Legendary": "warning",
     "Epic": "accent_light",
-    "Rare": "#6FA8E8",
+    "Rare": "info",
     "Uncommon": "success",
     "Common": "muted",
 }

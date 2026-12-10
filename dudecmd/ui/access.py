@@ -33,6 +33,7 @@ HIGH_CONTRAST = {
     "success": "#4CF0A8",
     "warning": "#FFD050",
     "error": "#FF7080",
+    "info": "#8CC8FF",
 }
 
 SYMBOLS = {"ok": "✓", "miss": "⚠", "fail": "✕"}

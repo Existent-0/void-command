@@ -161,7 +161,7 @@ def test_settings_pages_hold_the_right_settings(service, qapp):  # noqa: F811
     assert {"Push-to-Talk", "Open Mic", "Recognition", "Abort"} <= groups("Voice")
     assert {"Microphone", "Audio Output", "Reply voice", "Miss volume"} <= names("Sound")
     assert {"Mute keys", "Game folders"} <= names("General")
-    assert "Abort Hotkey" in names("Voice") and "Abort Hotkey" in names("General")
+    assert "Abort hotkey" in names("Voice") and "Abort hotkey" in names("General")
     assert "Keep running in system tray when closed" in names("General")
     assert "Automatic updates" in names("General")
     assert "Arrange overlay key" not in names("Overlays")  # taken out
@@ -192,7 +192,7 @@ def test_settings_pages_hold_the_right_settings(service, qapp):  # noqa: F811
     assert not fb["aborted_on"] and not fb["unavailable_on"]
     # Hints say what the user asked for.
     hints = {r.name: r.hint() for r, _w in d._rows["Commands"]}
-    assert hints["Allow concurrent commands"] == "Execute additional commands while a sequence runs"
+    assert hints["Allow concurrent commands"] == "Execute additional commands while a sequence runs."
     assert hints["Chain commands"] == "For example, gear down <b><u>and</u></b> lights on."
     d.combine_word.setText("then")
     assert "<b><u>then</u></b>" in d.chain_row.hint()
@@ -347,6 +347,6 @@ def test_voice_page_links_to_the_abort_hotkey(qapp, service):  # noqa: F811
 
     d = SettingsDialog(service, None, "Voice")
     d.ensure_all()
-    row = next(r for r, _w in d._rows["Voice"] if r.name == "Abort Hotkey")
+    row = next(r for r, _w in d._rows["Voice"] if r.name == "Abort hotkey")
     row.findChild(LinkButton).click()
     assert PAGES[d.nav.currentRow()] == "General" or d.nav.currentRow() == d.pages["General"]

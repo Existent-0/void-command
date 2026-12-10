@@ -114,6 +114,8 @@ DEFAULTS: dict = {
     # Settings › Macro Pad: let the Void Command plug-in press keybinds and run Sequences.
     "streamdeck": {"enabled": False, "text_size": 100},
     # Notes over the game (spec 7A.6): the phrases, editable like abort_phrases.
+    # The Contract Board (spec Epic D). Reads Game.log while on; nothing is sent anywhere.
+    "contracts": {"enabled": True, "box_sizes": [8, 4, 2, 1]},
     "notes": {
         "show_phrases": ["show notes"],
         "hide_phrases": ["hide notes"],

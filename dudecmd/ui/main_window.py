@@ -4,6 +4,7 @@ Refresh Binds, Mute, Settings), the current page in a framed box, the status bar
 from __future__ import annotations
 
 import copy
+import logging
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QObject, QRectF, QSize, Qt, QTimer
@@ -280,6 +281,13 @@ class MainWindow(QMainWindow):
         from dudecmd.ui.overlays.notes import Notes
 
         self.notes = Notes(service, self.overlays, parent=self)
+        from dudecmd.gamelog.tailer import POLL_MS
+
+        self.contracts = None  # the Contract Board's store, once a game folder is known
+        self.log_watch = None
+        self.log_timer = QTimer(self)
+        self.log_timer.setInterval(POLL_MS)
+        self.log_timer.timeout.connect(self._poll_log)
         bridge.seq_message.connect(self._seq_message)
         bridge.state.connect(self.overlay.set_state)
         bridge.partial.connect(self.overlay.show_partial)
@@ -586,6 +594,30 @@ class MainWindow(QMainWindow):
         self._set_name()
         self.commands_tab.reload()
         self.sequences_tab.reload()
+        self._watch_log()
+
+    # -- the game log, for the Contract Board (spec Epic D) --
+    def _watch_log(self) -> None:
+        """Follow Game.log in the active game folder. Read-only; nothing is sent."""
+        from dudecmd.contracts.live import LogWatch, game_data_for
+        from dudecmd.contracts.model import ContractStore
+
+        self.log_timer.stop()
+        self.log_watch = None
+        channel = self.service.config.get("active_channel")
+        if not channel or not (self.service.config.get("contracts") or {}).get("enabled", True):
+            return
+        if getattr(self, "contracts", None) is None:
+            self.contracts = ContractStore()
+        self.log_watch = LogWatch(channel, self.contracts, game_data_for(channel))
+        self.log_timer.start()
+
+    def _poll_log(self) -> None:
+        if self.log_watch is not None:
+            try:
+                self.log_watch.poll()
+            except Exception:  # never let the log reader take the app down
+                logging.getLogger(__name__).exception("Game.log reader")
 
     def _message(self, text: str) -> None:
         self.message_label.setText(text)

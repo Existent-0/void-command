@@ -195,3 +195,36 @@ def test_one_place_contracts_and_box_breakdown():
     assert boxes(15) == [(8, 1), (4, 1), (2, 1), (1, 1)]
     assert boxes(20, (16, 4)) == [(16, 1), (4, 1)]
     assert boxes_label(20) == "2 × 8 + 1 × 4" and boxes_label(None) == ""
+
+
+# -- the live log --
+def test_the_live_reader_follows_the_log_into_the_store(tmp_path):
+    from dudecmd.contracts.live import LogWatch, game_data_for
+
+    lines = (SAMPLES / "hauling.log").read_text(encoding="utf-8").splitlines(keepends=True)
+    channel = tmp_path / "LIVE"
+    channel.mkdir()
+    log = channel / "Game.log"
+    log.write_text("".join(lines[:8]), encoding="utf-8")
+    store = ContractStore(tmp_path / "contracts.json")
+    changes = []
+    w = LogWatch(channel, store, game(), on_change=lambda: changes.append(1))
+    w.poll()
+    [c] = store.board()
+    assert c.legs[0].dropoff == "Port Tressler" and changes == [1]
+    assert (tmp_path / "contracts.json").is_file()
+    assert w.poll() == 0 and changes == [1]  # nothing new: nothing done
+    with open(log, "a", encoding="utf-8") as f:
+        f.write("".join(lines[8:]))
+    w.poll()
+    assert not store.board() and len(store.history) == 2
+    assert not list(channel.glob("*.tmp")) and sorted(p.name for p in channel.iterdir()) == [
+        "Game.log"
+    ]  # never writes to the log folder
+
+    cache = tmp_path / "cache" / "LIVE"
+    cache.mkdir(parents=True)
+    (cache / "global.ini").write_bytes(INI)
+    assert len(game_data_for(channel, tmp_path / "cache").patterns) >= 3
+    assert game_data_for(None).patterns == []
+    assert game_data_for(tmp_path / "PTU", tmp_path / "cache").patterns == []

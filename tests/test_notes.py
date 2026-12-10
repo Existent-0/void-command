@@ -5,9 +5,10 @@ from __future__ import annotations
 
 import json
 
+import numpy as np
 import pytest
 from PySide6.QtCore import QMimeData, QRect, Qt
-from PySide6.QtGui import QColor, QTextCursor
+from PySide6.QtGui import QColor, QKeySequence, QTextCursor
 from PySide6.QtTest import QTest
 from test_ui import qapp, service  # noqa: F401
 from test_voice import index  # noqa: F401
@@ -385,3 +386,123 @@ def test_the_service_passes_note_phrases_on(service):  # noqa: F811
     service.config["notes"] = {"show_phrases": [" pull  up notes ", "Pull up notes"]}
     service._apply_access()
     assert service.pipeline.note_phrases == {"app:show_notes": ["pull up notes"]}
+
+
+# -- dictation into notes (7A.6, E5) --
+def test_the_dictation_phrase_comes_off():
+    from dudecmd.pipeline import DEFAULT_DICTATE_PHRASES, strip_dictate_phrase
+
+    ps = DEFAULT_DICTATE_PHRASES
+    assert strip_dictate_phrase("Note: pick up medpens at Lorville.", ps) == (
+        "Pick up medpens at Lorville."
+    )
+    assert strip_dictate_phrase("Take a note, refuel at Everus.", ps) == "Refuel at Everus."
+    assert strip_dictate_phrase("note", ps) is None  # nothing to write
+    assert strip_dictate_phrase("Notebook open", ps) is None
+    assert strip_dictate_phrase("landing gear", ps) is None
+
+
+def _dictation_pipeline(index, text, tmp_path, commands=None):  # noqa: F811
+    from test_voice import make_pipeline
+
+    from dudecmd.store.commands import CommandSet
+
+    p, sender, fb = make_pipeline(index, text, commands or CommandSet([]), tmp_path)
+    hints = []
+    real = p.engine.transcribe
+
+    def transcribe(audio, hints_on=True, **kw):
+        hints.append(kw.get("hints", True))
+        return real(audio)
+
+    p.engine.transcribe = transcribe
+    said = []
+    p.on_dictate = lambda text, at: said.append((text, at))
+    return p, sender, fb, said, hints
+
+
+def test_note_then_words_adds_a_line(index, tmp_path):  # noqa: F811
+    p, sender, fb, said, hints = _dictation_pipeline(index, "Note, buy medpens.", tmp_path)
+    p.process(np.zeros(16000, np.float32), 0.0)
+    assert said == [("Buy medpens.", False)] and fb.played == ["confirmed"]
+    assert hints == [True] and not sender.sequence()
+
+
+def test_while_typing_in_a_note_everything_said_goes_in(index, tmp_path):  # noqa: F811
+    from dudecmd.store.commands import Command, CommandSet
+
+    cs = CommandSet([Command("c_01", "ship_general/v_toggle_gear", ["landing gear"])])
+    p, sender, fb, said, hints = _dictation_pipeline(index, "Landing gear", tmp_path, cs)
+    p.dictating = lambda: True
+    p.process(np.zeros(16000, np.float32), 0.0)
+    assert said == [("Landing gear", True)] and hints == [False]  # no command hints
+    assert p._exec_q.empty()  # the command didn't run
+    p.engine.text = "edit notes"  # a Void Command phrase said on its own still works
+    apps = []
+    p.on_app = apps.append
+    p.voice_control = True
+    p.reload_phrases()
+    p.process(np.zeros(16000, np.float32), 0.0)
+    assert apps == ["edit_notes"] and len(said) == 1
+
+
+def test_open_mic_never_dictates_without_its_wake_phrase(index, tmp_path):  # noqa: F811
+    p, sender, fb, said, hints = _dictation_pipeline(index, "Note, buy medpens", tmp_path)
+    p.dictating = lambda: True
+    p.process(np.zeros(16000, np.float32), 0.0, open_mic=True)
+    assert said == []
+
+
+def test_dictation_lands_in_the_right_note(service, qapp, tmp_path, focus_calls):  # noqa: F811
+    from dudecmd.ui.overlays.manager import OverlayManager
+    from dudecmd.ui.overlays.notes import Notes
+
+    notes = Notes(service, OverlayManager(service), tmp_path)
+    first = notes.dictate("Buy medpens.", False)  # no notes yet: one is made, not opened
+    assert notes.boxes == [first] and not first.editing and first.isVisible()  # a peek
+    assert first.text.toPlainText() == "Buy medpens."
+    box = notes.new_note("Route")
+    box.text.setMarkdown("- [x] Hurston\n")
+    box.stop_editing()
+    assert notes.dictate("Arial.", False) is box  # the note last opened for typing
+    lines = box.text.toPlainText().splitlines()
+    assert lines == ["Hurston", "Arial"]  # the next list item, full stop dropped
+    last = box.text.document().lastBlock()
+    assert last.textList() is not None
+    assert last.blockFormat().marker() == last.blockFormat().MarkerType.Unchecked
+    box.start_editing()
+    box.text.setPlainText("Refuel")
+    c = box.text.textCursor()
+    c.movePosition(QTextCursor.MoveOperation.End)
+    box.text.setTextCursor(c)
+    notes.dictate("at Everus", True)
+    assert box.text.toPlainText() == "Refuel at Everus"
+
+
+# -- the clipboard --
+def test_copy_gives_markdown_as_plain_text_and_paste_takes_it(service, qapp, tmp_path):  # noqa: F811
+    from PySide6.QtWidgets import QApplication
+
+    box = _box(service, tmp_path)
+    box.start_editing()
+    box.text.setMarkdown("- [ ] Medpens\n- [x] Ammo\n")
+    box.text.selectAll()
+    data = box.text.selection_data()
+    assert "- [ ] Medpens" in data.text() and "- [x] Ammo" in data.text() and data.hasHtml()
+    QApplication.clipboard().clear()
+    QTest.keySequence(box.text, QKeySequence.StandardKey.Copy)
+    assert "- [x] Ammo" in QApplication.clipboard().text()
+    box.copy_all()
+    assert "- [ ] Medpens" in QApplication.clipboard().text()
+
+    other = _box(service, tmp_path)
+    other.start_editing()
+    m = QMimeData()
+    m.setText("- [ ] Refuel\n- [ ] Repair\n")
+    other.text.insertFromMimeData(m)
+    assert other.text.document().firstBlock().textList() is not None
+    m.setText("just words, 2 * 3")
+    other.text.insertFromMimeData(m)
+    assert "just words, 2 * 3" in other.text.toPlainText()
+    box.stop_editing()
+    other.stop_editing()

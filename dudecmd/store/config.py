@@ -118,6 +118,7 @@ DEFAULTS: dict = {
         "show_phrases": ["show notes"],
         "hide_phrases": ["hide notes"],
         "edit_phrases": ["edit notes"],
+        "dictate_phrases": ["take a note", "note"],  # "note, pick up medpens" adds a line
     },
     # Settings › Screen Reading: off until the user turns it on. Reads only while Star
     # Citizen is the active window. "scan": identify mining scan signatures.

@@ -69,6 +69,8 @@ CHECKED = QTextBlockFormat.MarkerType.Checked
 UNCHECKED = QTextBlockFormat.MarkerType.Unchecked
 NO_MARKER = QTextBlockFormat.MarkerType.NoMarker
 _IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
+# Plain text that is really Markdown: a list, a check box, or a heading at a line start.
+_MARKDOWN_LINE = re.compile(r"^\s*(?:[-*+] (?:\[[ xX]\] )?|\d+[.)] |#{1,6} )\S", re.MULTILINE)
 _HTML_IMAGE = re.compile(r"<img\b[^>]*>", re.IGNORECASE)
 
 
@@ -166,6 +168,14 @@ class NoteText(QTextEdit):
 
     # -- list typing: "- ", "1. ", "[ ] " start a list --
     def keyPressEvent(self, event) -> None:  # noqa: N802 - Qt override
+        from PySide6.QtGui import QKeySequence
+
+        if event.matches(QKeySequence.StandardKey.Copy):
+            self.copy_selection()
+            return
+        if event.matches(QKeySequence.StandardKey.Cut):
+            self.copy_selection(cut=True)
+            return
         self.activity.emit()
         mods = event.modifiers()
         if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and mods & (
@@ -216,7 +226,50 @@ class NoteText(QTextEdit):
             md = clean_markdown(doc.toMarkdown())
             self.textCursor().insertMarkdown(md)
         elif source.hasText():
-            self.textCursor().insertText(source.text())
+            text = source.text()
+            if _MARKDOWN_LINE.search(text):  # a checklist from Discord, a list from a file
+                self.textCursor().insertMarkdown(clean_markdown(text))
+            else:
+                self.textCursor().insertText(text)
+
+    # -- copy --
+    def selection_data(self):
+        """The selection for the clipboard: formatting for apps that take it, and Markdown
+        as the plain text, so lists and check boxes survive a paste into Discord or a text
+        editor. None when nothing is selected."""
+        from PySide6.QtCore import QMimeData
+        from PySide6.QtGui import QTextDocumentFragment
+
+        c = self.textCursor()
+        if not c.hasSelection():
+            return None
+        frag = QTextDocumentFragment(c)
+        data = QMimeData()
+        data.setHtml(frag.toHtml())
+        data.setText((frag.toMarkdown().strip() or frag.toPlainText()) + "\n")
+        return data
+
+    def copy_selection(self, *, cut: bool = False) -> None:
+        from PySide6.QtWidgets import QApplication
+
+        data = self.selection_data()
+        if data is None:
+            return
+        QApplication.clipboard().setMimeData(data)
+        if cut and not self.isReadOnly():
+            self.textCursor().removeSelectedText()
+
+    def contextMenuEvent(self, event) -> None:  # noqa: N802 - Qt override
+        menu = self.createStandardContextMenu(event.pos())
+        for a in menu.actions():
+            name = a.objectName()
+            if name in ("edit-copy", "edit-cut"):
+                a.triggered.disconnect()
+                a.triggered.connect(
+                    lambda _=False, c=name == "edit-cut": self.copy_selection(cut=c)
+                )
+        menu.exec(event.globalPos())
+        menu.deleteLater()
 
 
 class NoteOverlay(QWidget):
@@ -449,6 +502,52 @@ class NoteOverlay(QWidget):
         self.pin.setToolTip(tip)
         self.pin.setAccessibleName(tip)
 
+    # -- dictation (spec 7A.6, E5) --
+    def write_at_cursor(self, words: str) -> None:
+        """What was said, typed where the cursor is, with a space before it if needed."""
+        c = self.text.textCursor()
+        before = c.block().text()[: c.positionInBlock()]
+        if before and not before[-1].isspace():
+            words = " " + words
+        c.insertText(words)
+        self.text.setTextCursor(c)
+        self.save_timer.start()
+        self._active()
+
+    def add_line(self, words: str) -> None:
+        """A new line at the end. In a list it's the next item (a new check box in a
+        checklist); after a heading it's ordinary text."""
+        doc = self.text.document()
+        c = QTextCursor(doc)
+        c.movePosition(QTextCursor.MoveOperation.End)
+        last = c.block()
+        if last.text().strip():
+            fmt = QTextBlockFormat(last.blockFormat())
+            if fmt.headingLevel():
+                fmt = QTextBlockFormat()
+            if fmt.marker() == CHECKED:
+                fmt.setMarker(UNCHECKED)
+            c.insertBlock(fmt, QTextCharFormat())
+            if last.textList() is not None and c.block().textList() is None:
+                last.textList().add(c.block())
+        if words.endswith(".") and c.block().textList() is not None:
+            words = words[:-1]  # list items read better without the full stop
+        c.insertText(words)
+        self.save()
+        self.peek()
+
+    def peek(self, seconds: float = 5.0) -> None:
+        """Show a hidden note for a moment, so the player sees the words landed."""
+        if self.isVisible() or self.suppressed:
+            return
+        self.setGeometry(self.saved_geometry())
+        self.show()
+        QTimer.singleShot(int(seconds * 1000), self._peek_done)
+
+    def _peek_done(self) -> None:
+        if not self.editing:
+            self._show_or_hide()
+
     def _show_or_hide(self) -> None:
         if self.note.pinned and not self.suppressed:
             self.show()
@@ -572,8 +671,20 @@ class NoteOverlay(QWidget):
             a.triggered.connect(lambda _=False, f=fam: self.set_font(f))
         m.addSeparator()
         m.addAction("Note Look").triggered.connect(self.edit_look)
+        m.addAction("Copy Note").triggered.connect(self.copy_all)
         m.exec(self.style_btn.mapToGlobal(self.style_btn.rect().bottomLeft()))
         self._active()
+
+    def copy_all(self) -> None:
+        """The whole note to the clipboard: formatted, with Markdown as the plain text."""
+        from PySide6.QtCore import QMimeData
+        from PySide6.QtWidgets import QApplication
+
+        self.save()
+        data = QMimeData()
+        data.setHtml(self.note.html)
+        data.setText(self.note.markdown.strip() + "\n")
+        QApplication.clipboard().setMimeData(data)
 
     def edit_look(self, parent=None) -> None:
         """Background, opacity and font for the whole note."""

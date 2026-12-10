@@ -188,7 +188,9 @@ RESET = {
             )
         ),
     ],
-    "Notes": [("notes", k) for k in ("show_phrases", "hide_phrases", "edit_phrases")],
+    "Notes": [
+        ("notes", k) for k in ("show_phrases", "hide_phrases", "edit_phrases", "dictate_phrases")
+    ],
     "Optical Character Recognition": [("screen", "enabled"), ("screen", "scan")],
     "Macro Pad": [("streamdeck", "enabled")],
     "Accessibility": [
@@ -1826,7 +1828,8 @@ class SettingsDialog(QDialog):
             "Notes",
             "Notes sit over the game. Pin one to keep it up while you play. Press an "
             "Overlay Focus key (Settings › General › Hotkeys) or say “edit notes” to type "
-            "in them.",
+            "in them. Say “note” and then the words to add a line to the note you last "
+            "edited. While you're typing in a note, push-to-talk writes at the cursor.",
             back=("Overlays", lambda: self.nav_to("Overlays")),
         )
         self.note_list = QListWidget()
@@ -1838,6 +1841,9 @@ class SettingsDialog(QDialog):
         self.note_edit.clicked.connect(self._edit_note)
         self.note_look = QPushButton("Look")
         self.note_look.clicked.connect(self._look_note)
+        self.note_copy = QPushButton("Copy")
+        self.note_copy.setToolTip("Copy the whole note, to paste somewhere else")
+        self.note_copy.clicked.connect(self._copy_note)
         self.note_export = QPushButton("Export")
         self.note_export.clicked.connect(self._export_note)
         self.note_import = QPushButton("Import")
@@ -1854,6 +1860,7 @@ class SettingsDialog(QDialog):
                 self.note_edit,
                 self.note_look,
                 self.note_rename,
+                self.note_copy,
                 self.note_export,
                 self.note_import,
                 self.note_delete,
@@ -1865,10 +1872,16 @@ class SettingsDialog(QDialog):
         ng = self._group(nl, "Note Phrases")
         n = self.cfg.get("notes") or {}
         self.note_phrase_fields = {}
-        for key, name, example in (
-            ("show", "Show notes", "show notes"),
-            ("hide", "Hide notes", "hide notes"),
-            ("edit", "Edit notes", "edit notes"),
+        for key, name, example, about in (
+            ("show", "Show notes", "show notes", ""),
+            ("hide", "Hide notes", "hide notes", ""),
+            ("edit", "Edit notes", "edit notes", ""),
+            (
+                "dictate",
+                "Write in a note",
+                "take a note",
+                "Then the words: “note, pick up medpens”.",
+            ),
         ):
             field = _width(
                 ChipField(
@@ -1879,7 +1892,7 @@ class SettingsDialog(QDialog):
                 CHIPS_W,
             )
             self.note_phrase_fields[key] = field
-            ng.row(name, "", field, keywords=f"notes phrase {example}")
+            ng.row(name, about, field, keywords=f"notes phrase dictate speech {example}")
         nl.addStretch(1)
         self._sub("Notes", nw)
         self._fill_notes()
@@ -1906,6 +1919,7 @@ class SettingsDialog(QDialog):
             self.note_edit,
             self.note_look,
             self.note_rename,
+            self.note_copy,
             self.note_export,
             self.note_delete,
         ):
@@ -1929,6 +1943,11 @@ class SettingsDialog(QDialog):
         box = self._current_note()
         if box is not None:
             box.start_editing()
+
+    def _copy_note(self) -> None:
+        box = self._current_note()
+        if box is not None:
+            box.copy_all()
 
     def _export_note(self) -> None:
         from PySide6.QtWidgets import QFileDialog

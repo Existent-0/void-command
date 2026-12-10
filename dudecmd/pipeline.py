@@ -85,6 +85,26 @@ WAKE_TRIES = 3  # after the wake phrase, how many misses in a row can be retried
 # -- bind choice -------------------------------------------------------------------------
 
 
+DEFAULT_DICTATE_PHRASES = ("take a note", "note")
+EXACT_SCORE = 95.0  # a phrase said in full, not just close
+
+
+def strip_dictate_phrase(text: str, phrases) -> str | None:
+    """ "Note: pick up medpens." -> "pick up medpens." None when it doesn't start with
+    one of the phrases, or nothing follows it."""
+    import re
+
+    for p in sorted((" ".join(str(p).split()) for p in phrases), key=len, reverse=True):
+        if not p:
+            continue
+        words = r"\W+".join(re.escape(w) for w in p.split())
+        m = re.match(rf"\s*{words}\b[\s,:;.!\-–—]*", text, re.IGNORECASE)
+        if m:
+            rest = text[m.end() :].strip()
+            return rest[:1].upper() + rest[1:] if rest else None
+    return None
+
+
 def bind_key(b: Bind) -> str:
     return f"{b.device}:{'+'.join([*b.modifiers, b.input])}"
 
@@ -431,6 +451,11 @@ class VoicePipeline:
         self.confirm_ids: set[str] = set()  # actions that wait for the confirmation phrase
         self.confirm_phrase = "confirm"  # Settings › Commands › Confirmation phrase
         self.on_app: Callable[[str], None] = lambda name: None  # pages, mute, show
+        # Dictation into notes (spec 7A.6, E5). While a note is being typed in, what's said
+        # goes in at the cursor; otherwise "note, <words>" adds a line. (text, at_cursor)
+        self.on_dictate: Callable[[str, bool], None] = lambda text, at_cursor: None
+        self.dictating: Callable[[], bool] = lambda: False  # set by the service
+        self.dictate_phrases: list[str] = list(DEFAULT_DICTATE_PHRASES)
         self.on_prompt: Callable[[str], None] = lambda text: None  # "Say confirm…"
         self.held: list[KeyInfo] = []  # sticky holds still down
         self._held_lock = threading.Lock()
@@ -656,7 +681,12 @@ class VoicePipeline:
         Open Mic clips are silent unless they run a command: no sound, no state change and
         nothing listed (unless open_mic_history is on) for anything else.
         """
-        transcript = self.engine.transcribe(audio)
+        # Typing in a note: push-to-talk dictates. Decode without the command hints.
+        into_note = not open_mic and self.dictating()
+        if into_note:
+            transcript = self.engine.transcribe(audio, hints=False)
+        else:
+            transcript = self.engine.transcribe(audio)
         text = transcript.text
         # With a wake phrase, Open Mic only acts on what's addressed to it, so it can use
         # the normal sensitivity instead of Open Mic's extra-close matching.
@@ -682,6 +712,12 @@ class VoicePipeline:
         recognized_ms = (time.perf_counter() - t_release) * 1000
         info = {"transcript": transcript, "recognized_ms": recognized_ms}
         quiet = open_mic and not addressed and not self.open_mic_history
+        if not open_mic or addressed:
+            said = self._dictation(text, match, into_note)
+            if said is not None:
+                if addressed:
+                    self._sleep()
+                return self._dictate(said, into_note, match, transcript, recognized_ms)
         pending, self.pending = self.pending, None
         if match.accepted and (match.command_id or "").startswith(APP):
             if addressed:
@@ -922,6 +958,37 @@ class VoicePipeline:
         if not (app_id == "app:repeat" and ok):
             self.on_state(IDLE)
         return d
+
+    # -- dictation into notes --
+    def _dictation(self, text: str, match, into_note: bool) -> str | None:
+        """The words to put in a note, or None if this is a command as usual."""
+        if not text.strip():
+            return None
+        exact = match.accepted and match.score >= EXACT_SCORE
+        if into_note:
+            # Only a Void Command phrase said on its own ("edit notes") still runs.
+            if exact and (match.command_id or "").startswith(APP):
+                return None
+            return text.strip()
+        words = strip_dictate_phrase(text, self.dictate_phrases)
+        if words is None or (exact and not (match.command_id or "").startswith(APP)):
+            return None  # one of the player's own commands, said in full, wins
+        return words
+
+    def _dictate(self, words, into_note, match, transcript, recognized_ms) -> Decision:
+        self.last_transcript = transcript
+        self.on_dictate(words, into_note)
+        self.feedback.acknowledge(None)
+        where = "at the cursor" if into_note else "as a new line"
+        self._log_app(
+            match,
+            "Void Command: Write in a note",
+            f"added {where}",
+            transcript=transcript,
+            recognized_ms=recognized_ms,
+        )
+        self.on_state(IDLE)
+        return Decision(EXECUTE, match, note="dictation")
 
     def _log_app(self, match, label: str, outcome: str, *, ok: bool = True, **info) -> None:
         t = info.get("transcript")

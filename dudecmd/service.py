@@ -140,6 +140,7 @@ class VoiceService:
         self.on_message: list[Callable[[str], None]] = []
         self.on_muted: list[Callable[[bool], None]] = []
         self.on_app: list[Callable[[str], None]] = []  # spoken app commands: pages, show, mute
+        self.on_dictate: list[Callable[[tuple], None]] = []  # (text, at_cursor) into a note
         self.on_partial: list[Callable[[str], None]] = []  # words so far, while talking
         self._live_gen = 0  # one live-words loop per push-to-talk press
         self.on_caption: list[Callable[[str], None]] = []  # what the voice just said
@@ -267,6 +268,8 @@ class VoiceService:
             timer_ctx=timer,
         )
         self.pipeline.on_app = lambda name: self._emit(self.on_app, name)
+        self.pipeline.on_dictate = lambda text, at: self._emit(self.on_dictate, (text, at))
+        self.pipeline.dictating = lambda: self.notes_editing
         self.pipeline.layout_names = lambda: list(self.config.get("overlay_layouts") or {})
         self.pipeline.on_prompt = lambda text: self._emit(self.on_prompt, text)
         self.pipeline.on_message = lambda step, name: self._emit(self.on_seq_message, (step, name))
@@ -500,6 +503,8 @@ class VoiceService:
             self.pipeline.voice_abort = bool(b.get("voice_abort", True))
             self.pipeline.abort_phrases = clean_wake_phrases(b.get("abort_phrases"))
             n = self.config.get("notes") or {}
+            if "dictate_phrases" in n:
+                self.pipeline.dictate_phrases = clean_wake_phrases(n.get("dictate_phrases"))
             self.pipeline.note_phrases = {
                 f"app:{k}_notes": clean_wake_phrases(n.get(f"{k}_phrases"))
                 for k in ("show", "hide", "edit")

@@ -92,7 +92,9 @@ class OverlayManager(QObject):
 
     # -- O3: Overlay Focus --
     def anything_editing(self) -> bool:
-        return any(getattr(w, "editing", False) for w in self.interactive())
+        """Any overlay open for clicks, Price Check included (it has its own key and
+        isn't part of Overlay Focus)."""
+        return any(getattr(w, "editing", False) for w in self.windows())
 
     def toggle_focus(self, only: list | None = None) -> bool:
         """One key for every overlay you can click: all of them take the mouse and keys,

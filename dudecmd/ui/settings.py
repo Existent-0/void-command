@@ -189,6 +189,7 @@ RESET = {
         ),
     ],
     "Contracts": [("contracts", k) for k in ("enabled", "strip_on", "show_boxes", "box_sizes")],
+    "Price Check": [("prices", "enabled"), ("prices", "phrases")],
     "Notes": [
         ("notes", k) for k in ("show_phrases", "hide_phrases", "edit_phrases", "dictate_phrases")
     ],
@@ -814,6 +815,15 @@ class SettingsDialog(QDialog):
             "Opens the Contract Board over the game, and closes it again.",
             below=self.board_keys,
             keywords="contract board hauling cargo hotkey",
+        )
+        self.price_keys = TriggerList(
+            self.service, b.get("price_check_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add"
+        )
+        g.row(
+            "Price Check keys",
+            "Opens Price Check over the game, and closes it again.",
+            below=self.price_keys,
+            keywords="price check uex prices trade hotkey",
         )
         self.hotkey_warn = g.note(label("", "errorText", wrap=True))
         self.hotkey_warn.setVisible(False)
@@ -1776,6 +1786,12 @@ class SettingsDialog(QDialog):
             keywords="notes notepad checklist pin new note",
         )
         g.row(
+            "Price Check",
+            "",
+            opens=lambda: self.open_sub("Price Check"),
+            keywords="price check uex prices trade commodity item market",
+        )
+        g.row(
             "Contracts",
             "",
             opens=lambda: self.open_sub("Contracts"),
@@ -1901,6 +1917,46 @@ class SettingsDialog(QDialog):
         cl.addStretch(1)
         self._sub("Contracts", cw)
 
+        # Price Check (spec Epic F). Saved with the rest of Settings.
+        pw, pl = page(
+            "Price Check",
+            "Look up what commodities and items sell for, where, and what players are "
+            "asking, from UEX. Type a name, or say “price check” and the name. Void Command "
+            "asks UEX only while Price Check is open or when you ask for a price, and sends "
+            "nothing about you.",
+            back=("Overlays", lambda: self.nav_to("Overlays")),
+        )
+        pr = self.cfg.get("prices") or {}
+        pg = self._group(pl, "Price Check")
+        self.prices_on = Switch("Price Check", bool(pr.get("enabled")))
+        pg.row(
+            "Price Check",
+            "Turns on the lookup, its key and its phrases.",
+            self.prices_on,
+            keywords="price check uex turn on",
+        )
+        self.price_phrases = _width(
+            ChipField(
+                list(pr.get("phrases") or []),
+                "Add a phrase",
+                "Type a phrase, like “price of”, and press Enter",
+            ),
+            CHIPS_W,
+        )
+        pg.row(
+            "Lookup phrases",
+            "Say one, then the name: “price check quantainium”.",
+            self.price_phrases,
+            keywords="price phrase voice lookup",
+        )
+        open_prices = QPushButton("Open Price Check")
+        open_prices.clicked.connect(self._open_prices)
+        pg.row("Price Check", "", open_prices, keywords="open price check")
+        self.uex_calls = pg.note(label("", "muted", wrap=True))
+        self._show_uex_calls()
+        pl.addStretch(1)
+        self._sub("Price Check", pw)
+
         # Notes, a page of its own. Notes save as you go, so these act straight away.
         nw, nl = page(
             "Notes",
@@ -1984,6 +2040,22 @@ class SettingsDialog(QDialog):
         self.log_status.setObjectName("warningText" if warn else "muted")
         self.log_status.style().unpolish(self.log_status)
         self.log_status.style().polish(self.log_status)
+
+    def _show_uex_calls(self) -> None:
+        prices = getattr(self.parent(), "prices", None)
+        hour = prices.client.calls_since(3600) if prices is not None else 0
+        day = prices.client.calls_since(86400) if prices is not None else 0
+        self.uex_calls.setText(
+            f"Prices from UEX (uexcorp.space), reported by players. Calls to UEX: {hour} "
+            f"in the last hour, {day} today."
+        )
+
+    def _open_prices(self) -> None:
+        window = self.parent()
+        if getattr(window, "prices", None) is not None:
+            if not self.prices_on.isChecked():
+                return
+            window.prices.start_editing()
 
     def _open_board(self) -> None:
         board = getattr(self.parent(), "board", None)
@@ -2510,6 +2582,18 @@ class SettingsDialog(QDialog):
             if v in ptt:
                 return "General", f"Mute key {trigger_label(v)} is also a push-to-talk key."
         focus = self.focus_keys.texts()
+        for v in self.price_keys.texts():
+            if v in ptt:
+                return (
+                    "General",
+                    f"Price Check key {trigger_label(v)} is also a push-to-talk key.",
+                )
+            others = (*aborts, *mutes, *self.hide_keys.texts(), *focus, *self.board_keys.texts())
+            if v in others:
+                return (
+                    "General",
+                    f"{trigger_label(v)} can't be both a Price Check key and another hotkey.",
+                )
         for v in self.board_keys.texts():
             if v in ptt:
                 return (
@@ -2610,6 +2694,10 @@ class SettingsDialog(QDialog):
         k["strip_on"] = self.strip_on.isChecked()
         k["show_boxes"] = self.boxes_on.isChecked()
         k["box_sizes"] = parse_box_sizes(self.box_sizes.text()) or [8, 4, 2, 1]
+        c["behavior"]["price_check_hotkeys"] = self.price_keys.texts()
+        pr = c.setdefault("prices", {})
+        pr["enabled"] = self.prices_on.isChecked()
+        pr["phrases"] = clean_wake_phrases(self.price_phrases.values())
         c.setdefault("notes", {})
         for key, field in self.note_phrase_fields.items():
             c["notes"][f"{key}_phrases"] = clean_wake_phrases(field.values())

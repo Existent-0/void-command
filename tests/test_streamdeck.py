@@ -765,7 +765,12 @@ def test_buttons_can_run_void_commands_own_controls(service):
     button does what saying it does."""
     data = link.catalog(service)["controls"]
     assert data["items"]["contracts"]["name"] == "Open or Close the Contract Board"
-    assert [g["name"] for g in data["groups"]] == ["Contract Board", "Notes", "Overlays"]
+    assert [g["name"] for g in data["groups"]] == [
+        "Contract Board",
+        "Price Check",
+        "Notes",
+        "Overlays",
+    ]
     from dudecmd.pipeline import APP_PHRASES
 
     for i in data["items"]:  # every one is an app command the main window knows

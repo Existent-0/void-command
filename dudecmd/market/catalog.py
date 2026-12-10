@@ -32,7 +32,9 @@ class Catalog:
 
     @property
     def complete(self) -> bool:
-        return all(c in self.loaded for c, _n in self.item_categories)
+        return bool(self.item_categories) and all(
+            c in self.loaded for c, _n in self.item_categories
+        )
 
     def by_id(self, kind: str, entry_id: int) -> Entry | None:
         return next((e for e in self.entries if e.kind == kind and e.id == entry_id), None)

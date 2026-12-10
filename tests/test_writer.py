@@ -169,7 +169,17 @@ def test_restore_backs_up_before_restoring(game, backups):
     assert [b.summary for b in backups.list()][0] == "Before restoring a backup"
 
 
-def test_backups_keep_30_and_the_original(game, tmp_path):
+def test_restoring_the_only_recent_backup_works(game, backups):
+    """With one recent backup kept, restoring it prunes it: it must be read first."""
+    write_changes(game, CASES["new_action_map"], backups, "one")
+    write_changes(game, CASES["several"], backups, "two")
+    [latest] = [b for b in backups.list() if not b.original]
+    before = backups.path(latest).read_bytes()
+    restore(game, backups.path(latest), backups)
+    assert game.read_bytes() == before
+
+
+def test_backups_keep_the_original_and_the_last(game, tmp_path):
     t = [datetime(2026, 12, 10, tzinfo=UTC)]
 
     def now():

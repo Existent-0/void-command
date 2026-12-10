@@ -1,8 +1,9 @@
 """Keybind Backups: a copy of actionmaps.xml before every change (spec 3.2 rule 3).
 
 <app data>/bind-backups/<channel>/actionmaps-<UTC time>.xml, with a small index beside them
-(index.json) holding each one's time and a short summary for the Keybind Backups page. The
-last 30 are kept, plus the very first one ever taken ("Original"), which is never removed.
+(index.json) holding each one's time and a short summary for the Keybind Backups page. Two
+are kept (Jakob's call): the very first one ever taken ("Original"), which is never removed,
+and the file from before the latest change.
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-KEEP = 30
+KEEP = 1  # besides the Original
 INDEX = "index.json"
 
 

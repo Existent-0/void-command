@@ -288,6 +288,7 @@ def write_changes(path: Path, changes: list[Change], backups: Backups, summary: 
 
 def restore(path: Path, backup: Path, backups: Backups) -> Path:
     """Put a backup back. Takes a backup of the current file first, so it can be undone."""
+    text = backup.read_bytes().decode("utf-8")  # before the new backup can prune this one
     current = backups.take(path, "Before restoring a backup")
-    _atomic_write(path, backup.read_bytes().decode("utf-8"))
+    _atomic_write(path, text)
     return current

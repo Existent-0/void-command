@@ -195,6 +195,10 @@ Open it with a **Contract Board** key (set one in **Settings › General**), by 
 
 When the log doesn't say something for sure, the board shows it as a guess, like *~Agricium*, or as **?**. Click it to fill it in. What you set stays, even when the log says otherwise later.
 
+**Track a contract when you accept it.** The game only writes a contract's cargo and amounts to its log while the contract is tracked. Untracked and shared contracts still show, with the route their title names, and you can fill in the rest.
+
+On Red Wind hauling in Pyro, the game sometimes shows the pickup's station again as the destination, or a placeholder. Those runs really go to Nyx Gateway, so the board shows *~Nyx Gateway* instead. Click it to change it if it's wrong.
+
 Contracts held from an earlier session come back when you log in, because the game names them again. One you dropped while Void Command wasn't running leaves the board about a minute after you log in.
 
 **Next stop.** Say "next stop" to see your next stop on the Command Overlay, like *Next: Brookfield: pick up 12 SCU Waste*. Turn on **Contract strip** in **Settings › Overlays › Contracts** to keep it on screen in a thin line; move it with **Arrange All**.

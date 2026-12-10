@@ -228,3 +228,64 @@ def test_the_live_reader_follows_the_log_into_the_store(tmp_path):
     assert len(game_data_for(channel, tmp_path / "cache").patterns) >= 3
     assert game_data_for(None).patterns == []
     assert game_data_for(tmp_path / "PTU", tmp_path / "cache").patterns == []
+
+
+def _accepted(when: str, mid: str, title: str = "Haul Cargo") -> str:
+    return (
+        f'<{when}> [Notice] <SHUDEvent_OnNotification> Added notification "Contract Accepted:  '
+        f'{title}: " [3] to queue. New queue size: 1, MissionId: [{mid}], ObjectiveId: [] '
+        "[Team_CoreGameplayFeatures][Missions][Comms]\n"
+    )
+
+
+def test_contracts_not_announced_at_login_go_to_the_history(tmp_path):
+    """The game names every contract still held at login, all at once. One from before
+    that isn't named is gone; one added by hand stays."""
+    from dudecmd.contracts.live import LogWatch
+    from dudecmd.contracts.model import local_id
+
+    kept, dropped = "11111111-aaaa-4bbb-8ccc-000000000001", "22222222-aaaa-4bbb-8ccc-000000000002"
+    store = ContractStore(tmp_path / "contracts.json")
+    hand = local_id()
+    for cid in (kept, dropped, hand):
+        store.active[cid] = Contract(cid, title=cid[:4])
+    channel = tmp_path / "LIVE"
+    channel.mkdir()
+    log = channel / "Game.log"
+    log.write_text("<2026-12-02T20:00:01.000Z> Log started\n", encoding="utf-8")
+    w = LogWatch(channel, store, game())
+    w.poll()
+    w.poll()
+    assert len(store.active) == 3  # in the menu: no login yet, nothing decided
+    with open(log, "a", encoding="utf-8") as f:
+        f.write(_accepted("2026-12-02T20:03:00.000Z", kept))
+    w.poll()
+    w.poll()
+    assert len(store.active) == 3  # just logged in: wait for the burst to settle
+    with open(log, "a", encoding="utf-8") as f:
+        f.write(_accepted("2026-12-02T20:04:30.000Z", "33333333-aaaa-4bbb-8ccc-000000000003"))
+    w.poll()
+    assert set(store.active) == {kept, hand, "33333333-aaaa-4bbb-8ccc-000000000003"}
+    assert store.history[0].id == dropped and store.history[0].status == "gone"
+    assert ContractStore(tmp_path / "contracts.json").history[0].status == "gone"
+
+
+def test_a_quiet_log_settles_by_the_clock(tmp_path, monkeypatch):
+    from dudecmd.contracts import live
+
+    now = [1000.0]
+    monkeypatch.setattr(live.time, "monotonic", lambda: now[0])
+    store = ContractStore(tmp_path / "contracts.json")
+    store.active["old"] = Contract("old")
+    channel = tmp_path / "LIVE"
+    channel.mkdir()
+    (channel / "Game.log").write_text(
+        _accepted("2026-12-02T20:03:00.000Z", "11111111-aaaa-4bbb-8ccc-000000000001"), "utf-8"
+    )
+    w = live.LogWatch(channel, store, game())
+    w.poll()
+    w.poll()
+    assert "old" in store.active
+    now[0] += live.SETTLE_S
+    w.poll()
+    assert "old" not in store.active and store.history[0].status == "gone"

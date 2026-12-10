@@ -1,11 +1,14 @@
-// The settings panel Stream Deck shows under a Keybinds or Sequences key.
+// The settings panel Stream Deck shows under a Keybinds, Sequences or Void Command key.
 //
 // Stream Deck calls connectElgatoStreamDeckSocket() once the page has loaded. The panel
 // asks the plug-in (bin/plugin.js) for the lists; the plug-in gets them from Void Command
 // and answers with a "state" message. Every pick is saved straight away with setSettings.
 "use strict";
 
-const kind = document.body.dataset.kind; // "keybind" | "sequence"
+const kind = document.body.dataset.kind; // "keybind" | "sequence" | "app"
+const LISTS = { keybind: "keybinds", sequence: "sequences", app: "controls" };
+// What one of this kind is called in the panel's text.
+const NOUN = { keybind: "keybind", sequence: "Sequence", app: "control" }[kind];
 const $ = (id) => document.getElementById(id);
 
 const STATUS_TEXT = {
@@ -23,7 +26,7 @@ let socket = null;
 let context = "";
 let action = "";
 let settings = {};
-let catalog = null; // {keybinds, sequences, view}
+let catalog = null; // {keybinds, sequences, controls, view}
 let status = "off";
 let note = "";
 let helper = false; // Void Command is closed and its helper serves the buttons
@@ -88,7 +91,7 @@ function option(value, text, selected) {
 }
 
 function list() {
-  return catalog ? catalog[kind === "keybind" ? "keybinds" : "sequences"] : null;
+  return catalog ? catalog[LISTS[kind]] || null : null;
 }
 
 function currentView() {
@@ -129,7 +132,9 @@ function render() {
     hint.textContent =
       kind === "keybind"
         ? "This keybind is gone from the game's keybinds. Pick another."
-        : "This Sequence is gone from your command set. Pick another.";
+        : kind === "sequence"
+          ? "This Sequence is gone from your command set. Pick another."
+          : "Void Command doesn't have this control any more. Pick another.";
   }
   hint.classList.toggle("hidden", !hint.textContent);
 
@@ -193,7 +198,7 @@ function renderSequence(l, item) {
     sel.disabled = true;
     return;
   }
-  if (!item) sel.append(option("", "Choose a Sequence", true));
+  if (!item) sel.append(option("", `Choose a ${NOUN}`, true));
   for (const g of groups()) {
     // Sequences in no group come first without a heading, like the Sequences page.
     const parent = g.name ? document.createElement("optgroup") : sel;
@@ -293,7 +298,7 @@ function renderResults() {
     m.className = "more";
     m.textContent = found.length
       ? `${more} more. Keep typing to narrow it down.`
-      : `No ${kind === "keybind" ? "keybinds" : "Sequences"} match.`;
+      : `No ${NOUN}s match.`;
     box.append(m);
   }
   box.classList.remove("hidden");

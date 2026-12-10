@@ -141,7 +141,7 @@ STOPS = (
     Stop(
         "Macro Pad",
         "Got an Elgato Stream Deck or a VSD Stream Dock? Install the plug-in here to put "
-        "your keybinds and Sequences on its buttons.",
+        "your keybinds, Sequences and the Contract Board on its buttons.",
         None,
         settings="Macro Pad",
     ),

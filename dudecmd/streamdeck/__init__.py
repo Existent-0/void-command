@@ -12,3 +12,4 @@ how the plug-in finds Void Command. See docs/STREAMDECK.md.
 PLUGIN_UUID = "io.github.existent-0.voidcommand"
 KEYBIND_ACTION = f"{PLUGIN_UUID}.keybind"
 SEQUENCE_ACTION = f"{PLUGIN_UUID}.sequence"
+APP_ACTION = f"{PLUGIN_UUID}.app"

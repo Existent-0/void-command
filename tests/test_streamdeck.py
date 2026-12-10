@@ -14,7 +14,14 @@ from test_voice import FakeFeedback, index  # noqa: F401
 from dudecmd.input.base import RecordingSender
 from dudecmd.pipeline import ActivityLog, VoicePipeline
 from dudecmd.store.commands import Sequence, SequenceStep
-from dudecmd.streamdeck import KEYBIND_ACTION, PLUGIN_UUID, SEQUENCE_ACTION, link, plugin
+from dudecmd.streamdeck import (
+    APP_ACTION,
+    KEYBIND_ACTION,
+    PLUGIN_UUID,
+    SEQUENCE_ACTION,
+    link,
+    plugin,
+)
 
 GEAR = "ship_general/v_toggle_gear"
 
@@ -73,8 +80,8 @@ def test_packed_plugin_has_everything_its_manifest_names(tmp_path):
         m = json.loads(z.read(root + "manifest.json"))
     assert m["UUID"] == PLUGIN_UUID
     assert m["Version"] == "0.13.0.0"
-    assert [a["UUID"] for a in m["Actions"]] == [KEYBIND_ACTION, SEQUENCE_ACTION]
-    assert [a["Name"] for a in m["Actions"]] == ["Keybinds", "Sequences"]
+    assert [a["UUID"] for a in m["Actions"]] == [KEYBIND_ACTION, SEQUENCE_ACTION, APP_ACTION]
+    assert [a["Name"] for a in m["Actions"]] == ["Keybinds", "Sequences", "Void Command"]
     assert root + m["CodePath"] in names
     # The plug-in icon must be PNG, at both sizes; the rest may be SVG.
     assert {root + m["Icon"] + ".png", root + m["Icon"] + "@2x.png"} <= names
@@ -751,3 +758,72 @@ def test_the_helper_serves_buttons_with_no_window_then_hands_over(tmp_path, monk
     assert seen["catalog"]["note"] == link.NO_BINDS  # no game folder chosen in this test
     assert not link.link_path().exists()
     assert not helper.launch_path().exists()  # only the app itself writes that
+
+
+def test_buttons_can_run_void_commands_own_controls(service):
+    """The Void Command action: the Contract Board, notes, Overlay Focus, Hide All. A
+    button does what saying it does."""
+    data = link.catalog(service)["controls"]
+    assert data["items"]["contracts"]["name"] == "Open or Close the Contract Board"
+    assert [g["name"] for g in data["groups"]] == ["Contract Board", "Notes", "Overlays"]
+    from dudecmd.pipeline import APP_PHRASES
+
+    for i in data["items"]:  # every one is an app command the main window knows
+        assert f"app:{i}" in APP_PHRASES or i in ("contracts", "focus", "overlays")
+    assert link.run(service, "app", "next_stop") == link.APP_CLOSED  # no window listening
+    got = []
+    service.on_app.append(got.append)
+    assert link.run(service, "app", "next_stop") is None and got == ["next_stop"]
+    assert link.run(service, "app", "gone") == link.GONE_APP
+    png = link.art(service, "app", "contracts")
+    assert png[1:4] == b"PNG" and link.art(service, "app", "gone") is None
+
+
+def test_the_plug_in_lists_the_void_command_action():
+    m = json.loads((plugin.source_dir() / "manifest.json").read_text("utf-8"))
+    app = next(a for a in m["Actions"] if a["UUID"] == f"{PLUGIN_UUID}.app")
+    assert app["PropertyInspectorPath"] == "ui/app.html"
+    assert (plugin.source_dir() / "ui" / "app.html").is_file()
+    assert (plugin.source_dir() / "imgs" / "actions" / "app" / "key-named.svg").is_file()
+    assert {a["UUID"] for a in plugin.dock_manifest(m)["Actions"]} >= {f"{PLUGIN_UUID}.app"}
+
+
+APP_JS = r"""
+const { Plugin } = require(process.argv[1]);
+const sent = [];
+const p = new Plugin({});
+p.send = (m) => sent.push(m);
+p.link.status = "ready";
+p.link.catalog = {
+  keybinds: { items: {} },
+  sequences: { items: {} },
+  controls: { items: { contracts: { name: "Open or Close the Contract Board" } } },
+  art: "v1",
+};
+p.link.art = async (kind, id) => `data:image/png;base64,${kind}-${id}`;
+(async () => {
+  await p.handle({
+    event: "willAppear",
+    context: "c1",
+    action: "io.github.existent-0.voidcommand.app",
+    payload: { settings: { id: "contracts" } },
+  });
+  await new Promise((r) => setTimeout(r, 50));
+  clearTimeout(p.timer);
+  const img = sent.filter((m) => m.event === "setImage").pop();
+  console.log(JSON.stringify(img.payload.image));
+  process.exit(0);
+})();
+"""
+
+
+def test_the_plug_in_draws_void_command_keys():
+    import subprocess
+
+    out = subprocess.run(  # noqa: S603
+        [_node(), "-e", APP_JS, str(plugin.source_dir() / "bin" / "plugin.js")],
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    assert json.loads(out.stdout) == "data:image/png;base64,app-contracts", out.stderr

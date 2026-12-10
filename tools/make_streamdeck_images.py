@@ -30,6 +30,7 @@ GLYPHS = {
     "keybind": '<rect x="2" y="6" width="20" height="12" rx="2"/>'
     '<path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
     "sequence": '<path d="M12 3 3 8l9 5 9-5-9-5z"/><path d="m3 13 9 5 9-5"/>',
+    "app": '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 13h8M8 16h5"/>',
 }
 # The app icon, drawn in lines: the hole with its disk.
 MARK = (

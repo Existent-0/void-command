@@ -162,16 +162,23 @@ class BuilderShell(QDialog):
     # -- pages --
     def set_pages(self, pages: list[BuilderPage]) -> None:
         """The pages from here on. Pages already in the stack are kept, the rest added."""
-        for p in pages:
-            if self.stack.indexOf(p) < 0:
-                self.stack.addWidget(p)
-                p.changed.connect(self._update)
         for p in self.pages:
             if p not in pages:
                 self.stack.removeWidget(p)
-                p.deleteLater()
+                if not self.keeps(p):
+                    p.deleteLater()
+        for p in pages:
+            if self.stack.indexOf(p) < 0:
+                self.stack.addWidget(p)
+            if not p.property("wired"):
+                p.changed.connect(self._update)
+                p.setProperty("wired", True)
         self.pages = list(pages)
         self._update()
+
+    def keeps(self, page: BuilderPage) -> bool:
+        """Hook: a page that leaves the list but may come back (don't delete it)."""
+        return False
 
     def page(self) -> BuilderPage | None:
         return self.pages[self.index] if 0 <= self.index < len(self.pages) else None

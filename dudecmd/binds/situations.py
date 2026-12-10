@@ -38,10 +38,21 @@ class Situation:
     choices: tuple[Choice, ...] = ()
 
 
+@dataclass(frozen=True)
+class Group:
+    """A set of actions to bind all at once on one layer (B2): emotes, say."""
+
+    id: str
+    name: str
+    about: str
+    maps: tuple[str, ...]
+
+
 @dataclass
 class Situations:
     situations: list[Situation]
     left_out: set[str] = field(default_factory=set)
+    groups: list[Group] = field(default_factory=list)
 
     @classmethod
     def load(cls, folder: Path = HERE) -> Situations:
@@ -59,10 +70,17 @@ class Situations:
             )
             for d in s["situations"]
         ]
-        return cls(out, set(s.get("left_out", [])))
+        groups = [
+            Group(g["id"], g["name"], g.get("about", ""), tuple(g["maps"]))
+            for g in s.get("groups", [])
+        ]
+        return cls(out, set(s.get("left_out", [])), groups)
 
     def get(self, sid: str) -> Situation | None:
         return next((s for s in self.situations if s.id == sid), None)
+
+    def group(self, gid: str) -> Group | None:
+        return next((g for g in self.groups if g.id == gid), None)
 
     def of_map(self, action_map: str) -> Situation | None:
         return next((s for s in self.situations if action_map in s.maps), None)
@@ -90,6 +108,10 @@ class Situations:
             for aid in list(s.essentials) + [a for c in s.choices for a in (c.toggle, c.on, c.off)]:
                 if aid.split("/")[0] not in seen:
                     out.append(f"{s.id}: {aid} is in no situation's maps")
+        for g in self.groups:
+            for m in g.maps:
+                if m not in seen:
+                    out.append(f"group {g.id}: {m} is in no situation's maps")
         if known is not None:
             for m in sorted(set(known) - set(seen) - self.left_out):
                 out.append(f"{m}: in the game, but in no situation and not left_out")

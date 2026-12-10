@@ -334,3 +334,92 @@ def test_apply_writes_exactly_what_the_review_showed(make_channel, tmp_path, mon
     }
     assert written == shown
     assert s.undo(out, [p.change() for p in planned], game_running=False)
+
+
+# -- B2: a whole group on one layer --
+EMOTES = ["player_emotes/emote_wave", "player_emotes/emote_salute", "player_emotes/emote_dance"]
+
+
+@pytest.fixture
+def emote_session(tmp_path):
+    actions, base = _game({})
+    extra = [_act(aid, label=aid.rsplit("_", 1)[1].title()) for aid in EMOTES]
+    extra.append(_act("player_emotes/emote_cs_yes", _kb("np_4"), label="Yes"))
+    config = {"push_to_talk": {"triggers": ["capslock"]}, "behavior": {"abort_hotkeys": []}}
+    return BindSession(tmp_path / "LIVE", actions + copy.deepcopy(extra), base + extra, config)
+
+
+def test_a_group_goes_on_one_layer_in_key_order(emote_session, data):
+    s = emote_session
+    acts = B.group_actions(s, data, "emotes")
+    assert [a.id for a in acts] == EMOTES  # the one with a key keeps it
+    layers = B.layers_for(s, acts)
+    assert layers and all(len(x.modifiers) >= 2 for x in layers)
+    assert all(m.startswith("r") for m in layers[0].modifiers)  # right-hand first
+    a = B.Answers(goal=B.GROUP, group="emotes", layer=layers[1].text)
+    planned = B.plan(s, data, a)
+    assert [p.action.id for p in planned] == EMOTES
+    assert {p.combo.modifiers for p in planned} == {layers[1].modifiers}
+    assert len({p.combo for p in planned}) == 3 and B.check(s, planned) == {}
+    assert not any(p.combo.key.startswith("f") and p.combo.key[1:].isdigit() for p in planned)
+
+
+def test_voice_phrases_skip_taken_and_close_ones(emote_session, data):
+    s = emote_session
+    planned = B.plan(s, data, B.Answers(goal=B.GROUP, group="emotes", layer="rctrl+ralt"))
+    assert B.voice_phrases(planned, {}) == {
+        "player_emotes/emote_wave": "wave",
+        "player_emotes/emote_salute": "salute",
+        "player_emotes/emote_dance": "dance",
+    }
+    taken = B.voice_phrases(planned, {"c1": ["salute"]})
+    assert "player_emotes/emote_salute" not in taken and len(taken) == 2
+
+
+def test_builder_group_walk(qapp, emote_session):
+    from dudecmd.ui.keybind_builder import GroupPage, LayerPage, ReviewPage
+    from dudecmd.ui.widgets.builder import ChoiceCard
+
+    w = _builder(emote_session)
+    w.page().findChildren(ChoiceCard)[3].click()  # Bind a Whole Group
+    w.next()
+    assert isinstance(w.page(), GroupPage) and w.step.text() == "Step 2 of 4"
+    emotes = next(c for c in w.page().findChildren(ChoiceCard) if c.title.text() == "Emotes")
+    assert "3 without a key" in emotes.text.text()
+    emotes.click()
+    w.next()
+    assert isinstance(w.page(), LayerPage) and w.answers.layer  # the first one is picked
+    w.next()
+    assert isinstance(w.page(), ReviewPage) and len(w.changes()) == 3
+    # Back to the start and another goal: the pages follow, the kept ones survive.
+    w.go(0)
+    w.page().findChildren(ChoiceCard)[1].click()
+    w.next()
+    assert [type(p).__name__ for p in w.pages][:3] == ["GoalPage", "SetupPage", "SituationsPage"]
+
+
+def test_offer_voice_commands_adds_one_each(qapp, emote_session, data, monkeypatch):
+    import dudecmd.ui.widgets.confirm as confirm
+    from dudecmd.store.commands import CommandSet
+    from dudecmd.ui.keybind_builder import offer_voice_commands
+
+    class Service:
+        config = {"recognition": {"fillers": []}}
+        commands = CommandSet()
+        changed = 0
+
+        def commands_changed(self):
+            Service.changed += 1
+
+    svc = Service()
+    svc.commands.add("player_emotes/emote_wave", ["say hello"])  # has one: left alone
+    planned = B.plan(
+        emote_session, data, B.Answers(goal=B.GROUP, group="emotes", layer="rctrl+ralt")
+    )
+    monkeypatch.setattr(confirm, "confirm", lambda *a, **k: False)
+    assert offer_voice_commands(None, svc, planned) == 0 and not Service.changed
+    monkeypatch.setattr(confirm, "confirm", lambda *a, **k: True)
+    assert offer_voice_commands(None, svc, planned) == 2
+    assert svc.commands.for_action("player_emotes/emote_salute").phrases == ["salute"]
+    assert svc.commands.for_action("player_emotes/emote_wave").phrases == ["say hello"]
+    assert Service.changed == 1

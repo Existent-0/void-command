@@ -61,10 +61,11 @@ Open it from the menu: **Keybind Builder**. It asks one question per page, and n
 - **Start Fresh from the Game's Defaults** goes through what matters most with the game's own keys, and puts back anything you changed by accident.
 - **Improve My Keybinds** keeps what you have and fills the gaps.
 - **Add a Set for Voice and the Macro Pad** gives every action with no key a combo nobody presses by accident.
+- **Bind a Whole Group** puts a group like Emotes on one set of modifier keys you'd never hold by hand (Right Ctrl + Right Shift + Right Alt, say), one key each.
 
 Pick the parts of the game you want (Ship Flight, On Foot, and so on). Each one starts with what matters most, movement first, with the key it has now. **Change** uses the game's default, a suggested free key, or a key you press. Where the game lets something switch with one key or turn on and off with two, you choose: one button, on and off, or both. Both keeps the one key for your hands and puts on and off on combos for voice, so "gear down" never raises the gear. **Everything Else** can give the rest of each part a free combo too.
 
-On the review page, **Apply** asks how to add them, as with Suggest a Keybind: change your keybinds (with a backup) or save a layout file. Your answers are kept, so closing the builder and opening it again picks up where you were. Keyboard & Mouse works today; sticks and gamepads come later.
+On the review page, **Apply** asks how to add them, as with Suggest a Keybind: change your keybinds (with a backup) or save a layout file. Then it offers a voice command for each new keybind, named after it ("wave", "salute"); once bound, they're on the Macro Pad's list too. Your answers are kept, so closing the builder and opening it again picks up where you were. Keyboard & Mouse works today; sticks and gamepads come later.
 
 ### The Command Editor
 

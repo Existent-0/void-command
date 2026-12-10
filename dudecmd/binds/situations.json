@@ -124,5 +124,31 @@
     "view_director_mode",
     "stopwatch",
     "player_input_optical_tracking"
+  ],
+  "groups": [
+    {
+      "id": "emotes",
+      "name": "Emotes",
+      "about": "Wave, salute, dance, and the rest.",
+      "maps": [
+        "player_emotes"
+      ]
+    },
+    {
+      "id": "quick_replies",
+      "name": "Quick Replies",
+      "about": "Conversation choices and inner thoughts.",
+      "maps": [
+        "player_choice"
+      ]
+    },
+    {
+      "id": "ship_mfd",
+      "name": "Ship Screens",
+      "about": "The multi-function displays in your seat.",
+      "maps": [
+        "vehicle_mfd"
+      ]
+    }
   ]
 }

@@ -1,0 +1,106 @@
+"""Situations and essentials for the Keybind Builder (spec 6.2, 6.3, B0). No Qt here.
+
+A **situation** is where you are in the game (Ship Flight, On Foot), mapped to the game's
+action maps. **Essentials** are what matters most in each, in order. A **choice** is an
+action the game offers both as one toggle and as separate on and off actions.
+
+The data lives in situations.json and essentials.json, checked against the game's
+defaultProfile.xml by tools/check_situations.py.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from pathlib import Path
+
+HERE = Path(__file__).parent
+
+
+@dataclass(frozen=True)
+class Choice:
+    situation: str
+    name: str  # "Landing gear"
+    toggle: str  # action ids: "spaceship_movement/v_toggle_landing_system"
+    on: str
+    off: str
+    on_word: str = "On"  # "Deploy"
+    off_word: str = "Off"  # "Retract"
+
+
+@dataclass(frozen=True)
+class Situation:
+    id: str
+    name: str
+    about: str
+    maps: tuple[str, ...]
+    essentials: tuple[str, ...] = ()
+    choices: tuple[Choice, ...] = ()
+
+
+@dataclass
+class Situations:
+    situations: list[Situation]
+    left_out: set[str] = field(default_factory=set)
+
+    @classmethod
+    def load(cls, folder: Path = HERE) -> Situations:
+        s = json.loads((folder / "situations.json").read_text(encoding="utf-8"))
+        e = json.loads((folder / "essentials.json").read_text(encoding="utf-8"))
+        choices = [Choice(**c) for c in e.get("choices", [])]
+        out = [
+            Situation(
+                d["id"],
+                d["name"],
+                d.get("about", ""),
+                tuple(d["maps"]),
+                tuple(e["essentials"].get(d["id"], [])),
+                tuple(c for c in choices if c.situation == d["id"]),
+            )
+            for d in s["situations"]
+        ]
+        return cls(out, set(s.get("left_out", [])))
+
+    def get(self, sid: str) -> Situation | None:
+        return next((s for s in self.situations if s.id == sid), None)
+
+    def of_map(self, action_map: str) -> Situation | None:
+        return next((s for s in self.situations if action_map in s.maps), None)
+
+    def problems(self, known: dict[str, set[str]] | None = None) -> list[str]:
+        """What's wrong with the data. With `known` (action map -> its action names, from
+        the game's defaultProfile.xml) also what the game doesn't have, or has that no
+        situation covers."""
+        out = []
+        seen: dict[str, str] = {}
+        ids = set()
+        for s in self.situations:
+            if s.id in ids:
+                out.append(f"{s.id}: listed twice")
+            ids.add(s.id)
+            for m in s.maps:
+                if m in seen:
+                    out.append(f"{m}: in both {seen[m]} and {s.id}")
+                seen[m] = s.id
+                if m in self.left_out:
+                    out.append(f"{m}: in {s.id} and left_out")
+        # An essential may come from another situation's map (scan mode is in
+        # seat_general, which Ship Flight owns), but it has to be in one.
+        for s in self.situations:
+            for aid in list(s.essentials) + [a for c in s.choices for a in (c.toggle, c.on, c.off)]:
+                if aid.split("/")[0] not in seen:
+                    out.append(f"{s.id}: {aid} is in no situation's maps")
+        if known is not None:
+            for m in sorted(set(known) - set(seen) - self.left_out):
+                out.append(f"{m}: in the game, but in no situation and not left_out")
+            for m in sorted((set(seen) | self.left_out) - set(known)):
+                out.append(f"{m}: not in the game any more")
+            for s in self.situations:
+                ids_used = list(s.essentials) + [
+                    a for c in s.choices for a in (c.toggle, c.on, c.off)
+                ]
+                for aid in ids_used:
+                    m, _, name = aid.partition("/")
+                    if m in known and name not in known[m]:
+                        out.append(f"{s.id}: {aid} isn't in the game")
+        return out

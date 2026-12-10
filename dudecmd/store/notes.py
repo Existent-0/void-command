@@ -11,7 +11,56 @@ from pathlib import Path
 
 from dudecmd.store.files import data_root
 
-LOOK = {"background": "#14121C", "opacity": 0.85, "font": "Lato", "size": 11}
+LOOK = {"background": "#14121C", "text": "#ECE8F4", "opacity": 0.85, "font": "Lato", "size": 11}
+MIN_CONTRAST = 4.5
+LIGHT_TEXT, DARK_TEXT = "#ECE8F4", "#16141C"
+# Background presets, each with a text color it passes 4.5:1 with (a test checks).
+PRESETS = (
+    ("Void", "#14121C", LIGHT_TEXT),
+    ("Slate", "#1E2733", LIGHT_TEXT),
+    ("Moss", "#16261D", LIGHT_TEXT),
+    ("Wine", "#2B1420", LIGHT_TEXT),
+    ("Paper", "#F1EDE3", DARK_TEXT),
+    ("Sticky", "#F6E58D", DARK_TEXT),
+)
+
+
+def contrast(fg: str, bg: str) -> float:
+    """WCAG contrast ratio between two #RRGGBB colors."""
+
+    def lum(c: str) -> float:
+        rgb = [int(c[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+        lin = [v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4 for v in rgb]
+        return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+    a, b = sorted((lum(fg), lum(bg)), reverse=True)
+    return (a + 0.05) / (b + 0.05)
+
+
+def text_for(background: str) -> str:
+    """The light or dark text color that reads better on this background."""
+    light, dark = contrast(LIGHT_TEXT, background), contrast(DARK_TEXT, background)
+    return LIGHT_TEXT if light >= dark else DARK_TEXT
+
+
+def nearest_passing(background: str, text: str) -> str:
+    """The background closest to this one (same hue, lightness moved away from the text)
+    that passes 4.5:1 with the text."""
+    import colorsys
+
+    if contrast(text, background) >= MIN_CONTRAST:
+        return background
+    r, g, b = (int(background[i : i + 2], 16) / 255 for i in (1, 3, 5))
+    h, lightness, s = colorsys.rgb_to_hls(r, g, b)
+    # Light text: darken the background. Dark text: lighten it.
+    step = -0.01 if contrast(text, "#000000") > contrast(text, "#FFFFFF") else 0.01
+    while 0.0 <= lightness <= 1.0:
+        lightness += step
+        rr, gg, bb = colorsys.hls_to_rgb(h, min(1.0, max(0.0, lightness)), s)
+        c = "#{:02X}{:02X}{:02X}".format(*(round(v * 255) for v in (rr, gg, bb)))
+        if contrast(text, c) >= MIN_CONTRAST:
+            return c
+    return "#000000" if step < 0 else "#FFFFFF"
 
 
 def notes_dir() -> Path:

@@ -423,7 +423,7 @@ class NoteOverlay(QWidget):
 
     def _show_pin(self) -> None:
         on = self.note.pinned
-        self.pin.setIcon(pin_icon(on, PALETTE["text"]))
+        self.pin.setIcon(pin_icon(on, getattr(self, "ink", PALETTE["text"])))
         tip = (
             "Pinned: stays on screen while you play"
             if on
@@ -553,7 +553,17 @@ class NoteOverlay(QWidget):
             a.setChecked(fam == current)
             a.setFont(QFont(fam))
             a.triggered.connect(lambda _=False, f=fam: self.set_font(f))
+        m.addSeparator()
+        m.addAction("Note Look").triggered.connect(self.edit_look)
         m.exec(self.style_btn.mapToGlobal(self.style_btn.rect().bottomLeft()))
+        self._active()
+
+    def edit_look(self, parent=None) -> None:
+        """Background, opacity and font for the whole note."""
+        from dudecmd.ui.overlays.note_look import NoteLookDialog
+
+        self.idle.stop()  # editing stays open while the dialog is up
+        NoteLookDialog(self, parent).exec()
         self._active()
 
     def set_size(self, pt: int) -> None:
@@ -605,11 +615,24 @@ class NoteOverlay(QWidget):
         scale = TEXT_SIZES.get(access(self.service.config).get("text_size", "normal"), 1.0)
         f.setPointSizeF(float(look.get("size", 11)) * scale)
         self.text.document().setDefaultFont(f)
-        color = PALETTE["text"]
+        self._hc = high_contrast(self.service.config)
+        color = PALETTE["text"] if self._hc else (look.get("text") or PALETTE["text"])
         self.text.setStyleSheet(
             f"QTextEdit#noteText {{ background: transparent; border: none; color: {color}; }}"
         )
-        self._hc = high_contrast(self.service.config)
+        # The toolbar follows the text color, so it reads on a light note too.
+        self.ink = color
+        hover = QColor(color)
+        hover.setAlpha(40)
+        line = QColor(color)
+        line.setAlpha(60)
+        self.bar.setStyleSheet(
+            f"QFrame#noteBar {{ border-bottom: 1px solid {line.name(QColor.NameFormat.HexArgb)}; }}"
+            f"QLabel#noteTitle, QPushButton#noteTool {{ color: {color}; }}"
+            f"QPushButton#noteTool:hover {{ background: {hover.name(QColor.NameFormat.HexArgb)}; }}"
+        )
+        if hasattr(self, "pin"):
+            self._show_pin()
 
     def _background(self) -> QColor:
         if getattr(self, "_hc", False):  # High Contrast wins over the note's own look

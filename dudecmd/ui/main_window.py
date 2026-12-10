@@ -601,6 +601,14 @@ class MainWindow(QMainWindow):
             self.focus_dot.set_color(color)
             self.focus_box.setVisible(focused is not None)
         self._set_name()
+        if self.service.config.get("pending_binds"):  # keybinds waiting for the game to close
+            self._pending_ticks = getattr(self, "_pending_ticks", 0) + 1
+            if self._pending_ticks % 3 == 0:
+                from dudecmd.ui.suggest_dialog import apply_waiting
+
+                msg = apply_waiting(self.service)
+                if msg:
+                    self._message(msg)
 
     def _set_name(self) -> None:
         name = f"Command set: {self.service.commands.name}"

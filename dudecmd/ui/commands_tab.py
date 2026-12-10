@@ -309,6 +309,19 @@ class CommandEditor(FitScroll):
             self.lay.addWidget(w)
         self.notice = label(TOGGLE_NOTICE, "notice", wrap=True)
         self.lay.addWidget(self.notice)
+        # No keyboard bind: offer one (Suggest a Keybind). A secondary action; the
+        # panel's own buttons stay as they are.
+        self.suggest_card = QFrame()
+        self.suggest_card.setObjectName("panel")
+        sc = QVBoxLayout(self.suggest_card)
+        sc.setSpacing(8)
+        self.suggest_text = label("", wrap=True)
+        sc.addWidget(self.suggest_text)
+        self.suggest_btn = QPushButton("Suggest a Keybind")
+        set_icon(self.suggest_btn, "keyboard")
+        self.suggest_btn.clicked.connect(self._suggest_keybind)
+        sc.addWidget(self.suggest_btn, 0, Qt.AlignmentFlag.AlignLeft)
+        self.lay.addWidget(self.suggest_card)
 
         # Commands: the phrases as chips, then a box to add one.
         box, cl = editor_card("Commands")
@@ -497,7 +510,38 @@ class CommandEditor(FitScroll):
         self.enabled_box.setChecked(cmd.enabled if cmd else True)
         self.remove_cmd.setVisible(cmd is not None)
         self.path.setVisible(bool(self.path.text()))
+        self._show_suggest(a)
         self._loading = False
+
+    def _show_suggest(self, a: Action | None) -> None:
+        """The Suggest a Keybind card: only for an action with no keyboard bind."""
+        from dudecmd.binds.combo import Combo
+        from dudecmd.binds.queue import PendingQueue
+
+        if a is None or any(Combo.from_bind(b) for b in a.binds):
+            self.suggest_card.setVisible(False)
+            return
+        waiting = any(
+            f"{c.action_map}/{c.action}" == a.id
+            for c in PendingQueue.from_config(self.service.config).changes
+        )
+        self.suggest_text.setText(
+            "Its new keybind is added when Star Citizen closes."
+            if waiting
+            else "No keyboard bind yet. Void Command can suggest one that's free."
+        )
+        self.suggest_btn.setVisible(not waiting)
+        self.suggest_card.setVisible(True)
+
+    def _suggest_keybind(self) -> None:
+        if self.action is None:
+            return
+        from dudecmd.ui.suggest_dialog import suggest_keybind
+
+        msg = suggest_keybind(self.window(), self.service, self.action)
+        if msg:
+            self.service.message(msg)
+        self._show_suggest(self.action)
 
     def _show_press(self, a: Action | None, cmd: Command | None) -> None:
         """How the key will be pressed, from the game's own timing for this bind."""

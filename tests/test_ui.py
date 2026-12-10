@@ -701,6 +701,30 @@ def test_editor_adds_phrases_and_blocks_duplicates(service, qapp):
     assert service.pipeline.matcher.match("power on").accepted
 
 
+def test_editor_offers_a_keybind_only_without_a_keyboard_bind(service, qapp):
+    from dudecmd.binds.combo import Combo
+    from dudecmd.binds.writer import Change
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.commands_tab import CommandEditor
+
+    ed = CommandEditor(service, Bridge(service))
+    ed.show()
+    has = lambda a: any(Combo.from_bind(b) for b in a.binds)  # noqa: E731
+    bound = next(a for a in service.index.actions if has(a))
+    unbound = next(a for a in service.index.actions if not has(a))
+    ed.show_action(bound.id)
+    assert ed.suggest_card.isHidden()
+    ed.show_action(unbound.id)
+    assert not ed.suggest_card.isHidden() and not ed.suggest_btn.isHidden()
+    assert ed.suggest_btn.objectName() != "primary"  # the panel's own buttons come first
+    service.config["pending_binds"] = {
+        "changes": [Change(unbound.action_map, unbound.name, Combo.parse("rctrl+k")).to_json()],
+        "summary": "x",
+    }
+    ed.show_action(unbound.id)
+    assert ed.suggest_btn.isHidden() and "closes" in ed.suggest_text.text()
+
+
 # -- where command sets live -----------------------------------------------------------
 
 

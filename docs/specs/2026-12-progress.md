@@ -21,7 +21,7 @@ sign-off on the Phase 0 audit, so:
 | `epic-a-core` | Epic A engine, no UI yet: `dudecmd/binds/` (combo, contexts, occupancy, reserved keys, suggestion engine) and the A1 Bind Writer groundwork (text-surgery writer, backups, waiting queue), plus `game_running()` / `keyboard_has_altgr()` in `dudecmd/system/`. Main merged in; backups cut to the original plus the last; A8 report in `docs/specs/2026-12-a8-layers.md`. Now also A5: the Suggest a Keybind dialog, the editor card, ask-every-time apply, Save as Layout File (shape checked against his own export), and waiting keybinds applied when the game closes. Then A6 (Bind Unbound Actions), A7 (tour, one-time tip, status-bar offer), the Keybind Backups page, Undo in the status bar, and the reuse-keys switch. 693 tests pass | Epic A built; waiting on the A1 in-game check |
 | `overlay-system` | O1 registry (`dudecmd/ui/overlays/manager.py`, also feeds the OCR mask), O2 Arrange All with 8 px snapping and an overlap warning, O4 Hide All (hotkeys in Settings › General and the phrase "hide overlays"), O5 named layouts (Settings › Overlays, tray, "<name> layout"), O6 screens that go away. 633 tests pass | O3 left (waits for an interactive overlay) |
 | `epic-e-notepad` | Off `overlay-system`. E1 and the core of E2: notes with editing / closed states, the pin, saving (JSON plus a Markdown copy), heading/bold/italic/lists/check boxes by toolbar, shortcuts and list typing, paste rules; O3 Overlay Focus (hotkeys plus "overlay focus", "edit notes", "show notes", "hide notes"); Settings › Overlays › Notes and the tray menu. New system helpers `active_window` / `focus_window`. Then: push-to-talk keys held back while typing in a note (7A.5, Windows hook may now return 1 for our own keys only); size steps, fonts, emoji button (Win+.), Note Look with presets and the 4.5:1 check (E3); export/import and editable phrases (E4); E5 brought forward at Jakob's ask: dictation (push-to-talk writes at the cursor while typing in a note; "note, <words>" adds a line), and the clipboard both ways (Markdown as the plain text). 660 tests pass | Done but for the in-game checks |
-| `epic-d-contracts` | Off `epic-e-notepad`, with `gamelog-reader` merged in. D3: global.ini objective templates become patterns (24 on LIVE), places with their system (1,673), cargo (418), RapidFuzz matching as sure/guess/unknown. D2: Contract/Leg model with sureness and source per field (hand-set never overwritten), atomic store with a 20-contract history, merge from the log, views as plain data (By Stop, By Cargo, one-place collapse, box breakdown). D1 finished: LogWatch polls Game.log every 250 ms from the main window. Checked on his last 150 logs (counts only): every hauling objective reads, every leg's place sure. D6/D7: the Contract Board overlay (By Stop / By Contract / By Cargo, cross off, drag stops to reorder, fill in ~ and ? fields, hide and remove), the passive strip (off by default), Contract Board keys, "show contracts", "hide contracts", "next stop", tray item, Settings › Overlays › Contracts. Notes and the board share one base class (`ui/overlays/panel.py`). Every test now gets its own data folder. 700 tests pass | Next: D4/D5 (Read on Accept, OCR), then D8 |
+| `epic-d-contracts` | Off `epic-e-notepad`, with `gamelog-reader` merged in. D3: global.ini objective templates become patterns (24 on LIVE), places with their system (1,673), cargo (418), RapidFuzz matching as sure/guess/unknown. D2: Contract/Leg model with sureness and source per field (hand-set never overwritten), atomic store with a 20-contract history, merge from the log, views as plain data (By Stop, By Cargo, one-place collapse, box breakdown). D1 finished: LogWatch polls Game.log every 250 ms from the main window. Checked on his last 150 logs (counts only): every hauling objective reads, every leg's place sure. D6/D7: the Contract Board overlay (By Stop / By Contract / By Cargo, cross off, drag stops to reorder, fill in ~ and ? fields, hide and remove), the passive strip (off by default), Contract Board keys, "show contracts", "hide contracts", "next stop", tray item, Settings › Overlays › Contracts. Notes and the board share one base class (`ui/overlays/panel.py`). Every test now gets its own data folder. Then: a third Macro Pad action, **Void Command** (Contract Board, next stop, notes, Overlay Focus, Hide All); contracts dropped between sessions leave the board; routes from titles; the Pyro Nyx Gateway fix; D8 (guide sections for Notes and the board, tour text, a status line on Settings › Overlays › Contracts). 709 tests pass | Done apart from D4/D5 (see Next steps) |
 | `gamelog-reader` | D1 groundwork: `dudecmd/gamelog/` (patterns.json marked unverified, parser, contract tracker with dedupe/shares/ends, a tailer that never holds the log open), `tools/check_gamelog.py`. Checked against 577 of his logs: every pattern matches, shares come by id, titles lose their markup. 19 tests | Done, verified |
 
 ## Epic C numbers
@@ -83,11 +83,33 @@ questions). What's below is what's still open.
    a Caps Lock (or other) push-to-talk talks while typing in a note but doesn't type.
    Also: dictation into a note, and copy/paste with Discord. Later refinement: a
    push-to-talk clip is capped at 8 s (MAX_CLIP_S), about 20 words of dictation. 
-6. Epic D on `epic-d-contracts`: D1–D3, D6, D7 done (see the table). **Pick up here:**
-   D4/D5, Read on Accept and the Read Contract hotkey: OCR the contract card in the
-   mobiGlas (reuse `dudecmd/ocr`), fill legs with source "ocr", sure/guess by match score,
-   never over a hand-set field (`Leg.put` already enforces it). Then D8: Settings guide
-   page, tour step, Diagnostics showing `LogWatch.warnings`, CHANGELOG. Data courier
-   objectives ("Deliver Seismic Data to …'s Freight Elevator") don't read yet: no cargo
-   template covers them. Copy on the board needs Jakob's look ("No contracts yet. Accept
-   one in game and it shows here.", the Remove confirm, "Show Them").
+6. Epic D on `epic-d-contracts`: D1–D3, D6–D8 done. Jakob (2026-12-10): reading game
+   files instead of OCR is fine as an option. What the log can and can't do, from his
+   577 logs (counts only):
+   - Tracked contracts: every objective reads, with cargo, SCU and both places.
+   - 601 of 797 hauling contracts logged no objectives at all (untracked when accepted,
+     or shared). Their titles name the route ("Checkmate > Ruin Station", "to Ruin
+     Station"), which now fills 319 more drop-offs (510 of 797 have one). Cargo and SCU
+     stay "?" for those, to fill by hand.
+   - At login the game re-announces every held contract in one burst (79 of 79 sessions,
+     within 4 ms). Not re-announced = gone (322 of 328 never came back), so 60 s after
+     the burst they move to history as "gone".
+   **Pick up here (if wanted):** D4/D5, screen reading for untracked and shared contracts'
+   cargo and SCU. Optional now: the board works from the log and titles alone. Run every
+   place it reads through `board.nyx_gateway` (Jakob: on Red Wind hauling in Pyro, a
+   destination showing the pickup's station twice, or a placeholder, is really Nyx
+   Gateway; the fix never fired on his logs because the bug is on screen, not in the log).
+   Verify in game: the guide says the game only logs objectives for a contract tracked
+   when it's accepted (from the spec's research, consistent with the 601).
+   Diagnostics: the log reader's status went on Settings › Overlays › Contracts instead
+   (amber when expected lines are missing); Diagnostics is about voice timing.
+   Copy on the board is Jakob's to change later ("No contracts yet. Accept one in game and
+   it shows here.", the Remove confirm, "Show Them"); he said do our best for now.
+   Changelog draft for the release that ships this:
+   - **Contract Board.** Your hauling contracts over the game, by stop, contract or cargo,
+     read from the game's log as you play. Cross off legs, reorder stops, fill in what the
+     log didn't say. Open it with a key, "show contracts", the tray, or a macro pad button.
+   - **Notes.** Notes over the game you can type in, with check boxes, a pin, and writing
+     by voice ("take a note").
+   - **Macro pad controls.** A new Void Command button for the Contract Board, next stop,
+     notes, Overlay Focus and Hide All.

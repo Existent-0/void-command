@@ -41,6 +41,8 @@ class Tray(QSystemTrayIcon):
         # Overlay layouts: switch, or keep the current arrangement under a name.
         self.layouts = menu.addMenu("Overlay Layouts")
         self.layouts.aboutToShow.connect(self._fill_layouts)
+        self.notes_menu = menu.addMenu("Notes")
+        self.notes_menu.aboutToShow.connect(self._fill_notes)
         menu.addSeparator()
         menu.addAction(quit_)
         self.setContextMenu(menu)
@@ -59,6 +61,17 @@ class Tray(QSystemTrayIcon):
         if ov.layouts():
             m.addSeparator()
         m.addAction("Save Current Layout…").triggered.connect(self.window.save_layout)
+
+    def _fill_notes(self) -> None:
+        m, notes = self.notes_menu, self.window.notes
+        m.clear()
+        m.addAction("New Note").triggered.connect(lambda: notes.new_note())
+        if notes.boxes:
+            m.addAction("Edit Notes").triggered.connect(notes.edit_all)
+            m.addSeparator()
+            for box in notes.boxes:
+                a = m.addAction(box.note.name)
+                a.triggered.connect(lambda _=False, b=box: b.start_editing())
 
     def _activated(self, reason) -> None:
         if reason in (

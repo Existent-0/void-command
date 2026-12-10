@@ -284,6 +284,20 @@ def foreground_window() -> int:
     return user32.GetForegroundWindow() or 0
 
 
+user32.SetForegroundWindow.argtypes = (wintypes.HWND,)
+user32.SetForegroundWindow.restype = wintypes.BOOL
+user32.IsWindow.argtypes = (wintypes.HWND,)
+user32.IsWindow.restype = wintypes.BOOL
+
+
+def focus_window(hwnd: int) -> bool:
+    """Put a window back in front. Windows allows it while our own window is in front,
+    which it is when a note's editing closes."""
+    if not hwnd or not user32.IsWindow(hwnd):
+        return False
+    return bool(user32.SetForegroundWindow(hwnd))
+
+
 def window_pid(hwnd: int) -> int:
     pid = wintypes.DWORD()
     user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))

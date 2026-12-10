@@ -1,0 +1,201 @@
+"""Notes over the game (spec Epic E): saving, the two states, the pin, formatting, and
+working with the overlay manager."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+from PySide6.QtCore import QMimeData, QRect, Qt
+from PySide6.QtGui import QTextCursor
+from PySide6.QtTest import QTest
+from test_ui import qapp, service  # noqa: F401
+from test_voice import index  # noqa: F401
+
+from dudecmd.store.notes import Note, delete_note, load_notes, save_note
+
+
+@pytest.fixture
+def focus_calls(monkeypatch):
+    from dudecmd import system
+
+    calls = []
+    monkeypatch.setattr(system, "active_window", lambda: 4242)
+    monkeypatch.setattr(system, "focus_window", lambda h: calls.append(h) or True)
+    return calls
+
+
+def _box(service, tmp_path, **kw):  # noqa: F811
+    from dudecmd.ui.overlays.note import NoteOverlay
+
+    note = Note(name="Route", **kw)
+    note.cfg["geometry"] = [100, 100, 360, 260]
+    return NoteOverlay(service, note, tmp_path)
+
+
+# -- the store --
+def test_notes_save_with_a_markdown_copy_and_load_back(tmp_path):
+    n = Note(name="Shopping", pinned=True, html="<p>x</p>", markdown="- medpens\n")
+    n.cfg["geometry"] = [1, 2, 300, 200]
+    save_note(n, tmp_path)
+    assert (tmp_path / f"{n.id}.md").read_text(encoding="utf-8") == "- medpens\n"
+    (tmp_path / "broken.json").write_text("{nope", encoding="utf-8")
+    [back] = load_notes(tmp_path)
+    assert back.name == "Shopping" and back.pinned and back.cfg["geometry"] == [1, 2, 300, 200]
+    assert back.look["font"]  # older files get the default look
+    delete_note(n.id, tmp_path)
+    assert not list(tmp_path.glob(f"{n.id}.*"))
+
+
+# -- the two states and the pin --
+def test_editing_takes_input_and_closing_gives_focus_back(service, qapp, tmp_path, focus_calls):  # noqa: F811
+    box = _box(service, tmp_path)
+    assert box.windowFlags() & Qt.WindowType.WindowTransparentForInput  # closed: click-through
+    box.start_editing()
+    assert box.editing and not box.text.isReadOnly() and not box.bar.isHidden()
+    assert not box.windowFlags() & Qt.WindowType.WindowTransparentForInput
+    assert box.idle.interval() == 20_000 and box.idle.isActive()
+    box.stop_editing()
+    assert focus_calls == [4242]  # back to the window that was in front
+    assert box.text.isReadOnly() and box.windowFlags() & Qt.WindowType.WindowTransparentForInput
+
+
+def test_pinned_stays_up_unpinned_hides(service, qapp, tmp_path, focus_calls):  # noqa: F811
+    box = _box(service, tmp_path)
+    box.start_editing()
+    box.stop_editing()
+    assert not box.isVisible()  # unpinned: hides when editing closes
+    box.start_editing()
+    box.pin.click()
+    assert box.note.pinned and "Pinned" in box.pin.toolTip()
+    box.stop_editing()
+    assert box.isVisible()
+    saved = json.loads((tmp_path / f"{box.note.id}.json").read_text(encoding="utf-8"))
+    assert saved["pinned"] is True
+
+
+def test_esc_and_twenty_quiet_seconds_close_editing(service, qapp, tmp_path, focus_calls):  # noqa: F811
+    box = _box(service, tmp_path)
+    box.start_editing()
+    QTest.keyClick(box, Qt.Key.Key_Escape)
+    assert not box.editing
+    box.start_editing()
+    box.idle.timeout.emit()
+    assert not box.editing
+
+
+# -- formatting --
+def test_typing_a_dash_or_brackets_starts_a_list(service, qapp, tmp_path):  # noqa: F811
+    box = _box(service, tmp_path)
+    box.start_editing()
+    QTest.keyClicks(box.text, "- ")
+    assert box.text.textCursor().currentList() is not None
+    QTest.keyClicks(box.text, "medpens")
+    QTest.keyClick(box.text, Qt.Key.Key_Return)
+    QTest.keyClick(box.text, Qt.Key.Key_Return)  # an empty item ends the list
+    QTest.keyClicks(box.text, "[ ] ")
+    fmt = box.text.textCursor().blockFormat()
+    assert fmt.marker() == fmt.MarkerType.Unchecked
+    QTest.keyClick(box.text, Qt.Key.Key_Return, Qt.KeyboardModifier.ControlModifier)
+    assert box.text.textCursor().blockFormat().marker() == fmt.MarkerType.Checked
+    box.stop_editing()
+
+
+def test_toolbar_formats_and_saves_markdown(service, qapp, tmp_path, focus_calls):  # noqa: F811
+    box = _box(service, tmp_path)
+    box.start_editing()
+    box.text.setPlainText("Lorville")
+    c = box.text.textCursor()
+    c.select(QTextCursor.SelectionType.Document)
+    box.text.setTextCursor(c)
+    box.toggle_bold()
+    box.make_list("checks")
+    box.save()
+    md = (tmp_path / f"{box.note.id}.md").read_text(encoding="utf-8")
+    assert "- [ ] Lorville" in md
+    # Bold is in the HTML (Qt writes **bold** to Markdown only when real fonts are loaded,
+    # which the test run doesn't have).
+    assert "font-weight:700" in box.note.html
+    box.make_list("checks")  # again: no longer a list
+    assert box.text.textCursor().currentList() is None
+    box.set_heading(1)
+    assert box.text.textCursor().blockFormat().headingLevel() == 1
+
+
+def test_paste_keeps_bold_and_drops_colors_and_pictures(service, qapp, tmp_path):  # noqa: F811
+    box = _box(service, tmp_path)
+    box.start_editing()
+    m = QMimeData()
+    m.setHtml(
+        '<p><b>Hurston</b> <span style="color:#ff0000">red</span>'
+        '<img src="https://example.invalid/x.png"></p>'
+    )
+    box.text.insertFromMimeData(m)
+    html = box.text.toHtml()
+    assert "font-weight" in html or "<b>" in html
+    assert "#ff0000" not in html.lower() and "<img" not in html
+    box.stop_editing()
+
+
+# -- with the overlay manager --
+def test_overlay_focus_opens_every_note_and_closes_them(service, qapp, tmp_path, focus_calls):  # noqa: F811
+    from dudecmd.ui.overlays.manager import OverlayManager
+    from dudecmd.ui.overlays.notes import Notes
+
+    m = OverlayManager(service)
+    notes = Notes(service, m, tmp_path)
+    a = notes.new_note("Route")
+    b = notes.new_note()
+    assert b.note.name == "Note 2" and a.editing and b.editing
+    assert m.toggle_focus() is False  # something was open: close them all
+    assert not a.editing and not b.editing
+    assert m.toggle_focus() is True and a.editing and b.editing
+    m.toggle_focus()
+    assert service.overlay_windows[-2:] == (int(a.winId()), int(b.winId()))
+    notes.delete(a)
+    assert notes.boxes == [b] and not list(tmp_path.glob(f"{a.note.id}.*"))
+    assert len(service.overlay_windows) == 1
+
+
+def test_hide_all_and_layouts_include_notes(service, qapp, tmp_path, focus_calls):  # noqa: F811
+    from dudecmd.ui.overlays.manager import OverlayManager
+    from dudecmd.ui.overlays.notes import Notes
+
+    m = OverlayManager(service)
+    notes = Notes(service, m, tmp_path)
+    box = notes.new_note("Route")
+    box.pin.setChecked(True)
+    box.stop_editing()
+    assert box.isVisible()
+    m.set_hidden(True)
+    assert not box.isVisible()
+    m.set_hidden(False)
+    assert box.isVisible()  # pinned, so it comes back
+    m.save_layout("Hauling")
+    box.pin.setChecked(False)
+    box.show_pinned()
+    assert not box.isVisible()
+    m.apply_layout("Hauling")
+    assert box.note.pinned and box.isVisible()
+
+
+def test_notes_load_at_start_and_pinned_ones_show(service, qapp, tmp_path):  # noqa: F811
+    from dudecmd.ui.overlays.manager import OverlayManager
+    from dudecmd.ui.overlays.notes import Notes
+
+    up = Note(name="Up", pinned=True)
+    up.cfg["geometry"] = [100, 100, 300, 200]
+    save_note(up, tmp_path)
+    save_note(Note(name="Down"), tmp_path)
+    notes = Notes(service, OverlayManager(service), tmp_path)
+    shown = {b.note.name: b.isVisible() for b in notes.boxes}
+    assert shown == {"Up": True, "Down": False}
+    assert notes.find(up.id).geometry() == QRect(100, 100, 300, 200)
+
+
+def test_note_phrases_are_app_commands():
+    from dudecmd.pipeline import APP_PHRASES
+
+    assert APP_PHRASES["app:edit_notes"] == ["edit notes"]
+    assert APP_PHRASES["app:show_notes"] == ["show notes"]
+    assert APP_PHRASES["app:hide_notes"] == ["hide notes"]

@@ -56,6 +56,10 @@ APP_PHRASES = {
     "app:settings": ["open settings"],
     "app:show": ["show void command"],
     "app:overlays": ["hide overlays", "show overlays"],
+    "app:focus": ["overlay focus"],
+    "app:show_notes": ["show notes"],
+    "app:hide_notes": ["hide notes"],
+    "app:edit_notes": ["edit notes"],
 }
 APP_LABELS = {
     "app:release": "Let go of held keys",
@@ -69,6 +73,10 @@ APP_LABELS = {
     "app:settings": "Open Settings",
     "app:show": "Show Void Command",
     "app:overlays": "Hide or show the overlays",
+    "app:focus": "Click the overlays (Overlay Focus)",
+    "app:show_notes": "Show notes",
+    "app:hide_notes": "Hide notes",
+    "app:edit_notes": "Edit notes",
 }
 CONFIRM_S = 10.0  # how long a risky command waits for "confirm"
 WAKE_TRIES = 3  # after the wake phrase, how many misses in a row can be retried

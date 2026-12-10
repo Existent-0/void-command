@@ -53,6 +53,7 @@ DEFAULTS: dict = {
         "combine_word": "and",
         "mute_hotkeys": [],  # any of these turns voice commands off and on
         "hide_overlay_hotkeys": [],  # any of these hides every overlay, and brings them back
+        "overlay_focus_hotkeys": [],  # notes take the mouse and keys, and give them back
         "overlay_hotkey": None,  # no longer used: the Arrange overlay key was taken out
     },
     # Your own default timings, used wherever a hold or wait hasn't been set by hand.

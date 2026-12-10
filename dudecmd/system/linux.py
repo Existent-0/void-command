@@ -279,6 +279,15 @@ def make_sender(only_when_game_focused: bool):
     return linux_input.UInputSender(), guard, contextlib.nullcontext
 
 
+def active_window() -> int:
+    """Not tracked here yet: the desktop gives focus back when the note's window lets go."""
+    return 0
+
+
+def focus_window(handle: int) -> bool:
+    return False
+
+
 def cursor_position() -> tuple[int, int] | None:
     """X11 only: Wayland doesn't tell apps where the pointer is outside their windows."""
     if not focus_check_available():

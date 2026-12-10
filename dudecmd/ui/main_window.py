@@ -277,6 +277,9 @@ class MainWindow(QMainWindow):
         self.overlays.register(self.message_overlay, "Custom Messages")
         self.overlays.register(self.scan_overlay, "Mining Signatures")
         self.overlays.arranged.connect(lambda: self._message("Overlay positions saved."))
+        from dudecmd.ui.overlays.notes import Notes
+
+        self.notes = Notes(service, self.overlays, parent=self)
         bridge.seq_message.connect(self._seq_message)
         bridge.state.connect(self.overlay.set_state)
         bridge.partial.connect(self.overlay.show_partial)
@@ -873,6 +876,17 @@ class MainWindow(QMainWindow):
         elif name.startswith("layout:"):  # "hauling layout"
             if self.overlays.apply_layout(name.removeprefix("layout:")):
                 self._message(f"Using the {name.removeprefix('layout:')} overlay layout.")
+        elif name == "focus":  # Overlay Focus: click the notes, or back to the game
+            if not self.overlays.interactive():
+                self._message("No overlays to click yet. Add a note from the tray menu.")
+            else:
+                self.overlays.toggle_focus()
+        elif name == "edit_notes":
+            self.notes.edit_all()
+        elif name == "show_notes":
+            self.notes.show_all()
+        elif name == "hide_notes":
+            self.notes.hide_all()
         elif name == "overlays":  # Hide All, or bring them back
             hidden = self.overlays.toggle_hidden()
             self._message("Overlays hidden." if hidden else "Overlays showing again.")

@@ -421,6 +421,12 @@ QPushButton#link { background: transparent; border: none; color: {muted}; paddin
 QPushButton#link:hover { color: {text}; }
 QPushButton#tipClose { background: transparent; border: none; border-radius: 12px; color: {muted}; padding: 0; font-size: 9pt; }
 QPushButton#tipClose:hover { background: {raised}; color: {text}; }
+/* Notes over the game: a quiet toolbar while editing. */
+QFrame#noteBar { background: transparent; border: none; border-bottom: 1px solid {border}; }
+QLabel#noteTitle { color: {muted}; font-size: 9pt; padding-left: 2px; }
+QPushButton#noteTool { background: transparent; border: none; border-radius: 6px; color: {text}; padding: 0; font-weight: 600; }
+QPushButton#noteTool:hover { background: {raised}; }
+QPushButton#noteTool:focus { border: 1px solid {accent_light}; }
 
 /* User guide */
 QTextBrowser#guide { background: {surface}; border: 1px solid {hairline}; border-radius: 10px; padding: 6px 12px; }

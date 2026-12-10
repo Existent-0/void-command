@@ -1,0 +1,79 @@
+"""Every note, as one list (spec 7A.2, "Many notes"): load them at start, add, rename,
+delete, and show, hide, or edit them all at once."""
+
+from __future__ import annotations
+
+from PySide6.QtCore import QObject, Signal
+
+from dudecmd.store.notes import Note, delete_note, load_notes
+from dudecmd.ui.overlays.note import NoteOverlay
+
+
+class Notes(QObject):
+    changed = Signal()  # a note was added, removed, renamed, or saved
+
+    def __init__(self, service, manager, folder=None, parent=None) -> None:
+        super().__init__(parent)
+        self.service = service
+        self.manager = manager
+        self.folder = folder  # None: the app's notes folder
+        self.boxes: list[NoteOverlay] = []
+        for note in load_notes(folder) if folder else load_notes():
+            self._add(note)
+
+    def _add(self, note: Note) -> NoteOverlay:
+        box = NoteOverlay(self.service, note, self.folder)
+        box.changed.connect(self.changed)
+        self.manager.register(box, note.name, interactive=True)
+        self.boxes.append(box)
+        box.show_pinned()
+        return box
+
+    def find(self, note_id: str) -> NoteOverlay | None:
+        return next((b for b in self.boxes if b.note.id == note_id), None)
+
+    def new_note(self, name: str = "") -> NoteOverlay:
+        n = len(self.boxes) + 1
+        note = Note(name=" ".join(name.split()) or ("Note" if n == 1 else f"Note {n}"))
+        offset = 30 * (n - 1)  # each new one a little lower, so they don't stack exactly
+        note.cfg["geometry"] = [80 + offset, 160 + offset, 320, 240]
+        box = self._add(note)
+        box.save()
+        box.start_editing()
+        self.changed.emit()
+        return box
+
+    def delete(self, box: NoteOverlay) -> None:
+        box.idle.stop()
+        box.save_timer.stop()
+        box.editing = False
+        box.hide()
+        self.manager.unregister(box)
+        self.boxes.remove(box)
+        delete_note(box.note.id, self.folder)
+        box.deleteLater()
+        self.changed.emit()
+
+    # -- all at once ("show notes", "hide notes", "edit notes") --
+    def show_all(self) -> None:
+        for b in self.boxes:
+            b.suppressed = False
+            if not b.editing:
+                b.show()
+
+    def hide_all(self) -> None:
+        for b in self.boxes:
+            if b.editing:
+                b.stop_editing()
+            b.hide()
+
+    def edit_all(self) -> bool:
+        """Overlay Focus, for notes. Returns True when they're open for editing now."""
+        if not self.boxes:
+            self.new_note()
+            return True
+        return self.manager.toggle_focus()
+
+    def stop_all(self) -> None:
+        for b in self.boxes:
+            b.stop_editing()

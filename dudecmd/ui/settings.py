@@ -783,6 +783,15 @@ class SettingsDialog(QDialog):
             below=self.hide_keys,
             keywords="hide all overlays screenshot stream",
         )
+        self.focus_keys = TriggerList(
+            self.service, b.get("overlay_focus_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add"
+        )
+        g.row(
+            "Overlay Focus keys",
+            "Lets you click and type in your notes, and again to go back to the game.",
+            below=self.focus_keys,
+            keywords="overlay focus notes edit click interactive",
+        )
         self.hotkey_warn = g.note(label("", "errorText", wrap=True))
         self.hotkey_warn.setVisible(False)
         self.mute_keys.changed.connect(self._abort_overlaps)
@@ -1737,6 +1746,12 @@ class SettingsDialog(QDialog):
             keywords="layout hauling mining switch arrangement",
         )
         self._fill_layouts()
+        g.row(
+            "Notes",
+            "",
+            opens=lambda: self.open_sub("Notes"),
+            keywords="notes notepad checklist pin new note",
+        )
         arrange = QPushButton("Arrange")
         arrange.setAccessibleName("Arrange Command Overlay")
         arrange.setToolTip(
@@ -1804,7 +1819,105 @@ class SettingsDialog(QDialog):
         self.overlay_warn = g.note(label("", "errorText", wrap=True))
         self.overlay_warn.setVisible(False)
         lay.addStretch(1)
+
+        # Notes, a page of its own. Notes save as you go, so these act straight away.
+        nw, nl = page(
+            "Notes",
+            "Notes sit over the game. Pin one to keep it up while you play. Press an "
+            "Overlay Focus key (Settings › General › Hotkeys) or say “edit notes” to type "
+            "in them.",
+            back=("Overlays", lambda: self.nav_to("Overlays")),
+        )
+        self.note_list = QListWidget()
+        self.note_list.setObjectName("keyList")
+        self.note_list.setMinimumHeight(140)
+        self.note_new = QPushButton("New Note")
+        self.note_new.clicked.connect(self._new_note)
+        self.note_edit = QPushButton("Edit")
+        self.note_edit.clicked.connect(self._edit_note)
+        self.note_rename = QPushButton("Rename")
+        self.note_rename.clicked.connect(self._rename_note)
+        self.note_delete = QPushButton("Delete")
+        self.note_delete.clicked.connect(self._delete_note)
+        holder = QWidget()
+        holder.setLayout(
+            side_buttons(
+                self.note_list, self.note_new, self.note_edit, self.note_rename, self.note_delete
+            )
+        )
+        nl.addWidget(holder)
+        self.notes_info = label("", "muted", wrap=True)
+        nl.addWidget(self.notes_info)
+        nl.addStretch(1)
+        self._sub("Notes", nw)
+        self._fill_notes()
         return w
+
+    # -- notes --
+    def _notes(self):
+        return getattr(self.parent(), "notes", None)
+
+    def _fill_notes(self) -> None:
+        notes = self._notes()
+        self.note_list.clear()
+        boxes = notes.boxes if notes is not None else []
+        for b in boxes:
+            pin = "Pinned" if b.note.pinned else "Not pinned"
+            it = QListWidgetItem(f"{b.note.name}  ·  {pin}")
+            it.setData(Qt.ItemDataRole.UserRole, b.note.id)
+            self.note_list.addItem(it)
+        if boxes:
+            self.note_list.setCurrentRow(0)
+        self.notes_info.setText("" if boxes else "No notes yet.")
+        self.notes_info.setVisible(not boxes)
+        for btn in (self.note_edit, self.note_rename, self.note_delete):
+            btn.setEnabled(bool(boxes))
+        self.note_new.setEnabled(notes is not None)
+
+    def _current_note(self):
+        notes, it = self._notes(), self.note_list.currentItem()
+        if notes is None or it is None:
+            return None
+        return notes.find(it.data(Qt.ItemDataRole.UserRole))
+
+    def _new_note(self) -> None:
+        notes = self._notes()
+        if notes is not None:
+            notes.new_note()
+            self._fill_notes()
+
+    def _edit_note(self) -> None:
+        box = self._current_note()
+        if box is not None:
+            box.start_editing()
+
+    def _rename_note(self) -> None:
+        from PySide6.QtWidgets import QInputDialog
+
+        box = self._current_note()
+        if box is None:
+            return
+        name, ok = QInputDialog.getText(self, "Rename Note", "Name:", text=box.note.name)
+        if ok and name.strip():
+            box.rename(name)
+            if box.manager is not None:
+                for e in box.manager.entries:
+                    if e.window is box:
+                        e.name = box.overlay_name
+            self._fill_notes()
+
+    def _delete_note(self) -> None:
+        box, notes = self._current_note(), self._notes()
+        if box is None or notes is None:
+            return
+        if confirm(
+            self,
+            "Delete Note",
+            f"Delete {box.note.name}? It can't be brought back.",
+            "Delete",
+        ):
+            notes.delete(box)
+            self._fill_notes()
 
     # -- Optical Character Recognition --
     def _screen(self) -> QWidget:
@@ -2204,6 +2317,18 @@ class SettingsDialog(QDialog):
         for v in mutes:
             if v in ptt:
                 return "General", f"Mute key {trigger_label(v)} is also a push-to-talk key."
+        focus = self.focus_keys.texts()
+        for v in focus:
+            if v in ptt:
+                return (
+                    "General",
+                    f"Overlay Focus key {trigger_label(v)} is also a push-to-talk key.",
+                )
+            if v in aborts or v in mutes or v in self.hide_keys.texts():
+                return (
+                    "General",
+                    f"{trigger_label(v)} can't be both an Overlay Focus key and another hotkey.",
+                )
         for v in self.hide_keys.texts():
             if v in ptt:
                 return (
@@ -2275,6 +2400,7 @@ class SettingsDialog(QDialog):
         c["behavior"].pop("abort_hotkey", None)
         c["behavior"]["mute_hotkeys"] = self.mute_keys.texts()
         c["behavior"]["hide_overlay_hotkeys"] = self.hide_keys.texts()
+        c["behavior"]["overlay_focus_hotkeys"] = self.focus_keys.texts()
         c["behavior"].pop("mute_hotkey", None)
         c["behavior"]["overlay_hotkey"] = None  # the Arrange overlay key is gone
         # Layouts act straight away (like Arrange), so the live ones are the ones to keep.

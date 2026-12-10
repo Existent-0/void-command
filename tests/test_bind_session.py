@@ -192,3 +192,18 @@ def test_a_plan_gives_each_action_its_own_free_key(session):
             same_map[key] = a.id
             assert session.problem(s.combo, a) is None
     assert session.occupancy.uses == before  # planning leaves nothing taken
+
+
+def test_a_plan_keeps_pairs_side_by_side(session):
+    from dataclasses import replace
+
+    from dudecmd.binds.suggest import neighbor
+
+    up = session.action("ship_general/v_cooler_up")
+    down = replace(up, id="ship_general/v_cooler_down", name="v_cooler_down", label="Cooler Down")
+    paired = BindSession(session.channel, [*session.actions, down], session.actions, session.config)
+    assert paired.unbound_partner(up).name == "v_cooler_down"
+    plan = paired.plan([up, paired.action(down.id)])
+    assert plan[0] and plan[1]
+    assert plan[1].combo.key == neighbor(plan[0].combo.key)
+    assert plan[1].combo.modifiers == plan[0].combo.modifiers

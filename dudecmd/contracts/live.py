@@ -28,6 +28,7 @@ from dudecmd.contracts.board import from_log
 from dudecmd.contracts.gamedata import GameData
 from dudecmd.contracts.model import ContractStore
 from dudecmd.gamelog import ContractTracker, Parser, Tailer
+from dudecmd.gamelog.places import system_of
 
 log = logging.getLogger(__name__)
 LOG_NAME = "Game.log"
@@ -55,7 +56,13 @@ class LogWatch:
         store: ContractStore,
         game: GameData,
         on_change: Callable[[], None] = lambda: None,
+        *,
+        contracts: bool = True,
+        on_place: Callable[[str], None] = lambda system: None,
     ) -> None:
+        self.contracts = contracts  # False: only the star system is wanted (Price Check)
+        self.on_place = on_place
+        self.system = ""  # the star system of the last place the log named
         self.store = store
         self.game = game
         self.on_change = on_change
@@ -89,7 +96,7 @@ class LogWatch:
 
     def _settle(self, caught_up: bool = False) -> None:
         """Past the login burst: move held contracts it didn't name to the history."""
-        if self.settled or self.login_at is None:
+        if self.settled or self.login_at is None or not self.contracts:
             return
         by_log = self.latest is not None and self.latest - self.login_at >= timedelta(
             seconds=SETTLE_S
@@ -121,6 +128,14 @@ class LogWatch:
                 self.latest = event.time
             if event.kind == "contract_accepted" and self.login_at is None and event.time:
                 self.login_at, self.login_seen = event.time, time.monotonic()
+            if event.kind == "location":
+                system = system_of(event.fields.get("location", ""))
+                if system and system != self.system:
+                    self.system = system
+                    self.on_place(system)
+                continue
+            if not self.contracts:
+                continue
             logged = self.tracker.feed(event)
             if logged is not None and logged.mission_id:
                 from_log(self.store, logged, self.game)

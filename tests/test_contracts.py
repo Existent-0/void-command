@@ -370,3 +370,46 @@ def test_pyro_red_wind_bug_routes_to_nyx_gateway(tmp_path):
     store = ContractStore(tmp_path / "c3.json")  # Stanton, not Red Wind: left alone
     c = from_log(store, _logged("Haul | Port Tressler > Port Tressler"), g)
     assert c.legs[0].dropoff == "Port Tressler"
+
+
+# -- your star system (F6) ----------------------------------------------------------------
+def test_location_keys_name_their_star_system():
+    from dudecmd.gamelog.places import system_of
+
+    assert system_of("RR_P2_L4") == "Pyro"
+    assert system_of("RR_HUR_LEO") == "Stanton"
+    assert system_of("RR_ARC_L1") == "Stanton"
+    assert system_of("RR_JP_PyroStanton") == "Pyro"  # Stanton Gateway is in Pyro
+    assert system_of("RR_JP_StantonPyro") == "Stanton"
+    assert system_of("RR_JP_NyxCastra") == "Nyx"
+    assert system_of("Stanton4_NewBabbage") == "Stanton"
+    assert system_of("Pyro5a_Outpost_col_m_trdpst_001") == "Pyro"
+    assert system_of("Nyx_Levski") == "Nyx"
+    assert system_of("Outpost_OLP_Stanton2b_Lamina") == "Stanton"
+    assert system_of("AsteroidClusterBase_Nyx_Social_Keeger") == "Nyx"
+    assert system_of("GrimHEX") == "Stanton"
+    assert system_of("INVALID_LOCATION_ID") == ""
+    assert system_of("Somewhere_Else") == ""
+
+
+def test_the_log_says_which_star_system_you_are_in(tmp_path):
+    from dudecmd.contracts.live import LogWatch
+
+    channel = tmp_path / "LIVE"
+    channel.mkdir()
+    line = (
+        "<2026-12-01T06:03:52.080Z> [Notice] <RequestLocationInventory> Player[test_player] "
+        "requested inventory for Location[{}] [Team_CoreGameplayFeatures][Inventory]\n"
+    )
+    (channel / "Game.log").write_text(line.format("RR_HUR_LEO"), encoding="utf-8")
+    store = ContractStore(tmp_path / "contracts.json")
+    places = []
+    w = LogWatch(channel, store, game(), contracts=False, on_place=places.append)
+    w.poll()
+    assert places == ["Stanton"] and w.system == "Stanton"
+    with open(channel / "Game.log", "a", encoding="utf-8") as f:
+        f.write(line.format("RR_ARC_L1") + line.format("RR_JP_StantonPyro"))
+        f.write(line.format("RR_P2_L4") + line.format("INVALID_LOCATION_ID"))
+    w.poll()
+    assert places == ["Stanton", "Pyro"]  # only changes, and never a blank
+    assert not (tmp_path / "contracts.json").exists()  # the board is off: nothing kept

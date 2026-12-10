@@ -112,7 +112,9 @@ open a page in your web browser. This occurs only when you select them.
 
 Void Command reads your keybinds from Star Citizen's files on your PC. When the Contract
 Board is on (**Settings › Overlays › Contracts**), it also reads the game's log file as you
-play to find the hauling contracts you have accepted. It only reads the log; it never
+play to find the hauling contracts you have accepted. When Price Check is on, it reads the
+log to learn which star system you are in, so prices start there; that is not sent to
+UEX. It only reads the log; it never
 changes it or writes to its folder, and what it finds stays on your PC. A future version may
 also read other gameplay information that Star Citizen makes available, or send information to
 the game through channels the game provides, in order to support gameplay features. Should

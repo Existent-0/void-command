@@ -51,6 +51,7 @@ class PriceData(QObject):
         self.catalog: Catalog | None = None
         self.index = Index([])
         self.loading = False
+        self.here = ""  # your star system, from the game log; "" when it hasn't said
         self.keep_loading = lambda: False  # set by Price Check: True while it's open
         self._waiting: list[tuple[str, object]] = []  # (words, callback)
         self._done.connect(lambda pair: pair[0](pair[1]))

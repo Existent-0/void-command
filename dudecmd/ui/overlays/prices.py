@@ -411,6 +411,8 @@ class PriceCheck(PanelOverlay):
             if len(names) > 1:
                 self.system.blockSignals(True)
                 self.system.addItems(names)
+                if self.data.here in names:  # start where you are (from the game log)
+                    self.system.setCurrentText(self.data.here)
                 self.system.blockSignals(False)
         self._tiles(ok_shops, players)
 

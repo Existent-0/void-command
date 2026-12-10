@@ -38,9 +38,7 @@ class PendingQueue:
         """Later changes to the same slot replace earlier ones."""
         slots = {(c.action_map, c.action, c.device, c.instance) for c in changes}
         self.changes = [
-            c
-            for c in self.changes
-            if (c.action_map, c.action, c.device, c.instance) not in slots
+            c for c in self.changes if (c.action_map, c.action, c.device, c.instance) not in slots
         ] + list(changes)
         self.summary = summary if not self.summary else f"{self.summary}; {summary}"
 

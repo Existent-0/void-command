@@ -92,7 +92,7 @@ def _element(text: str, tag: str, name: str, start: int, end: int) -> tuple[int,
         return m.start(), m.end(), m.end()
     close = text.find(f"</{tag}>", m.end(), end)
     if close < 0:
-        raise WriteError(f"actionmaps.xml looks damaged near <{tag} name=\"{name}\">.")
+        raise WriteError(f'actionmaps.xml looks damaged near <{tag} name="{name}">.')
     return m.start(), m.end(), close + len(f"</{tag}>")
 
 
@@ -137,7 +137,14 @@ def _expand(text: str, start: int, open_end: int, tag: str) -> tuple[str, int]:
 
 
 def apply_text(text: str, change: Change) -> str:
-    """The file's text with one change made, everything else untouched."""
+    """The file's text with one change made, everything else untouched. New lines use
+    the file's own line ending."""
+    if "\r\n" in text:
+        return _apply_lf(text.replace("\r\n", "\n"), change).replace("\n", "\r\n")
+    return _apply_lf(text, change)
+
+
+def _apply_lf(text: str, change: Change) -> str:
     step = _step(text)
     p_start, p_end = _profile_span(text)
     amap = _element(text, "actionmap", change.action_map, p_start, p_end)
@@ -271,7 +278,7 @@ def write_changes(path: Path, changes: list[Change], backups: Backups, summary: 
         raise WriteError("Nothing was changed: " + " ".join(problems[:3]))
     backup = backups.take(path, summary)
     _atomic_write(path, after)
-    on_disk = path.read_text(encoding="utf-8")
+    on_disk = path.read_bytes().decode("utf-8")
     problems = check(before, on_disk, changes)
     if problems:
         _atomic_write(path, before)
@@ -282,5 +289,5 @@ def write_changes(path: Path, changes: list[Change], backups: Backups, summary: 
 def restore(path: Path, backup: Path, backups: Backups) -> Path:
     """Put a backup back. Takes a backup of the current file first, so it can be undone."""
     current = backups.take(path, "Before restoring a backup")
-    _atomic_write(path, backup.read_text(encoding="utf-8"))
+    _atomic_write(path, backup.read_bytes().decode("utf-8"))
     return current

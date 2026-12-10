@@ -1,4 +1,4 @@
-"""The Game.log reader. Samples are made up (see tests/samples/gamelog/README.md)."""
+"""The Game.log reader. Samples have the real line shapes, made-up names (see the README)."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import ast
 from pathlib import Path
 
 from dudecmd.gamelog import ContractTracker, Parser, Tailer, load_patterns
+from dudecmd.gamelog.contracts import clean_title
 from dudecmd.gamelog.parser import line_time
 
 SAMPLES = Path(__file__).parent / "samples" / "gamelog"
@@ -20,9 +21,9 @@ def _run(lines):
     return parser, tracker
 
 
-def test_the_patterns_file_loads_and_says_it_is_unverified():
+def test_the_patterns_file_loads():
     patterns, header = load_patterns()
-    assert header["verified"] is False
+    assert header["verified"] is True and header["version"] >= 2
     assert {p.name for p in patterns} >= {"contract_accepted", "end_mission", "new_objective"}
 
 
@@ -34,7 +35,7 @@ def test_every_pattern_matches_the_sample():
 def test_lines_become_typed_events():
     events = Parser().feed_all(HAULING)
     accepted = next(e for e in events if e.kind == "contract_accepted")
-    assert accepted.fields["title"] == "Haul Cargo for Covalex"
+    assert clean_title(accepted.fields["title"]) == ("Haul Cargo for Covalex", ["300 Rep"])
     assert accepted.mission_id == C1
     assert accepted.time.minute == 1
     ends = [e for e in events if e.kind == "end_mission"]
@@ -45,6 +46,36 @@ def test_field_order_does_not_matter():
     parser = Parser()
     e = parser.feed(f"<EndMission> CompletionType[Fail] Player[X] MissionId[{C1}]")
     assert e.kind == "end_mission" and e.fields["completion"] == "Fail" and e.mission_id == C1
+
+
+def test_titles_lose_their_markup():
+    assert clean_title(" Stop Hostilities <EM4>[300 Rep] [BP]*</EM4>") == (
+        "Stop Hostilities",
+        ["300 Rep", "BP"],
+    )
+    assert clean_title("Plain title") == ("Plain title", [])
+    _, tracker = _run(HAULING)
+    assert tracker.contracts[C2].title == "Haul Cargo for Red Wind"
+    assert tracker.contracts[C2].tags == ["300 Rep", "BP"]
+
+
+def test_sharing_your_own_contract_out_does_not_mark_it_shared():
+    _, tracker = _run(HAULING)  # C1 is pushed out after it's held
+    assert not tracker.contracts[C1].shared
+
+
+def test_a_share_is_matched_by_its_real_id():
+    push = next(line for line in HAULING if "missionId[2222" in line and "<MissionShared>" in line)
+    accept = next(line for line in HAULING if "Accepted:  Haul Cargo for Red Wind" in line)
+    _, tracker = _run([push, accept])  # no Contract Shared line needed
+    assert tracker.contracts[C2].shared
+
+
+def test_mission_ended_gives_the_outcome():
+    _, tracker = _run(
+        [HAULING[3], f"<MissionEnded> mission_id {C1} - mission_state MISSION_STATE_FAILED"]
+    )
+    assert tracker.contracts[C1].outcome == "Fail"
 
 
 def test_the_login_re_announce_is_one_contract():
@@ -67,8 +98,8 @@ def test_objectives_and_outcomes():
 
 
 def test_a_re_announce_after_login_keeps_the_earliest_time():
-    later = HAULING[2].replace("20:01:10.004", "21:00:00.000")
-    _, tracker = _run([later, HAULING[2]])
+    later = HAULING[3].replace("20:01:10.004", "21:00:00.000")
+    _, tracker = _run([later, HAULING[3]])
     assert tracker.contracts[C1].accepted.hour == 20
 
 
@@ -78,10 +109,13 @@ def test_unknown_and_broken_lines_are_ignored():
     assert line_time("<2026-99-99T00:00:00Z> x") is None
 
 
-def test_a_quiet_log_is_noticed_after_a_while():
-    quiet = [f"<2026-12-01T20:{m:02d}:00.000Z> [Notice] nothing" for m in range(0, 15)]
-    parser, _ = _run(quiet)
-    assert parser.missing() == ["notification"]
+def test_a_quiet_log_is_noticed_only_once_missions_show_up():
+    menu = [f"<2026-12-01T20:{m:02d}:00.000Z> [Notice] nothing" for m in range(0, 15)]
+    parser, _ = _run(menu)
+    assert parser.missing() == []  # never left the menu: nothing was due
+    moved = menu + [f"<2026-12-01T20:20:00.000Z> [Notice] <EndMission> MissionId[{C1}]"]
+    parser, _ = _run(moved)
+    assert parser.missing() == ["notification"]  # missions ran, but no notification matched
     parser, _ = _run(HAULING)
     assert parser.missing() == []
 

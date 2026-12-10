@@ -20,6 +20,9 @@ class Pattern:
     name: str
     regex: re.Pattern[str]
     expect_within_min: float | None = None
+    # Only expected once a line like this shows up: mission activity proves the session
+    # reached the game, so a missing pattern then means the format moved.
+    expect_if: re.Pattern[str] | None = None
 
 
 @dataclass(frozen=True)
@@ -40,7 +43,12 @@ def load_patterns(path: Path = PATTERNS_FILE) -> tuple[list[Pattern], dict]:
     """The patterns and the file's header (version, verified)."""
     data = json.loads(path.read_text(encoding="utf-8"))
     patterns = [
-        Pattern(p["name"], re.compile(p["regex"]), p.get("expect_within_min"))
+        Pattern(
+            p["name"],
+            re.compile(p["regex"]),
+            p.get("expect_within_min"),
+            re.compile(p["expect_if"]) if p.get("expect_if") else None,
+        )
         for p in data["patterns"]
     ]
     header = {k: v for k, v in data.items() if k != "patterns"}
@@ -64,6 +72,7 @@ class Parser:
     def __init__(self, patterns: list[Pattern] | None = None) -> None:
         self.patterns = patterns if patterns is not None else load_patterns()[0]
         self.seen: dict[str, int] = {p.name: 0 for p in self.patterns}
+        self.triggered: set[str] = set()
         self.first_time: datetime | None = None
         self.last_time: datetime | None = None
         self.line_no = 0
@@ -71,6 +80,7 @@ class Parser:
     def reset(self) -> None:
         """A new session (the game recreated the log)."""
         self.seen = dict.fromkeys(self.seen, 0)
+        self.triggered = set()
         self.first_time = self.last_time = None
         self.line_no = 0
 
@@ -83,6 +93,9 @@ class Parser:
             self.last_time = when
         best: Event | None = None
         for p in self.patterns:
+            if p.expect_if is not None and p.name not in self.triggered:
+                if p.expect_if.search(line):
+                    self.triggered.add(p.name)
             m = p.regex.search(line)
             if not m:
                 continue
@@ -106,5 +119,6 @@ class Parser:
             for p in self.patterns
             if p.expect_within_min is not None
             and minutes >= p.expect_within_min
+            and (p.expect_if is None or p.name in self.triggered)
             and not self.seen[p.name]
         ]

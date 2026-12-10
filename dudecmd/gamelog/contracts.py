@@ -2,20 +2,35 @@
 
 - The game logs Contract Accepted again for every contract still held at login, so a
   contract is keyed by its mission id and keeps the earliest accept.
-- A share shows up as Contract Shared (all-zero id), then Contract Accepted with the real
-  id a few seconds later: that accept is marked shared.
+- A share arrives as a share push with the real id, then Contract Shared (all-zero id),
+  then Contract Accepted with the real id about 10 s later: that accept is marked shared.
+  A push for a contract already held is the player sharing their own, and changes nothing.
 - A contract ends on EndMission / MissionEnded (by id) or Contract Complete (by title,
   when the line has no id and only one open contract has that title).
+- Titles carry markup: "Haul Cargo <EM4>[300 Rep] [BP]*</EM4>". The title keeps the words;
+  the bracketed bits go in tags.
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from dudecmd.gamelog.parser import Event
 
 SHARE_WINDOW = timedelta(seconds=30)
+_MARKUP = re.compile(r"<EM\d>(.*?)</EM\d>")
+_TAG = re.compile(r"\[([^\]]+)\]")
+# MissionEnded's mission_state, in the game's own outcome words.
+STATES = {"COMPLETED": "Complete", "ABANDONED": "Abandon", "FAILED": "Fail"}
+
+
+def clean_title(raw: str) -> tuple[str, list[str]]:
+    """The words of a contract title, and its tags ("300 Rep", "BP")."""
+    tags = [t.strip() for m in _MARKUP.finditer(raw) for t in _TAG.findall(m.group(1))]
+    title = " ".join(_MARKUP.sub("", raw).split())
+    return title, tags
 
 
 @dataclass
@@ -24,6 +39,7 @@ class Contract:
     title: str
     accepted: datetime | None
     shared: bool = False
+    tags: list[str] = field(default_factory=list)
     objectives: list[str] = field(default_factory=list)
     ended: datetime | None = None
     outcome: str | None = None  # Complete, Abandon, Fail... as the game says it
@@ -37,6 +53,7 @@ class ContractTracker:
     def __init__(self) -> None:
         self.contracts: dict[str, Contract] = {}
         self._shares: list[tuple[str, datetime | None]] = []  # (title, when)
+        self._pushed: dict[str, datetime | None] = {}  # mission id -> when the share came
         self._last_accepted: str | None = None
 
     def open_contracts(self) -> list[Contract]:
@@ -56,27 +73,26 @@ class ContractTracker:
         mid = e.mission_id
         if mid is None:
             return None
-        title = e.fields.get("title", "")
+        title, tags = clean_title(e.fields.get("title", ""))
         known = self.contracts.get(mid)
         if known is not None:  # the login re-announce: keep the earliest
             if known.accepted and e.time and e.time < known.accepted:
                 known.accepted = e.time
             self._last_accepted = mid
             return known
-        contract = Contract(mid, title, e.time, shared=self._take_share(title, e.time))
+        shared = self._pushed.pop(mid, False) is not False or self._take_share(title, e.time)
+        contract = Contract(mid, title, e.time, shared=shared, tags=tags)
         self.contracts[mid] = contract
         self._last_accepted = mid
         return contract
 
     def _on_contract_shared(self, e: Event) -> None:
-        self._shares.append((e.fields.get("title", ""), e.time))
+        self._shares.append((clean_title(e.fields.get("title", ""))[0], e.time))
 
-    def _on_share_push(self, e: Event) -> Contract | None:
+    def _on_share_push(self, e: Event) -> None:
         mid = e.mission_id
-        if mid and mid in self.contracts:
-            self.contracts[mid].shared = True
-            return self.contracts[mid]
-        return None
+        if mid and mid not in self.contracts:  # held already: the player is sharing it out
+            self._pushed[mid] = e.time
 
     def _on_new_objective(self, e: Event) -> Contract | None:
         contract = self.contracts.get(e.mission_id or self._last_accepted or "")
@@ -90,7 +106,7 @@ class ContractTracker:
     def _on_contract_complete(self, e: Event) -> Contract | None:
         contract = self.contracts.get(e.mission_id or "")
         if contract is None:
-            title = e.fields.get("title", "")
+            title = clean_title(e.fields.get("title", ""))[0]
             matches = [c for c in self.open_contracts() if c.title == title]
             if len(matches) != 1:
                 return None
@@ -107,7 +123,8 @@ class ContractTracker:
         contract = self.contracts.get(e.mission_id or "")
         if contract is None:
             return None
-        return self._end(contract, e.time, "Ended")
+        state = e.fields.get("state", "")
+        return self._end(contract, e.time, STATES.get(state, state.title() or "Ended"))
 
     # -- helpers --
     def _end(self, c: Contract, when, outcome: str, replace: bool = False) -> Contract:

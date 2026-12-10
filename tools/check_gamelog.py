@@ -37,6 +37,7 @@ def _logs(args: list[str]) -> list[Path]:
 
 
 def main() -> None:
+    sys.stdout.reconfigure(errors="replace")  # titles can hold characters the console lacks
     from dudecmd.gamelog import ContractTracker, Parser, load_patterns
 
     patterns, header = load_patterns()

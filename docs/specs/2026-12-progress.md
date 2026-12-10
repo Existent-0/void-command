@@ -115,3 +115,28 @@ questions). What's below is what's still open.
      by voice ("take a note").
    - **Macro pad controls.** A new Void Command button for the Contract Board, next stop,
      notes, Overlay Focus and Hide All.
+7. Epic F (Price Check) on `epic-f-prices`, off `epic-d-contracts`: F0–F5 done.
+   - UEX's public API needs no token (Q15). Calls run only while Price Check is open or a
+     price is asked for, at most one every 1.2 s, backing off on errors and 429s. Answers
+     are cached in `market.sqlite` for UEX's own Cache-Control times and shown offline
+     with their age. The commodity and item list is fetched while the overlay is open and
+     kept 7 days; loading stops when UEX stops answering.
+   - Overlay only (Q16): its own Price Check keys, tray item, macro pad control, and "price
+     check" phrase. Not part of Overlay Focus. Off by default in Settings › Overlays ›
+     Price Check, which also has the lookup phrases and the call counts.
+   - Voice: "price check X", "price of X", "going rate for X", "how much is X" open on the
+     answer, or on the choices when it's close. A command of the player's own, said in
+     full, still wins. Search is local (rapidfuzz on the cached list, 12–53 ms) with 21
+     aliases ("quant", "lara", "rmc", "cmat").
+   - Commodities: Where to Sell / Where to Buy per SCU with demand or stock, by star
+     system. Items: Where to Buy / Where to Sell. Players: 7- and 30-day averages, marked
+     "a rough guide" under 3 listings, and the live listings on request. Every row has its
+     age; the footer credits UEX.
+   - Privacy policy, guide and README updated (the policy now also covers the game log
+     the Contract Board reads, which it was missing).
+   **Pick up here:** a pinned result (spec F5 "pin"), F6 (your location from the game log
+   as the default system; vehicles). Needs Jakob: whether Price Check should also join
+   Overlay Focus, and the wording.
+   Changelog draft: **Price Check.** Look up what commodities and items sell for, where,
+   and what players are asking, from UEX. Type a name, or say "price check" and the name.
+   Off until you turn it on.

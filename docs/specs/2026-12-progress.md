@@ -134,9 +134,20 @@ questions). What's below is what's still open.
      age; the footer credits UEX.
    - Privacy policy, guide and README updated (the policy now also covers the game log
      the Contract Board reads, which it was missing).
-   **Pick up here:** a pinned result (spec F5 "pin"), F6 (your location from the game log
-   as the default system; vehicles). Needs Jakob: whether Price Check should also join
-   Overlay Focus, and the wording.
+   - Jakob (2026-12-10) called the first layout "text walls" and wants it professional:
+     clear, segmented, intuitive, over several iterations. Second pass (abe3208): three
+     tiles that sum up a pick and act as tabs, tables with aligned columns and ages
+     (green under a day, amber over a week), two-column search results. Expect more
+     rounds; his notes lead.
+   - Quick card (his ask): "price check X" shows a passive card with the three numbers
+     for 15 s, or the choices when unsure. Settings › Price Check › Quick card turns it
+     off (then a spoken lookup opens Price Check).
+   - F6 (c6a99bc): the star system you're in, from `<RequestLocationInventory>`
+     location keys (`gamelog/places.py`; 471 of 576 sessions name one, every key maps
+     but INVALID_LOCATION_ID). Price Check and the card start there.
+   **Pick up here:** a pinned result (spec F5 "pin"); vehicles (F6's other half). Needs
+   Jakob: the next design round, whether Price Check should also join Overlay Focus, and
+   the wording.
    Changelog draft: **Price Check.** Look up what commodities and items sell for, where,
    and what players are asking, from UEX. Type a name, or say "price check" and the name.
    Off until you turn it on.

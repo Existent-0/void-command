@@ -47,7 +47,7 @@ version = { attr = "dudecmd.__version__" }
 include = ["dudecmd*"]
 
 [tool.setuptools.package-data]
-dudecmd = ["gamelog/*.json"]
+dudecmd = ["gamelog/*.json", "market/*.json"]
 
 [tool.ruff]
 line-length = 100

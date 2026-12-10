@@ -1,0 +1,154 @@
+"""What a Price Check result shows, as plain rows (spec 7B.5). No widgets here."""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass
+
+THIN = 3  # a going rate from fewer listings than this is marked as thin
+
+
+@dataclass(frozen=True)
+class Place:
+    terminal: str
+    where: str  # the station, city or outpost, and its planet
+    system: str
+    price: float  # aUEC: per SCU for commodities, each for items
+    scu: int | None = None  # commodities: stock to buy, or demand when selling
+    updated: int = 0  # UEX's date_modified (epoch seconds)
+
+
+@dataclass(frozen=True)
+class Rate:
+    operation: str  # buy | sell (what the lister wants to do)
+    quality: int
+    average: float
+    week: float
+    month: float
+    listings: int
+
+    @property
+    def thin(self) -> bool:
+        return self.listings < THIN
+
+
+@dataclass(frozen=True)
+class Listing:
+    operation: str
+    price: float
+    quality: int
+    location: str
+    seller: str
+    expires: int  # epoch seconds, 0 when unknown
+    slug: str = ""
+
+
+def _where(r: dict) -> str:
+    near = (
+        r.get("space_station_name")
+        or r.get("city_name")
+        or r.get("outpost_name")
+        or r.get("poi_name")
+        or ""
+    )
+    body = r.get("moon_name") or r.get("planet_name") or ""
+    if near and body and body not in near:
+        return f"{near}, {body}"
+    return near or body or r.get("terminal_name") or ""
+
+
+def _num(v) -> float:
+    try:
+        return float(v or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def places(rows: list, side: str, system: str = "") -> list[Place]:
+    """Where to `sell` (best price first) or `buy` (cheapest first), optionally in one
+    star system."""
+    price_key = "price_sell" if side == "sell" else "price_buy"
+    scu_key = "scu_sell_stock" if side == "sell" else "scu_buy"
+    out = []
+    for r in rows:
+        price = _num(r.get(price_key))
+        if price <= 0:
+            continue
+        if system and (r.get("star_system_name") or "").lower() != system.lower():
+            continue
+        scu = r.get(scu_key)
+        out.append(
+            Place(
+                str(r.get("terminal_name") or ""),
+                _where(r),
+                str(r.get("star_system_name") or ""),
+                price,
+                int(_num(scu)) if scu not in (None, "") else None,
+                int(_num(r.get("date_modified"))),
+            )
+        )
+    out.sort(key=lambda p: -p.price if side == "sell" else p.price)
+    return out
+
+
+def systems(rows: list) -> list[str]:
+    return sorted({str(r["star_system_name"]) for r in rows if r.get("star_system_name")})
+
+
+def rates(rows: list) -> list[Rate]:
+    """Player market going rates, by what the listers want and quality tier."""
+    out = [
+        Rate(
+            str(r.get("operation") or ""),
+            int(_num(r.get("quality_tier"))),
+            _num(r.get("price_avg")),
+            _num(r.get("price_avg_week")),
+            _num(r.get("price_avg_month")),
+            int(_num(r.get("listings_count"))),
+        )
+        for r in rows
+        if (r.get("currency") or "UEC") == "UEC"
+    ]
+    out.sort(key=lambda x: (x.operation, x.quality))
+    return out
+
+
+def listings(rows: list) -> list[Listing]:
+    out = [
+        Listing(
+            str(r.get("operation") or ""),
+            _num(r.get("price")),
+            int(_num(r.get("quality"))),
+            str(r.get("location") or ""),
+            str(r.get("user_username") or r.get("user_name") or ""),
+            int(_num(r.get("date_expiration"))),
+            str(r.get("slug") or ""),
+        )
+        for r in rows
+        if not r.get("is_sold_out") and (r.get("currency") or "UEC") == "UEC"
+    ]
+    out.sort(key=lambda x: (x.operation, x.price))
+    return out
+
+
+def money(v: float) -> str:
+    """12345.6 -> "12,346 aUEC"; big numbers shortened: 3.2M."""
+    if v >= 1_000_000:
+        return f"{v / 1_000_000:.1f}M aUEC".replace(".0M", "M")
+    return f"{v:,.0f} aUEC"
+
+
+def age(seconds: float) -> str:
+    """How old, in words: "just now", "40 min ago", "3 h ago", "2 days ago"."""
+    s = max(0, int(seconds))
+    if s < 90:
+        return "just now"
+    if s < 90 * 60:
+        return f"{round(s / 60)} min ago"
+    if s < 36 * 3600:
+        return f"{round(s / 3600)} h ago"
+    return f"{round(s / 86400)} days ago"
+
+
+def since(epoch: float, now: float | None = None) -> str:
+    return age((now or time.time()) - epoch) if epoch else ""

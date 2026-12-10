@@ -19,7 +19,7 @@ sign-off on the Phase 0 audit, so:
 | `phase0-fixes` | Small Drifted fixes from the audit (D-1, D-3, D-4, D-10, A-1, A-2, A-3) | Merged into main |
 | `epic-c-black-hole` | Epic C, all stories except C3 (not needed: see below) and C8 (needs Jakob's screen) | Merged into main |
 | `epic-a-core` | Epic A engine, no UI yet: `dudecmd/binds/` (combo, contexts, occupancy, reserved keys, suggestion engine) and the A1 Bind Writer groundwork (text-surgery writer, backups, waiting queue), plus `game_running()` / `keyboard_has_altgr()` in `dudecmd/system/`. Main merged in; backups cut to the original plus the last; A8 report in `docs/specs/2026-12-a8-layers.md`. Now also A5: the Suggest a Keybind dialog, the editor card, ask-every-time apply, Save as Layout File (shape checked against his own export), and waiting keybinds applied when the game closes. Then A6 (Bind Unbound Actions), A7 (tour, one-time tip, status-bar offer), the Keybind Backups page, Undo in the status bar, and the reuse-keys switch. 693 tests pass | Epic A built; waiting on the A1 in-game check |
-| `overlay-system` | O1 registry (`dudecmd/ui/overlays/manager.py`, also feeds the OCR mask), O2 Arrange All with 8 px snapping and an overlap warning, O4 Hide All (hotkeys in Settings › General and the phrase "hide overlays"), O6 screens that go away. 630 tests pass | O3 and O5 left |
+| `overlay-system` | O1 registry (`dudecmd/ui/overlays/manager.py`, also feeds the OCR mask), O2 Arrange All with 8 px snapping and an overlap warning, O4 Hide All (hotkeys in Settings › General and the phrase "hide overlays"), O5 named layouts (Settings › Overlays, tray, "<name> layout"), O6 screens that go away. 633 tests pass | O3 left (waits for an interactive overlay) |
 | `gamelog-reader` | D1 groundwork: `dudecmd/gamelog/` (patterns.json marked unverified, parser, contract tracker with dedupe/shares/ends, a tailer that never holds the log open), `tools/check_gamelog.py`. Checked against 577 of his logs: every pattern matches, shares come by id, titles lose their markup. 19 tests | Done, verified |
 
 ## Epic C numbers
@@ -74,5 +74,5 @@ questions). What's below is what's still open.
    A1 in-game check (does the game read the written keybind and load the layout file) is
    the gate before merging to main. Suggestions never use F keys, F, or the interact key.
 4. Overlay System on `overlay-system`: O3 (Overlay Focus) waits for the first
-   interactive overlay (Epic E notes); O5 (named layouts) is next. Then Epic E (Notepad),
-   then D. The Contract Board and Price Check are overlay-only.
+   interactive overlay (Epic E notes). Layouts have no hotkey of their own yet (phrase,
+   tray and Settings do it). Then Epic E (Notepad), then D. The Contract Board and Price Check are overlay-only.

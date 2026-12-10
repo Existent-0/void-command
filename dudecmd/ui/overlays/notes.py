@@ -8,6 +8,8 @@ from PySide6.QtCore import QObject, Signal
 from dudecmd.store.notes import Note, delete_note, load_notes
 from dudecmd.ui.overlays.note import NoteOverlay
 
+MAX_IMPORT = 512 * 1024  # bytes; a note, not a book
+
 
 class Notes(QObject):
     changed = Signal()  # a note was added, removed, renamed, or saved
@@ -45,6 +47,32 @@ class Notes(QObject):
         box.save()
         box.start_editing()
         self.changed.emit()
+        return box
+
+    # -- export and import (spec 7A.4) --
+    def export(self, box: NoteOverlay, path, *, plain: bool = False) -> None:
+        from pathlib import Path
+
+        from dudecmd.ui.overlays.note import plain_text
+
+        box.save()
+        md = box.note.markdown
+        Path(path).write_text(plain_text(md) if plain else md, encoding="utf-8")
+
+    def import_file(self, path) -> NoteOverlay:
+        """A Markdown (or plain text) file as a new note, named after the file.
+        Raises OSError or ValueError for a file that can't be read or is too big."""
+        from pathlib import Path
+
+        from dudecmd.ui.overlays.note import clean_markdown
+
+        p = Path(path)
+        if p.stat().st_size > MAX_IMPORT:
+            raise ValueError("That file is too big for a note.")
+        md = p.read_text(encoding="utf-8-sig", errors="replace")
+        box = self.new_note(p.stem)
+        box.text.setMarkdown(clean_markdown(md))
+        box.save()
         return box
 
     def delete(self, box: NoteOverlay) -> None:

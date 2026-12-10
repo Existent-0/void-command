@@ -332,3 +332,56 @@ def test_high_contrast_overrides_a_notes_colors(service, qapp, tmp_path):  # noq
     box._apply_look()
     assert box.ink == PALETTE["text"]
     assert box._background().name() == QColor(PALETTE["background"]).name()
+
+
+# -- export, import, and phrases (7A.4, 7A.6) --
+def test_export_as_markdown_or_plain_text_and_import_back(service, qapp, tmp_path, focus_calls):  # noqa: F811
+    from dudecmd.ui.overlays.manager import OverlayManager
+    from dudecmd.ui.overlays.note import plain_text
+    from dudecmd.ui.overlays.notes import MAX_IMPORT, Notes
+
+    notes = Notes(service, OverlayManager(service), tmp_path / "notes")
+    (tmp_path / "notes").mkdir(exist_ok=True)
+    box = notes.new_note("Route")
+    box.text.setMarkdown("# Lorville\n\n- [x] Medpens\n- [ ] Ammo\n")
+    notes.export(box, tmp_path / "route.md")
+    md = (tmp_path / "route.md").read_text(encoding="utf-8")
+    assert "# Lorville" in md and "- [x] Medpens" in md
+    notes.export(box, tmp_path / "route.txt", plain=True)
+    txt = (tmp_path / "route.txt").read_text(encoding="utf-8")
+    assert txt.startswith("Lorville") and "- [ ] Ammo" in txt
+    assert plain_text("**Sell** at *TDD*, 2*3*4\n") == "Sell at TDD, 2*3*4\n"
+
+    src = tmp_path / "Shopping list.md"
+    src.write_text(
+        "## Lorville\n\n- [ ] Medpens ![x](http://example.invalid/a.png)<img src=x>\n",
+        encoding="utf-8",
+    )
+    new = notes.import_file(src)
+    assert new.note.name == "Shopping list" and new in notes.boxes
+    assert "Medpens" in new.note.markdown and "img" not in new.note.html
+    assert "example.invalid" not in new.note.markdown
+    big = tmp_path / "big.md"
+    big.write_bytes(b"x" * (MAX_IMPORT + 1))
+    with pytest.raises(ValueError):
+        notes.import_file(big)
+
+
+def test_note_phrases_can_be_changed(service):  # noqa: F811
+    from dudecmd.store.config import DEFAULTS
+
+    assert DEFAULTS["notes"]["edit_phrases"] == ["edit notes"]
+    p = service.pipeline
+    p.voice_control = True
+    p.note_phrases = {"app:edit_notes": ["open notepad"], "app:hide_notes": []}
+    p.reload_phrases()
+    assert p.matcher.match("open notepad").command_id == "app:edit_notes"
+    hit = p.matcher.match("edit notes")
+    assert hit is None or hit.command_id != "app:edit_notes"  # replaced, not added to
+    assert p.matcher.match("show notes").command_id == "app:show_notes"  # untouched
+
+
+def test_the_service_passes_note_phrases_on(service):  # noqa: F811
+    service.config["notes"] = {"show_phrases": [" pull  up notes ", "Pull up notes"]}
+    service._apply_access()
+    assert service.pipeline.note_phrases == {"app:show_notes": ["pull up notes"]}

@@ -1583,6 +1583,16 @@ def test_nothing_redraws_while_the_window_sits_idle(service, qapp):
     w.tabs.setCurrentWidget(w.test_tab)
     for _ in range(5):
         qapp.processEvents()
+    # The logo, hovered and left: it settles back and its clock stops.
+    import time
+
+    w.file_btn._changed(True)
+    w.file_btn._changed(False)
+    t0 = time.monotonic()
+    while w.file_btn.is_animating() and time.monotonic() - t0 < 3:
+        qapp.processEvents()
+    assert not w.file_btn.is_animating()
+    qapp.processEvents()
 
     class Count(QObject):
         n = 0

@@ -825,6 +825,7 @@ class MainWindow(QMainWindow):
         old_ptt = talk_triggers(self.service.config)
         old_mode = talk_mode(self.service.config)
         old_look = copy.deepcopy(self.service.config.get("access"))
+        old_reading = (self.service.config.get("contracts") or {}).get("enabled", True)
         dlg = SettingsDialog(self.service, self, page, draft)
         code = dlg.exec()
         accepted = code == SettingsDialog.DialogCode.Accepted
@@ -854,6 +855,9 @@ class MainWindow(QMainWindow):
             else:
                 self._reload_pages()
             self.overlay.settings_changed()
+            if (self.service.config.get("contracts") or {}).get("enabled", True) != old_reading:
+                self._watch_log()  # the game log switch: start or stop reading
+            self._contracts_changed()  # the strip, box breakdown
             s = self.service.config.get("screen", {})
             if not (s.get("enabled") and s.get("scan")) and not self.scan_overlay.arranging:
                 self.scan_overlay.clear()  # turned off: take any results down too

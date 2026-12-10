@@ -18,6 +18,7 @@ sign-off on the Phase 0 audit, so:
 | `main` | Spec, audit, design additions draft, copy lint | Done |
 | `phase0-fixes` | Small Drifted fixes from the audit (D-1, D-3, D-4, D-10, A-1, A-2, A-3) | Done, waiting on sign-off |
 | `epic-c-black-hole` | Epic C, all stories except C3 (not needed: see below) and C8 (needs Jakob's screen) | Done, waiting on sign-off |
+| `epic-a-core` | Epic A engine, no UI yet: `dudecmd/binds/` (combo, contexts, occupancy, reserved keys, suggestion engine) and the A1 Bind Writer groundwork (text-surgery writer, backups, waiting queue), plus `game_running()` / `keyboard_has_altgr()` in `dudecmd/system/`. 656 tests pass | Engine done; UI not started |
 
 ## Epic C numbers
 
@@ -37,8 +38,35 @@ real numbers.
 
 1. The audit's section 5 decisions (`docs/audit/2026-12-design-audit.md`).
 2. Spec questions Q1 to Q16 (spec section 9). Defaults are being used meanwhile.
+3. `dudecmd/binds/contexts.json` is a draft: which action maps can share a combo.
+   Unknown maps count as clashing with everything until he reviews it.
+4. The suggestion reasons (`WHY` in `suggest.py`) and the writer's error lines are draft
+   copy for his approval.
+5. A1 needs his in-game demo: write a bind to a copy, launch the game, check it took.
+   Save as Layout File needs one real layout he exported from the game.
+6. A8 (analyzing his own layers) needs his `actionmaps.xml`; not read yet, per the gate.
+7. Copy lint: 5 strings parked in `tests/copy-allow.txt` for his call.
+
+## Findings worth knowing
+
+- The game's defaults use every F1 to F12, so the F-key rule suggests none of them.
+- lctrl, lshift and rshift are bound on their own in the defaults, so layers built on
+  them are scored down. Layers in use by default: bare 411, lalt 46, ralt 19, rctrl 13.
+- The writer keeps the file's own line endings (CRLF or LF) and reads back byte-exact.
+- The Linux helpers (`game_running`, AltGr probe) are untested on real hardware.
 
 ## Next steps
 
 1. After the audit sign-off: merge `phase0-fixes`, update DESIGN.md / WRITING.md /
    ARCHITECTURE.md from the decisions, then merge the Epic C branch.
+2. Game log reader (spec 3.4 / D1), new branch off main. Not started. Plan:
+   `dudecmd/gamelog/` with `patterns.json` (marked unverified, Q10 default),
+   order-independent regexes (lookaheads for MissionId / CompletionType), a parser
+   returning typed events, a tracker that dedupes Contract Accepted by MissionId (keep
+   the earliest) and pairs zero-id shares with the next accept, and a tailer that opens,
+   reads new bytes, and closes on each 250 ms poll (never hold the handle, so the game can
+   still move the log to `logbackups` at launch; a shrunk file means a new session).
+   Plus `tools/check_gamelog.py` and synthetic samples in `tests/samples/gamelog/`.
+   Write the patterns from the spec's table, not from any GPL tool's source.
+3. Epic A UI: the Suggest a Keybind panel on top of `epic-a-core`, then the Keybind
+   Backups page and the Undo bar.

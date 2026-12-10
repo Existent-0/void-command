@@ -37,6 +37,9 @@ real numbers.
 
 ## Waiting on Jakob
 
+His answers so far are in `2026-12-decisions.md` (audit 1 to 6, the wording, most spec
+questions). What's below is what's still open.
+
 1. The audit's section 5 decisions (`docs/audit/2026-12-design-audit.md`).
 2. Spec questions Q1 to Q16 (spec section 9). Defaults are being used meanwhile.
 3. `dudecmd/binds/contexts.json` is a draft: which action maps can share a combo.

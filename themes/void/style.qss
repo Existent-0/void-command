@@ -437,6 +437,38 @@ QPushButton#boardAction { background: transparent; border: 1px solid {border}; b
 QPushButton#boardAction:hover { color: {text}; background: {raised}; }
 QPushButton#boardAction:focus { border-color: {accent_light}; }
 QLabel#stripText { color: {text}; background: transparent; }
+/* Price Check: tiles that are also tabs, and prices in aligned columns */
+QWidget#priceBody { background: transparent; }
+QWidget#priceBody QLabel, QPushButton#priceTile QLabel { background: transparent; }
+QLabel#priceName { font-family: "{title_font}"; font-size: 14pt; font-weight: 600; color: {text}; }
+QLabel#priceSection { font-family: "{title_font}"; font-size: 11pt; color: {accent_light}; }
+QLabel#tableHeading, QLabel#tileHeading { color: {muted}; font-size: 8.5pt; font-weight: 600; }
+QPushButton#priceBack {
+    background: transparent; border: none; border-radius: 6px; color: {text}; padding: 0 0 2px 0;
+    font-size: 14pt; min-height: 0;
+}
+QPushButton#priceBack:hover { background: {raised}; }
+QPushButton#priceBack:focus { border: 1px solid {accent_light}; }
+QPushButton#priceTile {
+    background: {surface}; border: 1px solid {border}; border-radius: 8px; padding: 0;
+    min-height: 0; text-align: left;
+}
+QPushButton#priceTile:hover { border-color: {accent}; }
+QPushButton#priceTile:checked { background: {accent_tint}; border-color: {accent}; }
+QPushButton#priceTile:focus { border-color: {accent_light}; }
+QLabel#tileValue { font-family: "{title_font}"; font-size: 14pt; font-weight: 600; color: {text}; }
+QLabel#tileUnit, QLabel#tileSub { color: {muted}; font-size: 9pt; }
+QLabel#tileHeading[on="true"], QLabel#tileUnit[on="true"], QLabel#tileSub[on="true"] { color: {text}; }
+QFrame#priceTable { background: {surface}; border: 1px solid {border}; border-radius: 8px; }
+QFrame#priceTable QLabel, QFrame#priceTable QWidget#cell { background: transparent; }
+QFrame#priceRule { background: {hairline}; border: none; }
+QLabel#cellPrice { color: {text}; font-weight: 600; }
+QLabel#cellText, QLabel#resultName { color: {text}; }
+QLabel#cellSub, QLabel#resultGroup, QLabel#priceFoot { color: {muted}; font-size: 9pt; }
+QLabel#ageFresh { color: {success}; font-size: 9pt; }
+QLabel#ageOld { color: {warning}; font-size: 9pt; }
+QListWidget#priceList { background: {surface}; border: 1px solid {border}; border-radius: 8px; padding: 2px; }
+QListWidget#priceList QLabel { background: transparent; }
 
 /* User guide */
 QTextBrowser#guide { background: {surface}; border: 1px solid {hairline}; border-radius: 10px; padding: 6px 12px; }

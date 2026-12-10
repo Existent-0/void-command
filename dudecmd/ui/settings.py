@@ -189,7 +189,7 @@ RESET = {
         ),
     ],
     "Contracts": [("contracts", k) for k in ("enabled", "strip_on", "show_boxes", "box_sizes")],
-    "Price Check": [("prices", "enabled"), ("prices", "phrases")],
+    "Price Check": [("prices", "enabled"), ("prices", "phrases"), ("prices", "card")],
     "Notes": [
         ("notes", k) for k in ("show_phrases", "hide_phrases", "edit_phrases", "dictate_phrases")
     ],
@@ -1935,6 +1935,15 @@ class SettingsDialog(QDialog):
             self.prices_on,
             keywords="price check uex turn on",
         )
+        self.price_card_on = Switch(
+            "Quick card", (self.cfg.get("prices") or {}).get("card", True) is not False
+        )
+        pg.row(
+            "Quick card",
+            "A spoken lookup shows a small card for 15 seconds instead of opening Price Check.",
+            self.price_card_on,
+            keywords="price check quick card voice lookup",
+        )
         self.price_phrases = _width(
             ChipField(
                 list(pr.get("phrases") or []),
@@ -2698,6 +2707,7 @@ class SettingsDialog(QDialog):
         pr = c.setdefault("prices", {})
         pr["enabled"] = self.prices_on.isChecked()
         pr["phrases"] = clean_wake_phrases(self.price_phrases.values())
+        pr["card"] = self.price_card_on.isChecked()
         c.setdefault("notes", {})
         for key, field in self.note_phrase_fields.items():
             c["notes"][f"{key}_phrases"] = clean_wake_phrases(field.values())

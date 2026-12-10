@@ -292,10 +292,15 @@ class MainWindow(QMainWindow):
         self.board.changed.connect(self.strip.refresh)
         self.overlays.register(self.board, "Contract Board", interactive=True)
         self.overlays.register(self.strip, "Contract Strip")
+        from dudecmd.ui.overlays.price_card import PriceCard
+        from dudecmd.ui.overlays.price_data import PriceData
         from dudecmd.ui.overlays.prices import PriceCheck
 
-        self.prices = PriceCheck(service)
+        self.price_data = PriceData(service)
+        self.prices = PriceCheck(service, self.price_data)
         self.overlays.register(self.prices, "Price Check")  # its own key, not Overlay Focus
+        self.price_card = PriceCard(service, self.price_data)
+        self.overlays.register(self.price_card, "Price Card")
         self.log_watch = None
         self.log_timer = QTimer(self)
         self.log_timer.setInterval(POLL_MS)
@@ -877,8 +882,13 @@ class MainWindow(QMainWindow):
 
     def price_lookup(self, words: str) -> None:
         """ "price check quantainium": open Price Check on the answer."""
-        if self._prices_ready():
-            self.prices.lookup(words)
+        if not self._prices_ready():
+            return
+        card = (self.service.config.get("prices") or {}).get("card", True)
+        if self.prices.editing or card is False:
+            self.prices.lookup(words)  # open already, or the player wants the full view
+        else:
+            self.price_card.lookup(words)
 
     def use_layout(self, name: str) -> None:
         if self.overlays.apply_layout(name):
@@ -966,6 +976,7 @@ class MainWindow(QMainWindow):
             if name == "hide_prices":
                 self.prices.stop_editing()
             elif self._prices_ready():
+                self.price_card.dismiss()
                 if name == "show_prices":
                     self.prices.start_editing()
                 else:

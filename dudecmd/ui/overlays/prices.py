@@ -1,23 +1,19 @@
 """The Price Check overlay (spec 7B.5, 7B.6, F3 to F5). Overlay only (Q16).
 
-An overlay you can click (PanelOverlay). Type to search the local catalog, or say "price
-check quantainium" to open straight on the answer. A commodity shows where to sell and
-where to buy; an item, where to buy and sell it; both, the going rate between players and
-their live listings. Every number says how old it is, and the footer says it's from UEX.
+An overlay you can click (PanelOverlay). Type to search the local list of commodities and
+items, then pick one. Three tiles sum it up (best place to sell, cheapest place to buy,
+what players ask) and each tile opens its full list below, in aligned columns with how old
+every price is. The footer credits UEX.
 
-Calls to UEX run on a worker thread, only while Price Check is open or a lookup was asked
-for. The item list (one call per category) fills in while it's open; search works on what
-has arrived.
+UEX is asked only while Price Check is open or a price was asked for (`PriceData`).
 """
 
 from __future__ import annotations
 
-import threading
 import time
 import webbrowser
-from html import escape
 
-from PySide6.QtCore import QRect, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QRect, Qt
 from PySide6.QtWidgets import (
     QButtonGroup,
     QComboBox,
@@ -34,54 +30,57 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from dudecmd.market import catalog as catalog_mod
 from dudecmd.market import results
-from dudecmd.market.api import SITE, UexClient, UexError, page_url
+from dudecmd.market.api import SITE, UexError, page_url
 from dudecmd.market.catalog import Entry
-from dudecmd.market.search import Index
 from dudecmd.ui.overlays.panel import GRIP, PanelOverlay
-from dudecmd.ui.widgets.common import PALETTE, join_segments, label
+from dudecmd.ui.overlays.price_data import PriceData, prices_cfg, resources
+from dudecmd.ui.overlays.price_parts import (
+    ResultRow,
+    Tile,
+    listings_table,
+    places_table,
+    rates_table,
+)
+from dudecmd.ui.widgets.common import PALETTE, label
 
 ROWS = 25  # places shown per list
-RECENT = 8
 ALL_SYSTEMS = "All systems"
+# Per kind: the three tiles, in order: (view, tile heading, list heading)
 VIEWS = {
-    "commodity": (("sell", "Where to Sell"), ("buy", "Where to Buy"), ("market", "Players")),
-    "item": (("buy", "Where to Buy"), ("sell", "Where to Sell"), ("market", "Players")),
+    "commodity": (
+        ("sell", "Best sell", "Where to sell"),
+        ("buy", "Best buy", "Where to buy"),
+        ("players", "Players ask", "What players ask"),
+    ),
+    "item": (
+        ("buy", "Cheapest", "Where to buy"),
+        ("sell", "Sells for", "Where to sell"),
+        ("players", "Players ask", "What players ask"),
+    ),
 }
 
-
-def prices_cfg(config: dict) -> dict:
-    return config.setdefault("prices", {})
-
-
-def _muted(text: str) -> str:
-    return f'<span style="color:{PALETTE["muted"]}">{escape(text)}</span>'
+__all__ = ["PriceCheck", "prices_cfg"]
 
 
 class PriceCheck(PanelOverlay):
-    _done = Signal(object)  # (callback, result) from a worker thread
+    MIN_W, MIN_H = 460, 340
+    DEFAULT = QRect(80, 120, 560, 560)
 
-    MIN_W, MIN_H = 420, 300
-    DEFAULT = QRect(80, 120, 520, 480)
-
-    def __init__(self, service, client: UexClient | None = None, cache=None, parent=None):
+    def __init__(self, service, data: PriceData | None = None, parent=None, **kw):
         super().__init__(service, "prices", "Price Check", parent)
-        self.client = client or UexClient()
-        self._cache = cache
-        self.index: Index | None = None
-        self.catalog = None
+        self.data = data or PriceData(service, kw.get("client"), kw.get("cache"))
+        self.data.keep_loading = lambda: self.editing
+        self.data.catalog_changed.connect(self._catalog_changed)
+        self.data.status.connect(self._say)
         self.entry: Entry | None = None
         self.view = ""
-        self.rows: dict[str, object] = {}  # what was fetched for the entry shown
-        self.pending = ""  # a spoken lookup waiting for the catalog
-        self._loading = False
-        self._done.connect(lambda pair: pair[0](pair[1]))
+        self.answers: dict[str, object] = {}  # "shops" | "players" | "listings" -> Answer
         self.setAccessibleName("Price Check")
 
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(GRIP, GRIP, GRIP, GRIP)
-        lay.setSpacing(6)
+        lay.setContentsMargins(GRIP + 4, GRIP, GRIP + 4, GRIP + 2)
+        lay.setSpacing(8)
         self.bar = QFrame()
         self.bar.setObjectName("noteBar")
         bl = QHBoxLayout(self.bar)
@@ -113,74 +112,121 @@ class PriceCheck(PanelOverlay):
         lay.addWidget(self.status_label)
 
         self.stack = QStackedWidget()
+        self.stack.addWidget(self._results_page())
+        self.stack.addWidget(self._detail_page())
+        lay.addWidget(self.stack, 1)
+
+        rule = QFrame()
+        rule.setObjectName("priceRule")
+        rule.setFixedHeight(1)
+        lay.addWidget(rule)
+        foot = QHBoxLayout()
+        foot.setContentsMargins(2, 0, 2, 0)
+        credit = QLabel(
+            f'Prices from <a href="{SITE}" style="color:{PALETTE["accent_light"]}">UEX</a>, '
+            "reported by players"
+        )
+        credit.setObjectName("priceFoot")
+        credit.setTextFormat(Qt.TextFormat.RichText)
+        credit.setOpenExternalLinks(True)
+        foot.addWidget(credit, 1)
+        self.updated = QLabel()
+        self.updated.setObjectName("priceFoot")
+        foot.addWidget(self.updated)
+        lay.addLayout(foot)
+        self.footer = credit
+
+        self.drag_by(self.bar, title)
+        self._set_interactive(False)
+        self.setGeometry(self.saved_geometry())
+
+    def _results_page(self) -> QWidget:
+        page = QWidget()
+        page.setObjectName("priceBody")
+        v = QVBoxLayout(page)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(6)
+        self.list_heading = label("", "tableHeading")
+        v.addWidget(self.list_heading)
         self.list = QListWidget()
         self.list.setObjectName("priceList")
         self.list.setAccessibleName("Results")
-        self.list.itemActivated.connect(
-            lambda it: self.show_entry(it.data(Qt.ItemDataRole.UserRole))
+        self.list.itemActivated.connect(self._open_item)
+        self.list.itemClicked.connect(self._open_item)
+        v.addWidget(self.list, 1)
+        self.empty = label(
+            "Type a commodity or item, like Quantainium or P8-SC. Or say “price check” and "
+            "the name.",
+            "muted",
+            wrap=True,
         )
-        self.list.itemClicked.connect(lambda it: self.show_entry(it.data(Qt.ItemDataRole.UserRole)))
-        self.stack.addWidget(self.list)
-        self.detail = QWidget()
-        self.detail.setObjectName("boardBody")
-        dl = QVBoxLayout(self.detail)
-        dl.setContentsMargins(0, 0, 0, 0)
-        dl.setSpacing(6)
+        v.addWidget(self.empty)
+        self.spare = QWidget()  # takes the height when the list is hidden
+        v.addWidget(self.spare, 1)
+        return page
+
+    def _detail_page(self) -> QWidget:
+        page = QWidget()
+        page.setObjectName("priceBody")
+        v = QVBoxLayout(page)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(10)
         head = QHBoxLayout()
-        back = QPushButton("Back")
-        back.setObjectName("boardAction")
+        head.setSpacing(8)
+        back = QPushButton("←")
+        back.setObjectName("priceBack")
+        back.setFixedSize(30, 30)
         back.setToolTip("Back to the results")
+        back.setAccessibleName("Back to the results")
         back.clicked.connect(self.back)
-        head.addWidget(back)
-        self.name = QLabel()
-        self.name.setObjectName("boardPlace")
-        self.name.setTextFormat(Qt.TextFormat.RichText)
-        self.name.setWordWrap(True)
-        head.addWidget(self.name, 1)
+        head.addWidget(back, 0, Qt.AlignmentFlag.AlignTop)
+        names = QVBoxLayout()
+        names.setSpacing(0)
+        self.name = label("", "priceName", wrap=True)
+        self.kind = label("", "tableHeading")
+        names.addWidget(self.name)
+        names.addWidget(self.kind)
+        head.addLayout(names, 1)
         self.open_uex = QPushButton("Open on UEX")
         self.open_uex.setObjectName("boardAction")
+        self.open_uex.setToolTip("Opens its page on uexcorp.space in your browser")
         self.open_uex.clicked.connect(self._open_on_uex)
-        head.addWidget(self.open_uex)
-        dl.addLayout(head)
-        seg = QHBoxLayout()
-        self.views = QButtonGroup(self)
-        self.view_buttons: list[QPushButton] = []
-        for i in range(3):
-            b = QPushButton()
-            b.setObjectName("segment")
-            b.setProperty("edge", ("first", "middle", "last")[i])
-            b.setCheckable(True)
-            b.clicked.connect(lambda _=False, n=i: self._pick_view(n))
-            self.views.addButton(b)
-            self.view_buttons.append(b)
-            seg.addWidget(b)
-        join_segments(self.views)
-        seg.addStretch(1)
+        head.addWidget(self.open_uex, 0, Qt.AlignmentFlag.AlignTop)
+        v.addLayout(head)
+
+        tiles = QHBoxLayout()
+        tiles.setSpacing(8)
+        self.tile_group = QButtonGroup(self)
+        self.tiles: list[Tile] = []
+        for n in range(3):
+            t = Tile("")
+            t.clicked.connect(lambda _=False, n=n: self._pick_view(n))
+            self.tile_group.addButton(t)
+            self.tiles.append(t)
+            tiles.addWidget(t)
+        v.addLayout(tiles)
+
+        section = QHBoxLayout()
+        section.setSpacing(8)
+        self.section = label("", "priceSection")
+        section.addWidget(self.section)
+        self.count = label("", "muted")
+        section.addWidget(self.count)
+        section.addStretch(1)
         self.system = QComboBox()
         self.system.setAccessibleName("Star system")
         self.system.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         self.system.currentTextChanged.connect(lambda _t: self._render())
-        seg.addWidget(self.system)
-        dl.addLayout(seg)
+        section.addWidget(self.system)
+        v.addLayout(section)
+
         self.scroll = QScrollArea()
         self.scroll.setObjectName("boardScroll")
         self.scroll.setWidgetResizable(True)
         self.scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.scroll.viewport().setAutoFillBackground(False)
-        dl.addWidget(self.scroll, 1)
-        self.stack.addWidget(self.detail)
-        lay.addWidget(self.stack, 1)
-
-        self.footer = QLabel()
-        self.footer.setObjectName("muted")
-        self.footer.setTextFormat(Qt.TextFormat.RichText)
-        self.footer.setOpenExternalLinks(True)
-        lay.addWidget(self.footer)
-
-        self.drag_by(self.bar, title)
-        self._set_interactive(False)
-        self.setGeometry(self.saved_geometry())
-        self._footer()
+        v.addWidget(self.scroll, 1)
+        return page
 
     # -- the panel's side --
     @property
@@ -192,82 +238,101 @@ class PriceCheck(PanelOverlay):
         return "idle"  # closed, it's hidden; Hide All brings nothing back
 
     @property
-    def cache(self):
-        if self._cache is None:
-            from dudecmd.market.cache import Cache
+    def client(self):
+        return self.data.client
 
-            self._cache = Cache(self.client)
-        return self._cache
+    @property
+    def cache(self):
+        return self.data.cache
+
+    @property
+    def catalog(self):
+        return self.data.catalog
 
     def opened(self) -> None:
-        self._ensure_catalog()
+        self.data.ensure_catalog()
         self.search.setFocus()
         self.search.selectAll()
         if not self.search.text() and self.entry is None:
             self._show_recent()
 
     def geometry_kept(self) -> None:
-        self._save_config()
+        self.data.save()
 
     # -- looking things up --
     def lookup(self, words: str) -> None:
-        """A spoken lookup: open on the answer, or on the choices when it isn't clear."""
+        """Open on the answer, or on the choices when it isn't clear."""
         self.start_editing()
         self.entry = None
         self.stack.setCurrentIndex(0)
+        self.search.blockSignals(True)
         self.search.setText(words)
-        if self.index is None or not self.index.entries:
-            self.pending = words  # answered once the list arrives
-            return
-        self._resolve(words)
+        self.search.blockSignals(False)
+        self._say("")
 
-    def _resolve(self, words: str) -> None:
-        entry, hits = self.index.resolve(words)
-        if entry is not None:
-            self.show_entry(entry)
-        elif not hits and self.catalog is not None and not self.catalog.complete:
-            self.pending = words  # maybe in a category still on its way
-        elif not hits:
-            self._say(f"Nothing called “{words}” on UEX. Try another name.")
+        def answered(entry, hits):
+            if self.search.text() != words:
+                return  # the player typed something else meanwhile
+            if entry is not None:
+                self.show_entry(entry)
+            else:
+                self._typed(words)
+                if not hits:
+                    self._say(f"Nothing called “{words}” on UEX. Try another name.")
+
+        self.data.resolve(words, answered)
+
+    def _catalog_changed(self) -> None:
+        if self.stack.currentIndex() == 0 and self.isVisible():
+            self._typed(self.search.text())
 
     def _typed(self, text: str) -> None:
         self._active()
         if self.stack.currentIndex() == 1 and text:
+            self.entry = None
             self.stack.setCurrentIndex(0)
         if not text.strip():
             self._show_recent()
             return
+        hits = self.data.index.search(text)
+        self._fill([h.entry for h in hits])
+        n = len(hits)
+        self.list_heading.setText(f"{n} match{'es' if n != 1 else ''}" if n else "No matches")
+        self.list_heading.setVisible(True)
+        self.empty.setVisible(False)
+
+    def _fill(self, entries: list[Entry]) -> None:
         self.list.clear()
-        if self.index is None:
-            return
-        for hit in self.index.search(text):
-            self._add_item(hit.entry)
+        for e in entries:
+            it = QListWidgetItem()
+            it.setData(Qt.ItemDataRole.UserRole, e)
+            it.setToolTip(f"{e.name}, {e.group}")
+            it.setData(Qt.ItemDataRole.AccessibleTextRole, f"{e.name}, {e.group}")
+            row = ResultRow(e.name, e.group)
+            it.setSizeHint(row.sizeHint())
+            self.list.addItem(it)
+            self.list.setItemWidget(it, row)
         if self.list.count():
             self.list.setCurrentRow(0)
-
-    def _add_item(self, e: Entry) -> None:
-        it = QListWidgetItem(f"{e.name}    {e.group}")
-        it.setData(Qt.ItemDataRole.UserRole, e)
-        it.setToolTip(e.group)
-        self.list.addItem(it)
+        self.list.setVisible(bool(self.list.count()))
+        self.spare.setVisible(not self.list.count())
 
     def _show_recent(self) -> None:
-        self.list.clear()
-        if self.catalog is None:
-            return
-        for kind, entry_id in self.cfg.get("recent") or []:
-            e = self.catalog.by_id(kind, int(entry_id))
-            if e is not None:
-                self._add_item(e)
+        recent = self.data.recent()
+        self._fill(recent)
+        self.list_heading.setText("Recent")
+        self.list_heading.setVisible(bool(recent))
+        self.empty.setVisible(not recent)
+
+    def _open_item(self, it) -> None:
+        self.show_entry(it.data(Qt.ItemDataRole.UserRole))
 
     def _open_selected(self) -> None:
         it = self.list.currentItem() or (self.list.item(0) if self.list.count() else None)
         if it is not None:
-            self.show_entry(it.data(Qt.ItemDataRole.UserRole))
+            self._open_item(it)
 
     def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt override
-        from PySide6.QtCore import QEvent
-
         if obj is self.search and event.type() == QEvent.Type.KeyPress:
             if event.key() in (Qt.Key.Key_Down, Qt.Key.Key_Up) and self.list.count():
                 row = self.list.currentRow() + (1 if event.key() == Qt.Key.Key_Down else -1)
@@ -277,9 +342,10 @@ class PriceCheck(PanelOverlay):
         return super().eventFilter(obj, event)
 
     def back(self) -> None:
+        self.entry = None
         self.stack.setCurrentIndex(0)
         self.search.setFocus()
-        self._footer()
+        self.updated.setText("")
         self._typed(self.search.text())
 
     # -- one entry --
@@ -288,178 +354,165 @@ class PriceCheck(PanelOverlay):
             return
         self._active()
         self.entry = e
-        recent = [r for r in self.cfg.get("recent") or [] if r != [e.kind, e.id]]
-        self.cfg["recent"] = [[e.kind, e.id], *recent][:RECENT]
-        self._save_config()
-        self.name.setText(f"<b>{escape(e.name)}</b>  {_muted(e.group)}")
-        for b, (_key, text) in zip(self.view_buttons, VIEWS[e.kind], strict=True):
-            b.setText(text)
-        self.rows = {}
+        self.data.remember(e)
+        self.name.setText(e.name)
+        self.kind.setText(e.group)
+        for t, (_view, heading, _title) in zip(self.tiles, VIEWS[e.kind], strict=True):
+            t.heading.setText(heading)
+        self.answers = {}
+        self.system.blockSignals(True)
+        self.system.clear()
+        self.system.addItem(ALL_SYSTEMS)
+        self.system.blockSignals(False)
         self.stack.setCurrentIndex(1)
+        for key in ("shops", "players"):
+            self._fetch(key)
         self._pick_view(0)
 
     def _pick_view(self, n: int) -> None:
         self._active()
-        self.view_buttons[n].setChecked(True)
+        self.tiles[n].setChecked(True)
         self.view = VIEWS[self.entry.kind][n][0]
-        self._fetch()
+        self.scroll.verticalScrollBar().setValue(0)
         self._render()
 
-    def _requests(self) -> list[tuple[str, dict]]:
-        e = self.entry
-        if self.view == "market":
-            item = e.id_item if e.kind == "commodity" else e.id
-            return [("marketplace_prices_averages", {"id_item": item})] if item else []
-        if e.kind == "commodity":
-            return [("commodities_prices", {"id_commodity": e.id})]
-        return [("items_prices", {"id_item": e.id})]
+    def _fetch(self, key: str) -> None:
+        req = resources(self.entry).get(key)
+        if req is None:
+            self.answers[key] = "none"
+            return
+        self.answers[key] = None  # on its way
+        entry = self.entry
 
-    def _fetch(self, listings: bool = False) -> None:
-        reqs = self._requests()
-        if listings:
-            item = self.entry.id_item if self.entry.kind == "commodity" else self.entry.id
-            reqs = [("marketplace_listings", {"id_item": item})]
-        for resource, params in reqs:
-            key = (resource, tuple(sorted(params.items())))
-            if key in self.rows and resource != "marketplace_listings":
-                continue
-            self.rows[key] = None  # on its way
-            entry = self.entry
+        def done(answer):
+            if entry is not self.entry:
+                return  # the player moved on
+            self.answers[key] = answer
+            self._active()
+            self._render()
 
-            def work(resource=resource, params=params):
-                try:
-                    return self.cache.get(resource, **params)
-                except UexError as exc:
-                    return exc
+        self.data.fetch(req[0], req[1], done)
 
-            def done(answer, key=key, entry=entry):
-                if entry is not self.entry:
-                    return  # the player moved on
-                self.rows[key] = answer
-                self._active()
-                self._render()
+    def _system(self) -> str:
+        chosen = self.system.currentText()
+        return "" if chosen in ("", ALL_SYSTEMS) else chosen
 
-            self._run(work, done)
-
-    def _answer(self, resource: str):
-        return next(
-            (v for (r, _p), v in self.rows.items() if r == resource),
-            None,
-        )
+    @staticmethod
+    def _ok(answer):
+        return answer if answer is not None and not isinstance(answer, (UexError, str)) else None
 
     def _render(self) -> None:
         if self.entry is None:
             return
-        body = QWidget()
-        body.setObjectName("boardBody")
-        v = QVBoxLayout(body)
-        v.setContentsMargins(2, 2, 2, 2)
-        v.setSpacing(4)
-        resource = (
-            "marketplace_prices_averages"
-            if self.view == "market"
-            else ("commodities_prices" if self.entry.kind == "commodity" else "items_prices")
-        )
-        ans = self._answer(resource)
-        self.system.setVisible(self.view != "market")
-        if ans is None:
-            v.addWidget(label("Asking UEX.", "muted"))
-        elif isinstance(ans, UexError):
-            v.addWidget(label(str(ans), "warningText", wrap=True))
-        elif self.view == "market":
-            self._market(v, ans)
-        else:
-            self._places(v, ans)
-        v.addStretch(1)
-        self.scroll.setWidget(body)
-        self._footer(ans if not isinstance(ans, UexError) else None)
+        shops, players = self.answers.get("shops"), self.answers.get("players")
+        ok_shops = self._ok(shops)
+        if ok_shops is not None and self.system.count() <= 1:
+            names = results.systems(ok_shops.data)
+            if len(names) > 1:
+                self.system.blockSignals(True)
+                self.system.addItems(names)
+                self.system.blockSignals(False)
+        self._tiles(ok_shops, players)
 
-    def _systems(self, rows) -> str:
-        names = results.systems(rows)
-        current = self.system.currentText()
-        self.system.blockSignals(True)
-        self.system.clear()
-        self.system.addItems([ALL_SYSTEMS, *names])
-        if current in names:
-            self.system.setCurrentText(current)
-        self.system.blockSignals(False)
-        chosen = self.system.currentText()
-        return "" if chosen == ALL_SYSTEMS else chosen
+        body = QWidget()
+        body.setObjectName("priceBody")
+        v = QVBoxLayout(body)
+        v.setContentsMargins(0, 0, 4, 0)
+        v.setSpacing(8)
+        title = next(x[2] for x in VIEWS[self.entry.kind] if x[0] == self.view)
+        self.section.setText(title)
+        self.count.setText("")
+        self.system.setVisible(self.view != "players" and self.system.count() > 1)
+        answer = players if self.view == "players" else shops
+        if answer is None:
+            v.addWidget(label("Asking UEX.", "muted"))
+        elif isinstance(answer, str):
+            v.addWidget(label("UEX has no player market for it.", "muted", wrap=True))
+        elif isinstance(answer, UexError):
+            v.addWidget(label(str(answer), "warnText", wrap=True))
+        elif self.view == "players":
+            self._players(v, answer)
+        else:
+            self._places(v, answer)
+        v.addStretch(1)
+        bar = self.scroll.verticalScrollBar().value()
+        self.scroll.setWidget(body)
+        self.scroll.verticalScrollBar().setValue(bar)
+        self._footer(self._ok(answer))
+
+    def _tiles(self, shops, players) -> None:
+        system = self._system()
+        for t, (view, _h, _title) in zip(self.tiles, VIEWS[self.entry.kind], strict=True):
+            if view == "players":
+                if players is None:
+                    t.show_value("", "", "Asking UEX")
+                    continue
+                ok = self._ok(players)
+                r = results.going_rate(results.rates(ok.data)) if ok else None
+                if r is None:
+                    t.show_value("–", "", "No listings lately")
+                else:
+                    n = f"{r.listings} listing{'s' if r.listings != 1 else ''}"
+                    rough = ", a rough guide" if r.thin else ""
+                    t.show_value(results.amount(r.average), "aUEC", n + rough)
+                continue
+            if shops is None:
+                t.show_value("", "", "Asking UEX")
+                continue
+            rows = results.places(shops.data, view, system)
+            unit = "aUEC / SCU" if self.entry.kind == "commodity" else "aUEC"
+            if not rows:
+                t.show_value("–", "", "No shop " + ("buys it" if view == "sell" else "sells it"))
+            else:
+                t.show_value(results.amount(rows[0].price), unit, rows[0].where)
 
     def _places(self, v, ans) -> None:
-        system = self._systems(ans.data)
+        system = self._system()
         rows = results.places(ans.data, self.view, system)
+        where = f" in {system}" if system else ""
         if not rows:
-            where = f" in {system}" if system else ""
             text = (
-                f"No shop sells it{where}, as far as UEX knows."
-                if self.view == "buy"
-                else f"No shop buys it{where}, as far as UEX knows."
+                f"No shop buys it{where}, as far as UEX knows."
+                if self.view == "sell"
+                else f"No shop sells it{where}, as far as UEX knows."
             )
             v.addWidget(label(text, "muted", wrap=True))
             return
-        unit = " / SCU" if self.entry.kind == "commodity" else ""
-        for p in rows[:ROWS]:
-            scu = ""
-            if p.scu:
-                scu = f" · {p.scu:,} SCU {'demand' if self.view == 'sell' else 'in stock'}"
-            when = results.since(p.updated)
-            line = QLabel(
-                f"<b>{escape(results.money(p.price))}</b>{unit} · {escape(p.terminal)}<br>"
-                + _muted(f"{p.where} · {p.system}{scu}" + (f" · {when}" if when else ""))
-            )
-            line.setTextFormat(Qt.TextFormat.RichText)
-            line.setWordWrap(True)
-            v.addWidget(line)
+        self.count.setText(f"{len(rows)} place{'s' if len(rows) != 1 else ''}")
+        v.addWidget(places_table(rows, self.view, self.entry.kind, system, ROWS))
+        if len(rows) > ROWS:
+            v.addWidget(label(f"The best {ROWS} shown. Open on UEX for the rest.", "muted"))
 
-    def _market(self, v, ans) -> None:
+    def _players(self, v, ans) -> None:
         rates = results.rates(ans.data)
         if not rates:
             v.addWidget(label("No player has listed it on UEX lately.", "muted", wrap=True))
-        for r in rates:
-            who = "Players selling" if r.operation == "sell" else "Players buying"
-            quality = f", quality {r.quality}" if r.quality else ""
-            n = f"{r.listings} listing{'s' if r.listings != 1 else ''}"
-            thin = "  ·  few listings, a rough guide" if r.thin else ""
-            line = QLabel(
-                f"<b>{escape(results.money(r.average))}</b> · {escape(who + quality)}<br>"
-                + _muted(
-                    f"7 days {results.money(r.week)} · 30 days {results.money(r.month)} · {n}"
-                    + thin
-                )
-            )
-            line.setTextFormat(Qt.TextFormat.RichText)
-            line.setWordWrap(True)
-            v.addWidget(line)
-        live = self._answer("marketplace_listings")
-        if live is None and not any(r == "marketplace_listings" for r, _p in self.rows):
+        else:
+            v.addWidget(rates_table(rates))
+        row = QHBoxLayout()
+        row.addWidget(label("Listings now", "priceSection"))
+        row.addStretch(1)
+        asked = "listings" in self.answers
+        if not asked:
             more = QPushButton("Show Listings")
             more.setObjectName("boardAction")
             more.setToolTip("Asks UEX for the listings up right now")
-            more.clicked.connect(lambda: (self._fetch(listings=True), self._render()))
-            v.addWidget(more, 0, Qt.AlignmentFlag.AlignLeft)
+            more.clicked.connect(lambda: (self._fetch("listings"), self._render()))
+            row.addWidget(more)
+        v.addLayout(row)
+        if not asked:
             return
-        v.addWidget(label("Listings now", "muted"))
+        live = self.answers.get("listings")
         if live is None:
             v.addWidget(label("Asking UEX.", "muted"))
-            return
-        if isinstance(live, UexError):
-            v.addWidget(label(str(live), "warningText", wrap=True))
-            return
-        shown = results.listings(live.data)
-        if not shown:
-            v.addWidget(label("No listings up right now.", "muted"))
-        for x in shown[:ROWS]:
-            what = "Selling" if x.operation == "sell" else "Buying"
-            ends = f" · ends {self._until(x.expires)}" if x.expires else ""
-            q = f" · quality {x.quality}" if x.quality else ""
-            line = QLabel(
-                f"<b>{escape(results.money(x.price))}</b> · {escape(what)}<br>"
-                + _muted(f"{x.location}{q} · {x.seller}{ends}")
-            )
-            line.setTextFormat(Qt.TextFormat.RichText)
-            line.setWordWrap(True)
-            v.addWidget(line)
+        elif isinstance(live, UexError):
+            v.addWidget(label(str(live), "warnText", wrap=True))
+        elif not isinstance(live, str):
+            shown = results.listings(live.data)
+            if shown:
+                v.addWidget(listings_table(shown, ROWS, self._until))
+            else:
+                v.addWidget(label("No listings up right now.", "muted"))
 
     @staticmethod
     def _until(epoch: int) -> str:
@@ -467,89 +520,23 @@ class PriceCheck(PanelOverlay):
         if left <= 0:
             return "soon"
         if left < 36 * 3600:
-            return f"in {max(1, round(left / 3600))} h"
-        return f"in {round(left / 86400)} days"
+            return f"{max(1, round(left / 3600))} h"
+        return f"{round(left / 86400)} d"
 
     def _footer(self, ans=None) -> None:
-        link = f'<a href="{SITE}" style="color:{PALETTE["accent_light"]}">UEX</a>'
-        text = f"Prices from {link}, reported by players"
-        if ans is not None:
-            text += " · " + escape(f"updated {results.age(ans.age_s())}")
-            if ans.error:
-                text += " · " + escape(ans.error)
-        self.footer.setText(text)
+        if ans is None:
+            self.updated.setText("")
+            return
+        text = f"Asked UEX {results.age(ans.age_s())}"
+        self.updated.setToolTip(ans.error or "")
+        if ans.error:
+            text += ", offline"
+        self.updated.setText(text)
 
     def _open_on_uex(self) -> None:
         if self.entry is not None:
             webbrowser.open(page_url(self.entry.kind, self.entry.slug))
 
-    # -- the catalog --
-    def _ensure_catalog(self) -> None:
-        if self.catalog is None:
-            self.catalog = catalog_mod.load(self.cache)  # what's stored: no calls
-            self.index = Index(self.catalog.entries)
-        if self._loading:
-            return
-        stale = not self.cache.fresh("commodities") or not self.catalog.complete
-        if stale or not self.catalog.entries:
-            self._loading = True
-            self._load_step(first=True)
-
-    def _load_step(self, first: bool = False) -> None:
-        def work():
-            return catalog_mod.load(self.cache, calls=2 if first else 1)
-
-        before = (len(self.catalog.entries), len(self.catalog.loaded)) if self.catalog else (0, 0)
-
-        def done(cat):
-            had = len(self.index.entries) if self.index else 0
-            moved = (len(cat.entries), len(cat.loaded)) != before
-            self.catalog = cat
-            if len(cat.entries) != had:
-                self.index = Index(cat.entries)
-                if self.stack.currentIndex() == 0:
-                    self._typed(self.search.text())
-            if self.pending and self.index.entries:
-                words, self.pending = self.pending, ""
-                self._resolve(words)
-            total = len(cat.item_categories)
-            if not cat.entries:
-                self._say(
-                    "UEX can't be reached right now, and there's no saved list yet. "
-                    "Try again in a minute."
-                )
-                self._loading = False
-            elif cat.complete or not self.editing:
-                self._say("")
-                self._loading = False  # closed: carry on next time it opens
-            elif not moved:  # UEX stopped answering: search what's here, try next time
-                self._say("UEX can't be reached right now. Searching the saved list.")
-                self._loading = False
-            else:
-                self._say(f"Getting the item list from UEX: {len(cat.loaded)} of {total}.")
-                QTimer.singleShot(0, self._load_step)
-
-        self._run(work, done)
-
     def _say(self, text: str) -> None:
         self.status_label.setText(text)
         self.status_label.setVisible(bool(text))
-
-    # -- plumbing --
-    def _run(self, work, done) -> None:
-        def go():
-            try:
-                result = work()
-            except Exception as exc:  # noqa: BLE001 - shown, never raised in a thread
-                result = UexError(str(exc) or "Something went wrong.")
-            self._done.emit((done, result))
-
-        threading.Thread(target=go, daemon=True, name="price-check").start()
-
-    def _save_config(self) -> None:
-        from dudecmd.store.config import save_config
-
-        try:
-            save_config(self.service.config)
-        except OSError:
-            pass

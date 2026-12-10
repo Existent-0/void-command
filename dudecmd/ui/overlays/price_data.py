@@ -1,0 +1,186 @@
+"""What Price Check and the quick lookup card share: the UEX client, the cache, the
+commodity and item list, and calls on a worker thread (spec Epic F).
+
+UEX is asked only while Price Check is open or a price was asked for. Answers come back on
+the Qt thread through a signal.
+"""
+
+from __future__ import annotations
+
+import threading
+
+from PySide6.QtCore import QObject, QTimer, Signal
+
+from dudecmd.market import catalog as catalog_mod
+from dudecmd.market.api import UexClient, UexError
+from dudecmd.market.catalog import Catalog, Entry
+from dudecmd.market.search import Hit, Index
+
+RECENT = 8
+
+
+def prices_cfg(config: dict) -> dict:
+    return config.setdefault("prices", {})
+
+
+def resources(e: Entry) -> dict[str, tuple[str, dict]]:
+    """What to ask UEX for one entry: its shops, and what players ask."""
+    shops = (
+        ("commodities_prices", {"id_commodity": e.id})
+        if e.kind == "commodity"
+        else ("items_prices", {"id_item": e.id})
+    )
+    out = {"shops": shops}
+    item = e.id_item if e.kind == "commodity" else e.id
+    if item:
+        out["players"] = ("marketplace_prices_averages", {"id_item": item})
+        out["listings"] = ("marketplace_listings", {"id_item": item})
+    return out
+
+
+class PriceData(QObject):
+    _done = Signal(object)  # (callback, result) from a worker thread
+    catalog_changed = Signal()
+    status = Signal(str)  # a line about the list: loading, or UEX can't be reached
+
+    def __init__(self, service, client: UexClient | None = None, cache=None) -> None:
+        super().__init__()
+        self.service = service
+        self.client = client or UexClient()
+        self._cache = cache
+        self.catalog: Catalog | None = None
+        self.index = Index([])
+        self.loading = False
+        self.keep_loading = lambda: False  # set by Price Check: True while it's open
+        self._waiting: list[tuple[str, object]] = []  # (words, callback)
+        self._done.connect(lambda pair: pair[0](pair[1]))
+
+    @property
+    def cache(self):
+        if self._cache is None:
+            from dudecmd.market.cache import Cache
+
+            self._cache = Cache(self.client)
+        return self._cache
+
+    @property
+    def cfg(self) -> dict:
+        return prices_cfg(self.service.config)
+
+    # -- the list --
+    def ensure_catalog(self) -> None:
+        if self.catalog is None:
+            self.catalog = catalog_mod.load(self.cache)  # what's stored: no calls
+            self.index = Index(self.catalog.entries)
+        if self.loading:
+            return
+        if (
+            not self.catalog.entries
+            or not self.catalog.complete
+            or not self.cache.fresh("commodities")
+        ):
+            self.loading = True
+            self._step(first=True)
+
+    def _step(self, first: bool = False) -> None:
+        before = (len(self.catalog.entries), len(self.catalog.loaded))
+
+        def done(cat):
+            if isinstance(cat, UexError):
+                cat = self.catalog
+            moved = (len(cat.entries), len(cat.loaded)) != before
+            if len(cat.entries) != len(self.index.entries):
+                self.index = Index(cat.entries)
+            self.catalog = cat
+            self.catalog_changed.emit()
+            stalled = not moved and not first
+            self._answer_waiting(final=cat.complete or stalled or not cat.entries)
+            wanted = self.keep_loading() or bool(self._waiting)
+            if not cat.entries:
+                self.status.emit(
+                    "UEX can't be reached right now, and there's no saved list yet. "
+                    "Try again in a minute."
+                )
+                self.loading = False
+            elif cat.complete or not wanted:
+                self.status.emit("")
+                self.loading = False  # carry on next time
+            elif stalled:
+                self.status.emit("UEX can't be reached right now. Searching the saved list.")
+                self.loading = False
+            else:
+                total = len(cat.item_categories)
+                self.status.emit(f"Getting the item list from UEX: {len(cat.loaded)} of {total}.")
+                QTimer.singleShot(0, self._step)
+
+        self.run(lambda: catalog_mod.load(self.cache, calls=2 if first else 1), done)
+
+    # -- names --
+    def resolve(self, words: str, callback) -> None:
+        """callback(entry or None, hits), once the list can answer."""
+        self.ensure_catalog()
+        entry, hits = self.index.resolve(words)
+        if entry is not None or (self.catalog.complete and not self.loading):
+            callback(entry, hits)
+            return
+        if not self.loading:  # the list is as full as it gets for now
+            callback(entry, hits)
+            return
+        self._waiting.append((words, callback))
+
+    def _answer_waiting(self, final: bool) -> None:
+        still = []
+        for words, callback in self._waiting:
+            entry, hits = self.index.resolve(words)
+            if entry is not None or final:
+                callback(entry, hits)
+            else:
+                still.append((words, callback))
+        self._waiting = still
+
+    def remember(self, e: Entry) -> None:
+        recent = [r for r in self.cfg.get("recent") or [] if r != [e.kind, e.id]]
+        self.cfg["recent"] = [[e.kind, e.id], *recent][:RECENT]
+        self.save()
+
+    def recent(self) -> list[Entry]:
+        if self.catalog is None:
+            return []
+        out = []
+        for kind, entry_id in self.cfg.get("recent") or []:
+            e = self.catalog.by_id(kind, int(entry_id))
+            if e is not None:
+                out.append(e)
+        return out
+
+    # -- prices --
+    def fetch(self, resource: str, params: dict, callback) -> None:
+        def work():
+            try:
+                return self.cache.get(resource, **params)
+            except UexError as exc:
+                return exc
+
+        self.run(work, callback)
+
+    # -- plumbing --
+    def run(self, work, done) -> None:
+        def go():
+            try:
+                result = work()
+            except Exception as exc:  # noqa: BLE001 - shown, never raised in a thread
+                result = UexError(str(exc) or "Something went wrong.")
+            self._done.emit((done, result))
+
+        threading.Thread(target=go, daemon=True, name="price-check").start()
+
+    def save(self) -> None:
+        from dudecmd.store.config import save_config
+
+        try:
+            save_config(self.service.config)
+        except OSError:
+            pass
+
+
+__all__ = ["Hit", "PriceData", "prices_cfg", "resources"]

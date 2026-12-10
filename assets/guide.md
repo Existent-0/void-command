@@ -212,15 +212,17 @@ Price Check looks up what commodities and items sell for, and where, from UEX, a
 
 Open it with a **Price Check** key (set one in **Settings › General**), by saying "price check", from the tray menu, or with a macro pad button. Type a name and press Enter, or pick it from the list. Esc, the key again, or the close button closes it. With nothing typed, it lists what you looked up last.
 
-Or ask for a price out loud: "price check quantainium", "price of a P8-SC", "going rate for laranite". Price Check opens on the answer. When the name could be more than one thing, it shows the choices. Change the phrases on the same Settings page.
+Or ask for a price out loud: "price check quantainium", "price of a P8-SC", "going rate for laranite". A small card shows the best place to sell, the cheapest place to buy, and what players ask, then hides after 15 seconds. You can't click it, so it never takes you out of the game; move it with **Arrange All**. When the name could be more than one thing, the card names the choices. Turn off **Quick card** to have Price Check open on the answer instead. Change the phrases on the same Settings page.
 
-- **Commodities** show **Where to Sell** and **Where to Buy**, per SCU, best price first, with how much the shop wants or has.
-- **Items** show **Where to Buy** and **Where to Sell**.
-- **Players** shows what players are asking for it on UEX over the last 7 and 30 days. With only a few listings, it says it's a rough guide. **Show Listings** shows the listings up right now.
+Three tiles at the top sum up what you picked. Click one to see its whole list below:
+
+- **Commodities:** **Best sell** and **Best buy**, per SCU, with how much each shop wants or has.
+- **Items:** **Cheapest** to buy and what it **Sells for**.
+- **Players ask:** what players asked for it on UEX over the last 7 and 30 days. With only a few listings, it says it's a rough guide. **Show Listings** shows the listings up right now.
 - Pick a star system to see only its shops.
 - **Open on UEX** opens its page on uexcorp.space.
 
-Every price says how old it is, because players report them by hand. When UEX can't be reached, Price Check shows the prices it got last time and says how old they are.
+Every price says how old it is, because players report them by hand: green for the last day, amber for over a week. When UEX can't be reached, Price Check shows the prices it got last time and says how old they are.
 
 Price Check asks UEX only while it's open or when you ask for a price, and the request names only the commodity or item. Settings shows how many requests it made in the last hour and day.
 

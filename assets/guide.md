@@ -205,6 +205,25 @@ Contracts held from an earlier session come back when you log in, because the ga
 
 **Box breakdown**, on the same page, shows each amount as cargo boxes, largest first: 20 SCU is *2 × 8 + 1 × 4*. Set **Box sizes** to the boxes your ship takes.
 
+
+## Price Check
+
+Price Check looks up what commodities and items sell for, and where, from UEX, a site where players report prices. Turn it on in **Settings › Overlays › Price Check**.
+
+Open it with a **Price Check** key (set one in **Settings › General**), by saying "price check", from the tray menu, or with a macro pad button. Type a name and press Enter, or pick it from the list. Esc, the key again, or the close button closes it. With nothing typed, it lists what you looked up last.
+
+Or ask for a price out loud: "price check quantainium", "price of a P8-SC", "going rate for laranite". Price Check opens on the answer. When the name could be more than one thing, it shows the choices. Change the phrases on the same Settings page.
+
+- **Commodities** show **Where to Sell** and **Where to Buy**, per SCU, best price first, with how much the shop wants or has.
+- **Items** show **Where to Buy** and **Where to Sell**.
+- **Players** shows what players are asking for it on UEX over the last 7 and 30 days. With only a few listings, it says it's a rough guide. **Show Listings** shows the listings up right now.
+- Pick a star system to see only its shops.
+- **Open on UEX** opens its page on uexcorp.space.
+
+Every price says how old it is, because players report them by hand. When UEX can't be reached, Price Check shows the prices it got last time and says how old they are.
+
+Price Check asks UEX only while it's open or when you ask for a price, and the request names only the commodity or item. Settings shows how many requests it made in the last hour and day.
+
 ## Settings
 
 Settings has eight pages. Each setting has its name on the left and its switch or box on the right, and rows with **›** open a page of their own. Type in **Search settings** at the top left to find any setting by name. **Reset This Page** at the bottom puts the page you're on back to how it started. Nothing changes until you press **Save**.
@@ -333,7 +352,7 @@ Put your keybinds, Sequences, and Void Command's own controls on macro pad butto
    - **Search**: type part of a name, like "gear" or "shields", and pick it from the list with the mouse, or with the arrow keys and Enter.
    - **Keybinds**: or choose **Categorized** or **In-Game** (the same two views as the Commands page), then a category and a keybind. The line under it shows the key it presses.
    - **Sequences**: or choose a Sequence. They're listed under the same folders as the Sequences page.
-   - **Void Command**: or choose a control: open or close the Contract Board, show or hide it, next stop, edit, show or hide notes, Overlay Focus, or Hide All Overlays. A button does the same as saying it. These need Void Command open.
+   - **Void Command**: or choose a control: open or close the Contract Board, show or hide it, next stop, open or close Price Check, edit, show or hide notes, Overlay Focus, or Hide All Overlays. A button does the same as saying it. These need Void Command open.
    - **Name on key** puts the name on the button. Turn it off for a bigger symbol with no name, or to use your own title.
    - **Text size** makes the names bigger or smaller on every key, from 75% to 200%. The symbol shrinks to make room. Turn on **Only this key** to give one key its own size.
 
@@ -444,7 +463,7 @@ On Wayland desktops, Void Command can't tell which window is in front, so **Only
 
 ## Privacy
 
-Void Command listens only while you hold push-to-talk, or all the time if you pick Open Mic or Voice Activated. Audio is checked in memory and thrown away straight after. Nothing you say is recorded, saved, or sent anywhere. The only time Void Command goes online is to check for updates, and you can turn that off in Settings › General.
+Void Command listens only while you hold push-to-talk, or all the time if you pick Open Mic or Voice Activated. Audio is checked in memory and thrown away straight after. Nothing you say is recorded, saved, or sent anywhere. Void Command goes online to check for updates, which you can turn off in Settings › General, and, if you turn on Price Check, to ask UEX for prices while Price Check is open or when you ask for one. A price request names only the commodity or item.
 
 With **Allow Macro Pad buttons** on, Void Command listens for the macro pad plug-ins on this PC only. Other computers can't reach it, and the plug-in proves who it is with a code that changes every time Void Command starts and that only your Windows account can read. Websites open in your browser can't use it.
 

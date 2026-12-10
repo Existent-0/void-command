@@ -1,7 +1,7 @@
 # Macro Pad Plug-ins
 
 Void Command ships one plug-in, with three actions, **Keybinds**, **Sequences** and **Void
-Command** (its own controls: the Contract Board, notes, Overlay Focus, Hide All), for two
+Command** (its own controls: the Contract Board, Price Check, notes, Overlay Focus, Hide All), for two
 macro pads: **Elgato Stream Deck** and **VSD Stream Dock** (MiraBox's, run by the VSD Craft
 app). Players install them from **Settings › Macro Pad** (the page and the config key are
 still `streamdeck` in the code). This page is for working on them.

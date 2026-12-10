@@ -266,6 +266,11 @@ def test_saying_price_check_and_a_name_looks_it_up(index, tmp_path):  # noqa: F8
     d = p.process(np.zeros(16000, np.float32), 0.0)
     assert asked == ["Quantainium"] and d.note == "price check" and not sender.events
 
+    p.engine.text = "Going rate for the laranite?"
+    p.process(np.zeros(16000, np.float32), 0.0)
+    assert asked[-1] == "laranite"
+    asked.pop()
+
     p.prices_on = False  # turned off: just a command attempt like any other
     p.process(np.zeros(16000, np.float32), 0.0)
     assert asked == ["Quantainium"]

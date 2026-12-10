@@ -202,6 +202,14 @@ questions). What's below is what's still open.
      keys changed since that export), sticks matched by name. Left out, and said on the
      page: stick axes and `<options>` curves/inversion (B4 gate), and maps no situation
      covers (camera, debug).
+   - Jakob's rule (2026-12-10), now DESIGN.md §11 "Confirm by input": wherever a player
+     could mix things up (which stick, which way, inverted or not), ask them to do it and
+     let the input answer; a list is only the fallback; say anything assumed. First use
+     (3234d81): Which Stick Is Which? listens for a press on each stick.
+     `binds/devices.py` links SDL sticks to the game's js numbers by USB vendor/product
+     id. On Jakob's PC both vJoy devices have the same id (and SDL sees 127 and 128
+     buttons on them), so twins pair in order and the page says it's assuming:
+     **check in game** that SDL's order matches Star Citizen's js1/js2 there.
    **Pick up here next:** what's left of Epic B needs sticks: B3 (SDL2 device list,
    button and hat capture), B4 (axes, gated on Jakob's before/after fixtures), B6
    device maps, B8-B11 the Gremlin guide (B10 needs Jakob's Gremlin profile). Also

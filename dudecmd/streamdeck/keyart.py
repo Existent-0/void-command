@@ -42,6 +42,30 @@ _FLAT = (
     f'<ellipse {_T} cx="50" cy="50" rx="32" ry="12" stroke-width="3" opacity=".45"/>'
     f'<path {_F} stroke-width="3" d="M50 44 L58 56 L50 53 L42 56 Z"/>'
 )
+_ARROW = f'<path {_S} d="M50 90 V12 M28 34 L50 12 L72 34"/>'
+_HULL = (
+    f'<path {_F} stroke-width="5" d="M50 26 L58 44 L74 58 V66 L58 62 L55 74 H45'
+    ' L42 62 L26 66 V58 L42 44 Z"/>'
+)
+_SEAT_AT = (
+    '<g transform="translate({x} {y})">'
+    f'<path {_T} stroke-width="9" d="M26 8 L32 50 Q33 56 40 56 H68"/>'
+    f'<path {_T} stroke-width="7" d="M50 56 V74 M36 76 H64"/></g>'
+)
+_ROVER = (
+    f'<path {_F} stroke-width="5" d="M8 72 V58 Q8 52 14 52 H40 L50 40 H72 Q78 40 80 46'
+    ' L90 58 V72 Z"/>'
+    '<circle cx="28" cy="76" r="10" fill="#fff"/><circle cx="72" cy="76" r="10" fill="#fff"/>'
+)
+_STAND = (
+    '<circle cx="50" cy="12" r="9" fill="#fff"/>'
+    f'<path {_S} d="M50 26 V58 M32 44 L50 34 L68 44 M50 58 L38 90 M50 58 L62 90"/>'
+)
+_WALK = (
+    '<circle cx="56" cy="12" r="9" fill="#fff"/>'
+    f'<path {_S} d="M53 26 L47 54 M51 32 L61 46 M51 32 L40 44'
+    ' M47 54 L60 70 L56 90 M47 54 L38 72 L26 84"/>'
+)
 VOID = {
     "boost": (
         '<path fill="#fff" d="M98 30 L98 70 L80 78 L80 22 Z"/>'
@@ -110,15 +134,113 @@ VOID = {
         f'<path {_T} stroke-width="4" d="M32 42 H68 M32 54 H58"/>'
         f'<path {_T} stroke-width="4" d="M38 28 V18 M62 28 V18 M38 72 V82 M62 72 V82"/>'
     ),
-    "seat-exit": (
-        f'<path {_T} stroke-width="6" d="M30 82 V48 Q30 44 34 44 H54"/>'
-        f'<path {_T} stroke-width="4" opacity=".6" d="M34 44 V26 Q34 22 38 22 H48"/>'
-        f'<path {_T} stroke-width="6" d="M54 58 H82 M72 48 L82 58 L72 68"/>'
+    # A seat from the side, facing right: leave it to the right, or eject up out of it.
+    "seat-exit": _SEAT_AT.format(x=-12, y=8) + f'<path {_S} d="M56 34 H94 M80 20 L94 34 L80 48"/>',
+    "eject": _SEAT_AT.format(x=0, y=22) + f'<path {_S} d="M50 34 V4 M32 20 L50 4 L68 20"/>',
+    # A screen with a pulse line: how the ship's parts are doing.
+    "diagnostics": (
+        f'<rect {_T} stroke-width="7" x="8" y="14" width="84" height="58" rx="9"/>'
+        f'<path {_T} stroke-width="6" d="M18 46 H34 L42 28 L54 62 L62 42 H82"/>'
+        f'<path {_T} stroke-width="7" d="M50 72 V86 M34 88 H66"/>'
     ),
-    "eject": (
-        f'<path {_T} stroke-width="6" d="M34 82 V48 Q34 44 38 44 H62 Q66 44 66 48 V82"/>'
-        f'<path {_F} stroke-width="6" d="M38 44 V26 Q38 22 42 22 H58 Q62 22 62 26 V44"/>'
-        f'<path {_T} stroke-width="4" d="M50 16 V3 M42 11 L50 3 L58 11"/>'
+    # Power from one source split three ways.
+    "resources": (
+        '<path fill="#fff" d="M56 2 L32 40 H48 L42 62 L68 22 H52 Z"/>'
+        f'<path {_T} stroke-width="6" d="M50 64 V72 M20 72 H80 M20 72 V82 M50 72 V82 M80 72 V82"/>'
+        '<circle cx="20" cy="90" r="7" fill="#fff"/><circle cx="50" cy="90" r="7" fill="#fff"/>'
+        '<circle cx="80" cy="90" r="7" fill="#fff"/>'
+    ),
+    # Plain arrows with a stem, for a direction on its own.
+    "arrow-up": _ARROW,
+    "arrow-down": f'<g transform="rotate(180 50 50)">{_ARROW}</g>',
+    "arrow-left": f'<g transform="rotate(-90 50 50)">{_ARROW}</g>',
+    "arrow-right": f'<g transform="rotate(90 50 50)">{_ARROW}</g>',
+    # The ship from above (or from the side, for up and down) with where it moves.
+    "ship-forward": f'<g transform="translate(0 22)">{_HULL}</g>'
+    + f'<path {_S} d="M50 36 V6 M34 22 L50 6 L66 22"/>',
+    "ship-back": f'<g transform="translate(0 -22)">{_HULL}</g>'
+    + f'<path {_S} d="M50 64 V94 M34 78 L50 94 L66 78"/>',
+    "ship-left": f'<g transform="translate(22 0)">{_HULL}</g>'
+    + f'<path {_S} d="M36 50 H6 M22 34 L6 50 L22 66"/>',
+    "ship-right": f'<g transform="translate(-22 0)">{_HULL}</g>'
+    + f'<path {_S} d="M64 50 H94 M78 34 L94 50 L78 66"/>',
+    # Up and down: the ship level, as on Shield Top and Bottom.
+    "ship-up": f'<g transform="translate(0 30)">{_FLAT}</g>'
+    + f'<path {_S} d="M50 58 V8 M34 24 L50 8 L66 24"/>',
+    "ship-down": f'<g transform="translate(0 -30)">{_FLAT}</g>'
+    + f'<path {_S} d="M50 42 V92 M34 76 L50 92 L66 76"/>',
+    # A rover from the side, facing right.
+    "drive": _ROVER + f'<path {_S} d="M24 14 H80 M66 2 L80 14 L66 26"/>',
+    "reverse": _ROVER + f'<path {_S} d="M76 14 H20 M34 2 L20 14 L34 26"/>',
+    # Someone on foot.
+    "walk": _WALK,
+    "sprint": (
+        '<circle cx="64" cy="13" r="9" fill="#fff"/>'
+        f'<path {_S} d="M60 26 L46 52 M58 32 L72 40 L76 30 M58 32 L44 38 L36 30'
+        ' M46 52 L62 64 L56 86 M46 52 L32 66 L14 68"/>'
+        f'<path {_T} stroke-width="6" opacity=".6" d="M4 30 H20 M8 46 H26 M4 62 H16"/>'
+    ),
+    "jump": (
+        '<circle cx="50" cy="11" r="9" fill="#fff"/>'
+        f'<path {_S} d="M50 24 V50 M50 30 L34 16 M50 30 L66 16'
+        ' M50 50 L38 60 L44 74 M50 50 L62 60 L56 74"/>'
+        f'<path {_T} stroke-width="6" opacity=".6" d="M20 94 H80"/>'
+    ),
+    "crouch": (
+        '<circle cx="62" cy="34" r="9" fill="#fff"/>'
+        f'<path {_S} d="M56 46 L42 66 M54 52 L68 64 M42 66 L62 74 L60 88 M42 66 L28 78 L40 88"/>'
+        f'<path {_T} stroke-width="6" opacity=".6" d="M12 96 H88"/>'
+    ),
+    "prone": (
+        '<circle cx="84" cy="58" r="9" fill="#fff"/>'
+        f'<path {_S} d="M72 64 H34 L10 68 M64 64 L78 76"/>'
+        f'<path {_T} stroke-width="6" opacity=".6" d="M4 84 H96"/>'
+    ),
+    "lean-left": f'<g transform="rotate(-20 50 92)">{_STAND}</g>',
+    "lean-right": f'<g transform="rotate(20 50 92)">{_STAND}</g>',
+    # Up and down from where you are (the line): not the same as forward and back.
+    "rise": f'<path {_T} stroke-width="6" opacity=".6" d="M14 90 H86"/>'
+    + f'<path {_S} d="M50 76 V10 M30 30 L50 10 L70 30"/>',
+    "sink": f'<path {_T} stroke-width="6" opacity=".6" d="M14 10 H86"/>'
+    + f'<path {_S} d="M50 24 V90 M30 70 L50 90 L70 70"/>',
+    # Rings that turn on their own: aim that moves (gimbals), or that holds steady.
+    "gimbal": (
+        f'<circle {_T} stroke-width="7" cx="50" cy="50" r="40"/>'
+        f'<ellipse {_T} stroke-width="6" cx="50" cy="50" rx="40" ry="15"'
+        ' transform="rotate(-30 50 50)"/>'
+        f'<ellipse {_T} stroke-width="4" opacity=".6" cx="50" cy="50" rx="15" ry="40"/>'
+        '<circle cx="50" cy="50" r="9" fill="#fff"/>'
+    ),
+    # The brake warning light: ( ! )
+    "brake": (
+        f'<circle {_T} stroke-width="8" cx="50" cy="50" r="27"/>'
+        f'<path {_T} stroke-width="8" d="M16 22 Q4 50 16 78 M84 22 Q96 50 84 78"/>'
+        '<rect fill="#fff" x="45" y="31" width="10" height="24" rx="4"/>'
+        '<circle cx="50" cy="66" r="5.5" fill="#fff"/>'
+    ),
+    # Seeing in the dark: an eye with a crescent moon.
+    "night-vision": (
+        f'<path {_T} stroke-width="7" d="M6 60 Q36 28 66 60 Q36 92 6 60 Z"/>'
+        '<circle cx="36" cy="60" r="10" fill="#fff"/>'
+        '<path fill="#fff" d="M78 6 A20 20 0 1 0 96 34 A15 15 0 1 1 78 6 Z"/>'
+    ),
+    # A torch and its beam.
+    "flashlight": (
+        '<g transform="rotate(-35 40 60)">'
+        f'<rect {_F} stroke-width="6" x="10" y="50" width="40" height="20" rx="4"/>'
+        f'<path {_F} stroke-width="6" d="M50 46 L62 40 V80 L50 74 Z"/></g>'
+        f'<path {_T} stroke-width="6" d="M70 30 L90 18 M74 42 L96 40 M64 20 L72 4"/>'
+    ),
+    # Zero gravity: push off a surface, or let go of it and drift away.
+    "push-off": (
+        f'<path {_T} stroke-width="6" opacity=".6" d="M10 92 H90"/>'
+        f'<path {_S} d="M50 80 V10 M32 28 L50 10 L68 28"/>'
+        f'<path {_T} stroke-width="6" d="M30 84 L22 74 M70 84 L78 74"/>'
+    ),
+    "let-go": (
+        f'<path {_T} stroke-width="6" opacity=".6" d="M10 10 V90"/>'
+        f'<path {_T} stroke-width="9" stroke-dasharray="10 12" d="M28 50 H82"/>'
+        f'<path {_S} d="M74 34 L90 50 L74 66"/>'
     ),
 }
 

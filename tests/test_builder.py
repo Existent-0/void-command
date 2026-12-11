@@ -911,6 +911,19 @@ def test_stick_setup_guide_checks_each_step(qapp, monkeypatch):
     g.next()
     assert g.page().title == "Make a Starter Profile"
     g.next()  # nothing to save here: it's optional
+    page = g.page()
+    assert page.title == "Which Button Is Which" and "Waiting" in page.status.text()
+    hub.press(0, "button11")  # the real stick, with no profile on yet
+    qapp.processEvents()
+    text = page.status.text()
+    assert "VKB Gladiator R: Button 11" in text and "is the profile on?" in text
+    assert not g.next_btn.isEnabled()
+    hub.table.add(1, VJOY_GUID, "vJoy Device", axes=8)
+    hub.press(1, "button41")  # what Gremlin sent, with Modifier held
+    qapp.processEvents()
+    assert "vJoy Device: Button 41" in page.status.text() and g.next_btn.isEnabled()
+    g.next()
+    assert not hub.listeners
     assert g.page().title == "Install HidHide" and "VKB Gladiator R" in g.page().status.text()
     hub.table.remove(0)  # hidden, unplugged and plugged back in
     g.page().check()

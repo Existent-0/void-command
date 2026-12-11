@@ -6,6 +6,11 @@ press arriving through vJoy), the page checks it, and Next waits for that; Skip 
 for setups it can't see. Windows only: the three tools are Windows tools.
 
 Only reads: nothing here installs, starts or changes anything.
+
+The steps follow Subliminal's Subs Curated Bindings setup docs (subs-curated-bindings.github.io,
+read 2026-12-11) and HidHide's own guide: vJoy configured first, then Gremlin, then HidHide
+so that only Gremlin (and the stick maker's software) sees the real sticks. Jakob: "The last
+thing I want to do is give someone bad suggestions." Check a change against those docs.
 """
 
 from __future__ import annotations
@@ -37,6 +42,9 @@ class _Step(BuilderPage):
                  do: str, worked: str, mistake: str, link: tuple[str, str] | None = None,
                  checks: bool = True) -> None:  # fmt: skip
         super().__init__(title, subtitle)
+        from dudecmd.ui.widgets.builder import scroll_body
+
+        self.body = scroll_body(self)  # large text: scrolls rather than squeezing
         self.guide = guide
         self.checks = checks
         self.body.addWidget(label("Do this", "cardSection"))
@@ -90,13 +98,19 @@ class VJoyStep(_Step):
             guide,
             "Install vJoy",
             "vJoy makes virtual sticks. Gremlin sends everything to them, and Star Citizen "
-            "binds to those instead of your real sticks.",
+            "binds to those instead of your real sticks. This comes first.",
             do=(
-                "Install the signed vJoy from Brunner Innovation (not the old SourceForge "
-                f"one). Then open Configure vJoy and turn on {_many(n, 'device')}, each "
-                "with every axis and at least 64 buttons."
+                "1. If an older vJoy is installed, uninstall it and restart Windows.\n"
+                "2. Install vJoy as administrator, then restart Windows.\n"
+                f"3. Open Configure vJoy. Turn on {_many(n, 'device')}. On each: tick every "
+                "axis, set 128 buttons, and 4 POV hats set to Continuous. Click Apply.\n"
+                "4. Close Configure vJoy before you start Gremlin. If it asks, restart "
+                "Windows again."
             ),
-            worked=f"Void Command sees {_many(n, 'vJoy device')}, each with axes.",
+            worked=(
+                f"Void Command sees {_many(n, 'vJoy device')}, each with axes. Windows' game "
+                "controllers list (Win+R, joy.cpl) shows them as vJoy Device."
+            ),
             mistake="Leaving the axes off: the device shows up, but nothing can steer.",
             link=("Open vJoy's Download Page", VJOY_URL),
         )
@@ -117,17 +131,20 @@ class GremlinStep(_Step):
         super().__init__(
             guide,
             "Install Joystick Gremlin",
-            "Gremlin reads your real sticks and decides what each button does.",
+            "Gremlin reads your real sticks and decides what each button sends to vJoy.",
             do=(
-                "Install Joystick Gremlin and start it. Make two modes: Base, and Modifier, "
-                "held on one button you like. One rule keeps binds easy to read in game: a "
-                "button sends its own number, plus 30 while Modifier is held (button 11 "
-                "becomes 41). Send everything to your vJoy devices."
+                "1. Uninstall any older Gremlin first. R13 is too old: use R14 or newer.\n"
+                "2. Install the latest Gremlin.\n"
+                "3. Make it run as administrator: right-click joystick_gremlin.exe, "
+                "Properties, Compatibility, tick Run this program as an administrator. "
+                "Without it, its key presses don't reach the game.\n"
+                "4. Start it with your sticks plugged in. The next step writes its profile "
+                "for you."
             ),
             worked="Gremlin is running.",
             mistake=(
-                "Gremlin's profile turned off. It only sends to vJoy while the profile is "
-                "on (the button at the top left)."
+                "Two Gremlins installed, an old one and a new one. Later, HidHide lets only "
+                "one of them see your sticks, and it's easy to pick the wrong one."
             ),
             link=("Open Gremlin's Download Page", GREMLIN_URL),
         )
@@ -149,12 +166,17 @@ class StarterStep(_Step):
         super().__init__(
             guide,
             "Make a Starter Profile",
-            "Void Command can write a Gremlin profile for your sticks: every button and "
-            "axis sent to vJoy, and a Modifier that gives each button a second job.",
-            do="Do what each line asks. Then save the profile, open it in Gremlin and turn it on.",
+            "Void Command writes a Gremlin profile for your sticks: every button and axis "
+            "sent to vJoy, and a Modifier button that gives every other button a second job "
+            "while you hold it. Button 11 sends 11, or 41 with Modifier held.",
+            do=(
+                "Do what each line asks, then Save Profile. Open the file in Gremlin and "
+                "turn it on with the joystick icon in its toolbar (it lights up)."
+            ),
             worked="Gremlin shows your buttons in two modes, Base and Modifier.",
             mistake="Picking a Modifier you also need for something else. It only "
-            "switches modes; it never reaches the game.",
+            "switches modes; it never reaches the game. And Gremlin doesn't save with "
+            "Ctrl+S: use its Save icon after any change.",
             checks=False,
         )
         from dudecmd.ui.widgets.stick_listen import StickListener
@@ -189,6 +211,7 @@ class StarterStep(_Step):
         )
         self.body.insertWidget(at + len(self.roles) + 1, self.note)
         self.body.insertWidget(at + len(self.roles) + 2, self.status)  # saved, or what's wrong
+        self.status.hide()  # until there's something to say
         self.listener = StickListener(self, hub=guide.hub)
         self.listener.pressed.connect(self._heard)
         self.devices: list = []
@@ -202,6 +225,7 @@ class StarterStep(_Step):
                 "Gremlin hasn't seen your sticks yet. Start it once with them plugged in, "
                 "then come back to this step."
             )
+            self.status.show()
         if not self.listener.error() and self.devices:
             self.listener.start()
         self._show()
@@ -318,10 +342,81 @@ class StarterStep(_Step):
             self.status.setText(f"Couldn't save it: {exc}")
             self.status.setObjectName("warnText")
         else:
-            self.status.setText(f"✓ Saved {Path(path).name}. Open it in Gremlin and turn it on.")
+            self.status.setText(
+                f"✓ Saved {Path(path).name}. Open it in Gremlin and turn it on with the "
+                "joystick icon."
+            )
             self.status.setObjectName("okText")
         self.status.style().unpolish(self.status)
         self.status.style().polish(self.status)
+        self.status.show()
+
+
+class WhichButtonStep(_Step):
+    """Explain Gremlin's Input Viewer, and show presses live here: the real stick's
+    button, and what came out of vJoy (confirm by input)."""
+
+    def __init__(self, guide: StickSetupGuide) -> None:
+        super().__init__(
+            guide,
+            "Which Button Is Which",
+            "Before hiding your sticks, check what each press turns into. Do this any time "
+            "a bind doesn't do what you expect.",
+            do=(
+                "With the profile on, press a few buttons, then hold Modifier and press "
+                "them again. Each press shows below: the button on your stick, and the vJoy "
+                "button it sent. In Gremlin, Tools › Input Viewer shows the same for every "
+                "device (it only updates while its window is in front)."
+            ),
+            worked="A press shows on your stick and on vJoy, 30 higher with Modifier held.",
+            mistake=(
+                "Nothing from vJoy: the profile is off. Click the joystick icon in Gremlin's "
+                "toolbar."
+            ),
+        )
+        from dudecmd.ui.widgets.stick_listen import StickListener
+
+        self.listener = StickListener(self, hub=guide.hub)
+        self.listener.pressed.connect(self._heard)
+        self.real: list[str] = []
+        self.virtual: list[str] = []
+
+    def entering(self) -> None:
+        if self.listener.error():
+            self.ok = True  # nothing to show here: Gremlin's Input Viewer still works
+            self.status.setText("Void Command can't read sticks here. Use Gremlin's viewer.")
+            return
+        self.listener.start()
+        self.check()
+
+    def left(self) -> None:
+        self.listener.stop()
+
+    def _heard(self, stick, token: str) -> None:
+        what = f"{' '.join(stick.name.split())}: {_input_name(token)}"
+        if SC.is_vjoy(stick.name, sdl_ids(stick.guid)):
+            self.virtual = [what, *self.virtual][:3]
+        else:
+            self.real = [what, *self.real][:3]
+        self.check()
+
+    def test(self) -> tuple[bool, str]:
+        if not self.real and not self.virtual:
+            return False, "Waiting for a press."
+        lines = [f"Your stick: {self.real[0] if self.real else 'nothing yet'}"]
+        lines.append(f"vJoy: {self.virtual[0] if self.virtual else 'nothing yet'}")
+        if self.real and not self.virtual:
+            lines.append("Nothing from vJoy yet: is the profile on?")
+        return bool(self.virtual), "\n".join(lines)
+
+
+def _input_name(token: str) -> str:
+    """A press as words: button41 is Button 41, hat1_up is Hat 1 up."""
+    if token.startswith("button") and token[6:].isdigit():
+        return f"Button {token[6:]}"
+    if token.startswith("hat"):
+        return token.replace("hat", "Hat ").replace("_", " ")
+    return token
 
 
 class HidHideStep(_Step):
@@ -329,18 +424,26 @@ class HidHideStep(_Step):
         super().__init__(
             guide,
             "Install HidHide",
-            "HidHide hides your real sticks from Star Citizen, so the game only sees the "
-            "vJoy ones and never gets the same press twice.",
+            "HidHide hides your real sticks from every app except the ones you list: "
+            "Gremlin, and your stick maker's software. Star Citizen, and Void Command, then "
+            "see only the vJoy sticks, so a press never counts twice.",
             do=(
-                "Install HidHide and restart Windows. In HidHide, add Joystick Gremlin to "
-                "the allowed apps, then tick your real sticks and pedals to hide them. "
-                "Leave the vJoy devices alone. Then unplug the sticks and plug them back "
-                "in: HidHide only hides a device when Windows next finds it."
+                "1. Install HidHide (update it if yours is old), then restart Windows.\n"
+                "2. Open HidHide Configuration Client. On Applications, click + and add "
+                "joystick_gremlin.exe. Add your stick maker's software too if you use it "
+                "(VKBDevCfg, Virpil, Thrustmaster TARGET).\n"
+                "3. On Devices, tick your real sticks, throttle and pedals. Leave every "
+                "vJoy device unticked. Then tick Enable Device Hiding.\n"
+                "4. Unplug the sticks and plug them back in, or restart Windows."
             ),
-            worked="Void Command sees the vJoy devices, and not your real sticks.",
+            worked=(
+                "Void Command sees the vJoy devices and not your real sticks. In Windows' "
+                "game controllers list (Win+R, joy.cpl), only vJoy devices show."
+            ),
             mistake=(
-                "Adding Star Citizen to the allowed apps. That lets the game see the real "
-                "sticks again, so every press counts twice."
+                "Adding Star Citizen to the Applications list: the game sees the real sticks "
+                "again, and every press counts twice. Ticking Enable Device Hiding before "
+                "adding Gremlin hides the sticks from Gremlin too."
             ),
             link=("Open HidHide's Download Page", HIDHIDE_URL),
         )
@@ -361,12 +464,12 @@ class PressStep(_Step):
         super().__init__(
             guide,
             "Try It",
-            "Start Gremlin with the profile on first, then Star Citizen: the game only "
-            "looks for sticks as it starts.",
+            "Turn Gremlin's profile on before starting Star Citizen. If the game was "
+            "running while you hid the sticks, restart it: it only looks for sticks as it "
+            "starts.",
             do="With Gremlin running and its profile on, press any button on your stick.",
-            worked="The press comes through vJoy.",
-            mistake="Starting the game before Gremlin. Close the game, start Gremlin, then "
-            "the game again.",
+            worked="The press comes through vJoy, and only through vJoy.",
+            mistake="The game running from before HidHide. Close it and start it again.",
         )
         from dudecmd.ui.widgets.stick_listen import StickListener
 
@@ -408,8 +511,9 @@ class SwapStep(_Step):
             "Windows decides the order, so your left stick can land on the game's second stick.",
             do=(
                 "In game, open Keybindings and bind something to a button on your left "
-                "stick. If it shows as Joystick 2, open the console with the ~ key and "
-                "type: pp_resortdevices joystick 1 2"
+                "stick. If it shows as Joystick 2, open the console with the ` key (left of "
+                "1) and type: pp_resortdevices joystick 1 2. The game keeps the order "
+                "from then on."
             ),
             worked="Your left stick shows as Joystick 1.",
             mistake=(
@@ -496,6 +600,7 @@ class StickSetupGuide(BuilderShell):
                 VJoyStep(self),
                 GremlinStep(self),
                 StarterStep(self),
+                WhichButtonStep(self),
                 HidHideStep(self),
                 PressStep(self),
                 SwapStep(self),

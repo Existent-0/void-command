@@ -270,6 +270,17 @@ questions). What's below is what's still open.
      commit): axis settings checked in layout files, the stick page's per-row clash
      check, the settings split, SQLite connections closed. Measured idle: ~1% of a
      core, no redraws at rest.
+   - 2026-12-10, a player's-eye pass over the new flows (screenshots of each, both
+     themes). Price Check: a one-time note that UEX prices come from players and can
+     be old or wrong (Got It hides it; the footer keeps a short reminder); a
+     commodity's best run (buy to sell within one system, profit a SCU and for your
+     amount); an amount box that drops places that can't take or supply that much;
+     tiles say when a price is over two days old; the card says "UEX has nothing for
+     this" once. Keybind Builder: no step total until the route is known, so it never
+     grows. Contract Board: the footer says a ? or ~ can be clicked to fix it.
+     **Ideas not done, for Jakob:** the quick card's "Did you mean" as a numbered
+     list you can say ("price check two"); Price Check's empty state could show
+     pinned and popular trades; Notes looked fine.
    **Pick up here next:** Epic B is built. Left: B6 device-map data (needs verified
    button layouts), B7's decision, curves and dead zones (a later slice by the spec),
    gamepads. Otherwise Jakob's in-game checks above.

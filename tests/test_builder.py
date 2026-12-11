@@ -917,3 +917,51 @@ def test_stick_setup_guide_checks_each_step(qapp, monkeypatch):
     assert g.next_btn.text() == "Done"
     g.reject()  # never asks: nothing to lose
     assert not g.isVisible()
+
+
+def test_modifier_learned_by_pressing(qapp, import_session):
+    from dudecmd.ui.keybind_builder import ModifierPage, SituationsPage, YourSticksPage
+    from dudecmd.ui.widgets.builder import ChoiceCard
+
+    s = import_session
+    s.actionmaps.write_text(
+        "<ActionMaps><ActionProfiles>"
+        f'<options type="joystick" instance="1" Product="vJoy Device  {{BEAD1234{DI}}}"/>'
+        f'<options type="joystick" instance="2" Product="vJoy Device  {{BEAD1234{DI}}}"/>'
+        "</ActionProfiles></ActionMaps>"
+    )
+    hub = FakeHub([(VJOY_GUID, "vJoy Device"), (VJOY_GUID, "vJoy Device")])
+    w = _builder(s)
+    w.stick_hub = hub
+    w.page().findChildren(ChoiceCard)[1].click()
+    w.next()
+    w.page().findChildren(ChoiceCard)[2].click()  # HOSAS
+    w.next()
+    assert isinstance(w.page(), YourSticksPage)
+    hub.press(0)
+    hub.press(1)
+    qapp.processEvents()
+    assert w.answers.sticks == {"left": 1, "right": 2}
+    w.next()
+    page = w.page()
+    assert isinstance(page, ModifierPage)
+    hub.press(1, "button11")
+    qapp.processEvents()
+    assert "same button" in page.step.text()
+    hub.press(1, "button5")  # lower: not the Modifier layer
+    qapp.processEvents()
+    assert w.answers.modifier == 0 and "lower number" in page.result.text()
+    hub.press(1, "button41")
+    qapp.processEvents()
+    assert w.answers.modifier == 30 and not hub.listeners
+    assert "adds 30" in page.result.text()
+    assert B.stick_text(2, "button41", 30) == "Stick 2: Button 41 (11 + Modifier)"
+    assert B.stick_text(2, "button11", 30) == "Stick 2: Button 11"
+    page._none()
+    assert w.answers.modifier == 0 and isinstance(w.page(), SituationsPage)
+
+
+def test_modifier_offset_from_two_presses():
+    assert B.modifier_offset("button11", "button41") == 30
+    assert B.modifier_offset("button11", "button5") is None
+    assert B.modifier_offset("hat1_up", "button41") is None

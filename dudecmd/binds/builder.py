@@ -79,6 +79,7 @@ class Answers:
     take: list[str] = field(default_factory=list)  # IMPORT: situation ids to take
     devices: dict[str, int] = field(default_factory=dict)  # IMPORT: file js -> mine, 0 skips
     sticks: dict[str, int] = field(default_factory=dict)  # role ("left") -> the game's js
+    modifier: int = 0  # Gremlin's Modifier adds this to a button's number; 0: none
 
     @classmethod
     def from_config(cls, config: dict) -> Answers:
@@ -97,6 +98,7 @@ class Answers:
             [t for t in d.get("take", []) if isinstance(t, str)],
             {str(k): int(v) for k, v in (d.get("devices") or {}).items()},
             {str(k): int(v) for k, v in (d.get("sticks") or {}).items()},
+            int(d.get("modifier") or 0),
         )
 
     def to_config(self, config: dict) -> None:
@@ -114,6 +116,7 @@ class Answers:
             "take": list(self.take),
             "devices": dict(self.devices),
             "sticks": dict(self.sticks),
+            "modifier": self.modifier,
         }
 
     def empty(self) -> bool:
@@ -556,16 +559,54 @@ def voice_phrases(
 
 
 # -- sticks (B3) --
-def stick_text(instance: int, token: str) -> str:
-    """ "Stick 2: Button 5", "Stick 1: Hat 1 Up"."""
+def stick_text(instance: int, token: str, modifier: int = 0, names=None) -> str:
+    """ "Stick 2: Button 5", "Stick 1: Hat 1 Up". With Gremlin's Modifier offset (30), a
+    button past it says which button and layer it is: "Button 41 (11 + Modifier)". With a
+    device map (`names`), what the maker calls it: "Trigger (Button 1)"."""
     from dudecmd.importer.display import key_name
 
+    n = button_number(token)
     if token.startswith("hat") and "_" in token:
-        n, _, way = token[3:].partition("_")
-        what = f"Hat {n} {way.title()}"
+        h, _, way = token[3:].partition("_")
+        plain = f"Hat {h} {way.title()}"
     else:
-        what = key_name(token)
-    return f"Stick {instance}: {what}"
+        plain = key_name(token)
+    named = names.input_name(token) if names is not None else None
+    if named:
+        return f"Stick {instance}: {named} ({plain})"
+    if modifier and n is not None and n > modifier:
+        return f"Stick {instance}: Button {n} ({n - modifier} + Modifier)"
+    return f"Stick {instance}: {plain}"
+
+
+def stick_maps(session: BindSession) -> dict:
+    """The game's stick number -> its device map, for the sticks that have one. vJoy
+    devices never do: Gremlin decides what their buttons are."""
+    from dudecmd.binds import device_map as DM
+    from dudecmd.binds.devices import game_sticks
+    from dudecmd.binds.stick_check import is_vjoy
+
+    maps = DM.load_all()
+    out = {}
+    for g in game_sticks(session.actionmaps):
+        m = None if is_vjoy(g.name, g.ids) else DM.find(maps, g.name, g.ids)
+        if m is not None:
+            out[g.instance] = m
+    return out
+
+
+def button_number(token: str) -> int | None:
+    if token.startswith("button") and token[6:].isdigit():
+        return int(token[6:])
+    return None
+
+
+def modifier_offset(plain: str, held: str) -> int | None:
+    """What Gremlin's Modifier adds, from the same button pressed without and with it."""
+    a, b = button_number(plain), button_number(held)
+    if a is None or b is None or b <= a:
+        return None
+    return b - a
 
 
 def stick_binds(a: Action | None, instance: int) -> list[Bind]:
@@ -580,6 +621,7 @@ def stick_now(a: Action | None, instances) -> str:
 
 def planned_presses(session: BindSession, data: Situations, answers: Answers) -> list[Planned]:
     out = []
+    maps = stick_maps(session)
     for aid in answers.picks:
         press = answers.press(aid)
         a = session.action(aid)
@@ -594,12 +636,12 @@ def planned_presses(session: BindSession, data: Situations, answers: Answers) ->
             Planned(
                 sit.id if sit else "",
                 a,
-                ", ".join(stick_text(inst, b.input) for b in now),
+                ", ".join(stick_text(inst, b.input, answers.modifier, maps.get(inst)) for b in now),
                 Combo(frozenset(), token) if token else None,
                 "Pressed" if token else "Swapped off",
                 "joystick",
                 inst,
-                stick_text(inst, token) if token else "",
+                stick_text(inst, token, answers.modifier, maps.get(inst)) if token else "",
             )
         )
     return out

@@ -251,7 +251,7 @@ def test_builder_walks_to_the_review_and_remembers(qapp, make_session, data):
     w.next()
     assert isinstance(w.page(), SetupPage)
     setup = w.page().findChildren(ChoiceCard)
-    assert setup[0].isEnabled() and not any(c.isEnabled() for c in setup[1:])
+    assert all(c.isEnabled() for c in setup[:5]) and not setup[5].isEnabled()  # gamepad later
     setup[0].click()
     w.next()
     assert isinstance(w.page(), SituationsPage)
@@ -652,21 +652,25 @@ class FakeHub:
         from dudecmd.triggers.joystick import DeviceTable
 
         self.error = None
-        self.listeners = []
+        self.input_listeners = []
         self.table = DeviceTable()
         for i, (guid, name) in enumerate(sticks):
             self.table.add(i, guid, name)
 
-    def add_listener(self, fn):
-        self.listeners.append(fn)
+    def add_input_listener(self, fn):
+        self.input_listeners.append(fn)
 
-    def remove_listener(self, fn):
-        self.listeners.remove(fn)
+    def remove_input_listener(self, fn):
+        self.input_listeners.remove(fn)
 
-    def press(self, index, button=1):
-        b = self.table.button(index, button - 1)
-        for fn in list(self.listeners):
-            fn(b, True)
+    @property
+    def listeners(self):
+        return self.input_listeners
+
+    def press(self, index, token="button1"):
+        guid, name, _ = self.table.devices[index]
+        for fn in list(self.input_listeners):
+            fn((guid, self.table.occurrence(index), name), token, True)
 
 
 def test_which_stick_is_which_by_pressing(qapp, import_session):
@@ -709,3 +713,138 @@ def test_which_stick_is_which_by_pressing(qapp, import_session):
     changes = {(c.action, c.device, c.instance) for c in w.changes()}
     assert ("v_space_brake", "joystick", 2) in changes
     assert ("v_strafe_back", "joystick", 1) in changes
+
+
+def test_hat_changes_name_inputs_the_games_way():
+    from dudecmd.triggers.joystick import hat_changes
+
+    assert hat_changes(0, 1, 0) == [("hat1_up", True)]
+    assert hat_changes(1, 3, 1) == [("hat2_right", True)]  # up, then diagonal
+    assert hat_changes(3, 0, 1) == [("hat2_up", False), ("hat2_right", False)]
+
+
+# -- B3: sticks, confirmed by pressing --
+def _hosas_session(import_session):
+    s = import_session
+    s.actionmaps.write_text(
+        "<ActionMaps><ActionProfiles>"
+        f'<options type="joystick" instance="1" Product="VKB Gladiator L {{0200231D{DI}}}"/>'
+        f'<options type="joystick" instance="2" Product="VKB Gladiator R {{0201231D{DI}}}"/>'
+        "</ActionProfiles></ActionMaps>"
+    )
+    ready = s.action("spaceship_general/v_flightready")
+    ready.binds.append(Bind("joystick", 2, "button3"))  # already on the right stick
+    hub = FakeHub([("030000001d2300000002000000000000", "VKB Gladiator L"),
+                   ("030000001d2300000102000000000000", "VKB Gladiator R")])  # fmt: skip
+    return s, hub
+
+
+def test_hosas_walk_press_clash_swap(qapp, import_session):
+    from dudecmd.ui.keybind_builder import (
+        ReviewPage,
+        SituationsPage,
+        StickEssentialsPage,
+        YourSticksPage,
+    )
+    from dudecmd.ui.widgets.builder import ChoiceCard
+
+    s, hub = _hosas_session(import_session)
+    w = _builder(s)
+    w.stick_hub = hub
+    w.page().findChildren(ChoiceCard)[1].click()  # Improve My Keybinds
+    w.next()
+    w.page().findChildren(ChoiceCard)[2].click()  # HOSAS
+    w.next()
+    page = w.page()
+    assert isinstance(page, YourSticksPage) and page.active == "left"
+    assert not w.next_btn.isEnabled()
+    hub.press(0, "button1")  # squeezes the left trigger
+    qapp.processEvents()
+    assert page.active == "right"
+    hub.press(0, "button1")  # the same stick again: said, and not taken
+    qapp.processEvents()
+    assert "left stick" in page.rows["right"][0].text() and "right" not in w.answers.sticks
+    hub.press(1, "button1")
+    qapp.processEvents()
+    assert w.answers.sticks == {"left": 1, "right": 2} and w.next_btn.isEnabled()
+    assert not hub.listeners
+    w.next()
+    assert isinstance(w.page(), SituationsPage)
+    sit = w.page().findChildren(ChoiceCard)[0]  # Ship Flight
+    sit.click()
+    w.next()
+    page = w.page()
+    assert isinstance(page, StickEssentialsPage)
+    brake = f"{FLIGHT}/v_space_brake"
+    page._listen(brake)
+    hub.press(1, "button3")  # the right stick's button 3: Flight Ready has it
+    qapp.processEvents()
+    status, chip, swap, *_ = page.widgets[brake]
+    assert chip.text() == "Stick 2: Button 3"
+    assert "V Flightready has it too" in status.text() and not swap.isHidden()
+    swap.click()  # Flight Ready gives it up (the brake had nothing to give back)
+    assert not B.check_presses(s, w.answers)
+    assert w.answers.press("spaceship_general/v_flightready") == (2, "")
+    page._listen(f"{FLIGHT}/v_toggle_landing_system")
+    hub.press(0, "hat1_up")
+    qapp.processEvents()
+    while not isinstance(w.page(), ReviewPage):
+        w.next()
+    got = {(c.action, c.device, c.instance, c.combo.game_text() if c.combo else None)
+           for c in w.changes()}  # fmt: skip
+    assert ("v_space_brake", "joystick", 2, "button3") in got
+    assert ("v_flightready", "joystick", 2, None) in got
+    assert ("v_toggle_landing_system", "joystick", 1, "hat1_up") in got
+    assert not any(c.device == "keyboard" for c in w.changes())  # keys stay as they are
+    assert w.next_btn.isEnabled()
+
+
+def test_stick_text_names():
+    assert B.stick_text(2, "button12") == "Stick 2: Button 12"
+    assert B.stick_text(1, "hat1_left") == "Stick 1: Hat 1 Left"
+
+
+def test_stick_presses_write_to_the_file(make_channel, tmp_path, monkeypatch):
+    import xml.etree.ElementTree as ET
+
+    from dudecmd.binds.session import DIRECT
+
+    monkeypatch.setenv("DUDECMD_HOME", str(tmp_path / "home"))
+    config = {"push_to_talk": {"triggers": ["capslock"]}, "behavior": {"abort_hotkeys": []}}
+    s = BindSession.build(make_channel(), config, cache_root=tmp_path / "cache")
+    data = Situations.load()
+    a = B.Answers(goal=B.IMPROVE, setup="hosas", situations=[], sticks={"left": 1, "right": 2})
+    aid = next(x.id for x in s.actions if x.action_map == "ship_general")
+    a.set_press(aid, 2, "hat1_up")
+    planned = B.plan(s, data, a)
+    assert [(p.device, p.instance, p.new) for p in planned] == [
+        ("joystick", 2, "Stick 2: Hat 1 Up")
+    ]
+    out = s.apply([p.change() for p in planned], DIRECT, "Builder", game_running=False)
+    amap, _, name = aid.partition("/")
+    root = ET.fromstring(s.actionmaps.read_bytes())
+    inputs = [
+        r.get("input")
+        for m in root.iter("actionmap")
+        if m.get("name") == amap
+        for act in m.iter("action")
+        if act.get("name") == name
+        for r in act.iter("rebind")
+    ]
+    assert "js2_hat1_up" in inputs
+    assert s.undo(out, [p.change() for p in planned], game_running=False)
+
+
+def test_stick_clashes_count_only_within_a_situation(import_session, data):
+    s, _hub = _hosas_session(import_session)
+    laser = _act("spaceship_mining/v_toggle_mining_laser_fire", Bind("joystick", 2, "button3"))
+    s.actions.append(laser)  # another mode shares the button, as the game's defaults do
+    a = _answers(B.IMPROVE)
+    a.set_press(f"{FLIGHT}/v_space_brake", 2, "button3")
+    brake = s.action(f"{FLIGHT}/v_space_brake")
+    every = {x.id for x in B.stick_users(s, a, brake, 2, "button3")}
+    same = {x.id for x in B.stick_users(s, a, brake, 2, "button3", data)}
+    assert laser.id in every and laser.id not in same
+    assert same == {"spaceship_general/v_flightready"}
+    B.swap(s, a, brake.id, 2, "button3", data)
+    assert a.press(laser.id) is None  # the laser keeps its button

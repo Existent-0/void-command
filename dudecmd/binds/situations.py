@@ -36,6 +36,13 @@ class Situation:
     maps: tuple[str, ...]
     essentials: tuple[str, ...] = ()
     choices: tuple[Choice, ...] = ()
+    movement: tuple[str, ...] = ()  # essentials a stick does with axes (B4)
+    sticks: bool = False  # a stick setup covers it; otherwise keyboard and mouse
+
+    @property
+    def button_essentials(self) -> tuple[str, ...]:
+        """What a stick setup binds to buttons and hats here."""
+        return tuple(a for a in self.essentials if a not in self.movement)
 
 
 @dataclass(frozen=True)
@@ -67,6 +74,8 @@ class Situations:
                 tuple(d["maps"]),
                 tuple(e["essentials"].get(d["id"], [])),
                 tuple(c for c in choices if c.situation == d["id"]),
+                tuple(e.get("movement", {}).get(d["id"], [])),
+                d["id"] in e.get("sticks", []),
             )
             for d in s["situations"]
         ]
@@ -108,6 +117,9 @@ class Situations:
             for aid in list(s.essentials) + [a for c in s.choices for a in (c.toggle, c.on, c.off)]:
                 if aid.split("/")[0] not in seen:
                     out.append(f"{s.id}: {aid} is in no situation's maps")
+            for aid in s.movement:
+                if aid not in s.essentials:
+                    out.append(f"{s.id}: movement {aid} isn't one of its essentials")
         for g in self.groups:
             for m in g.maps:
                 if m not in seen:

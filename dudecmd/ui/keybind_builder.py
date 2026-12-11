@@ -384,6 +384,99 @@ class YourSticksPage(_Listening):
         return all(got) and len(set(got)) == len(got)
 
 
+class ModifierPage(_Listening):
+    """Gremlin players: learn what their Modifier adds by watching it (confirm by input).
+    Press a button, then the same one with Modifier held; the difference is the offset."""
+
+    optional = True
+
+    def __init__(self, wiz: KeybindBuilder) -> None:
+        super().__init__(
+            wiz,
+            "Your Modifier Button",
+            "Joystick Gremlin can give each button a second job while you hold a Modifier. "
+            "Show Void Command yours, so it can name the binds that use it.",
+        )
+        self.first = ""
+        self.step = label("", "accentText", wrap=True)
+        self.result = label("", "muted", wrap=True)
+        self.body.addWidget(self.step)
+        self.body.addWidget(self.result)
+        row = QHBoxLayout()
+        again = QPushButton("Start Over")
+        again.clicked.connect(self._again)
+        none = QPushButton("I Don't Use One")
+        none.clicked.connect(self._none)
+        row.addWidget(again)
+        row.addWidget(none)
+        row.addStretch(1)
+        self.body.addLayout(row)
+        self.body.addStretch(1)
+        self._show()
+
+    def entering(self) -> None:
+        if self.can_listen() and not self.wiz.answers.modifier:
+            self.listener.start()
+        self._show()
+
+    def _show(self) -> None:
+        m = self.wiz.answers.modifier
+        if m:
+            self.step.setText("")
+            self.result.setText(
+                f"✓ Your Modifier adds {m}: button 11 becomes {11 + m}. Binds that use it "
+                f"read as Button {11 + m} (11 + Modifier)."
+            )
+            _restyle(self.result, "okText")
+        elif self.first:
+            self.step.setText("Now hold your Modifier and press that same button again.")
+            self.result.setText(f"Heard: {B.stick_text(0, self.first).split(': ', 1)[1]}.")
+            _restyle(self.result, "muted")
+        else:
+            self.step.setText("Press any button on a stick, without the Modifier.")
+            self.result.setText("")
+        self.step.setVisible(bool(self.step.text()))
+        self.result.setVisible(bool(self.result.text()))
+
+    def _heard(self, stick, token: str) -> None:
+        if B.button_number(token) is None:
+            return  # hats don't take part
+        if not self.first:
+            self.first = token
+        elif token != self.first:
+            offset = B.modifier_offset(self.first, token)
+            if offset is None:
+                self.result.setText(
+                    "That one has a lower number. Press the same button as before, with "
+                    "the Modifier held."
+                )
+                _restyle(self.result, "warnText")
+                return
+            self.wiz.answers.modifier = offset
+            self.listener.stop()
+            self.changed.emit()
+        self._show()
+
+    def _again(self) -> None:
+        self.first = ""
+        self.wiz.answers.modifier = 0
+        if self.can_listen():
+            self.listener.start()
+        self.changed.emit()
+        self._show()
+
+    def _none(self) -> None:
+        self.first = ""
+        self.wiz.answers.modifier = 0
+        self.listener.stop()
+        self.step.setText("")
+        self.result.setText("No Modifier, then. Binds show plain button numbers.")
+        _restyle(self.result, "muted")
+        self.step.hide()
+        self.result.show()
+        self.wiz.next()
+
+
 # -- 3. where you'll use it --
 class SituationsPage(BuilderPage):
     def __init__(self, wiz: KeybindBuilder) -> None:
@@ -552,6 +645,7 @@ class StickEssentialsPage(_Listening):
         )
         self.sit = sit
         self.active: str | None = None
+        self.maps = B.stick_maps(wiz.session)
         self.rows = scroll_body(self)
         self.widgets: dict[str, tuple] = {}
         self.built = False
@@ -616,7 +710,9 @@ class StickEssentialsPage(_Listening):
         for inst in self._sticks():
             token = B.stick_input(self.wiz.session, self.wiz.answers, aid, inst)
             if token:
-                parts.append(B.stick_text(inst, token))
+                parts.append(
+                    B.stick_text(inst, token, self.wiz.answers.modifier, self.maps.get(inst))
+                )
         return ", ".join(parts)
 
     def _show(self, aid: str, note: str = "") -> None:
@@ -1302,6 +1398,8 @@ class KeybindBuilder(BuilderShell):
         if a.uses_sticks and a.goal != B.VOICE_SET:
             was = old.get("YourSticksPage")
             pages.append(was if was and was.setup == a.setup else YourSticksPage(self))
+            if self._uses_vjoy():
+                pages.append(self._keep(ModifierPage))
         pages.append(self._keep(SituationsPage))
         sits = [self.data.get(s) for s in a.situations]
         if a.goal != B.VOICE_SET:
@@ -1317,6 +1415,12 @@ class KeybindBuilder(BuilderShell):
             pages.append(RestPage(self))
         pages.append(ReviewPage(self))
         self.set_pages(pages)
+
+    def _uses_vjoy(self) -> bool:
+        from dudecmd.binds import stick_check as SC
+        from dudecmd.binds.devices import game_sticks
+
+        return any(SC.is_vjoy(g.name, g.ids) for g in game_sticks(self.session.actionmaps))
 
     def keeps(self, page: BuilderPage) -> bool:
         return page is self._goal or page in self._kept.values()

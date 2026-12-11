@@ -58,15 +58,20 @@ Left and right modifiers count as different keys, so a single letter can carry a
 
 Open it from the menu: **Keybind Builder**. It asks one question per page, and nothing changes until the last page, where you see every change first.
 
-- **Start Fresh from the Game's Defaults** goes through what matters most with the game's own keys, and puts back anything you changed by accident.
-- **Improve My Keybinds** keeps what you have and fills the gaps.
-- **Add a Set for Voice and the Macro Pad** gives every action with no key a combo nobody presses by accident.
-- **Import a Layout File** takes the parts of the game you pick (Ship Flight, say) from a layout you exported, and keeps the rest of yours. Each part you take matches the file. Sticks are matched by name; if the names differ, you press a button on the stick each set of binds should go to. Stick axes and curves aren't taken yet.
-- **Bind a Whole Group** puts a group like Emotes on one set of modifier keys you'd never hold by hand (Right Ctrl + Right Shift + Right Alt, say), one key each.
+The first page asks what you'd like to do. **Start Over** has one choice:
+
+- **Start Fresh from the Game's Defaults**: a brand-new set. It goes through what matters most with the game's own keys, and puts back anything you changed by accident.
+
+**Add to Your Keybinds** keeps everything you have and only adds keys:
+
+- **Fill the Gaps** adds keys for what matters most that has none, then the rest if you like.
+- **Add Keys for Voice and the Macro Pad** gives every action with no key a combo nobody presses by accident.
+- **Take Parts of a Layout File** takes the parts of the game you pick (Ship Flight, say) from a layout you exported, and keeps the rest of yours. Each part you take matches the file. Sticks are matched by name; if the names differ, you press a button on the stick each set of binds should go to. Stick axes and curves aren't taken yet.
+- **Add a Whole Group** gives each action in a group like Emotes a key combo, added to your keybinds. The combos share modifier keys you'd never hold by hand (Right Ctrl + Right Shift + Right Alt, say), so they never get in your way.
 
 Pick the parts of the game you want (Ship Flight, On Foot, and so on). Each one starts with what matters most, movement first, with the key it has now. **Change** uses the game's default, a suggested free key, or a key you press. Where the game lets something switch with one key or turn on and off with two, you choose: one button, on and off, or both. Both keeps the one key for your hands and puts on and off on combos for voice, so "gear down" never raises the gear. **Everything Else** can give the rest of each part a free combo too.
 
-On the review page, **Apply** asks how to add them, as with Suggest a Keybind: change your keybinds (with a backup) or save a layout file. Then it offers a voice command for each new keybind, named after it ("wave", "salute"); once bound, they're on the Macro Pad's list too. Your answers are kept, so closing the builder and opening it again picks up where you were.
+On the review page, **Apply** asks how to add them, as with Suggest a Keybind: change your keybinds (with a backup) or save a layout file. The first time Void Command changes your keybinds, it also saves them as they were, as a layout the game lists: **Before_Void_Command**. Load it from Star Citizen's keybinding options whenever you want to go back. It's never replaced. **Settings › General › Keybind backups** keeps your original file and the one from before the latest change, with **Restore**. Then it offers a voice command for each new keybind, named after it ("wave", "salute"); once bound, they're on the Macro Pad's list too. Your answers are kept, so closing the builder and opening it again picks up where you were.
 
 With sticks (HOTAS, HOSAS, HOSAM or HOTAM), the builder first asks you to press a button on each one ("Squeeze the trigger on your left stick"), so it knows which is which. Then, for Ship Flight, Combat and the other seat parts, you press the button or hat you want for each action. If something else in the same part already has it, you see it at once and can **Swap**. Buttons the game shares across different modes, like mining and emotes, stay as they are. Your keyboard keys for those parts don't change.
 

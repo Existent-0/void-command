@@ -35,36 +35,40 @@ from dudecmd.ui.widgets.builder import (
 )
 from dudecmd.ui.widgets.common import label
 
-GOALS = (
+# The first page asks the big question first: start over, or add to what you have.
+START_OVER = (
     (
         B.FRESH,
         "Start Fresh from the Game's Defaults",
-        "Go through what matters most with the game's own keys, and fix anything you "
-        "changed by accident.",
+        "A brand-new set: the game's own keys, then you choose what matters most. Use "
+        "this if your keybinds are a mess.",
     ),
+)
+ADD_TO = (
     (
         B.IMPROVE,
-        "Improve My Keybinds",
-        "Keep what you have. Fill the gaps in what matters most, then the rest.",
+        "Fill the Gaps",
+        "Keep what you have, and add keys for what matters most that has none.",
     ),
     (
         B.VOICE_SET,
-        "Add a Set for Voice and the Macro Pad",
-        "Give every unbound action a combo nobody presses by accident, so voice commands "
-        "and the Macro Pad can press it for you.",
+        "Add Keys for Voice and the Macro Pad",
+        "Every action with no key gets a combo nobody presses by accident, so voice "
+        "commands and the Macro Pad can press it for you.",
     ),
     (
         B.GROUP,
-        "Bind a Whole Group",
-        "Emotes and the like: every one gets a combo on the same modifier keys, ready for "
-        "voice commands and the Macro Pad.",
+        "Add a Whole Group",
+        "Emotes and the like: each one gets a key combo, added to your keybinds, ready "
+        "for voice commands and the Macro Pad.",
     ),
     (
         B.IMPORT,
-        "Import a Layout File",
-        "Take some parts of the game from a layout you exported, and keep the rest of yours.",
+        "Take Parts of a Layout File",
+        "Bring in some parts of the game from a layout you exported, and keep the rest.",
     ),
 )
+GOALS = START_OVER + ADD_TO
 
 SETUPS = (
     (B.KBM, "Keyboard & Mouse", "A keyboard and a mouse, nothing else."),
@@ -117,12 +121,22 @@ def _cards(
 class GoalPage(BuilderPage):
     def __init__(self, wiz: KeybindBuilder) -> None:
         super().__init__(
-            "What Are You Building?",
-            "Nothing changes until the last page, where you see every change first.",
+            "What Would You Like to Do?",
+            "Your keybinds are backed up before anything changes, and nothing changes "
+            "until the last page, where you see every change first.",
         )
         self.wiz = wiz
-        _cards(self, GOALS, wiz.answers.goal, self._pick)
-        self.body.addStretch(1)
+        col = scroll_body(self)  # large text: scrolls rather than squeezing the cards
+        col.addWidget(label("Start Over", "groupTitle"))
+        _cards(self, START_OVER, wiz.answers.goal, self._pick, into=col)
+        col.addSpacing(6)
+        col.addWidget(label("Add to Your Keybinds", "groupTitle"))
+        col.addWidget(label("Everything you have now stays as it is.", "muted"))
+        _cards(self, ADD_TO, wiz.answers.goal, self._pick, into=col)
+        group = card_group(self)  # one choice across both lists
+        for c in self.findChildren(ChoiceCard):
+            group.addButton(c)
+        col.addStretch(1)
 
     def _pick(self, goal: str) -> None:
         self.wiz.answers.goal = goal
@@ -1149,8 +1163,9 @@ class LayerPage(BuilderPage):
     def __init__(self, wiz: KeybindBuilder) -> None:
         super().__init__(
             "Which Modifier Keys?",
-            "The whole group goes on one set of modifier keys you'd never hold by hand. "
-            "Voice commands and the Macro Pad do the holding.",
+            "Each one gets a new key combo, added to the keybinds you already have. The "
+            "combos all use the same modifier keys, ones you'd never hold by hand, so they "
+            "never get in your way. Voice commands and the Macro Pad press them for you.",
         )
         self.wiz = wiz
         self.box = QVBoxLayout()
@@ -1795,7 +1810,13 @@ def build_keybinds(parent, service):
         )
     if out.how == "queued":
         return Told(f"{many.capitalize()} change when Star Citizen closes.{also}", undo)
-    return Told(f"Changed {many}.{also}", undo)
+    kept = (
+        " Your keybinds from before are saved in the game as the layout "
+        "“Before_Void_Command”: load it from Star Citizen's keybinding options to go back."
+        if out.before
+        else ""
+    )
+    return Told(f"Changed {many}.{also}{kept}", undo)
 
 
 def offer_voice_commands(parent, service, planned: list[B.Planned]) -> int:

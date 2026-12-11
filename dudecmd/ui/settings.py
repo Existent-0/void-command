@@ -100,6 +100,7 @@ SENS_TEXT = {
 # The pages, in the order they're listed, with their icons.
 PAGES = (
     ("General", "settings"),
+    ("Hotkeys", "hotkey"),
     ("Voice", "mic"),
     ("Sound", "volume"),
     ("Commands", "keyboard"),
@@ -126,8 +127,17 @@ RESET = {
         ("ui", "start_with_windows"),
         ("ui", "whats_new"),
         ("updates", "check_on_start"),
-        ("behavior", "abort_hotkeys"),
-        ("behavior", "mute_hotkeys"),
+    ],
+    "Hotkeys": [
+        ("behavior", k)
+        for k in (
+            "abort_hotkeys",
+            "mute_hotkeys",
+            "hide_overlay_hotkeys",
+            "overlay_focus_hotkeys",
+            "contract_board_hotkeys",
+            "price_check_hotkeys",
+        )
     ],
     "Voice": [
         ("push_to_talk", "triggers"),
@@ -428,6 +438,7 @@ class SettingsDialog(QDialog):
         self.access_page = AccessPage(self)
         builders = {
             "General": self._general,
+            "Hotkeys": self._hotkeys,
             "Voice": self._voice,
             "Sound": self._sound,
             "Commands": self._commands,
@@ -726,10 +737,86 @@ class SettingsDialog(QDialog):
         self.stack.setCurrentIndex(row)
 
     # -- General --
+    def _hotkeys(self) -> QWidget:
+        """Every hotkey in one place: keys that work anywhere, even in the game."""
+        w, lay = page("Hotkeys", "Keys that work anywhere, even while you play.")
+        b = self.cfg["behavior"]
+
+        g = self._group(lay, "Voice")
+        g.row(
+            "Push-to-talk keys",
+            "Set on the Voice page, with how you talk to Void Command.",
+            opens=lambda: self.nav_to("Voice"),
+            keywords="push to talk ptt key hotkey",
+        )
+
+        g = self._group(lay, "Commands")
+        self.abort_keys = TriggerList(
+            self.service, b.get("abort_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add"
+        )
+        self.abort_row = g.row(
+            "Abort hotkey", "", below=self.abort_keys, keywords="abort sequence stop key"
+        )
+        self.abort_warn = g.note(label("", "warnText", wrap=True))
+        self.abort_warn.setVisible(False)
+        self.abort_keys.changed.connect(self._abort_overlaps)
+        self.mute_keys = TriggerList(
+            self.service, b.get("mute_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add"
+        )
+        g.row(
+            "Mute keys",
+            "Switches voice commands off and on.",
+            below=self.mute_keys,
+            keywords="mute pause off",
+        )
+        g = self._group(lay, "Overlays")
+        self.hide_keys = TriggerList(
+            self.service, b.get("hide_overlay_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add"
+        )
+        g.row(
+            "Hide overlays keys",
+            "Hides every overlay, and brings them back.",
+            below=self.hide_keys,
+            keywords="hide all overlays screenshot stream",
+        )
+
+        self.focus_keys = TriggerList(
+            self.service, b.get("overlay_focus_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add"
+        )
+        g.row(
+            "Overlay Focus keys",
+            "Lets you click and type in your notes, and again to go back to the game.",
+            below=self.focus_keys,
+            keywords="overlay focus notes edit click interactive",
+        )
+        self.board_keys = TriggerList(
+            self.service, b.get("contract_board_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add"
+        )
+        g.row(
+            "Contract Board keys",
+            "Opens the Contract Board over the game, and closes it again.",
+            below=self.board_keys,
+            keywords="contract board hauling cargo hotkey",
+        )
+        self.price_keys = TriggerList(
+            self.service, b.get("price_check_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add"
+        )
+        g.row(
+            "UEX Lookup keys",
+            "Opens UEX Lookup over the game, and closes it again.",
+            below=self.price_keys,
+            keywords="price check uex prices trade hotkey",
+        )
+        self.hotkey_warn = g.note(label("", "errorText", wrap=True))
+        self.hotkey_warn.setVisible(False)
+        self.mute_keys.changed.connect(self._abort_overlaps)
+        self._abort_overlaps()
+        lay.addStretch(1)
+        return w
+
     def _general(self) -> QWidget:
         w, lay = page("General", "How Void Command starts, updates, and finds your game.")
         ui = self.cfg["ui"]
-        b = self.cfg["behavior"]
 
         g = self._group(lay, "Application")
         tray = "Keep running in system tray when closed"
@@ -788,66 +875,6 @@ class SettingsDialog(QDialog):
             keywords="backup restore undo keybinds actionmaps",
         )
         self._fill_active()
-
-        g = self._group(lay, "Hotkeys")
-        self.abort_keys = TriggerList(
-            self.service, b.get("abort_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add"
-        )
-        self.abort_row = g.row(
-            "Abort hotkey", "", below=self.abort_keys, keywords="abort sequence stop key"
-        )
-        self.abort_warn = g.note(label("", "warnText", wrap=True))
-        self.abort_warn.setVisible(False)
-        self.abort_keys.changed.connect(self._abort_overlaps)
-        self.mute_keys = TriggerList(
-            self.service, b.get("mute_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add"
-        )
-        g.row(
-            "Mute keys",
-            "Switches voice commands off and on.",
-            below=self.mute_keys,
-            keywords="mute pause off",
-        )
-        self.hide_keys = TriggerList(
-            self.service, b.get("hide_overlay_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add"
-        )
-        g.row(
-            "Hide overlays keys",
-            "Hides every overlay, and brings them back.",
-            below=self.hide_keys,
-            keywords="hide all overlays screenshot stream",
-        )
-        self.focus_keys = TriggerList(
-            self.service, b.get("overlay_focus_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add"
-        )
-        g.row(
-            "Overlay Focus keys",
-            "Lets you click and type in your notes, and again to go back to the game.",
-            below=self.focus_keys,
-            keywords="overlay focus notes edit click interactive",
-        )
-        self.board_keys = TriggerList(
-            self.service, b.get("contract_board_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add"
-        )
-        g.row(
-            "Contract Board keys",
-            "Opens the Contract Board over the game, and closes it again.",
-            below=self.board_keys,
-            keywords="contract board hauling cargo hotkey",
-        )
-        self.price_keys = TriggerList(
-            self.service, b.get("price_check_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add"
-        )
-        g.row(
-            "UEX Lookup keys",
-            "Opens UEX Lookup over the game, and closes it again.",
-            below=self.price_keys,
-            keywords="price check uex prices trade hotkey",
-        )
-        self.hotkey_warn = g.note(label("", "errorText", wrap=True))
-        self.hotkey_warn.setVisible(False)
-        self.mute_keys.changed.connect(self._abort_overlaps)
-        self._abort_overlaps()
 
         g = self._group(lay, "Your Files")
         links = []
@@ -963,7 +990,7 @@ class SettingsDialog(QDialog):
         self.backup_info.setVisible(True)
 
     def nav_to(self, name: str) -> None:
-        if name == "General" and "abort_warn" in self.__dict__:
+        if name == "Hotkeys" and "abort_warn" in self.__dict__:
             self._abort_overlaps()  # push-to-talk keys may have changed on Voice
         row = self.pages[name]
         if self.nav.currentRow() == row:
@@ -1281,9 +1308,9 @@ class SettingsDialog(QDialog):
         )
 
         g = self._group(lay, "Abort")
-        go = LinkButton("Settings › General", "Set your Abort Hotkey")
+        go = LinkButton("Settings › Hotkeys", "Set your Abort Hotkey")
         go.clicked.connect(lambda: self.show_row(self.abort_row))
-        g.row("Abort hotkey", "Set under General, with the other hotkeys.", go)
+        g.row("Abort hotkey", "Set on the Hotkeys page, with the other hotkeys.", go)
         self.voice_abort = Switch(
             "Voice abort", bool(self.cfg["behavior"].get("voice_abort", True))
         )
@@ -1973,7 +2000,7 @@ class SettingsDialog(QDialog):
             "Contracts",
             "Void Command reads the game's log as you play and lists the contracts you "
             "accept, by stop, by contract, or by cargo. Open the board with a Contract "
-            "Board key (Settings › General › Hotkeys) or say “show contracts”. Nothing "
+            "Board key (Settings › Hotkeys) or say “show contracts”. Nothing "
             "leaves your computer.",
             back=("Overlays", lambda: self.nav_to("Overlays")),
         )
@@ -2075,7 +2102,7 @@ class SettingsDialog(QDialog):
         nw, nl = page(
             "Notes",
             "Notes sit over the game. Pin one to keep it up while you play. Press an "
-            "Overlay Focus key (Settings › General › Hotkeys) or say “edit notes” to type "
+            "Overlay Focus key (Settings › Hotkeys) or say “edit notes” to type "
             "in them. Say “note” and then the words to add a line to the note you last "
             "edited. While you're typing in a note, push-to-talk writes at the cursor.",
             back=("Overlays", lambda: self.nav_to("Overlays")),
@@ -2689,59 +2716,59 @@ class SettingsDialog(QDialog):
         aborts, mutes = self.abort_keys.texts(), self.mute_keys.texts()
         for v in aborts:
             if v in ptt:
-                return "General", f"Abort hotkey {trigger_label(v)} is also a push-to-talk key."
+                return "Hotkeys", f"Abort hotkey {trigger_label(v)} is also a push-to-talk key."
             if v in mutes:
                 return (
-                    "General",
+                    "Hotkeys",
                     f"{trigger_label(v)} can't be both an Abort hotkey and a Mute key.",
                 )
         for v in mutes:
             if v in ptt:
-                return "General", f"Mute key {trigger_label(v)} is also a push-to-talk key."
+                return "Hotkeys", f"Mute key {trigger_label(v)} is also a push-to-talk key."
         focus = self.focus_keys.texts()
         for v in self.price_keys.texts():
             if v in ptt:
                 return (
-                    "General",
+                    "Hotkeys",
                     f"UEX Lookup key {trigger_label(v)} is also a push-to-talk key.",
                 )
             others = (*aborts, *mutes, *self.hide_keys.texts(), *focus, *self.board_keys.texts())
             if v in others:
                 return (
-                    "General",
+                    "Hotkeys",
                     f"{trigger_label(v)} can't be both a UEX Lookup key and another hotkey.",
                 )
         for v in self.board_keys.texts():
             if v in ptt:
                 return (
-                    "General",
+                    "Hotkeys",
                     f"Contract Board key {trigger_label(v)} is also a push-to-talk key.",
                 )
             if v in aborts or v in mutes or v in self.hide_keys.texts() or v in focus:
                 return (
-                    "General",
+                    "Hotkeys",
                     f"{trigger_label(v)} can't be both a Contract Board key and another hotkey.",
                 )
         for v in focus:
             if v in ptt:
                 return (
-                    "General",
+                    "Hotkeys",
                     f"Overlay Focus key {trigger_label(v)} is also a push-to-talk key.",
                 )
             if v in aborts or v in mutes or v in self.hide_keys.texts():
                 return (
-                    "General",
+                    "Hotkeys",
                     f"{trigger_label(v)} can't be both an Overlay Focus key and another hotkey.",
                 )
         for v in self.hide_keys.texts():
             if v in ptt:
                 return (
-                    "General",
+                    "Hotkeys",
                     f"Hide overlays key {trigger_label(v)} is also a push-to-talk key.",
                 )
             if v in aborts or v in mutes:
                 return (
-                    "General",
+                    "Hotkeys",
                     f"{trigger_label(v)} can't be both a Hide overlays key and another hotkey.",
                 )
         return "", ""

@@ -406,7 +406,8 @@ def test_vehicles_show_where_to_buy_and_rent(price_check, card):
     pc._open_selected()
     assert pc.kind.text() == "Ship" and not pc.tiles[2].isVisible()
     assert _wait(lambda: pc.tiles[0].value.text() not in ("", "–"))
-    assert pc.tiles[0].heading.text() == "Cheapest · 28 days old"  # its price is old: said
+    head = pc.tiles[0].heading.text()  # its price is old (the fixture's date): said
+    assert head.startswith("Cheapest · ") and head.endswith(" days old")
     assert pc.tiles[1].heading.text().startswith("Rent from")
     assert _wait(lambda: pc.tiles[1].value.text() not in ("", "–"))
     assert pc.tiles[0].value.text() == "2.01M"
@@ -458,7 +459,6 @@ def test_amount_trade_run_and_old_prices():
     assert results.old_note(results.places(rows, "sell")[0]) == "3 days old"
     assert results.old_note(results.places(rows, "sell", need=300)[0]) == ""
     assert results.trade(rows, need=1000) is None  # nowhere has that much
-
 
 
 def test_one_reason_for_every_tile_is_said_once(card):

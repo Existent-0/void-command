@@ -944,6 +944,9 @@ def test_stick_setup_guide_checks_each_step(qapp, monkeypatch):
         x.text() for x in g.page().findChildren(type(g.page().status))
     )
     g.next()
+    assert g.page().title == "Start From a Blank Slate"
+    assert not g.page().make.isEnabled()  # no game folder in this test
+    g.next()
     assert g.next_btn.text() == "Done"
     g.reject()  # never asks: nothing to lose
     assert not g.isVisible()

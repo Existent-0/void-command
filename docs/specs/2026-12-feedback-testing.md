@@ -39,6 +39,18 @@ Then, also done:
   the list, check with joy.cpl. New step, Which Button Is Which: live presses on the
   real stick and on vJoy, and Gremlin's Tools › Input Viewer.
 
+- **Stick Setup Guide, round two** (Jakob, same day): vJoy devices can't share a
+  button count, so 128 on device 1 and 127 on device 2 (126 on a third). No uninstall
+  advice: the guide is for people new to this. Gremlin R14.3 is the version shown. The
+  Modifier is pressed twice: the second press confirms it. A Start From a Blank Slate
+  step makes the layout with every stick bind cleared (the game's and the player's
+  own) and says how to load it (Options › Keybindings › Control Profiles). Pictures of
+  the real windows (Configure vJoy, HidHide's two tabs, Gremlin R14.3's toolbar), with
+  numbered marks matching the lines beside them; tools/make_stick_guide_images.py makes
+  them from raw grabs, which stay out of the repo (the HidHide list is redrawn with
+  made-up paths). The old "blank slate" file Jakob remembers wasn't found in any Code
+  session here; it may have been a claude.ai chat.
+
 Still open from these notes: nothing. To check by hand on a real setup: the guide's
 wording against Gremlin R16's toolbar, and the new Stream Deck action in the Stream
 Deck app (reinstall the plug-in from Settings › Macro Pad).

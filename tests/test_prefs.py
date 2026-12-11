@@ -178,6 +178,7 @@ def test_settings_pages_hold_the_right_settings(service, qapp):  # noqa: F811
         "Placement",
         "When It Shows",  # the Command Overlay's own page
         "Look",
+        "How Notes Work",
         "Note Phrases",
         "Contract Board",
         "UEX Lookup",

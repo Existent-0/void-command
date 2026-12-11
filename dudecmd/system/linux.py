@@ -293,6 +293,11 @@ def game_running() -> bool:
     return False
 
 
+def gremlin_folder():
+    """Joystick Gremlin is a Windows tool."""
+    return None
+
+
 def gremlin_running() -> bool | None:
     """Joystick Gremlin, vJoy and HidHide are Windows tools: None, can't tell."""
     return None

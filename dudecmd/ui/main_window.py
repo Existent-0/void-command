@@ -649,7 +649,7 @@ class MainWindow(QMainWindow):
     def stick_guide(self) -> None:
         from dudecmd.ui.stick_guide import show_stick_guide
 
-        show_stick_guide(self)
+        show_stick_guide(self, service=self.service)
 
     def _bind_them(self) -> None:
         self.show_page("Commands")

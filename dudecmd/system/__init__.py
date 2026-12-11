@@ -61,6 +61,7 @@ game_focused = _impl.game_focused  # True / False, or None when the system can't
 focus_check_available = _impl.focus_check_available
 game_running = _impl.game_running  # () -> is Star Citizen running
 gremlin_running = _impl.gremlin_running  # () -> Joystick Gremlin running, None off Windows
+gremlin_folder = _impl.gremlin_folder  # () -> Path of Gremlin's settings and log, or None
 keyboard_has_altgr = _impl.keyboard_has_altgr  # () -> Right Alt is AltGr on this layout
 make_sender = _impl.make_sender  # (only_when_game_focused) -> (sender, guard, timer)
 input_hooks = _impl.input_hooks  # (callback(HookEvent)) -> object with start()/stop()

@@ -271,6 +271,14 @@ def game_running() -> bool:
     return any(n.lower() == GAME_EXE for n in ws.process_names())
 
 
+def gremlin_folder():
+    """Joystick Gremlin's own folder (its settings and system.log), or None."""
+    from pathlib import Path
+
+    p = Path.home() / "Joystick Gremlin"
+    return p if p.is_dir() else None
+
+
 def gremlin_running() -> bool | None:
     """Is Joystick Gremlin running? (joystick_gremlin.exe, any version)"""
     from dudecmd.system import windows_input as ws

@@ -1608,7 +1608,7 @@ class ReviewPage(BuilderPage):
 class KeybindBuilder(BuilderShell):
     def __init__(self, session: BindSession, config: dict, *, game_running: bool = False,
                  parent=None) -> None:  # fmt: skip
-        super().__init__("Keybind Builder", parent)
+        super().__init__("Keybind Builder (Beta)", parent)
         self.session = session
         self.config = config
         self.data = Situations.load()

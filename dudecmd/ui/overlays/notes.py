@@ -28,10 +28,29 @@ class Notes(QObject):
         box = NoteOverlay(self.service, note, self.folder)
         box.changed.connect(self.changed)
         box.editing_changed.connect(self._editing_changed)
-        self.manager.register(box, note.name, interactive=True)
+        self.manager.register(box, note.name, interactive=self.on)
         self.boxes.append(box)
-        box.show_pinned()
+        if self.on:
+            box.show_pinned()
         return box
+
+    @property
+    def on(self) -> bool:
+        return bool((self.service.config.get("notes") or {}).get("enabled", True))
+
+    def set_enabled(self, on: bool) -> None:
+        """Notes switched off: every note goes, and Overlay Focus leaves them out.
+        Switched on: pinned notes come back."""
+        mine = set(map(id, self.boxes))
+        for e in self.manager.entries:
+            if id(e.window) in mine:
+                e.interactive = on
+        if on:
+            for b in self.boxes:
+                b.suppressed = False
+                b.show_pinned()
+        else:
+            self.hide_all()
 
     def _editing_changed(self, on: bool) -> None:
         box = self.sender()

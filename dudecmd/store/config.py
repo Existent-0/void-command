@@ -107,6 +107,7 @@ DEFAULTS: dict = {
     },
     # The second overlay a sequence's message step can choose instead of the one above.
     "message_overlay": {
+        "enabled": True,  # off: Sequences' Custom Messages steps show nothing
         "font_size": 22,
         "color": "#ECE8F4",
         "opacity": 0.85,
@@ -122,10 +123,9 @@ DEFAULTS: dict = {
     "contracts": {
         "enabled": True,
         "strip_on": True,  # the passive strip with the next stop
-        "show_boxes": True,  # each amount split into boxes
-        "box_sizes": [8, 4, 2, 1],
     },
     "notes": {
+        "enabled": True,  # off: every note hidden, and its phrases and keys do nothing
         "show_phrases": ["show notes"],
         "hide_phrases": ["hide notes"],
         "edit_phrases": ["edit notes"],
@@ -211,7 +211,9 @@ def load_config(path: Path | None = None) -> dict:
         config["ui"]["features_on_2026_12"] = True
         config["prices"]["enabled"] = True
         config["screen"]["scan"] = True
-        config["contracts"].update(strip_on=True, show_boxes=True)
+        config["contracts"]["strip_on"] = True
+    for gone in ("show_boxes", "box_sizes"):  # the box breakdown is gone: the log can't
+        config["contracts"].pop(gone, None)  # say which boxes, only how much
     p = config["push_to_talk"]
     old = p.pop("wake_phrase", None)  # one wake phrase before; a list now
     if old and "wake_phrases" not in (saved.get("push_to_talk") or {}):

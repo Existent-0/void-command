@@ -6,8 +6,6 @@ from __future__ import annotations
 from pathlib import Path
 
 from dudecmd.contracts.board import (
-    boxes,
-    boxes_label,
     by_cargo,
     by_stop,
     from_log,
@@ -185,7 +183,7 @@ def test_unsure_fields_show_and_pickups_without_a_place_are_left_out():
     assert stop.place == "Port Tressler" and stop.steps[0].unsure == ["cargo", "scu"]
 
 
-def test_one_place_contracts_and_box_breakdown():
+def test_one_place_contracts():
     c = _contract(
         "1",
         "Multi",
@@ -196,10 +194,6 @@ def test_one_place_contracts_and_box_breakdown():
     )
     assert one_place(c) == "4 pickups → Waukesha" and c.kind == "MultiToSingle"
     assert one_place(_contract("2", "A to B", ("Waste", 4, "A", "B"))) == ""
-    assert boxes(20) == [(8, 2), (4, 1)]
-    assert boxes(15) == [(8, 1), (4, 1), (2, 1), (1, 1)]
-    assert boxes(20, (16, 4)) == [(16, 1), (4, 1)]
-    assert boxes_label(20) == "2 × 8 + 1 × 4" and boxes_label(None) == ""
 
 
 # -- the live log --

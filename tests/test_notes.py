@@ -506,3 +506,25 @@ def test_copy_gives_markdown_as_plain_text_and_paste_takes_it(service, qapp, tmp
     assert "just words, 2 * 3" in other.text.toPlainText()
     box.stop_editing()
     other.stop_editing()
+
+
+def test_notes_and_custom_messages_switch_off(service, qapp, tmp_path):  # noqa: F811
+    """Both start on. Notes off: every note goes, and Overlay Focus leaves them out."""
+    from dudecmd.store.config import DEFAULTS
+    from dudecmd.ui.overlays.manager import OverlayManager
+    from dudecmd.ui.overlays.notes import Notes
+
+    assert DEFAULTS["notes"]["enabled"] and DEFAULTS["message_overlay"]["enabled"]
+    m = OverlayManager(service)
+    notes = Notes(service, m, folder=tmp_path)
+    box = notes.new_note("Shopping", editing=False)
+    box.note.pinned = True
+    notes.set_enabled(True)
+    assert box.isVisible() and box in m.interactive()
+    service.config["notes"]["enabled"] = False
+    notes.set_enabled(False)
+    assert not box.isVisible() and box not in m.interactive() and not notes.on
+    service.config["notes"]["enabled"] = True
+    notes.set_enabled(True)
+    assert box.isVisible() and box in m.interactive()
+    notes.delete(box)

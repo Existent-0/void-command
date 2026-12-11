@@ -155,6 +155,7 @@ class TriggerList(QWidget):
     ) -> None:
         super().__init__(parent)
         self.service = service
+        self.compact = compact
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(8)
@@ -184,6 +185,10 @@ class TriggerList(QWidget):
                 b.setToolTip(name)
                 b.setAccessibleName(name)
                 side.addWidget(b, 0, Qt.AlignmentFlag.AlignTop)
+            # The box is as tall as its keys, a button's height at least, so the icons
+            # line up with the first key instead of floating in a taller box.
+            for sig in (self.list.model().rowsInserted, self.list.model().rowsRemoved):
+                sig.connect(lambda *_a: self._fit())
         else:
             side = QVBoxLayout()
             side.setSpacing(6)
@@ -200,6 +205,20 @@ class TriggerList(QWidget):
         if self.list.count():
             self.list.setCurrentRow(0)
         self._warn()
+        if compact:
+            self._fit()
+
+    MAX_ROWS = 4  # past this, the box scrolls
+
+    def _fit(self) -> None:
+        button = self.add_btn.sizeHint().height()
+        frame = 2 * self.list.frameWidth()
+        row = self.list.sizeHintForRow(0) if self.list.count() else button - frame
+        rows = min(max(1, self.list.count()), self.MAX_ROWS)
+        height = max(button, rows * row + frame)
+        self.list.setFixedHeight(height)
+        inside = height - frame
+        self.empty.move(self.empty.x(), max(0, (inside - self.empty.sizeHint().height()) // 2))
 
     def _add_item(self, text: str) -> None:
         it = QListWidgetItem(trigger_label(text))

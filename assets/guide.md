@@ -83,7 +83,13 @@ Star Citizen can't use a stick button as a modifier, so a stick only does as muc
 
 Open it from the menu (**Stick Setup Guide**), or with **Show Me How** when you pick sticks in the Keybind Builder. One step per page: what to do, how to tell it worked, and the most common mistake. Where Void Command can see the result (vJoy devices with axes, Gremlin running, your sticks hidden, a press coming through vJoy) it checks before you go on. Windows only.
 
-**Make a Starter Profile** writes a Gremlin profile for your own sticks: press a button on each stick, then the one you want as your Modifier. Every button and axis goes to vJoy, and holding Modifier adds 30 to a button's number (button 11 becomes 41), so binds stay easy to read in game. Pedals go on the free vJoy axes. The last step can also save a layout file that clears the game's own stick binds, so they don't fight the new ones.
+**Make a Starter Profile** writes a Gremlin profile for your own sticks: press a button on each stick, then the one you want as your Modifier. Every button and axis goes to vJoy, and holding Modifier adds 30 to a button's number (button 11 becomes 41), so binds stay easy to read in game. Pedals go on the free vJoy axes.
+
+**Which Button Is Which** shows each press as it happens, before you hide your sticks: the button on your real stick, and the vJoy button Gremlin sent for it. Come back to it whenever a bind doesn't do what you expect. Gremlin's own **Tools › Input Viewer** shows the same for every device, while its window is in front.
+
+**HidHide** comes after vJoy and Gremlin are working. Only the apps on its Applications list (Gremlin, and your stick maker's software if you use it) can see the real sticks; Star Citizen and everything else see only vJoy. Never add Star Citizen to that list. The steps follow the setup docs of Subliminal's Subs Curated Bindings.
+
+The last step can also save a layout file that clears the game's own stick binds, so they don't fight the new ones.
 
 With Gremlin running, the Keybind Builder asks you to show it your Modifier (press a button, then the same one with Modifier held), and names binds that use it: "Button 41 (11 + Modifier)".
 

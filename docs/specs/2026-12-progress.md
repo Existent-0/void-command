@@ -281,6 +281,8 @@ questions). What's below is what's still open.
      **Ideas not done, for Jakob:** the quick card's "Did you mean" as a numbered
      list you can say ("price check two"); Price Check's empty state could show
      pinned and popular trades; Notes looked fine.
+   - 2026-12-11, Jakob's testing feedback: see `docs/specs/2026-12-feedback-testing.md`
+     for the full list and its status.
    **Pick up here next:** Epic B is built. Left: B6 device-map data (needs verified
    button layouts), B7's decision, curves and dead zones (a later slice by the spec),
    gamepads. Otherwise Jakob's in-game checks above.

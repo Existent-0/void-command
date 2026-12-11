@@ -255,6 +255,8 @@ class TestTab(QWidget):
         self.service = service
         self.entries: list[LogEntry] = []
         self.dismissed_now: set[str] = set()  # coach tips hidden until the next start
+        self.stick_tips: list = []  # the stick Setup Check, refreshed when the page shows
+        self.stick_hub = None  # tests give a fake; None: the app's shared SDL thread
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
@@ -525,12 +527,55 @@ class TestTab(QWidget):
                 s.set("–")
 
     # -- phrase coach --
+    def showEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().showEvent(event)
+        from PySide6.QtCore import QTimer
+
+        QTimer.singleShot(0, self.check_sticks)
+
+    def check_sticks(self) -> None:
+        """The stick Setup Check (B11): only reads, and says nothing without sticks."""
+        from pathlib import Path
+
+        from dudecmd import system
+        from dudecmd.binds import stick_check as SC
+        from dudecmd.binds.devices import game_sticks, sdl_ids
+        from dudecmd.importer.channel import ACTIONMAPS_REL
+        from dudecmd.matching.coach import Tip
+
+        channel = self.service.config.get("active_channel")
+        game = game_sticks(Path(channel) / ACTIONMAPS_REL) if channel else []
+        hub = self.stick_hub
+        if hub is None:
+            from dudecmd.triggers.joystick import JoystickHub
+
+            hub = JoystickHub.shared()
+            hub.ensure_started()
+        seen = [SC.SeenStick(g, n, a) for g, _o, n, a in hub.table.with_axes(pads=False)]
+        if not game and not seen:
+            found = []
+        else:
+            found = SC.check(game, seen, system.gremlin_running())
+        if (
+            not found
+            and system.IS_WINDOWS
+            and seen
+            and not any(SC.is_vjoy(s.name, sdl_ids(s.guid)) for s in seen)
+        ):  # B8: sticks, and no Gremlin setup yet
+            found = [SC.Finding("sticks:doubling", SC.DOUBLING_TIP)]
+        tips = [Tip(f.text, ("stick_guide", "", ""), "Show Me How", key=f.key) for f in found]
+        if tips != self.stick_tips:
+            self.stick_tips = tips
+            self._coach()
+
     def _coach(self) -> None:
         from dudecmd.matching.coach import coach
 
         cs = self.service.commands
         forever = self.service.config["ui"].get("coach_dismissed", [])
-        tips = coach(
+        gone = self.dismissed_now | set(forever)
+        sticks = [t for t in self.stick_tips if t.key not in gone]
+        tips = sticks + coach(
             self.entries,
             cs.all_phrases(),
             self.service.target_label,
@@ -576,6 +621,12 @@ class TestTab(QWidget):
 
     def _apply_fix(self, fix: tuple) -> None:
         kind, cid, phrase = fix
+        if kind == "stick_guide":
+            from dudecmd.ui.stick_guide import show_stick_guide
+
+            show_stick_guide(self)
+            self.check_sticks()
+            return
         if kind != "add_phrase":
             return
         cs = self.service.commands

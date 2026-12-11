@@ -89,15 +89,30 @@ class DeviceTable:
 
     def __init__(self) -> None:
         self.devices: dict[int, tuple[str, str, str]] = {}  # id -> (guid, name, path)
+        self.axes: dict[int, int] = {}  # id -> how many axes it has
+        self.pads: set[int] = set()  # ids SDL knows as gamepads (an Xbox controller)
         self.order: list[int] = []  # instance ids in the order they were added
 
-    def add(self, instance_id: int, guid: str, name: str, path: str = "") -> None:
+    def add(
+        self,
+        instance_id: int,
+        guid: str,
+        name: str,
+        path: str = "",
+        axes: int = -1,
+        pad: bool = False,
+    ) -> None:
         if instance_id not in self.order:
             self.order.append(instance_id)
         self.devices[instance_id] = (guid.lower(), name, path)
+        self.axes[instance_id] = axes
+        if pad:
+            self.pads.add(instance_id)
 
     def remove(self, instance_id: int) -> None:
         self.devices.pop(instance_id, None)
+        self.axes.pop(instance_id, None)
+        self.pads.discard(instance_id)
         if instance_id in self.order:
             self.order.remove(instance_id)
 
@@ -117,6 +132,15 @@ class DeviceTable:
     def connected(self) -> list[tuple[str, int, str]]:
         """(guid, occurrence, name) for each connected device."""
         return [(self.devices[i][0], self.occurrence(i), self.devices[i][1]) for i in self.order]
+
+    def with_axes(self, pads: bool = True) -> list[tuple[str, int, str, int]]:
+        """(guid, occurrence, name, axes) for each connected device; axes -1: unknown.
+        pads=False leaves out gamepads."""
+        return [
+            (*c, self.axes.get(i, -1))
+            for c, i in zip(self.connected(), self.order, strict=True)
+            if pads or i not in self.pads
+        ]
 
 
 Listener = Callable[[JoyButton, bool], None]
@@ -201,6 +225,13 @@ class JoystickHub:
             except Exception:
                 log.exception("joystick input listener failed")
 
+    def ensure_started(self) -> None:
+        """Keep the device list current without listening for presses (Diagnostics)."""
+        with self._lock:
+            start = self._thread is None or not self._thread.is_alive()
+        if start:
+            self._start()
+
     def _start(self) -> None:
         if self._shut:  # app is exiting; see the class docstring
             return
@@ -259,7 +290,9 @@ class JoystickHub:
             if hasattr(sdl2, "SDL_JoystickPath"):
                 path = (sdl2.SDL_JoystickPath(j) or b"").decode("utf-8", "replace")
             handles[iid] = j
-            self.table.add(iid, buf.value.decode(), name, path)
+            pad = bool(sdl2.SDL_IsGameController(index))
+            axes = sdl2.SDL_JoystickNumAxes(j)
+            self.table.add(iid, buf.value.decode(), name, path, axes, pad)
 
         for i in range(sdl2.SDL_NumJoysticks()):
             open_device(i)

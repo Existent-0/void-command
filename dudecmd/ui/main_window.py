@@ -384,6 +384,10 @@ class MainWindow(QMainWindow):
         menu.addAction(self._shortcut("Quick Search…", self.quick_search, "Ctrl+K"))
         menu.addAction(self._shortcut("Macro Pad…", lambda: self.open_settings("Macro Pad")))
         menu.addAction(self._shortcut("Keybind Builder…", self.keybind_builder))
+        from dudecmd import system
+
+        if system.IS_WINDOWS:
+            menu.addAction(self._shortcut("Stick Setup Guide…", self.stick_guide))
         menu.addAction(self._shortcut("User Guide", self.user_guide, "F1"))
         menu.addAction(self._shortcut("What's New", self.whats_new))
         menu.addAction(self._shortcut("Take the Tour", self.tour))
@@ -641,6 +645,11 @@ class MainWindow(QMainWindow):
             return
         self.show_undoable(told.text, told.undo)
         self.commands_tab.editor.show_action(self.commands_tab.editor.action_id)
+
+    def stick_guide(self) -> None:
+        from dudecmd.ui.stick_guide import show_stick_guide
+
+        show_stick_guide(self)
 
     def _bind_them(self) -> None:
         self.show_page("Commands")

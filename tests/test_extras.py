@@ -707,3 +707,25 @@ def test_status_bar_offers_to_bind_voiced_unbound_actions_once(service, qapp, mo
     w._clear_message()
     w._offer_binds()
     assert w.message_undo.isHidden()  # once a session
+
+
+def test_stick_setup_check_shows_as_a_tip(service, qapp, monkeypatch):  # noqa: F811
+    from dudecmd import system
+    from dudecmd.triggers.joystick import DeviceTable
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.test_tab import TestTab
+
+    class Hub:
+        table = DeviceTable()
+
+    Hub.table.add(0, "0300f80034120000adbe000000000000", "vJoy Device", axes=8)
+    monkeypatch.setattr(system, "gremlin_running", lambda: False)
+    tab = TestTab(service, Bridge(service))
+    tab.stick_hub = Hub()
+    tab.check_sticks()
+    assert [t.key for t in tab.stick_tips] == ["sticks:no_gremlin"]
+    texts = [w.text() for w in tab.coach.findChildren(type(tab.coach.intro))]
+    assert any("Joystick Gremlin isn't running" in t for t in texts)
+    tab._dismiss("sticks:no_gremlin", True)
+    tab._coach()
+    assert "sticks:no_gremlin" in service.config["ui"]["coach_dismissed"]

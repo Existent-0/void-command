@@ -59,3 +59,46 @@ def make_channel(tmp_path, profile_xml, actionmaps_xml, global_ini):
         return ch
 
     return _make
+
+
+class _QuietHub:
+    """Stands in for the shared SDL thread, so no test reads the real sticks."""
+
+    error = None
+
+    def __init__(self):
+        from dudecmd.triggers.joystick import DeviceTable
+
+        self.table = DeviceTable()
+        self.listeners = []
+        self.input_listeners = []
+
+    def ensure_started(self):
+        pass
+
+    def add_listener(self, fn):
+        self.listeners.append(fn)
+
+    def remove_listener(self, fn):
+        if fn in self.listeners:
+            self.listeners.remove(fn)
+
+    def add_input_listener(self, fn):
+        self.input_listeners.append(fn)
+
+    def remove_input_listener(self, fn):
+        if fn in self.input_listeners:
+            self.input_listeners.remove(fn)
+
+    def shutdown(self):
+        pass
+
+    def stop(self):
+        pass
+
+
+@pytest.fixture(autouse=True)
+def _no_real_sticks(monkeypatch):
+    from dudecmd.triggers.joystick import JoystickHub
+
+    monkeypatch.setattr(JoystickHub, "_instance", _QuietHub())

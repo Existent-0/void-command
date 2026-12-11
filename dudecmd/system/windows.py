@@ -271,6 +271,16 @@ def game_running() -> bool:
     return any(n.lower() == GAME_EXE for n in ws.process_names())
 
 
+def gremlin_running() -> bool | None:
+    """Is Joystick Gremlin running? (joystick_gremlin.exe, any version)"""
+    from dudecmd.system import windows_input as ws
+
+    try:
+        return any("gremlin" in n.lower() for n in ws.process_names())
+    except OSError:
+        return None
+
+
 def keyboard_has_altgr() -> bool:
     from dudecmd.system import windows_input as ws
 

@@ -91,7 +91,9 @@ HOW_TEXT = {
 }
 
 
-def _cards(page: BuilderPage, options, picked, on_pick, cols: int = 1) -> dict[str, ChoiceCard]:
+def _cards(
+    page: BuilderPage, options, picked, on_pick, cols: int = 1, into=None
+) -> dict[str, ChoiceCard]:
     grid = QGridLayout()
     grid.setSpacing(8)
     group = card_group(page)
@@ -105,7 +107,7 @@ def _cards(page: BuilderPage, options, picked, on_pick, cols: int = 1) -> dict[s
         cards[key] = c
     for col in range(cols):
         grid.setColumnStretch(col, 1)
-    page.body.addLayout(grid)
+    (into if into is not None else page.body).addLayout(grid)
     return cards
 
 
@@ -134,16 +136,71 @@ class SetupPage(BuilderPage):
     def __init__(self, wiz: KeybindBuilder) -> None:
         super().__init__("Your Setup", "What do you play with?")
         self.wiz = wiz
-        cards = _cards(self, SETUPS, wiz.answers.setup, self._pick, cols=2)
+        col = scroll_body(self)  # the doubling card can make it taller than the window
+        cards = _cards(self, SETUPS, wiz.answers.setup, self._pick, cols=2, into=col)
         for key, card in cards.items():
             card.setEnabled(key != "gamepad")
             if key == "gamepad":
                 card.setToolTip(LATER)
-        self.body.addWidget(label(LATER, "muted", wrap=True))
-        self.body.addStretch(1)
+        col.addWidget(label(LATER, "muted", wrap=True))
+        col.addSpacing(6)
+        col.addWidget(self._doubling_card())
+        col.addStretch(1)
+        self._show_card()
+
+    def _doubling_card(self) -> QFrame:
+        """B8: a stick player hears about button doubling once they pick sticks."""
+        from dudecmd import system
+        from dudecmd.ui.stick_guide import DOUBLING
+
+        self.card = QFrame()
+        self.card.setObjectName("tip")
+        v = QVBoxLayout(self.card)
+        v.setContentsMargins(12, 10, 12, 10)
+        v.setSpacing(8)
+        v.addWidget(label("Double What Your Sticks Can Do", "cardTitle"))
+        if system.IS_WINDOWS:
+            v.addWidget(label(DOUBLING, wrap=True))
+            row = QHBoxLayout()
+            how = QPushButton("Show Me How")
+            how.clicked.connect(self._show_me)
+            later = QPushButton("Not Now")
+            later.clicked.connect(self._not_now)
+            row.addWidget(how)
+            row.addWidget(later)
+            row.addStretch(1)
+            v.addLayout(row)
+        else:
+            v.addWidget(
+                label(
+                    "Stick players on Windows give each button a second job with Joystick "
+                    "Gremlin, vJoy and HidHide. They're Windows tools, so they aren't here.",
+                    wrap=True,
+                )
+            )
+        self.card_hidden = False
+        return self.card
+
+    def _show_card(self) -> None:
+        from dudecmd.binds import stick_check as SC
+        from dudecmd.binds.devices import game_sticks
+
+        uses = any(SC.is_vjoy(g.name, g.ids) for g in game_sticks(self.wiz.session.actionmaps))
+        sticks = self.wiz.answers.setup in B.STICK_SETUPS
+        self.card.setVisible(sticks and not uses and not self.card_hidden)
+
+    def _show_me(self) -> None:
+        from dudecmd.ui.stick_guide import show_stick_guide
+
+        show_stick_guide(self, 2 if self.wiz.answers.setup == "hosas" else 1)
+
+    def _not_now(self) -> None:
+        self.card_hidden = True
+        self._show_card()
 
     def _pick(self, setup: str) -> None:
         self.wiz.answers.setup = setup
+        self._show_card()
         self.changed.emit()
 
     def complete(self) -> bool:

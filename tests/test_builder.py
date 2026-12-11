@@ -848,3 +848,72 @@ def test_stick_clashes_count_only_within_a_situation(import_session, data):
     assert same == {"spaceship_general/v_flightready"}
     B.swap(s, a, brake.id, 2, "button3", data)
     assert a.press(laser.id) is None  # the laser keeps its button
+
+
+# -- B8, B9: button doubling and the Stick Setup Guide --
+VJOY_GUID = "0300f80034120000adbe000000000000"
+
+
+def test_doubling_card_shows_for_sticks_only(qapp, make_session):
+    from dudecmd.ui.keybind_builder import SetupPage
+    from dudecmd.ui.widgets.builder import ChoiceCard
+
+    w = _builder(make_session())
+    w.page().findChildren(ChoiceCard)[1].click()
+    w.next()
+    page = w.page()
+    assert isinstance(page, SetupPage) and page.card.isHidden()
+    page.findChildren(ChoiceCard)[2].click()  # HOSAS
+    assert not page.card.isHidden()
+    page._not_now()
+    assert page.card.isHidden()
+    page.findChildren(ChoiceCard)[0].click()  # Keyboard & Mouse: never shown
+    assert page.card.isHidden()
+
+
+def test_stick_setup_guide_checks_each_step(qapp, monkeypatch):
+    from dudecmd import system
+    from dudecmd.ui.stick_guide import StickSetupGuide
+
+    hub = FakeHub([("030000001d2300000102000000000000", "VKB Gladiator R")])
+    hub.table.axes = {0: 5}
+    running = {"on": False}
+    monkeypatch.setattr(system, "gremlin_running", lambda: running["on"])
+    g = StickSetupGuide(2, hub=hub)
+    assert g.page().title == "Install vJoy" and not g.next_btn.isEnabled()
+    assert "No vJoy device" in g.page().status.text()
+    hub.table.add(1, VJOY_GUID, "vJoy Device", axes=0)
+    g.page().check()
+    assert "no axes" in g.page().status.text()
+    hub.table.add(1, VJOY_GUID, "vJoy Device", axes=8)
+    hub.table.add(2, VJOY_GUID, "vJoy Device", axes=8)
+    g.page().check()
+    assert g.next_btn.isEnabled()
+    g.next()
+    assert g.page().title == "Install Joystick Gremlin" and not g.next_btn.isEnabled()
+    running["on"] = True
+    g.page().check()
+    g.next()
+    assert g.page().title == "Install HidHide" and "VKB Gladiator R" in g.page().status.text()
+    hub.table.remove(0)  # hidden, unplugged and plugged back in
+    g.page().check()
+    g.next()
+    page = g.page()
+    assert page.title == "Try It" and hub.listeners
+    hub.table.add(0, "030000001d2300000102000000000000", "VKB Gladiator R", axes=5)
+    hub.press(0)  # still seen directly: said so
+    qapp.processEvents()
+    assert "not vJoy" in page.status.text() and not g.next_btn.isEnabled()
+    hub.press(1)
+    qapp.processEvents()
+    assert g.next_btn.isEnabled()
+    g.next()
+    assert not hub.listeners  # stops listening when the page is left
+    assert g.page().title == "If the Sticks Come Up Swapped"
+    assert "pp_resortdevices joystick 1 2" in " ".join(
+        x.text() for x in g.page().findChildren(type(g.page().status))
+    )
+    g.next()
+    assert g.next_btn.text() == "Done"
+    g.reject()  # never asks: nothing to lose
+    assert not g.isVisible()

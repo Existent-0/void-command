@@ -293,6 +293,11 @@ def game_running() -> bool:
     return False
 
 
+def gremlin_running() -> bool | None:
+    """Joystick Gremlin, vJoy and HidHide are Windows tools: None, can't tell."""
+    return None
+
+
 def keyboard_has_altgr() -> bool:
     """X11: asks setxkbmap. Most layouts but plain US use Right Alt as AltGr. Wayland or
     no setxkbmap: assume not. Untested on a real Linux install."""

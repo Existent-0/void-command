@@ -1,4 +1,4 @@
-"""Settings dialog. Works on a copy of the config; Save applies it through the service.
+"""Settings dialog. Each change is saved through the service as it's made; Close closes.
 
 Eight pages (General, Voice, Sound, Commands, Overlay, Optical Character Recognition, Macro Pad,
 Accessibility), each a few quiet groups of rows: a setting's name, an optional one-line
@@ -374,8 +374,28 @@ class VoicePicker(QComboBox):
         self.blockSignals(False)
 
 
+def _apply_changes(old: dict, new: dict, into: dict) -> None:
+    """Put each setting that differs between `old` and `new` into `into`, leaving the
+    rest of `into` alone. Lists count as one setting."""
+    for k, v in new.items():
+        if isinstance(v, dict) and isinstance(old.get(k), dict):
+            if not isinstance(into.get(k), dict):
+                into[k] = {}
+            _apply_changes(old[k], v, into[k])
+        elif k not in old or old[k] != v:
+            into[k] = copy.deepcopy(v)
+    for k in old:
+        if k not in new:
+            into.pop(k, None)
+
+
 class SettingsDialog(QDialog):
+    """Every change is saved as it's made (after a short pause, so typing isn't saved a
+    letter at a time). Close, Esc or the window's X keep what's there."""
+
     ARRANGE = 2  # exec() result: closed for a moment to arrange an overlay
+    saved = Signal()  # a change was saved: the main window brings the rest up to date
+    SAVE_AFTER_MS = 400
 
     def __init__(
         self,
@@ -388,6 +408,7 @@ class SettingsDialog(QDialog):
         self.service = service
         # draft: unsaved changes from before an Arrange button closed it for a moment.
         self.cfg = copy.deepcopy(draft if draft is not None else service.config)
+        self._last = copy.deepcopy(self.cfg)  # as of the last save: what changed since
         self.arrange_target = ""  # "overlay", "message_overlay", or "scan_overlay" when ARRANGE
         self.draft: dict | None = None
         self._rng = random.SystemRandom()  # sample buttons: OS randomness
@@ -432,19 +453,23 @@ class SettingsDialog(QDialog):
         foot.setSpacing(8)
         self.reset_btn = LinkButton(
             "Reset This Page",
-            "Puts this page back the way it started. Nothing changes until you press Save.",
+            "Puts this page back the way Void Command starts out.",
         )
         self.reset_btn.clicked.connect(self.reset_page)
         foot.addWidget(self.reset_btn)
         foot.addStretch(1)
-        self.save_btn = QPushButton("Save")
-        self.save_btn.setObjectName("primary")
-        self.save_btn.setDefault(True)
-        self.save_btn.clicked.connect(self.accept)
-        cancel = QPushButton("Cancel")
-        cancel.clicked.connect(self.reject)
-        foot.addWidget(self.save_btn)
-        foot.addWidget(cancel)
+        self.saved_note = label("", "warnText")  # only when Close is held up
+        self.saved_note.setVisible(False)
+        foot.addWidget(self.saved_note)
+        self.close_btn = QPushButton("Close")
+        self.close_btn.setAutoDefault(False)  # Enter in a field never closes Settings
+        self.close_btn.clicked.connect(self.accept)
+        foot.addWidget(self.close_btn)
+        self._autosave = QTimer(self)
+        self._autosave.setSingleShot(True)
+        self._autosave.setInterval(self.SAVE_AFTER_MS)
+        self._autosave.timeout.connect(self.save_now)
+        self._close_tried = False
         line = QFrame()
         line.setFrameShape(QFrame.Shape.HLine)
         line.setObjectName("footLine")
@@ -578,6 +603,7 @@ class SettingsDialog(QDialog):
         self.stack.removeWidget(old)
         old.deleteLater()
         self._collect_rows(name, area.widget(), name)
+        self._watch(area.widget())
         # Its group headings, listed under the page's name behind a small arrow.
         self.nav.add_page_sections(self.stack, row)
         if name == "Voice":
@@ -604,6 +630,37 @@ class SettingsDialog(QDialog):
         self.subs[name] = area
         self._sub_parent[name] = parent
         self._collect_rows(parent, widget, f"{parent} › {name}")
+        self._watch(widget)
+
+    def _watch(self, root: QWidget) -> None:
+        """Save soon after anything on a page changes. Connected once the page is
+        built, so filling it in doesn't count; saving the same settings again is
+        skipped."""
+        from PySide6.QtWidgets import QAbstractButton, QAbstractSpinBox
+
+        soon = self._autosave.start
+        for w in root.findChildren(QWidget):
+            if isinstance(w, QAbstractButton):
+                if w.isCheckable():
+                    w.toggled.connect(lambda *_a: soon())
+            elif isinstance(w, QComboBox):
+                w.currentIndexChanged.connect(lambda *_a: soon())
+            elif isinstance(w, QAbstractSpinBox):
+                if hasattr(w, "valueChanged"):
+                    w.valueChanged.connect(lambda *_a: soon())
+            elif isinstance(w, QSlider):
+                w.valueChanged.connect(lambda *_a: soon())
+            elif isinstance(w, QLineEdit):
+                if not isinstance(w.parent(), (QAbstractSpinBox, QComboBox)):
+                    w.textChanged.connect(lambda *_a: soon())
+            elif isinstance(w, QListWidget):
+                m = w.model()
+                for sig in (m.rowsInserted, m.rowsRemoved, m.rowsMoved, m.dataChanged):
+                    sig.connect(lambda *_a: soon())
+            for name in ("changed", "picked"):  # the app's own widgets
+                sig = getattr(type(w), name, None)
+                if isinstance(sig, Signal):
+                    getattr(w, name).connect(lambda *_a: soon())
 
     def open_sub(self, name: str) -> None:
         parent = OLD_NAMES.get(name, name)
@@ -734,8 +791,7 @@ class SettingsDialog(QDialog):
 
     # -- Reset This Page --
     def reset_page(self) -> None:
-        """Put the page on show back to how Void Command starts out. Nothing is saved
-        until Save."""
+        """Put the page on show back to how Void Command starts out, and save it."""
         from dudecmd.store.config import DEFAULTS
 
         name = self.current_page()
@@ -752,6 +808,7 @@ class SettingsDialog(QDialog):
         self._built.discard(row)
         self.build_page(row)
         self.stack.setCurrentIndex(row)
+        self._autosave.start()
 
     # -- General --
     def _hotkeys(self) -> QWidget:
@@ -2254,6 +2311,7 @@ class SettingsDialog(QDialog):
         """Open an overlay you can click. Settings waits for an answer, and while it's up
         no other window takes clicks, so step aside like Arrange does: keep the changes
         as a draft, and the main window opens Settings again when the overlay closes."""
+        self.save_now()
         self.draft = self.result_config()
         self.arrange_target = target
         self.done(self.ARRANGE)
@@ -2556,9 +2614,9 @@ class SettingsDialog(QDialog):
             )
             return
         # The plug-in starts looking for Void Command straight away, so the link opens
-        # now instead of waiting for Save.
+        # now rather than after the usual short pause.
         self.sd_enabled.setChecked(True)
-        self.cfg.setdefault("streamdeck", {})["enabled"] = True
+        self.save_now()
         self.service.set_streamdeck(True)
         self._sd_say(
             f"{app} installs it. Then drag Keybinds or Sequences from Void Command in its "
@@ -2871,25 +2929,43 @@ class SettingsDialog(QDialog):
             ui.pop(gone, None)
         return c
 
-    def accept(self) -> None:
+    WAKE_NEEDED = (
+        "⚠ Voice Activated needs a wake phrase. Add one here, or choose another way to talk."
+    )
+
+    def save_now(self, show: bool = False) -> bool:
+        """Save what's on the pages now. False when something needs fixing first (a
+        wake phrase, or a key used twice): it says so, and the last good settings stay.
+        `show` opens the page with the problem."""
+        self._autosave.stop()
         self.ensure_all()
         if self.mode() == VOICE and not self.wake.values():
-            self.nav_to("Voice")
-            self.wake_warn.setText(
-                "⚠ Voice Activated needs a wake phrase. Add one here, or choose another way "
-                "to talk."
-            )
+            self.wake_warn.setText(self.WAKE_NEEDED)
             self.wake_warn.setVisible(True)
-            self.wake.focus_add()
-            return
+            if show:
+                self.nav_to("Voice")
+                self.wake.focus_add()
+            return False
+        if self.wake_warn.text() == self.WAKE_NEEDED:
+            self.wake_warn.setVisible(False)
         where, clash = self._hotkey_clash()
+        for warn in (self.overlay_warn, self.hotkey_warn):
+            warn.setVisible(False)
         if clash:
-            self.nav_to(where)
             warn = self.overlay_warn if where == "Overlays" else self.hotkey_warn
             warn.setText(clash)
             warn.setVisible(True)
-            return
-        c = self.result_config()
+            if show:
+                self.nav_to(where)
+            return False
+        mine = self.result_config()
+        # Only what changed here since the last save goes onto the live settings, so
+        # anything else changed while Settings is open (a tour, an overlay moved) stays.
+        c = copy.deepcopy(self.service.config)
+        _apply_changes(self._last, mine, c)
+        self._last = mine
+        if c == self.service.config:
+            return True  # nothing new
         before = bool(self.service.config.get("ui", {}).get("start_with_windows"))
         if c["ui"]["start_with_windows"] != before:
             try:
@@ -2897,4 +2973,19 @@ class SettingsDialog(QDialog):
             except OSError:
                 c["ui"]["start_with_windows"] = before
         self.service.apply_config(c)
+        self.saved.emit()
+        return True
+
+    def accept(self) -> None:
+        """Close. Something that needs fixing is shown first; Close again leaves it,
+        keeping the last good settings."""
+        if not self.save_now(show=True) and not self._close_tried:
+            self._close_tried = True
+            self.saved_note.setText("Fix this, or Close again to leave it as it was.")
+            self.saved_note.setVisible(True)
+            return
         super().accept()
+
+    def reject(self) -> None:
+        """Esc and the window's X close too: there's nothing unsaved to throw away."""
+        self.accept()

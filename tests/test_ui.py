@@ -902,12 +902,13 @@ def test_settings_update_switch_and_wizard_question(service, qapp):
     assert d.result_config()["updates"]["check_on_start"] is False
     d._check_now()  # run from source: explains instead of checking
     assert "installed app" in d.update_info.text()
-    d.reject()
-    wiz = SetupWizard(service)
-    assert wiz.set_page.updates.isChecked()
-    wiz.set_page.updates.setChecked(False)
-    wiz.accept()
+    d.reject()  # Esc or the X: closing keeps what's there
     assert service.config["updates"]["check_on_start"] is False
+    wiz = SetupWizard(service)
+    assert not wiz.set_page.updates.isChecked()
+    wiz.set_page.updates.setChecked(True)
+    wiz.accept()
+    assert service.config["updates"]["check_on_start"] is True
 
 
 def test_loading_a_set_lists_unbound_actions(service):

@@ -238,7 +238,14 @@ questions). What's below is what's still open.
      than nothing. Jakob: a map can come from the manual PDFs or by pressing each
      button in Windows' Game Controllers panel.
    - First-run wizard moved onto the Builder shell (deviation closed).
+   - B10 (Gremlin starter profiles): the gate was already met (decision Q13: Jakob
+     shares his Gremlin profile, read locally). His profile is R14; the generator
+     follows its shape and matches 128 of its 129 mappings (the odd one is a custom
+     button 124 -> vJoy 1). Device ids come from Gremlin's own system.log. Buttons
+     1-30 only (VKB sticks report 128). The layout that clears the game's stick
+     defaults clears 67 on LIVE. **Check with Jakob:** load a generated profile in
+     Gremlin R14 and confirm it opens and drives vJoy.
    **Pick up here next:** what's left of Epic B needs sticks: B3 (SDL2 device list,
    button and hat capture), B4 (axes, gated on Jakob's before/after fixtures), B6
-   device maps (format done, data needed), B10 (needs Jakob's Gremlin profile), B7
+   device maps (format done, data needed), B7
    (research spike, Jakob decides). Otherwise Jakob's in-game checks above.

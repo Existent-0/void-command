@@ -31,6 +31,9 @@ GLYPHS = {
     '<path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
     "sequence": '<path d="M12 3 3 8l9 5 9-5-9-5z"/><path d="m3 13 9 5 9-5"/>',
     "app": '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 13h8M8 16h5"/>',
+    # Two windows, one over the other: a box over the game.
+    "overlay": '<rect x="2" y="7" width="15" height="12" rx="2"/>'
+    '<path d="M7 7V5a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-3"/>',
 }
 # The app icon, drawn in lines: the hole with its disk.
 MARK = (

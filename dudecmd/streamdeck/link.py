@@ -5,7 +5,7 @@
                               unchanged)
     GET  /v1/art?kind=K&id=I[&caption=0][&dim=1][&text=125]
                               a key picture: {"image": "data:image/png;base64,..."}
-    POST /v1/run              {"kind": "keybind" | "sequence" | "app", "id": ...}
+    POST /v1/run              {"kind": "keybind" | "sequence" | "app" | "overlay", "id": ...}
                               -> {"ok": ...}
     POST /v1/text-size        {"size": 125}: the keys' text size, in percent
     POST /v1/quit             the Macro Pad helper only: Void Command is opening, so stop
@@ -52,9 +52,12 @@ GONE_KEYBIND = "That keybind isn't in the game's keybinds any more."
 GONE_APP = "Void Command doesn't have that button any more. Pick another."
 APP_CLOSED = "Open Void Command to use this button."
 
-# Void Command's own controls a button can pick: (group, [(id, name)]). Each id is a
-# spoken app command (MainWindow.app_command), so a button does what saying it does.
-APP_BUTTONS = (
+# What each action lists: (group, [(id, name)]). Each id is a spoken app command
+# (MainWindow.app_command), so a button does what saying it does.
+#
+# Overlays (Jakob, 2026-12-11): an action of its own, so players can see in the Stream Deck
+# list that the overlays have buttons.
+OVERLAY_BUTTONS = (
     (
         "Contract Board",
         [
@@ -68,6 +71,8 @@ APP_BUTTONS = (
         "UEX Lookup",
         [
             ("prices", "Open or Close UEX Lookup"),
+            ("show_prices", "Open UEX Lookup"),
+            ("hide_prices", "Close UEX Lookup"),
         ],
     ),
     (
@@ -79,14 +84,37 @@ APP_BUTTONS = (
         ],
     ),
     (
-        "Overlays",
+        "All Overlays",
         [
+            ("overlays", "Hide or Show All Overlays"),
             ("focus", "Overlay Focus"),
-            ("overlays", "Hide All Overlays"),
         ],
     ),
 )
+LAYOUTS = "Layouts"  # its group: the player's saved overlay layouts, as "layout:<name>"
+# The Void Command action: the app itself.
+APP_BUTTONS = (
+    (
+        "Void Command",
+        [
+            ("mute_toggle", "Mute or Unmute"),
+            ("show", "Show Void Command"),
+            ("settings", "Open Settings"),
+        ],
+    ),
+    (
+        "Pages",
+        [
+            ("commands", "Open Commands"),
+            ("sequences", "Open Sequences"),
+            ("diagnostics", "Open Diagnostics"),
+        ],
+    ),
+)
+OVERLAY_IDS = {i: name for _g, items in OVERLAY_BUTTONS for i, name in items}
 APP_IDS = {i: name for _g, items in APP_BUTTONS for i, name in items}
+# Buttons placed before Overlays had an action of their own still work from Void Command.
+OLD_APP_IDS = {**APP_IDS, **OVERLAY_IDS}
 
 
 def link_path() -> Path:
@@ -165,6 +193,7 @@ def catalog(service) -> dict:
             "items": {i: {"name": n} for i, n in APP_IDS.items()},
             "groups": [{"name": g, "ids": [i for i, _n in items]} for g, items in APP_BUTTONS],
         },
+        "overlays": overlay_list(service),
         "textSize": text_size(service),
         "art": keyart.fingerprint(),
         "view": ui.get("category_view")
@@ -181,6 +210,23 @@ def catalog(service) -> dict:
     return data
 
 
+def overlay_names(service) -> dict[str, str]:
+    """Every overlay button's id and name, with one for each saved layout."""
+    names = dict(OVERLAY_IDS)
+    for name in sorted(service.config.get("overlay_layouts") or {}, key=str.lower):
+        names[f"layout:{name}"] = f"Use the {name} Layout"
+    return names
+
+
+def overlay_list(service) -> dict:
+    names = overlay_names(service)
+    groups = [{"name": g, "ids": [i for i, _n in items]} for g, items in OVERLAY_BUTTONS]
+    layouts = [i for i in names if i.startswith("layout:")]
+    if layouts:
+        groups.append({"name": LAYOUTS, "ids": layouts})
+    return {"items": {i: {"name": n} for i, n in names.items()}, "groups": groups}
+
+
 def art(
     service, kind: str, item_id: str, caption: bool = True, dim: bool = False, text: int = 100
 ) -> bytes | None:
@@ -193,8 +239,11 @@ def art(
         if seq is None:
             return None
         return keyart.sequence_png(seq.name, on=bool(seq.enabled), dim=dim, text=text)
-    if kind == "app" and item_id in APP_IDS:
-        return keyart.sequence_png(APP_IDS[item_id], dim=dim, text=text)
+    if kind == "app" and item_id in OLD_APP_IDS:
+        return keyart.sequence_png(OLD_APP_IDS[item_id], dim=dim, text=text)
+    if kind == "overlay":
+        name = overlay_names(service).get(item_id)
+        return keyart.sequence_png(name, dim=dim, text=text) if name else None
     return None
 
 
@@ -238,8 +287,9 @@ def run(service, kind: str, item_id: str) -> str | None:
         if item_id not in p.actions:
             return GONE_KEYBIND
         return p.queue_action(item_id, _command_for(service, item_id), source=SOURCE)
-    if kind == "app":
-        if item_id not in APP_IDS:
+    if kind in ("app", "overlay"):
+        known = OLD_APP_IDS if kind == "app" else overlay_names(service)
+        if item_id not in known:
             return GONE_APP
         if not service.on_app:
             return APP_CLOSED  # the Macro Pad helper runs no windows

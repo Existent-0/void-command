@@ -386,12 +386,14 @@ Gem deposits show as **ROC Mineable** or **FPS Mineable**, since every gem of a 
 Put your keybinds, Sequences, and Void Command's own controls on macro pad buttons. Void Command has plug-ins for two: **Elgato Stream Deck** and **VSD Stream Dock**. Use either one, or both. This works with Void Command on Windows.
 
 1. Open **Settings › Macro Pad** (or **Macro Pad…** in the menu) and click **Install Plug-in** under your macro pad. Its app installs it; Stream Deck asks first, so click **Install**. This also turns on **Allow Macro Pad buttons**.
-2. In the macro pad's app (Stream Deck, or VSD Craft for Stream Dock), find **Void Command** in the actions list. Drag **Keybinds**, **Sequences** or **Void Command** onto a key.
+2. In the macro pad's app (Stream Deck, or VSD Craft for Stream Dock), find **Void Command** in the actions list. Drag **Keybinds**, **Sequences**, **Overlays** or **Void Command** onto a key.
 3. Pick what the key does in the panel under it:
    - **Search**: type part of a name, like "gear" or "shields", and pick it from the list with the mouse, or with the arrow keys and Enter.
    - **Keybinds**: or choose **Categorized** or **In-Game** (the same two views as the Commands page), then a category and a keybind. The line under it shows the key it presses.
    - **Sequences**: or choose a Sequence. They're listed under the same folders as the Sequences page.
-   - **Void Command**: or choose a control: open or close the Contract Board, show or hide it, next stop, open or close UEX Lookup, edit, show or hide notes, Overlay Focus, or Hide All Overlays. A button does the same as saying it. These need Void Command open.
+   - **Overlays**: choose what the button does to your overlays: open or close the Contract Board, show or hide it, next stop, open or close UEX Lookup, edit, show or hide notes, Overlay Focus, hide or show all overlays, or switch to one of your saved overlay layouts.
+   - **Void Command**: mute or unmute, show Void Command, open Settings, or open a page.
+   - A button does the same as saying it. Overlays and Void Command buttons need Void Command open.
    - **Name on key** puts the name on the button. Turn it off for a bigger symbol with no name, or to use your own title.
    - **Text size** makes the names bigger or smaller on every key, from 75% to 200%. The symbol shrinks to make room. Turn on **Only this key** to give one key its own size.
 

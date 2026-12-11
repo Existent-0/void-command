@@ -22,9 +22,10 @@ const KINDS = {
   [`${PLUGIN}.keybind`]: "keybind",
   [`${PLUGIN}.sequence`]: "sequence",
   [`${PLUGIN}.app`]: "app",
+  [`${PLUGIN}.overlay`]: "overlay",
 };
 // Where each kind's list sits in the catalog.
-const LISTS = { keybind: "keybinds", sequence: "sequences", app: "controls" };
+const LISTS = { keybind: "keybinds", sequence: "sequences", app: "controls", overlay: "overlays" };
 const LINK_FILE = path.join(
   process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"),
   "VoidCommand",

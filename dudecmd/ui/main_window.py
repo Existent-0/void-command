@@ -1085,6 +1085,8 @@ class MainWindow(QMainWindow):
         """A spoken app command (Settings › Accessibility › Voice control)."""
         if name == "mute":
             self.set_muted(True)
+        elif name == "mute_toggle":  # a macro pad button: one press mutes, the next unmutes
+            self.set_muted(not self.service.muted)
         elif name.startswith("layout:"):  # "hauling layout"
             if self.overlays.apply_layout(name.removeprefix("layout:")):
                 self._message(f"Using the {name.removeprefix('layout:')} overlay layout.")

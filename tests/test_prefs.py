@@ -174,11 +174,16 @@ def test_settings_pages_hold_the_right_settings(service, qapp):  # noqa: F811
         "Hold time",
     } <= names("Commands")
     assert groups("Overlays") == {
-        "Command Overlay",
-        "Overlay Preferences",
+        "Your Overlays",
+        "Placement",
+        "When It Shows",  # the Command Overlay's own page
+        "Look",
         "Note Phrases",
         "Contract Board",
         "UEX Lookup",
+    }
+    assert {"Command Overlay", "Mining Signatures", "UEX Lookup", "Contract Board"} <= {
+        r.name for r, _w in d._rows["Overlays"] if r.group.title == "Your Overlays"
     }
     # Both overlays are arranged from rows side by side.
     assert {"Arrange Command Overlay", "Arrange Custom Messages"} <= {
@@ -410,3 +415,11 @@ def test_keybind_backups_page_lists_and_restores(service, qapp, tmp_path, monkey
     assert d.backup_list.count() == 2  # the one from just before restoring, and the original
     d.reuse_keys.setChecked(False)
     assert d.result_config()["binds"]["reuse_across_situations"] is False
+
+
+def test_settings_opens_on_a_page_inside_a_page(service, qapp):  # noqa: F811
+    from dudecmd.ui.settings import SettingsDialog
+
+    d = SettingsDialog(service, None, "Contract Board")
+    assert d.nav.currentRow() == d.pages["Overlays"]
+    assert d.stack.currentWidget() is d.subs["Contract Board"]

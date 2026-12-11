@@ -105,7 +105,6 @@ PAGES = (
     ("Sound", "volume"),
     ("Commands", "keyboard"),
     ("Overlays", "overlay"),
-    ("Optical Character Recognition", "scan"),
     ("Macro Pad", "macro-pad"),
     ("Accessibility", "accessibility"),
 )
@@ -118,7 +117,19 @@ OLD_NAMES = {
     "Keybinds": "General",
     "Game": "General",
     "Preferences": "Commands",
-    "Screen Reading": "Optical Character Recognition",
+    "Screen Reading": "Overlays",
+    "Optical Character Recognition": "Overlays",
+}
+# Pages inside a page, and the page that holds them (so Settings can open on one).
+SUB_PAGES = {
+    "Game Folders": "General",
+    "Keybind Backups": "General",
+    "Default Timings": "Commands",
+    "Risky Commands": "Commands",
+    "Command Overlay": "Overlays",
+    "Contract Board": "Overlays",
+    "UEX Lookup": "Overlays",
+    "Notes": "Overlays",
 }
 # What Reset This Page puts back, per page (section, key) in the config.
 RESET = {
@@ -183,10 +194,15 @@ RESET = {
         ("access", "confirm_phrase"),
     ],
     "Overlays": [
+        ("overlay", "enabled"),
+        ("screen", "scan"),
+        ("prices", "enabled"),
+        ("contracts", "enabled"),
+    ],
+    "Command Overlay": [
         *(
             ("overlay", k)
             for k in (
-                "enabled",
                 "show_listening",
                 "live_words",
                 "show",
@@ -198,12 +214,11 @@ RESET = {
             )
         ),
     ],
-    "Contracts": [("contracts", k) for k in ("enabled", "strip_on", "show_boxes", "box_sizes")],
-    "UEX Lookup": [("prices", "enabled"), ("prices", "phrases"), ("prices", "card")],
+    "Contract Board": [("contracts", k) for k in ("strip_on", "show_boxes", "box_sizes")],
+    "UEX Lookup": [("prices", "phrases"), ("prices", "card")],
     "Notes": [
         ("notes", k) for k in ("show_phrases", "hide_phrases", "edit_phrases", "dictate_phrases")
     ],
-    "Optical Character Recognition": [("screen", "enabled"), ("screen", "scan")],
     "Macro Pad": [("streamdeck", "enabled")],
     "Accessibility": [
         ("access", k)
@@ -443,7 +458,6 @@ class SettingsDialog(QDialog):
             "Sound": self._sound,
             "Commands": self._commands,
             "Overlays": self._overlay,
-            "Optical Character Recognition": self._screen,
             "Macro Pad": self._streamdeck,
             "Accessibility": self.access_page.build,
         }
@@ -479,13 +493,13 @@ class SettingsDialog(QDialog):
 
         if reduce_motion(self.cfg):
             self.nav.slide_ms = 0
-        start = self.pages.get(start_page or "", 0)
+        start = self.pages.get(SUB_PAGES.get(start_page or "", start_page or ""), 0)
         self.build_page(start)
         self.nav.prepare = self.build_page
         self.nav.currentRowChanged.connect(self._open_page)
         self.nav.setCurrentRow(start)
-        if start_page and start_page not in self.pages:  # a sub-page, like "Notes"
-            QTimer.singleShot(0, lambda: self.open_sub(start_page))
+        if start_page in SUB_PAGES:  # a page inside a page, like "Notes": built by now
+            self.open_sub(start_page)
         self._fill = QTimer(self)  # started once the window is on screen
         self._fill.setInterval(10)
         self._fill.timeout.connect(self._build_next)
@@ -1837,35 +1851,75 @@ class SettingsDialog(QDialog):
 
         w, lay = page(
             "Overlays",
-            "Customize your overlay preferences.",
+            "Everything Void Command can show over the game. They all start on: turn off "
+            "what you don't use, or open one to change how it works.",
         )
         o = self.cfg["overlay"]
+        sc = self.cfg.get("screen", {})
+        pr = self.cfg.get("prices") or {}
+        k = self.cfg.get("contracts") or {}
 
-        g = self._group(lay, "Command Overlay")
-        self.ov_enabled = Switch("Show overlay", bool(o.get("enabled")))
+        g = self._group(lay, "Your Overlays")
+        self.ov_enabled = Switch("Command Overlay", bool(o.get("enabled", True)))
         self.ov_enabled.setToolTip(
             "Green means the command ran, amber means it didn't catch you, and red means it "
             "couldn't run. Clicks pass straight through it."
         )
         g.row(
-            "Show overlay",
-            "Works with the game in Borderless or Windowed mode.",
+            "Command Overlay",
+            "What you said, and whether it ran.",
             self.ov_enabled,
+            opens=lambda: self.open_sub("Command Overlay"),
+            keywords="show overlay command result heard",
         )
-        self.ov_listening = Switch("Show while listening", bool(o.get("show_listening", True)))
-        g.row("Show while listening", "", self.ov_listening)
-        self.ov_live = Switch("Show words as you talk", bool(o.get("live_words", True)))
-        self.ov_live_row = g.row("Show words as you talk", "", self.ov_live)
-        self.ov_live_row.setEnabled(self.ov_listening.isChecked())
-        self.ov_listening.toggled.connect(self.ov_live_row.setEnabled)
-        self.ov_show = QComboBox()
-        for key, text in SHOW_CHOICES.items():
-            self.ov_show.addItem(text, key)
-        self.ov_show.setCurrentIndex(max(0, self.ov_show.findData(o.get("show", "both"))))
-        g.row("Results shown", "", self.ov_show)
+        self.scr_scan = Switch("Mining Signatures", bool(sc.get("scan", True)))
+        self.scr_scan.setToolTip(
+            "Reads the signature value a scan shows and tells you which ore, and how many "
+            "rocks, it means"
+        )
+        self._mining_row(g, self.scr_scan)
+        self.prices_on = Switch("UEX Lookup", bool(pr.get("enabled", True)))
+        g.row(
+            "UEX Lookup",
+            "Prices, and where to buy and sell, from UEX. With its quick card.",
+            self.prices_on,
+            opens=lambda: self.open_sub("UEX Lookup"),
+            keywords="price check uex prices trade commodity item market card",
+        )
+        self.contracts_on = Switch("Contract Board", bool(k.get("enabled", True)))
+        g.row(
+            "Contract Board",
+            "Your contracts by stop, contract or cargo. With its strip.",
+            self.contracts_on,
+            opens=lambda: self.open_sub("Contract Board"),
+            keywords="contract board strip hauling cargo boxes scu game log",
+        )
+        g.row(
+            "Notes",
+            "Notes and checklists over the game.",
+            opens=lambda: self.open_sub("Notes"),
+            keywords="notes notepad checklist pin new note",
+        )
+        arrange_msg = QPushButton("Arrange")
+        arrange_msg.setAccessibleName("Arrange Custom Messages")
+        arrange_msg.setToolTip(
+            "Shows the Custom Messages box so you can move it, resize it, and set its text "
+            "sizes, background, and how long it stays. Settings comes back when you're done."
+        )
+        arrange_msg.clicked.connect(self._arrange_message_overlay)
+        g.row(
+            "Custom Messages",
+            "What your Sequences' message steps show.",
+            arrange_msg,
+            keywords="message overlay sequence move resize",
+        )
+        if not system.screen_capture_available():
+            self.scr_scan.setChecked(False)
+            self.scr_scan.setEnabled(False)
 
-        # Where each overlay sits first, then how the Command Overlay looks.
-        g = self._group(lay, "Overlay Preferences")
+        # Where they sit. Named layouts (O5) change where overlays sit, so they act
+        # straight away like Arrange does, rather than waiting for Save.
+        g = self._group(lay, "Placement")
         arrange_all = QPushButton("Arrange All")
         arrange_all.setToolTip(
             "Shows every overlay at once so you can lay out the whole screen. Edges snap "
@@ -1878,8 +1932,6 @@ class SettingsDialog(QDialog):
             arrange_all,
             keywords="arrange all move layout snap overlays",
         )
-        # Named layouts (O5). They change where overlays sit, so they act straight away
-        # like Arrange does, rather than waiting for Save.
         self.layout_pick = QComboBox()
         self.layout_pick.setMinimumWidth(FIELD_W)
         self.layout_use = QPushButton("Use")
@@ -1904,24 +1956,30 @@ class SettingsDialog(QDialog):
             keywords="layout hauling mining switch arrangement",
         )
         self._fill_layouts()
-        g.row(
-            "Notes",
-            "",
-            opens=lambda: self.open_sub("Notes"),
-            keywords="notes notepad checklist pin new note",
+        self.overlay_warn = g.note(label("", "errorText", wrap=True))
+        self.overlay_warn.setVisible(False)
+        lay.addStretch(1)
+
+        # The Command Overlay, a page of its own: when it shows and how it looks.
+        ow, ol = page(
+            "Command Overlay",
+            "Shows what you said and whether it ran. Works with the game in Borderless or "
+            "Windowed mode.",
+            back=("Overlays", lambda: self.nav_to("Overlays")),
         )
-        g.row(
-            "UEX Lookup",
-            "",
-            opens=lambda: self.open_sub("UEX Lookup"),
-            keywords="price check uex prices trade commodity item market",
-        )
-        g.row(
-            "Contracts",
-            "",
-            opens=lambda: self.open_sub("Contracts"),
-            keywords="contract board strip hauling cargo boxes scu",
-        )
+        g = self._group(ol, "When It Shows")
+        self.ov_listening = Switch("Show while listening", bool(o.get("show_listening", True)))
+        g.row("Show while listening", "", self.ov_listening)
+        self.ov_live = Switch("Show words as you talk", bool(o.get("live_words", True)))
+        self.ov_live_row = g.row("Show words as you talk", "", self.ov_live)
+        self.ov_live_row.setEnabled(self.ov_listening.isChecked())
+        self.ov_listening.toggled.connect(self.ov_live_row.setEnabled)
+        self.ov_show = QComboBox()
+        for key, text in SHOW_CHOICES.items():
+            self.ov_show.addItem(text, key)
+        self.ov_show.setCurrentIndex(max(0, self.ov_show.findData(o.get("show", "both"))))
+        g.row("Results shown", "", self.ov_show)
+        g = self._group(ol, "Look")
         arrange = QPushButton("Arrange")
         arrange.setAccessibleName("Arrange Command Overlay")
         arrange.setToolTip(
@@ -1929,26 +1987,7 @@ class SettingsDialog(QDialog):
             "when you're done."
         )
         arrange.clicked.connect(self._arrange_overlay)
-        g.row(
-            "Command Overlay",
-            "",
-            arrange,
-            keywords="move resize",
-        )
-        arrange_msg = QPushButton("Arrange")
-        arrange_msg.setAccessibleName("Arrange Custom Messages")
-        arrange_msg.setToolTip(
-            "Shows the Custom Messages box so you can move it, resize it, and set its text "
-            "sizes, background, and how long it stays. Settings comes back when you're done."
-        )
-        arrange_msg.clicked.connect(self._arrange_message_overlay)
-        g.row(
-            "Custom Messages",
-            "",
-            arrange_msg,
-            keywords="message overlay sequence move resize",
-        )
-        self._mining_row(g)
+        g.row("Where it sits", "", arrange, keywords="move resize")
         self.ov_size = QSpinBox()
         self.ov_size.setRange(*FONT_RANGE)
         self.ov_size.setSuffix(" pt")
@@ -1985,10 +2024,8 @@ class SettingsDialog(QDialog):
         clear.setToolTip("Big text, a solid background, and it stays up longer")
         clear.clicked.connect(self._large_and_clear)
         g.row("Easier to read", "", clear, keywords="large clear")
-
-        self.overlay_warn = g.note(label("", "errorText", wrap=True))
-        self.overlay_warn.setVisible(False)
-        lay.addStretch(1)
+        ol.addStretch(1)
+        self._sub("Command Overlay", ow)
         self._contracts_page()
         self._prices_page()
         self._notes_page()
@@ -1997,7 +2034,7 @@ class SettingsDialog(QDialog):
     def _contracts_page(self) -> None:
         """The Contract Board (spec Epic D). Saved with the rest of Settings."""
         cw, cl = page(
-            "Contracts",
+            "Contract Board",
             "Void Command reads the game's log as you play and lists the contracts you "
             "accept, by stop, by contract, or by cargo. Open the board with a Contract "
             "Board key (Settings › Hotkeys) or say “show contracts”. Nothing "
@@ -2006,19 +2043,13 @@ class SettingsDialog(QDialog):
         )
         k = self.cfg.get("contracts") or {}
         cg = self._group(cl, "Contract Board")
-        self.contracts_on = Switch("Read the game log", bool(k.get("enabled", True)))
-        cg.row(
-            "Read the game log",
-            "How the board learns about your contracts. Off: the board stays empty.",
-            self.contracts_on,
-            keywords="game log contracts read",
-        )
         self.log_status = cg.note(label("", "muted", wrap=True))
         self._show_log_status()
-        self.strip_on = Switch("Contract strip", bool(k.get("strip_on")))
+        self.strip_on = Switch("Contract strip", bool(k.get("strip_on", True)))
         cg.row(
             "Contract strip",
-            "A thin line over the game with your next stop. Move it with Arrange All.",
+            "Part of the board: a thin line over the game with your next stop, there "
+            "while the board is closed. Move it with Arrange All.",
             self.strip_on,
             keywords="strip next stop",
         )
@@ -2045,7 +2076,7 @@ class SettingsDialog(QDialog):
         open_board.clicked.connect(self._open_board)
         cg.row("Contract Board", "", open_board, keywords="open board")
         cl.addStretch(1)
-        self._sub("Contracts", cw)
+        self._sub("Contract Board", cw)
 
     def _prices_page(self) -> None:
         """UEX Lookup (spec Epic F). Saved with the rest of Settings."""
@@ -2059,13 +2090,6 @@ class SettingsDialog(QDialog):
         )
         pr = self.cfg.get("prices") or {}
         pg = self._group(pl, "UEX Lookup")
-        self.prices_on = Switch("UEX Lookup", bool(pr.get("enabled")))
-        pg.row(
-            "UEX Lookup",
-            "Turns on the lookup, its key and its phrases.",
-            self.prices_on,
-            keywords="price check uex turn on",
-        )
         self.price_card_on = Switch(
             "Quick card", (self.cfg.get("prices") or {}).get("card", True) is not False
         )
@@ -2327,79 +2351,13 @@ class SettingsDialog(QDialog):
             notes.delete(box)
             self._fill_notes()
 
-    # -- Optical Character Recognition --
-    def _screen(self) -> QWidget:
-        w, lay = page(
-            "Optical Character Recognition",
-            "Void Command can use optical character recognition (OCR) to read Star Citizen "
-            "text on-screen, which can be used to enhance Sequence features. Enabling OCR can "
-            "also support a built-in mining signature identifier, which can translate mining "
-            "signatures on-screen through an overlay message.",
-        )
-        sc = self.cfg.get("screen", {})
-        g = self._group(lay, "")
-        self.scr_enabled = Switch("Optical Character Recognition", bool(sc.get("enabled")))
-        self.scr_enabled.setToolTip("Reads text in the Star Citizen window while it's in front")
-        g.row(
-            "Optical Character Recognition",
-            "Requires the game to be in Borderless or Windowed mode.",
-            self.scr_enabled,
-            keywords="ocr screen reading text recognition",
-        )
-        self.scr_scan = Switch("Identify mining scans", bool(sc.get("scan")))
-        self.scr_scan.setToolTip(
-            "Reads the signature value a scan shows and tells you which ore, and how many "
-            "rocks, it means"
-        )
-        self.scr_scan_row = g.row(
-            "Identify mining scans",
-            "",
-            self.scr_scan,
-            keywords="mining scan signature ore rock rs quantainium",
-        )
-        reading = g
+    @staticmethod
+    def _ocr_on() -> bool:
+        """OCR is always on where the screen can be read (Windows)."""
+        return system.screen_capture_available()
 
-        g = self._group(lay, "Position on Screen")
-        self._mining_row(g)
-
-        if not system.screen_capture_available():
-            reading.set_dim(True)
-            self.scr_enabled.setChecked(False)
-            lay.addWidget(
-                label(
-                    "⚠ Optical character recognition only works on Windows for now.",
-                    "warnText",
-                    wrap=True,
-                )
-            )
-        else:
-            self.scr_enabled.toggled.connect(self._ocr_changed)
-        self._ocr_changed(self.scr_enabled.isChecked())
-        lay.addStretch(1)
-        return w
-
-    def _ocr_on(self) -> bool:
-        """Is OCR switched on? Asks the page if it's been built, otherwise the config."""
-        sw = self.__dict__.get("scr_enabled")
-        if sw is not None:
-            return sw.isChecked()
-        return bool(self.cfg.get("screen", {}).get("enabled")) and system.screen_capture_available()
-
-    def _ocr_changed(self, on: bool) -> None:
-        if "scr_scan_row" in self.__dict__:
-            self.scr_scan_row.setEnabled(on)
-        for row, button in self.__dict__.get("_mining_rows", []):
-            button.setEnabled(on)
-            if on:
-                row.set_hint("")
-            else:
-                row.set_hint(
-                    'Requires <a href="ocr">Optical Character Recognition</a> to be enabled.'
-                )
-
-    def _mining_row(self, g) -> None:
-        """The Mining Signatures overlay's Arrange row (on the Overlay page and the OCR
-        page). Off while OCR is off, with a link to where it's turned on."""
+    def _mining_row(self, g, switch) -> None:
+        """Mining Signatures on the Overlays page: its switch and its Arrange button."""
         b = QPushButton("Arrange")
         b.setAccessibleName("Arrange Mining Signatures")
         b.setToolTip(
@@ -2407,17 +2365,16 @@ class SettingsDialog(QDialog):
             "background. Settings comes back when you're done."
         )
         b.clicked.connect(lambda: self._arrange("scan_overlay"))
-        row = g.row(
+        hint = "Reads a mining scan and says which ore, and how many rocks."
+        if not self._ocr_on():
+            hint = "Reads the screen, which works on Windows only for now."
+        g.row(
             "Mining Signatures",
-            "",
+            hint + " The game needs Borderless or Windowed mode.",
+            switch,
             b,
-            keywords="mining scan signature overlay move resize ocr",
+            keywords="mining scan signature ore rock rs ocr optical character recognition",
         )
-        row.hint_label.linkActivated.connect(
-            lambda _href: self.nav_to("Optical Character Recognition")
-        )
-        self.__dict__.setdefault("_mining_rows", []).append((row, b))
-        self._ocr_changed(self._ocr_on())
 
     # -- Macro Pad --
     def _streamdeck(self) -> QWidget:
@@ -2869,7 +2826,7 @@ class SettingsDialog(QDialog):
         # The rest (the keys' text size) is set from the plug-in, maybe while this is open.
         sd = dict(self.service.config.get("streamdeck", {}))
         c["streamdeck"] = {**sd, "enabled": self.sd_enabled.isChecked()}
-        c["screen"] = {"enabled": self.scr_enabled.isChecked(), "scan": self.scr_scan.isChecked()}
+        c["screen"] = {"enabled": True, "scan": self.scr_scan.isChecked()}  # OCR: always on
         c.setdefault("updates", {})["check_on_start"] = self.check_updates.isChecked()
         ui = c.setdefault("ui", {})
         ui["whats_new"] = self.show_whats_new.isChecked()

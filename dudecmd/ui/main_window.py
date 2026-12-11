@@ -1048,7 +1048,7 @@ class MainWindow(QMainWindow):
             box = self.board
         else:
             box = self.notes.find(what.removeprefix("note:"))
-        page = {"prices": "UEX Lookup", "board": "Contracts"}.get(what, "Notes")
+        page = {"prices": "UEX Lookup", "board": "Contract Board"}.get(what, "Notes")
         if box is None:
             QTimer.singleShot(0, lambda: self.open_settings(page, draft))
             return

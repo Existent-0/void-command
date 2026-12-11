@@ -87,7 +87,7 @@ class ContractBoard(PanelOverlay):
         bl = QHBoxLayout(self.bar)
         bl.setContentsMargins(6, 2, 2, 2)
         bl.setSpacing(2)
-        title = QLabel("Contracts")
+        title = QLabel("Contract Board")
         title.setObjectName("noteTitle")
         title.setCursor(Qt.CursorShape.SizeAllCursor)
         bl.addWidget(title, 1)

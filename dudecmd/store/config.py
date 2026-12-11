@@ -94,7 +94,7 @@ DEFAULTS: dict = {
     },
     # On-screen box over the game showing what was heard and whether it ran.
     "overlay": {
-        "enabled": False,
+        "enabled": True,
         "font_size": 16,  # pt, the headline: what happened
         "body_size": 12,  # pt, the lines under it: what was heard, and why
         "color": "#ECE8F4",  # text
@@ -121,8 +121,8 @@ DEFAULTS: dict = {
     # The Contract Board (spec Epic D). Reads Game.log while on; nothing is sent anywhere.
     "contracts": {
         "enabled": True,
-        "strip_on": False,  # the passive strip with the next stop
-        "show_boxes": False,  # each amount split into boxes
+        "strip_on": True,  # the passive strip with the next stop
+        "show_boxes": True,  # each amount split into boxes
         "box_sizes": [8, 4, 2, 1],
     },
     "notes": {
@@ -131,16 +131,17 @@ DEFAULTS: dict = {
         "edit_phrases": ["edit notes"],
         "dictate_phrases": ["take a note", "note"],  # "note, pick up medpens" adds a line
     },
-    # UEX Lookup (Epic F): prices from UEX. Off until the player turns it on; even then
-    # UEX is only asked when UEX Lookup is open or a price is asked for.
+    # UEX Lookup (Epic F): prices from UEX. On to start with, but UEX is only asked when
+    # UEX Lookup is open or a price is asked for.
     "prices": {
-        "enabled": False,
+        "enabled": True,
         "phrases": ["price check", "price of", "going rate for", "how much is"],
         "card": True,  # a spoken lookup shows the quick card; False opens UEX Lookup
     },
-    # Settings › Screen Reading: off until the user turns it on. Reads only while Star
+    # Optical character recognition: always on (Jakob, 2026-12-11), so nothing asks for
+    # it. The engine loads only when something needs it, and reads only while Star
     # Citizen is the active window. "scan": identify mining scan signatures.
-    "screen": {"enabled": False, "scan": False},
+    "screen": {"enabled": True, "scan": True},
     # The third overlay: what a mining scan's signature means.
     "scan_overlay": {
         "font_size": 18,
@@ -203,6 +204,14 @@ def load_config(path: Path | None = None) -> dict:
     old = b.pop("mute_hotkey", None)  # one mute key before; a list now
     if old and old not in b["mute_hotkeys"]:
         b["mute_hotkeys"].append(old)
+    config["screen"]["enabled"] = True  # OCR is always on now; no switch turns it off
+    if not config["ui"].get("features_on_2026_12"):
+        # Features started off before; they start on now. Turn them on once, for
+        # players who set up before, and after that their choice stands.
+        config["ui"]["features_on_2026_12"] = True
+        config["prices"]["enabled"] = True
+        config["screen"]["scan"] = True
+        config["contracts"].update(strip_on=True, show_boxes=True)
     p = config["push_to_talk"]
     old = p.pop("wake_phrase", None)  # one wake phrase before; a list now
     if old and "wake_phrases" not in (saved.get("push_to_talk") or {}):

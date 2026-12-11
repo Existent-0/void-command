@@ -245,7 +245,24 @@ questions). What's below is what's still open.
      1-30 only (VKB sticks report 128). The layout that clears the game's stick
      defaults clears 67 on LIVE. **Check with Jakob:** load a generated profile in
      Gremlin R14 and confirm it opens and drives vJoy.
-   **Pick up here next:** what's left of Epic B needs sticks: B3 (SDL2 device list,
-   button and hat capture), B4 (axes, gated on Jakob's before/after fixtures), B6
-   device maps (format done, data needed), B7
-   (research spike, Jakob decides). Otherwise Jakob's in-game checks above.
+   - B4 (axes): Jakob said to finish the module, so the gate's write-up is
+     `docs/specs/2026-12-b4-axes.md` (format from his file and defaultProfile.xml, and
+     the plan as built) for him to review afterwards. Axes are asked for by moving them
+     the way that should raise the nose (or turn right, go forward); the move sets
+     invert. Live meter, said-back answer ("Pulled back to raise the nose"), list
+     fallback without SDL. Invert lives in `<options type="joystick">` under the
+     action's optionGroup; `OptionChange` writes it, checked before and after. Lever
+     or spring for the speed and acceleration limits (the game's abs/rel pairs; the
+     throttle has no relative action). Full flow on a copy of Jakob's file: 9 changes,
+     read back exactly, undo restored it byte for byte, live file untouched.
+     **Check with Jakob in game:** SDL's axis order matches the game's names on his
+     vJoy devices; pitch and throttle go the way he moved them; strafe up/down
+     positive is "rise".
+   - B7: report only (`docs/specs/2026-12-b7-research.md`). Recommends not shipping
+     `popular.json`: few current layouts, mostly one curator, no licenses. **Jakob
+     decides.**
+   - Known flaky: `test_streamdeck.py::...hands_over` fails now and then under the full
+     suite (timing); passes alone.
+   **Pick up here next:** Epic B is built. Left: B6 device-map data (needs verified
+   button layouts), B7's decision, curves and dead zones (a later slice by the spec),
+   gamepads. Otherwise Jakob's in-game checks above.

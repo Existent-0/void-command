@@ -2,7 +2,7 @@
 
 The window is dimmed except for one part at a time, with a card beside it saying what it
 is for. Back, Next and Skip move through it; Esc closes it. Getting Started runs once on
-first start, and every tour any time from Tours in the logo menu (TOURS). For the Settings
+first start, and every tour any time from Feature Tours in the logo menu (TOURS). For the Settings
 stops it opens the Settings window itself and moves onto it, then closes it again
 (nothing is changed).
 """
@@ -109,10 +109,10 @@ TOURS = {
             ),
             Stop(
                 "The Menu",
-                "Click the logo to open, save, and share command sets. Tours has short tours of "
-                "overlays, keybinds and Sequences for when you're ready. Quick Search (Ctrl+K) "
-                "jumps to anything, and the User Guide (F1) explains every feature. Enjoy the "
-                "flight!",
+                "Click the logo to open, save, and share command sets. Feature Tours shows "
+                "overlays, keybinds and Sequences for when you're ready. Quick Search (Ctrl+K, "
+                "under Tools) jumps to anything, and the User Guide (F1) explains every feature. "
+                "Enjoy the flight!",
                 ("file_btn",),
                 pad=-1,  # the logo button has room around the tile already
             ),
@@ -182,7 +182,7 @@ TOURS = {
             ),
             Stop(
                 "Build and Fix Keybinds",
-                "The Keybind Builder (Beta) in this menu fills gaps, binds whole groups like "
+                "The Keybind Builder (Beta), under Tools, fills gaps, binds whole groups like "
                 "emotes, or starts you fresh, and shows every change before it makes it. Stick "
                 "players: the Stick Setup Guide (Beta) is here too.",
                 ("file_btn",),

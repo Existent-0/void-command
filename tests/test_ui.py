@@ -1785,3 +1785,29 @@ def test_a_one_time_tip_for_unbound_actions_with_commands(service, qapp):
     assert service.config["ui"]["bind_tip_seen"] is True
     assert ed.suggest_card.objectName() == "panel" and ed.suggest_close.isHidden()
     assert not ed.suggest_btn.isHidden()  # the card stays; only the tip goes
+
+
+def test_setup_wizard_on_the_builder_shell(service, qapp):
+    from dudecmd.ui.widgets.builder import BuilderShell
+    from dudecmd.ui.wizard import SetupWizard
+
+    service.config["push_to_talk"]["triggers"] = ["capslock"]
+    wiz = SetupWizard(service)
+    assert isinstance(wiz, BuilderShell)
+    titles = []
+    while True:
+        titles.append((wiz.step.text(), wiz.heading.text()))
+        if wiz.index == len(wiz.pages) - 1:
+            break
+        assert wiz.next_btn.text() == "Next", titles[-1]
+        assert wiz.next_btn.isEnabled(), titles[-1]
+        was = wiz.index
+        wiz.next()
+        assert wiz.index == was + 1
+    assert titles[0] == ("Step 1 of 6", "Game Folder")
+    assert [t for _s, t in titles] == [
+        "Game Folder", "Microphone", "Push-to-Talk", "Speech Model", "Voice", "Your Commands"
+    ]  # fmt: skip
+    assert wiz.next_btn.text() == "Start"
+    wiz.reject()  # never asks: settings already applied as you went
+    assert not wiz.isVisible()

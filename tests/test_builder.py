@@ -217,7 +217,9 @@ def test_builder_next_waits_for_an_answer(qapp, make_session):
     from dudecmd.ui.keybind_builder import GoalPage
 
     w = _builder(make_session())
-    assert isinstance(w.page(), GoalPage) and w.step.text() == "Step 1"  # the route comes later: no total yet
+    assert (
+        isinstance(w.page(), GoalPage) and w.step.text() == "Step 1"
+    )  # the route comes later: no total yet
     assert not w.next_btn.isEnabled()
     from dudecmd.ui.widgets.builder import ChoiceCard
 

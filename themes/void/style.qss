@@ -437,7 +437,7 @@ QPushButton#boardAction { background: transparent; border: 1px solid {border}; b
 QPushButton#boardAction:hover { color: {text}; background: {raised}; }
 QPushButton#boardAction:focus { border-color: {accent_light}; }
 QLabel#stripText { color: {text}; background: transparent; }
-/* Price Check: tiles that are also tabs, and prices in aligned columns */
+/* UEX Lookup: tiles that are also tabs, and prices in aligned columns */
 QWidget#priceBody { background: transparent; }
 QWidget#priceBody QLabel, QPushButton#priceTile QLabel { background: transparent; }
 QLabel#priceName { font-family: "{title_font}"; font-size: 14pt; font-weight: 600; color: {text}; }

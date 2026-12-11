@@ -65,9 +65,9 @@ APP_BUTTONS = (
         ],
     ),
     (
-        "Price Check",
+        "UEX Lookup",
         [
-            ("prices", "Open or Close Price Check"),
+            ("prices", "Open or Close UEX Lookup"),
         ],
     ),
     (

@@ -150,7 +150,7 @@ Your commands and settings live in `~/.config/VoidCommand` and `~/Documents/Void
 
 ## Privacy
 
-Speech recognition runs entirely on your PC. Nothing you say is recorded, saved, or sent anywhere. Void Command goes online to check GitHub for updates, which you can turn off in Settings, and, if you turn on Price Check, to ask UEX for prices. A price request names only the commodity or item. Every update is signed, so the app won't install anything that didn't come from this project.
+Speech recognition runs entirely on your PC. Nothing you say is recorded, saved, or sent anywhere. Void Command goes online to check GitHub for updates, which you can turn off in Settings, and, if you use UEX Lookup, to ask UEX for prices. A price request names only the commodity or item. Every update is signed, so the app won't install anything that didn't come from this project.
 
 ## Where Your Files Live
 

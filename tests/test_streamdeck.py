@@ -767,7 +767,7 @@ def test_buttons_can_run_void_commands_own_controls(service):
     assert data["items"]["contracts"]["name"] == "Open or Close the Contract Board"
     assert [g["name"] for g in data["groups"]] == [
         "Contract Board",
-        "Price Check",
+        "UEX Lookup",
         "Notes",
         "Overlays",
     ]

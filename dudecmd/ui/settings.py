@@ -189,7 +189,7 @@ RESET = {
         ),
     ],
     "Contracts": [("contracts", k) for k in ("enabled", "strip_on", "show_boxes", "box_sizes")],
-    "Price Check": [("prices", "enabled"), ("prices", "phrases"), ("prices", "card")],
+    "UEX Lookup": [("prices", "enabled"), ("prices", "phrases"), ("prices", "card")],
     "Notes": [
         ("notes", k) for k in ("show_phrases", "hide_phrases", "edit_phrases", "dictate_phrases")
     ],
@@ -839,8 +839,8 @@ class SettingsDialog(QDialog):
             self.service, b.get("price_check_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add"
         )
         g.row(
-            "Price Check keys",
-            "Opens Price Check over the game, and closes it again.",
+            "UEX Lookup keys",
+            "Opens UEX Lookup over the game, and closes it again.",
             below=self.price_keys,
             keywords="price check uex prices trade hotkey",
         )
@@ -1884,9 +1884,9 @@ class SettingsDialog(QDialog):
             keywords="notes notepad checklist pin new note",
         )
         g.row(
-            "Price Check",
+            "UEX Lookup",
             "",
-            opens=lambda: self.open_sub("Price Check"),
+            opens=lambda: self.open_sub("UEX Lookup"),
             keywords="price check uex prices trade commodity item market",
         )
         g.row(
@@ -2021,20 +2021,20 @@ class SettingsDialog(QDialog):
         self._sub("Contracts", cw)
 
     def _prices_page(self) -> None:
-        """Price Check (spec Epic F). Saved with the rest of Settings."""
+        """UEX Lookup (spec Epic F). Saved with the rest of Settings."""
         pw, pl = page(
-            "Price Check",
+            "UEX Lookup",
             "Look up what commodities and items sell for, where, and what players are "
             "asking, from UEX. Type a name, or say “price check” and the name. Void Command "
-            "asks UEX only while Price Check is open or when you ask for a price, and sends "
+            "asks UEX only while UEX Lookup is open or when you ask for a price, and sends "
             "nothing about you.",
             back=("Overlays", lambda: self.nav_to("Overlays")),
         )
         pr = self.cfg.get("prices") or {}
-        pg = self._group(pl, "Price Check")
-        self.prices_on = Switch("Price Check", bool(pr.get("enabled")))
+        pg = self._group(pl, "UEX Lookup")
+        self.prices_on = Switch("UEX Lookup", bool(pr.get("enabled")))
         pg.row(
-            "Price Check",
+            "UEX Lookup",
             "Turns on the lookup, its key and its phrases.",
             self.prices_on,
             keywords="price check uex turn on",
@@ -2044,7 +2044,7 @@ class SettingsDialog(QDialog):
         )
         pg.row(
             "Quick card",
-            "A spoken lookup shows a small card for 15 seconds instead of opening Price Check.",
+            "A spoken lookup shows a small card for 15 seconds instead of opening UEX Lookup.",
             self.price_card_on,
             keywords="price check quick card voice lookup",
         )
@@ -2062,13 +2062,13 @@ class SettingsDialog(QDialog):
             self.price_phrases,
             keywords="price phrase voice lookup",
         )
-        open_prices = QPushButton("Open Price Check")
+        open_prices = QPushButton("Open UEX Lookup")
         open_prices.clicked.connect(self._open_prices)
-        pg.row("Price Check", "", open_prices, keywords="open price check")
+        pg.row("UEX Lookup", "", open_prices, keywords="open uex lookup")
         self.uex_calls = pg.note(label("", "muted", wrap=True))
         self._show_uex_calls()
         pl.addStretch(1)
-        self._sub("Price Check", pw)
+        self._sub("UEX Lookup", pw)
 
     def _notes_page(self) -> None:
         """Notes, a page of its own. Notes save as you go, so these act straight away."""
@@ -2703,13 +2703,13 @@ class SettingsDialog(QDialog):
             if v in ptt:
                 return (
                     "General",
-                    f"Price Check key {trigger_label(v)} is also a push-to-talk key.",
+                    f"UEX Lookup key {trigger_label(v)} is also a push-to-talk key.",
                 )
             others = (*aborts, *mutes, *self.hide_keys.texts(), *focus, *self.board_keys.texts())
             if v in others:
                 return (
                     "General",
-                    f"{trigger_label(v)} can't be both a Price Check key and another hotkey.",
+                    f"{trigger_label(v)} can't be both a UEX Lookup key and another hotkey.",
                 )
         for v in self.board_keys.texts():
             if v in ptt:

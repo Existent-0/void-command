@@ -40,7 +40,7 @@
     },
     {
       "name": "location",
-      "why": "Where the player opened an inventory or terminal: the star system for Price Check (F6).",
+      "why": "Where the player opened an inventory or terminal: the star system for UEX Lookup (F6).",
       "regex": "<RequestLocationInventory> .*?Location\\[(?P<location>[^\\]]+)\\]"
     }
   ]

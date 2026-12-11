@@ -1,6 +1,6 @@
-"""Pieces Price Check and the quick lookup card are built from (spec Epic F).
+"""Pieces UEX Lookup and the quick lookup card are built from (spec Epic F).
 
-- `Tile`: a summary box: a small heading, a big price, and where. In Price Check a tile is
+- `Tile`: a summary box: a small heading, a big price, and where. In UEX Lookup a tile is
   also the tab for its list.
 - `Table`: prices in aligned columns, with a heading row and a hairline between rows.
 - `ResultRow`: one search result: the name, and its group on the right.

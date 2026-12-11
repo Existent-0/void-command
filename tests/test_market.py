@@ -1,4 +1,4 @@
-"""Price Check's data layer (spec 7B): the UEX client, the cache, search, result rows.
+"""UEX Lookup's data layer (spec 7B): the UEX client, the cache, search, result rows.
 Fixtures are trimmed real UEX answers (December 2026); the listings are made up."""
 
 from __future__ import annotations

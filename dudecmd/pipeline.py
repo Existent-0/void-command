@@ -63,7 +63,7 @@ APP_PHRASES = {
     "app:show_contracts": ["show contracts"],
     "app:hide_contracts": ["hide contracts"],
     "app:next_stop": ["next stop"],
-    "app:prices": ["price check"],
+    "app:prices": ["uex lookup", "price check"],
 }
 APP_LABELS = {
     "app:release": "Let go of held keys",
@@ -84,7 +84,7 @@ APP_LABELS = {
     "app:show_contracts": "Show the Contract Board",
     "app:hide_contracts": "Hide the Contract Board",
     "app:next_stop": "Say the next stop",
-    "app:prices": "Open Price Check",
+    "app:prices": "Open UEX Lookup",
 }
 CONFIRM_S = 10.0  # how long a risky command waits for "confirm"
 WAKE_TRIES = 3  # after the wake phrase, how many misses in a row can be retried
@@ -478,7 +478,7 @@ class VoicePipeline:
         self.dictate_phrases: list[str] = list(DEFAULT_DICTATE_PHRASES)
         self.on_price: Callable[[str], None] = lambda words: None  # a spoken lookup
         self.price_phrases: list[str] = list(DEFAULT_PRICE_PHRASES)
-        self.prices_on = False  # Price Check is turned on in Settings
+        self.prices_on = False  # UEX Lookup is turned on in Settings
         self.on_prompt: Callable[[str], None] = lambda text: None  # "Say confirm…"
         self.held: list[KeyInfo] = []  # sticky holds still down
         self._held_lock = threading.Lock()

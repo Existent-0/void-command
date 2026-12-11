@@ -1,11 +1,11 @@
-"""The Price Check overlay (spec 7B.5, 7B.6, F3 to F5). Overlay only (Q16).
+"""The UEX Lookup overlay (spec 7B.5, 7B.6, F3 to F5). Overlay only (Q16).
 
 An overlay you can click (PanelOverlay). Type to search the local list of commodities and
 items, then pick one. Three tiles sum it up (best place to sell, cheapest place to buy,
 what players ask) and each tile opens its full list below, in aligned columns with how old
 every price is. The footer credits UEX.
 
-UEX is asked only while Price Check is open or a price was asked for (`PriceData`).
+UEX is asked only while UEX Lookup is open or a price was asked for (`PriceData`).
 """
 
 from __future__ import annotations
@@ -67,7 +67,7 @@ class PriceCheck(PanelOverlay):
     DEFAULT = QRect(80, 120, 560, 560)
 
     def __init__(self, service, data: PriceData | None = None, parent=None, **kw):
-        super().__init__(service, "prices", "Price Check", parent)
+        super().__init__(service, "prices", "UEX Lookup", parent)
         self.data = data or PriceData(service, kw.get("client"), kw.get("cache"))
         self.data.keep_loading = lambda: self.editing
         self.data.catalog_changed.connect(self._catalog_changed)
@@ -75,7 +75,7 @@ class PriceCheck(PanelOverlay):
         self.entry: Entry | None = None
         self.view = ""
         self.answers: dict[str, object] = {}  # "shops" | "players" | "listings" -> Answer
-        self.setAccessibleName("Price Check")
+        self.setAccessibleName("UEX Lookup")
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(GRIP + 4, GRIP, GRIP + 4, GRIP + 2)
@@ -84,7 +84,7 @@ class PriceCheck(PanelOverlay):
         self.bar.setObjectName("noteBar")
         bl = QHBoxLayout(self.bar)
         bl.setContentsMargins(6, 2, 2, 2)
-        title = QLabel("Price Check")
+        title = QLabel("UEX Lookup")
         title.setObjectName("noteTitle")
         title.setCursor(Qt.CursorShape.SizeAllCursor)
         bl.addWidget(title, 1)
@@ -92,7 +92,7 @@ class PriceCheck(PanelOverlay):
         close.setObjectName("noteTool")
         close.setFixedSize(28, 26)
         close.setToolTip("Close (Esc)")
-        close.setAccessibleName("Close Price Check")
+        close.setAccessibleName("Close UEX Lookup")
         close.clicked.connect(self.stop_editing)
         bl.addWidget(close)
         lay.addWidget(self.bar)

@@ -5,10 +5,10 @@
 // and answers with a "state" message. Every pick is saved straight away with setSettings.
 "use strict";
 
-const kind = document.body.dataset.kind; // "keybind" | "sequence" | "app"
-const LISTS = { keybind: "keybinds", sequence: "sequences", app: "controls" };
+const kind = document.body.dataset.kind; // "keybind" | "sequence" | "app" | "overlay"
+const LISTS = { keybind: "keybinds", sequence: "sequences", app: "controls", overlay: "overlays" };
 // What one of this kind is called in the panel's text.
-const NOUN = { keybind: "keybind", sequence: "Sequence", app: "control" }[kind];
+const NOUN = { keybind: "keybind", sequence: "Sequence", app: "control", overlay: "overlay button" }[kind];
 const $ = (id) => document.getElementById(id);
 
 const STATUS_TEXT = {
@@ -134,7 +134,9 @@ function render() {
         ? "This keybind is gone from the game's keybinds. Pick another."
         : kind === "sequence"
           ? "This Sequence is gone from your command set. Pick another."
-          : "Void Command doesn't have this control any more. Pick another.";
+          : kind === "overlay" && String(settings.id).startsWith("layout:")
+            ? "That overlay layout is gone. Pick another, or save it again in Void Command."
+            : "Void Command doesn't have this control any more. Pick another.";
   }
   hint.classList.toggle("hidden", !hint.textContent);
 

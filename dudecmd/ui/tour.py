@@ -212,7 +212,7 @@ TOURS = {
             Stop(
                 "Macro Pad",
                 "Got an Elgato Stream Deck or a VSD Stream Dock? Install the plug-in here to put "
-                "your keybinds, Sequences and the Contract Board on its buttons.",
+                "your keybinds, Sequences and overlays on its buttons.",
                 None,
                 settings="Macro Pad",
             ),

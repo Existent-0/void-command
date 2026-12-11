@@ -4,7 +4,7 @@
   "Name": "Void Command",
   "Version": "0.13.0.0",
   "Author": "Void Command",
-  "Description": "Press your Star Citizen keybinds, run your Void Command Sequences, and open the Contract Board from Stream Deck buttons.",
+  "Description": "Press your Star Citizen keybinds, run your Void Command Sequences, and control its overlays from Stream Deck buttons.",
   "URL": "https://github.com/Existent-0/void-command",
   "Icon": "imgs/plugin/icon",
   "Category": "Void Command",
@@ -34,9 +34,18 @@
       "States": [{ "Image": "imgs/actions/sequence/key", "TitleAlignment": "bottom", "FontSize": 10 }]
     },
     {
+      "UUID": "io.github.existent-0.voidcommand.overlay",
+      "Name": "Overlays",
+      "Tooltip": "Open the Contract Board or UEX Lookup, show your notes, hide every overlay, or switch layouts.",
+      "Icon": "imgs/actions/overlay/icon",
+      "PropertyInspectorPath": "ui/overlay.html",
+      "Controllers": ["Keypad"],
+      "States": [{ "Image": "imgs/actions/overlay/key", "TitleAlignment": "bottom", "FontSize": 10 }]
+    },
+    {
       "UUID": "io.github.existent-0.voidcommand.app",
       "Name": "Void Command",
-      "Tooltip": "Open the Contract Board, show your notes, hide every overlay, and more.",
+      "Tooltip": "Mute or unmute, show Void Command, or open one of its pages.",
       "Icon": "imgs/actions/app/icon",
       "PropertyInspectorPath": "ui/app.html",
       "Controllers": ["Keypad"],

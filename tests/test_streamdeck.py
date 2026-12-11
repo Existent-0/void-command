@@ -17,6 +17,7 @@ from dudecmd.store.commands import Sequence, SequenceStep
 from dudecmd.streamdeck import (
     APP_ACTION,
     KEYBIND_ACTION,
+    OVERLAY_ACTION,
     PLUGIN_UUID,
     SEQUENCE_ACTION,
     link,
@@ -80,8 +81,18 @@ def test_packed_plugin_has_everything_its_manifest_names(tmp_path):
         m = json.loads(z.read(root + "manifest.json"))
     assert m["UUID"] == PLUGIN_UUID
     assert m["Version"] == "0.13.0.0"
-    assert [a["UUID"] for a in m["Actions"]] == [KEYBIND_ACTION, SEQUENCE_ACTION, APP_ACTION]
-    assert [a["Name"] for a in m["Actions"]] == ["Keybinds", "Sequences", "Void Command"]
+    assert [a["UUID"] for a in m["Actions"]] == [
+        KEYBIND_ACTION,
+        SEQUENCE_ACTION,
+        OVERLAY_ACTION,
+        APP_ACTION,
+    ]
+    assert [a["Name"] for a in m["Actions"]] == [
+        "Keybinds",
+        "Sequences",
+        "Overlays",
+        "Void Command",
+    ]
     assert root + m["CodePath"] in names
     # The plug-in icon must be PNG, at both sizes; the rest may be SVG.
     assert {root + m["Icon"] + ".png", root + m["Icon"] + "@2x.png"} <= names
@@ -761,36 +772,75 @@ def test_the_helper_serves_buttons_with_no_window_then_hands_over(tmp_path, monk
 
 
 def test_buttons_can_run_void_commands_own_controls(service):
-    """The Void Command action: the Contract Board, notes, Overlay Focus, Hide All. A
-    button does what saying it does."""
+    """The Void Command action: mute, show the app, open a page. A button does what saying
+    it does."""
     data = link.catalog(service)["controls"]
-    assert data["items"]["contracts"]["name"] == "Open or Close the Contract Board"
-    assert [g["name"] for g in data["groups"]] == [
-        "Contract Board",
-        "UEX Lookup",
-        "Notes",
-        "Overlays",
-    ]
+    assert data["items"]["mute_toggle"]["name"] == "Mute or Unmute"
+    assert [g["name"] for g in data["groups"]] == ["Void Command", "Pages"]
     from dudecmd.pipeline import APP_PHRASES
 
     for i in data["items"]:  # every one is an app command the main window knows
-        assert f"app:{i}" in APP_PHRASES or i in ("contracts", "focus", "overlays")
-    assert link.run(service, "app", "next_stop") == link.APP_CLOSED  # no window listening
+        assert f"app:{i}" in APP_PHRASES or i == "mute_toggle"
+    assert link.run(service, "app", "show") == link.APP_CLOSED  # no window listening
     got = []
     service.on_app.append(got.append)
-    assert link.run(service, "app", "next_stop") is None and got == ["next_stop"]
+    assert link.run(service, "app", "show") is None and got == ["show"]
     assert link.run(service, "app", "gone") == link.GONE_APP
+    # A button placed before Overlays had their own action still works.
+    assert link.run(service, "app", "next_stop") is None and got[-1] == "next_stop"
     png = link.art(service, "app", "contracts")
     assert png[1:4] == b"PNG" and link.art(service, "app", "gone") is None
 
 
+def test_overlays_have_an_action_of_their_own_with_your_layouts(service):
+    service.config["overlay_layouts"] = {"Hauling": {}, "mining": {}}
+    data = link.catalog(service)["overlays"]
+    assert [g["name"] for g in data["groups"]] == [
+        "Contract Board",
+        "UEX Lookup",
+        "Notes",
+        "All Overlays",
+        "Layouts",
+    ]
+    assert data["groups"][-1]["ids"] == ["layout:Hauling", "layout:mining"]
+    assert data["items"]["layout:Hauling"]["name"] == "Use the Hauling Layout"
+    from dudecmd.pipeline import APP_PHRASES
+
+    for i in link.OVERLAY_IDS:
+        assert f"app:{i}" in APP_PHRASES or i in ("contracts", "show_prices", "hide_prices")
+    got = []
+    service.on_app.append(got.append)
+    assert link.run(service, "overlay", "layout:Hauling") is None and got == ["layout:Hauling"]
+    assert link.run(service, "overlay", "layout:gone") == link.GONE_APP
+    assert link.run(service, "overlay", "show") == link.GONE_APP  # an app control, not this
+    assert link.art(service, "overlay", "prices")[1:4] == b"PNG"
+    assert link.art(service, "overlay", "layout:gone") is None
+
+
+def test_every_overlay_and_app_button_is_a_command_the_window_runs():
+    import inspect
+
+    from dudecmd.ui.main_window import MainWindow
+
+    src = inspect.getsource(MainWindow.app_command)
+    for i in [*link.OVERLAY_IDS, *link.APP_IDS]:
+        assert f'"{i}"' in src, i
+
+
 def test_the_plug_in_lists_the_void_command_action():
     m = json.loads((plugin.source_dir() / "manifest.json").read_text("utf-8"))
-    app = next(a for a in m["Actions"] if a["UUID"] == f"{PLUGIN_UUID}.app")
-    assert app["PropertyInspectorPath"] == "ui/app.html"
-    assert (plugin.source_dir() / "ui" / "app.html").is_file()
-    assert (plugin.source_dir() / "imgs" / "actions" / "app" / "key-named.svg").is_file()
-    assert {a["UUID"] for a in plugin.dock_manifest(m)["Actions"]} >= {f"{PLUGIN_UUID}.app"}
+    for name in ("app", "overlay"):
+        a = next(a for a in m["Actions"] if a["UUID"] == f"{PLUGIN_UUID}.{name}")
+        assert a["PropertyInspectorPath"] == f"ui/{name}.html"
+        assert (plugin.source_dir() / "ui" / f"{name}.html").is_file()
+        assert (plugin.source_dir() / "imgs" / "actions" / name / "key-named.svg").is_file()
+    assert next(a for a in m["Actions"] if a["UUID"].endswith(".overlay"))["Name"] == "Overlays"
+    html = (plugin.source_dir() / "ui" / "overlay.html").read_text("utf-8")
+    assert 'data-kind="overlay"' in html
+    assert {a["UUID"] for a in plugin.dock_manifest(m)["Actions"]} >= {
+        f"{PLUGIN_UUID}.app",
+        f"{PLUGIN_UUID}.overlay",
+    }
 
 
 APP_JS = r"""
@@ -803,6 +853,7 @@ p.link.catalog = {
   keybinds: { items: {} },
   sequences: { items: {} },
   controls: { items: { contracts: { name: "Open or Close the Contract Board" } } },
+  overlays: { items: { prices: { name: "Open or Close UEX Lookup" } } },
   art: "v1",
 };
 p.link.art = async (kind, id) => `data:image/png;base64,${kind}-${id}`;
@@ -813,10 +864,18 @@ p.link.art = async (kind, id) => `data:image/png;base64,${kind}-${id}`;
     action: "io.github.existent-0.voidcommand.app",
     payload: { settings: { id: "contracts" } },
   });
+  await p.handle({
+    event: "willAppear",
+    context: "c2",
+    action: "io.github.existent-0.voidcommand.overlay",
+    payload: { settings: { id: "prices" } },
+  });
   await new Promise((r) => setTimeout(r, 50));
   clearTimeout(p.timer);
-  const img = sent.filter((m) => m.event === "setImage").pop();
+  const imgs = sent.filter((m) => m.event === "setImage");
+  const img = imgs.filter((m) => m.context === "c1").pop();
   console.log(JSON.stringify(img.payload.image));
+  console.log(JSON.stringify(imgs.filter((m) => m.context === "c2").pop().payload.image));
   process.exit(0);
 })();
 """
@@ -831,4 +890,6 @@ def test_the_plug_in_draws_void_command_keys():
         text=True,
         timeout=20,
     )
-    assert json.loads(out.stdout) == "data:image/png;base64,app-contracts", out.stderr
+    first, second = out.stdout.splitlines()
+    assert json.loads(first) == "data:image/png;base64,app-contracts", out.stderr
+    assert json.loads(second) == "data:image/png;base64,overlay-prices", out.stderr

@@ -1,7 +1,8 @@
 # Macro Pad Plug-ins
 
-Void Command ships one plug-in, with three actions, **Keybinds**, **Sequences** and **Void
-Command** (its own controls: the Contract Board, Price Check, notes, Overlay Focus, Hide All), for two
+Void Command ships one plug-in, with four actions, **Keybinds**, **Sequences**, **Overlays**
+(the Contract Board, UEX Lookup, notes, Overlay Focus, Hide All, saved layouts) and **Void
+Command** (mute, show the app, open a page), for two
 macro pads: **Elgato Stream Deck** and **VSD Stream Dock** (MiraBox's, run by the VSD Craft
 app). Players install them from **Settings › Macro Pad** (the page and the config key are
 still `streamdeck` in the code). This page is for working on them.
@@ -57,7 +58,7 @@ own. The file is removed when the link stops (only if it still holds this run's 
 
 | Request | Answer |
 | --- | --- |
-| `GET /v1/catalog` | `{keybinds: {items: {id: {name, keys}}, views: {categorized: [{name, ids}], in_game: [...]}}, sequences: {items: {id: {name, on}}, groups: [{name, ids}]}, controls: {items: {id: {name}}, groups: [{name, ids}]}, view, ready, note, rev, app, version, api}` |
+| `GET /v1/catalog` | `{keybinds: {items: {id: {name, keys}}, views: {categorized: [{name, ids}], in_game: [...]}}, sequences: {items: {id: {name, on}}, groups: [{name, ids}]}, controls: {items: {id: {name}}, groups: [{name, ids}]}, overlays: {same}, view, ready, note, rev, app, version, api}` |
 | `GET /v1/catalog?rev=R` | `{rev, same: true, ready, note}` when nothing changed |
 | `POST /v1/run` `{kind: "keybind" \| "sequence" \| "app", id}` | `{ok, reason}` |
 
@@ -112,10 +113,13 @@ Stream Deck was started with administrator rights. Quit it from the tray and ope
 `panel.js` has `window.voidCommandPreview(state, settings)` for looking at the panel in a
 plain browser without Stream Deck.
 
-## Void Command's own controls
+## Overlays and Void Command's own controls
 
-The **Void Command** action runs one of the app's own controls, listed in
-`link.APP_BUTTONS`. Each id is a spoken app command (`MainWindow.app_command`), so a button
+The **Overlays** action (kind `overlay`, catalog list `overlays`) runs the overlay controls
+in `link.OVERLAY_BUTTONS`, plus one button per saved overlay layout (`layout:<name>`, under
+Layouts). It has an action of its own so players see in the Stream Deck list that overlays
+have buttons. The **Void Command** action runs the app's own controls, listed in
+`link.APP_BUTTONS`; buttons placed with an overlay id before the split still run from it. Each id is a spoken app command (`MainWindow.app_command`), so a button
 does exactly what saying it does, and a new control only needs a line there. The catalog
 calls the list `controls` (its `app` key is the app's name). While Void Command is closed
 the Macro Pad helper has no windows to open, so these buttons say "Open Void Command to use

@@ -2402,7 +2402,8 @@ class SettingsDialog(QDialog):
 
         w, lay = page(
             "Macro Pad",
-            "Press your keybinds and run your Sequences from macro pad buttons.",
+            "Press your keybinds, run your Sequences and control your overlays from macro "
+            "pad buttons.",
         )
         lay.addWidget(
             label(

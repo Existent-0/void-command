@@ -117,6 +117,27 @@ def test_apply_directly_backs_up_and_writes(session):
     assert session.problem(combo, other).startswith("Already used by")  # taken for the rest
 
 
+
+def test_the_first_change_keeps_the_old_keybinds_as_a_game_layout(session):
+    """Going back never depends on Void Command: before it first changes a game folder's
+    keybinds, they're saved as a layout the game lists ("Before Void Command")."""
+    from dudecmd.binds.session import BEFORE_NAME
+
+    action = _unbound(session)
+    combo = session.suggest(action)[0].combo
+    old = session.actionmaps.read_text(encoding="utf-8")
+    out = session.apply([session.change(action, combo)], DIRECT, "Added 1 keybind",
+                        game_running=False)  # fmt: skip
+    assert out.before is not None and out.before.parent == session.mappings
+    kept = out.before.read_text(encoding="utf-8")
+    assert f'profileName="{BEFORE_NAME}"' in kept and f"kb1_{combo.game_text()}" not in kept
+    assert f"kb1_{combo.game_text()}" not in old
+    other = next(a for a in session.actions if a.id != action.id and not a.binds)
+    again = session.apply([session.change(other, session.suggest(other)[0].combo)], DIRECT,
+                          "Added 1 keybind", game_running=False)  # fmt: skip
+    assert again.before is None  # once only: it never replaces the first one
+    assert len(list(session.mappings.glob("layout_*.xml"))) == 1
+
 def test_while_the_game_runs_changes_wait(session):
     action = _unbound(session)
     combo = session.suggest(action)[0].combo

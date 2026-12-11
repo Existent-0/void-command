@@ -69,11 +69,17 @@ def _game_actions(
     return mine, base
 
 
+# The player's keybinds from before Void Command first changed them, kept as a layout in
+# the game's own list (Jakob, 2026-12-11), so going back never depends on Void Command.
+BEFORE_NAME = "Before_Void_Command"  # as the game lists it: no spaces
+
+
 @dataclass
 class Outcome:
     how: str  # DIRECT, LAYOUT, or "queued"
     result: Result | None = None
     layout: Path | None = None
+    before: Path | None = None  # made just now: the keybinds from before, as a layout
 
 
 class BindSession:
@@ -191,6 +197,7 @@ class BindSession:
             q.add(changes, summary)
             q.to_config(self.config)
             return Outcome("queued")
+        before = self.keep_before()
         result = write_changes(self.actionmaps, changes, self.backups(), summary)
         for c in changes:  # taken from now on, so the next suggestion doesn't reuse it
             if not isinstance(c, Change):
@@ -198,7 +205,22 @@ class BindSession:
             a = self.by_id.get(f"{c.action_map}/{c.action}")
             if a is not None and c.combo is not None:
                 self.occupancy.add(c.combo, a)
-        return Outcome(DIRECT, result=result)
+        return Outcome(DIRECT, result=result, before=before)
+
+    def keep_before(self) -> Path | None:
+        """Once per game folder, before Void Command first changes the keybinds there:
+        save them as they are as a layout in the game's list ("Before Void Command"), to
+        load from Star Citizen's keybinding options at any time. Never replaced. Returns
+        the file when it was made just now."""
+        kept = self.config.setdefault("binds", {}).setdefault("before_layout", {})
+        if kept.get(self.channel.name) or not self.actionmaps.is_file():
+            return None
+        try:
+            path = save_layout(self.actionmaps, [], BEFORE_NAME, self.mappings)
+        except (WriteError, OSError):
+            return None  # the usual backup still comes first; this is the extra copy
+        kept[self.channel.name] = str(path)
+        return path
 
     def undo(self, outcome: Outcome, changes: list[Change], *, game_running: bool) -> bool:
         """Take back what apply() just did. A waiting change leaves the queue; a direct one
@@ -237,6 +259,7 @@ class BindSession:
             mtime = None
         if not ready_to_apply(game_running, mtime, now if now is not None else time.time()):
             return None
+        self.keep_before()
         result = write_changes(self.actionmaps, q.changes, self.backups(), q.summary)
         q.clear()
         q.to_config(self.config)

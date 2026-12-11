@@ -236,6 +236,10 @@ class BuilderShell(QDialog):
     def leaving(self, page: BuilderPage) -> None:
         """Hook: Next was pressed on this page (it may change the pages after it)."""
 
+    def count_known(self) -> bool:
+        """Hook: False while a later answer can still add or remove pages."""
+        return True
+
     def finish(self) -> None:
         """Hook: the last page's Apply."""
         self.accept()
@@ -243,7 +247,8 @@ class BuilderShell(QDialog):
     def _update(self) -> None:
         page = self.page()
         n = len(self.pages)
-        self.step.setText(f"Step {self.index + 1} of {n}" if page else "")
+        of = f" of {n}" if self.count_known() else ""  # never a total that grows later
+        self.step.setText(f"Step {self.index + 1}{of}" if page else "")
         self.back.setVisible(self.index > 0)
         last = self.index == n - 1
         self.next_btn.setText((page.apply_text or "Apply") if last and page else "Next")

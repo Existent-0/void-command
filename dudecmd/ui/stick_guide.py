@@ -170,6 +170,58 @@ class _Step(BuilderPage):
         return self.ok
 
 
+class IntroStep(BuilderPage):
+    """Before the work: it's optional, it's worth it, and a macro pad is another way."""
+
+    def __init__(self, guide: StickSetupGuide) -> None:
+        super().__init__(
+            "Before You Start",
+            "This setup gives every button on your sticks a second job. It's optional, and "
+            "you can stop at any step.",
+        )
+        from dudecmd.ui.widgets.builder import scroll_body
+
+        self.body = scroll_body(self)
+        self.body.addWidget(label("Is it worth it?", "cardSection"))
+        self.body.addWidget(
+            label(
+                "It's the most involved setup in Void Command: three free tools, a profile, "
+                "and a few settings, about half an hour. It can feel like a lot. Almost "
+                "every player who finishes is glad they did. Star Citizen has hundreds of "
+                "binds, and a stick on its own runs out of buttons fast. Hold one button "
+                "and every other button does something else, so far more of the game is "
+                "under your hands.",
+                wrap=True,
+            )
+        )
+        self.body.addWidget(label("You don't have to", "cardSection"))
+        self.body.addWidget(
+            label(
+                "Your sticks keep working as they are. Skip any step that doesn't fit your "
+                "setup, or stop now and come back any time: it's in the menu as Stick "
+                "Setup Guide (Beta). It's new, so if a step doesn't match what you see, "
+                "skip it.",
+                wrap=True,
+            )
+        )
+        self.body.addWidget(label("Another way to get more binds", "cardSection"))
+        self.body.addWidget(
+            label(
+                "A macro pad, like a Stream Deck. Each key runs a bind or a Sequence, with "
+                "its name on the key, so there's nothing to remember. It works with or "
+                "without this setup. Set it up in Settings › Macro Pad.",
+                wrap=True,
+            )
+        )
+        row = QHBoxLayout()
+        later = QPushButton("Not Now")
+        later.clicked.connect(guide.reject)
+        row.addWidget(later)
+        row.addStretch(1)
+        self.body.addLayout(row)
+        self.body.addStretch(1)
+
+
 class VJoyStep(_Step):
     def __init__(self, guide: StickSetupGuide) -> None:
         n = guide.sticks
@@ -232,17 +284,20 @@ class GremlinStep(_Step):
             "Install Joystick Gremlin",
             "Gremlin reads your real sticks and decides what each button sends to vJoy.",
             do=(
-                "1. Download Gremlin R14.3, the version this guide shows (newer ones work "
-                "too). R13 is too old. Keep only one Gremlin on your PC.\n"
+                "1. Download the newest Gremlin. Keep only one Gremlin on your PC.\n"
                 "2. Unzip it somewhere you'll keep it, like your Documents folder.\n"
-                "3. Make it run as administrator: right-click joystick_gremlin.exe, "
-                "Properties, Compatibility, tick Run this program as an administrator. "
-                "Without it, its key presses don't reach the game.\n"
+                "3. Run it the same way you run Star Citizen. Most players run neither as "
+                "administrator, and that's fine. If you start the game or the RSI Launcher "
+                "as administrator, do the same for Gremlin (and Void Command): right-click "
+                "joystick_gremlin.exe, Properties, Compatibility, tick Run this program as "
+                "an administrator.\n"
                 "4. Start it with your sticks plugged in. The next step writes its profile "
                 "for you."
             ),
             worked="Gremlin is running.",
             mistake=(
+                "The game running as administrator and Gremlin not: stick buttons still "
+                "work, but any key presses Gremlin sends never reach the game. "
                 "Two Gremlins installed, an old one and a new one. Later, HidHide lets only "
                 "one of them see your sticks, and it's easy to pick the wrong one."
             ),
@@ -275,13 +330,13 @@ class StarterStep(_Step):
             ),
             worked=(
                 "Gremlin shows your buttons in two modes, Base and Modifier, and the status "
-                "at its bottom left says Active."
+                "at its bottom left no longer says Not Running."
             ),
             pictures=(
                 Pic(
                     "gremlin_toolbar",
-                    "Gremlin R14.3's toolbar: Save, the joystick icon that turns the profile "
-                    "on, and the Input Viewer.",
+                    "Gremlin's toolbar: Save, the Input Viewer, and the joystick icon that "
+                    "turns the profile on.",
                 ),
             ),
             mistake="Picking a Modifier you also need for something else. It only "
@@ -486,6 +541,88 @@ class StarterStep(_Step):
         self.status.show()
 
 
+class MatchStep(_Step):
+    """Gremlin's Tools › Swap Devices, made plain. A profile names each device by the id
+    Windows gave it; one made elsewhere (downloaded, another PC, or before Windows gave a
+    stick a new id) has binds for devices Gremlin can't find. Void Command reads the
+    profile Gremlin opened last and its log (read only) and names each From and To."""
+
+    def __init__(self, guide: StickSetupGuide) -> None:
+        super().__init__(
+            guide,
+            "Match the Profile to Your Sticks",
+            "A Gremlin profile remembers each stick by an ID Windows gave it. A profile "
+            "from somewhere else (a download, a friend, your old PC) has its binds on "
+            "sticks with other IDs, so pressing your sticks does nothing. Swap Devices "
+            "moves those binds onto the sticks you have plugged in. The starter profile "
+            "from the last step already matches.",
+            do=(
+                "Load your profile in Gremlin first. The line above tells you if it needs "
+                "this. Only if it does:",
+                Pic("gremlin_tools_menu", "Gremlin's Tools menu, with Swap Devices marked."),
+                "1. In Gremlin, click Tools › Swap Devices.",
+                Pic(
+                    "gremlin_swap",
+                    "Gremlin's Swap Devices window: From profile device is the left stick "
+                    "with 66 actions, To connected device is the same left stick, then Swap "
+                    "Bindings.",
+                ),
+                "2. From profile device: pick a stick the line above names. The number "
+                "after it is how many binds it has.\n"
+                "3. To connected device: pick the same stick, the one you have plugged in. "
+                "Left goes to left, right to right.\n"
+                "4. Click Swap Bindings. Gremlin says how many inputs it moved.\n"
+                "5. Do the same for each device the line above names, one at a time.\n"
+                "6. Click Save in Gremlin's toolbar. Without it, you do this again every "
+                "time Gremlin starts.",
+            ),
+            worked=(
+                "Gremlin says Swapped and a number, and Check Again says the profile "
+                "matches your sticks."
+            ),
+            mistake=(
+                "Left stick to right stick. From and To should be the same stick. If you "
+                "mixed them up, swap them back the same way."
+            ),
+            checks=False,
+        )
+        self.checks = True  # its line goes at the top: it says whether to do this at all
+        row = QHBoxLayout()
+        again = QPushButton("Check Again")
+        again.clicked.connect(self.check)
+        row.addWidget(self.status, 1)
+        row.addWidget(again)
+        self.body.insertLayout(0, row)
+
+    def test(self) -> tuple[bool, str]:
+        from pathlib import Path
+
+        from dudecmd.binds import gremlin as GR
+
+        path = GR.last_profile(self.guide.gremlin_file("configuration.json"))
+        try:
+            text = Path(path).read_text(encoding="utf-8", errors="replace") if path else ""
+        except OSError:
+            text = ""
+        devices = GR.profile_devices(text)
+        if not devices:
+            return False, "Gremlin hasn't opened a profile yet. Load one, then Check Again."
+        missing = GR.unmatched(devices, GR.devices_from_log(self.guide.gremlin_log()))
+        name = Path(path).name
+        if not missing:
+            return True, f"{name} matches your sticks. Nothing to swap: go to the next step."
+        lines = [f"{name} needs Swap Devices:"]
+        for d, to in missing:
+            if to is None:
+                lines.append(
+                    f"{d.name} isn't plugged in. Plug it in and Check Again, or swap it to "
+                    "the device you use instead."
+                )
+            else:
+                lines.append(f"From {d.name}, To {' '.join(to.name.split())}")
+        return False, "\n".join(lines)
+
+
 class WhichButtonStep(_Step):
     """Explain Gremlin's Input Viewer, and show presses live here: the real stick's
     button, and what came out of vJoy (confirm by input)."""
@@ -506,8 +643,8 @@ class WhichButtonStep(_Step):
             pictures=(
                 Pic(
                     "gremlin_toolbar",
-                    "Gremlin R14.3's toolbar: Save, the joystick icon that turns the profile "
-                    "on, and the Input Viewer.",
+                    "Gremlin's toolbar: Save, the Input Viewer, and the joystick icon that "
+                    "turns the profile on.",
                 ),
             ),
             worked="A press shows on your stick and on vJoy, 30 higher with Modifier held.",
@@ -793,15 +930,17 @@ def _many(n: int, word: str) -> str:
 
 class StickSetupGuide(BuilderShell):
     def __init__(self, sticks: int = 2, parent=None, hub=None, service=None) -> None:
-        super().__init__("Stick Setup Guide", parent)
+        super().__init__("Stick Setup Guide (Beta)", parent)
         self.sticks = max(1, sticks)
         self.hub = hub
         self.service = service  # with it, the last step can save a layout file
         self.set_pages(
             [
+                IntroStep(self),
                 VJoyStep(self),
                 GremlinStep(self),
                 StarterStep(self),
+                MatchStep(self),
                 WhichButtonStep(self),
                 HidHideStep(self),
                 PressStep(self),
@@ -829,11 +968,15 @@ class StickSetupGuide(BuilderShell):
 
     def gremlin_log(self) -> str:
         """Gremlin's system.log, read only, for the devices it has seen."""
+        return self.gremlin_file("system.log")
+
+    def gremlin_file(self, name: str) -> str:
+        """A file in Gremlin's own folder, read only, or "" without one."""
         from dudecmd import system
 
         folder = system.gremlin_folder()
         try:
-            return (folder / "system.log").read_text(encoding="utf-8", errors="replace")
+            return (folder / name).read_text(encoding="utf-8", errors="replace")
         except (OSError, TypeError):
             return ""
 

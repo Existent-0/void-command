@@ -34,25 +34,28 @@ Then, also done:
   placed before still work.
 - **Stick Setup Guide** (843b7a8): steps checked against Subliminal's Subs Curated
   Bindings setup docs and HidHide's guide. Fixes: 128 buttons and 4 continuous POV hats
-  per vJoy device (it said 64 buttons); Gremlin R14 or newer, one install, run as
+  per vJoy device (it said 64 buttons); Gremlin, one install, run as
   administrator; HidHide's allow list before Enable Device Hiding, vendor software on
   the list, check with joy.cpl. New step, Which Button Is Which: live presses on the
   real stick and on vJoy, and Gremlin's Tools › Input Viewer.
 
 - **Stick Setup Guide, round two** (Jakob, same day): vJoy devices can't share a
   button count, so 128 on device 1 and 127 on device 2 (126 on a third). No uninstall
-  advice: the guide is for people new to this. Gremlin R14.3 is the version shown. The
+  advice: the guide is for people new to this. No Gremlin version is named. The
   Modifier is pressed twice: the second press confirms it. A Start From a Blank Slate
   step makes the layout with every stick bind cleared (the game's and the player's
   own) and says how to load it (Options › Keybindings › Control Profiles). Pictures of
-  the real windows (Configure vJoy, HidHide's two tabs, Gremlin R14.3's toolbar), with
+  the real windows (Configure vJoy, HidHide's two tabs, Gremlin's toolbar), with
   numbered marks matching the lines beside them; tools/make_stick_guide_images.py makes
   them from raw grabs, which stay out of the repo (the HidHide list is redrawn with
   made-up paths). The old "blank slate" file Jakob remembers wasn't found in any Code
   session here; it may have been a claude.ai chat.
 
-Still open from these notes: nothing. To check by hand on a real setup: the guide's
-wording against Gremlin R16's toolbar, and the new Stream Deck action in the Stream
+- **Swap Devices** (Jakob, same day): leave R14.3 behind and don't mention it; make Gremlin's Swap Devices crystal clear. New step, Match the Profile to Your Sticks, after the starter profile: Swap Devices moves a profile's binds from the device IDs it was made with onto the devices plugged in (it doesn't touch which vJoy device they go to). Void Command reads the profile Gremlin opened last and its log, read only, and says at the top of the page whether it matches, or the exact From and To for each device. Pictures from R16.2 (Tools menu, the Swap Devices window left to left), taken with a scratch copy of the profile; Jakob's own Gremlin and profile weren't touched. R16.2 still writes `<profile version="14">`, the shape the starter profile uses.
+
+- **First page, admin, Beta** (Jakob, same day): a Before You Start page says it takes a while, that almost everyone is glad they did it, that it's optional (Not Now, Skip on every step), and that a macro pad like a Stream Deck is another way to get more binds. Gremlin runs as administrator only if Star Citizen does (Windows blocks keys from a normal app into an admin one; vJoy buttons work either way). The guide is marked (Beta) in the menu, its title, the tour and the User Guide, until Jakob has tested it.
+
+Still open from these notes: nothing. To check by hand on a real setup: the new Stream Deck action in the Stream
 Deck app (reinstall the plug-in from Settings › Macro Pad).
 
 ## Decisions (Jakob's)

@@ -886,7 +886,11 @@ def test_doubling_card_shows_for_sticks_only(qapp, make_session):
     assert page.card.isHidden()
 
 
-def test_stick_setup_guide_checks_each_step(qapp, monkeypatch):
+def test_stick_setup_guide_checks_each_step(qapp, monkeypatch, tmp_path):
+    import json
+
+    from PySide6.QtWidgets import QLabel
+
     from dudecmd import system
     from dudecmd.ui.stick_guide import StickSetupGuide
 
@@ -895,6 +899,10 @@ def test_stick_setup_guide_checks_each_step(qapp, monkeypatch):
     running = {"on": False}
     monkeypatch.setattr(system, "gremlin_running", lambda: running["on"])
     g = StickSetupGuide(2, hub=hub)
+    page = g.page()  # optional, worth it, and a macro pad is another way
+    assert page.title == "Before You Start" and g.next_btn.isEnabled()
+    assert "Stream Deck" in "".join(w.text() for w in page.findChildren(QLabel))
+    g.next()
     assert g.page().title == "Install vJoy" and not g.next_btn.isEnabled()
     assert "No vJoy device" in g.page().status.text()
     hub.table.add(1, VJOY_GUID, "vJoy Device", axes=0)
@@ -911,6 +919,32 @@ def test_stick_setup_guide_checks_each_step(qapp, monkeypatch):
     g.next()
     assert g.page().title == "Make a Starter Profile"
     g.next()  # nothing to save here: it's optional
+    page = g.page()
+    assert page.title == "Match the Profile to Your Sticks"
+    files = {}
+    monkeypatch.setattr(g, "gremlin_file", lambda name: files.get(name, ""))
+    page.check()
+    assert "hasn't opened a profile" in page.status.text() and not g.next_btn.isEnabled()
+    left, other = "bfe09290-5ff8-11f1-8001-444553540000", "11111111-2222-3333-4444-555555555555"
+    prof = tmp_path / "Mine.xml"
+    prof.write_text(
+        f"<profile><devices><device><device-id>{other}</device-id>"
+        "<device-name> VKB Gladiator L </device-name></device></devices></profile>"
+    )
+    files["configuration.json"] = json.dumps(
+        {"global": {"internal": {"last-profile": {"value": str(prof)}}}}
+    )
+    files["system.log"] = f"Added: name= VKB Gladiator  L  guid={{{left}}}"
+    page.check()
+    text = page.status.text()  # names the exact From and To, at the top of the page
+    assert (
+        "Mine.xml needs Swap Devices" in text and "From VKB Gladiator L, To VKB Gladiator L" in text
+    )
+    assert not g.next_btn.isEnabled()
+    files["system.log"] += f"\nAdded: name=VKB Gladiator L guid={{{other}}}"
+    page.check()  # swapped and saved, or the stick it was made for plugged in
+    assert "matches your sticks" in page.status.text() and g.next_btn.isEnabled()
+    g.next()
     page = g.page()
     assert page.title == "Which Button Is Which" and "Waiting" in page.status.text()
     hub.press(0, "button11")  # the real stick, with no profile on yet

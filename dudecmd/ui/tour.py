@@ -184,7 +184,7 @@ TOURS = {
                 "Build and Fix Keybinds",
                 "The Keybind Builder in this menu fills gaps, binds whole groups like emotes, or "
                 "starts you fresh, and shows every change before it makes it. Stick players: the "
-                "Stick Setup Guide is here too.",
+                "Stick Setup Guide (Beta) is here too.",
                 ("file_btn",),
                 pad=-1,
             ),

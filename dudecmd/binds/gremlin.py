@@ -1,8 +1,8 @@
 """Joystick Gremlin starter profiles (spec B10). No Qt.
 
-Writes a Gremlin R14 profile (`<profile version="14">`) for the player's own devices,
-following the structure of a real R14 profile (Jakob's, read locally; nothing of it is
-kept here but the shape):
+Writes a Gremlin profile (`<profile version="14">`, which R16 still writes) for the
+player's own devices, following the structure of a real profile (Jakob's, read locally;
+nothing of it is kept here but the shape):
 
 - Two modes: Base, and Modifier (parent Base). One button, held, switches to Modifier
   (a Temporary change-mode).
@@ -45,6 +45,52 @@ def devices_from_log(text: str) -> list[GremlinDevice]:
         else:
             now.pop(guid, None)
     return [d for d in now.values() if "vjoy" not in d.name.lower()]
+
+
+_DEVICE = re.compile(
+    r"<device>\s*<device-id>\s*\{?([0-9A-Fa-f-]{36})\}?\s*</device-id>\s*"
+    r"<device-name>(.*?)</device-name>",
+    re.S,
+)
+
+
+def profile_devices(text: str) -> list[GremlinDevice]:
+    """The real devices a profile has binds for, from its <devices> list (no vJoy)."""
+    out = {}
+    for m in _DEVICE.finditer(text):
+        guid, name = m.group(1).lower(), m.group(2)
+        if "vjoy" not in name.lower():
+            out[guid] = GremlinDevice(guid, " ".join(name.split()))
+    return list(out.values())
+
+
+def last_profile(settings: str) -> str:
+    """The profile Gremlin opened last, from its configuration.json text, or ""."""
+    import json
+
+    try:
+        v = json.loads(settings)["global"]["internal"]["last-profile"]["value"]
+    except (ValueError, KeyError, TypeError):
+        return ""
+    return v if isinstance(v, str) else ""
+
+
+def unmatched(
+    profile: list[GremlinDevice], connected: list[GremlinDevice]
+) -> list[tuple[GremlinDevice, GremlinDevice | None]]:
+    """Profile devices Gremlin can't find, each with the plugged-in device to swap it to
+    (Tools › Swap Devices): the one with the same name, or None when there isn't one."""
+    here = {d.guid for d in connected}
+    free = [d for d in connected if d.guid not in {p.guid for p in profile}]
+    out = []
+    for d in profile:
+        if d.guid in here:
+            continue
+        to = next((c for c in free if same_name(c.name, d.name)), None)
+        if to is not None:
+            free.remove(to)
+        out.append((d, to))
+    return out
 
 
 def same_name(a: str, b: str) -> bool:

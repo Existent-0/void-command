@@ -1,5 +1,5 @@
 """Mark up the Stick Setup Guide's pictures: real screenshots of Configure vJoy, HidHide
-and Joystick Gremlin R14.3, with numbered callouts that match each step's numbered lines.
+and Joystick Gremlin, with numbered callouts that match each step's numbered lines.
 
     python tools/make_stick_guide_images.py <folder of raw captures>
 
@@ -7,7 +7,9 @@ The raw captures are window grabs (PrintWindow) of the real tools, taken on a re
 
     vjoy_1.png, vjoy_2.png     Configure vJoy on devices 1 and 2 (384 x 497)
     hh_apps.png, hh_devices.png HidHide's Applications and Devices tabs (744 x 336)
-    jg_main.png                Gremlin R14.3's main window, no profile loaded (1416 x 939)
+    jg_main.png                Gremlin's main window, a profile open (1416 x 939)
+    jg_tools.png               the same, its Tools menu open
+    jg_swap.png                Tools › Swap Devices, left stick to left stick (816 x 165)
 
 They stay out of the repository: the Applications list shows the folders on the PC they
 were taken on, so its rows are painted over with made-up paths here. Device names are
@@ -82,11 +84,28 @@ PICTURES = {
     ),
     "gremlin_toolbar": (
         "jg_main.png",
-        QRect(0, 30, 760, 135),
+        QRect(8, 30, 432, 76),
         [
-            Mark((92, 74, 138, 122), "Save", side="below"),
-            Mark((236, 74, 284, 122), "On", side="below"),
-            Mark((310, 74, 358, 122), "Viewer", side="below"),
+            Mark((209, 33, 241, 63), "Save", side="below"),
+            Mark((275, 33, 307, 63), "Viewer", side="below"),
+            Mark((352, 33, 386, 63), "On", side="below"),
+        ],
+    ),
+    "gremlin_tools_menu": (
+        "jg_tools.png",
+        QRect(8, 30, 292, 292),
+        [
+            Mark((48, 35, 98, 61), "1", side="corner"),
+            Mark((50, 247, 238, 273), "1", side="right"),
+        ],
+    ),
+    "gremlin_swap": (
+        "jg_swap.png",
+        None,
+        [
+            Mark((272, 43, 798, 71), "2", side="left"),
+            Mark((272, 77, 798, 105), "3", side="left"),
+            Mark((685, 116, 799, 144), "4", side="below"),
         ],
     ),
 }
@@ -165,8 +184,17 @@ def main(raw: Path) -> None:
             _clean_apps(img)
         if file == "jg_main.png":  # the device tabs under the toolbar: room for the tags
             p = QPainter(img)
-            p.fillRect(QRect(0, 123, img.width(), 50), img.pixelColor(600, 100))
+            p.fillRect(QRect(0, 66, img.width(), 40), img.pixelColor(600, 48))
             p.end()
+        if file == "jg_swap.png":  # room under Swap Bindings for its tag
+            img = img.copy(QRect(0, 0, img.width() - 8, img.height() - 8))  # no shadow
+            tall = QImage(img.width(), img.height() + 30, QImage.Format.Format_ARGB32)
+            tall.fill(img.pixelColor(100, img.height() - 4))
+            p = QPainter(tall)
+            p.drawImage(0, 0, img)
+            p.fillRect(QRect(0, 31, 8, tall.height()), tall.pixelColor(100, tall.height() - 4))
+            p.end()
+            img = tall
         img = mark_up(img, marks)
         if keep is not None:
             img = img.copy(keep)

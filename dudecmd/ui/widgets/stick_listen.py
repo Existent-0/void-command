@@ -14,11 +14,13 @@ from dudecmd.binds.devices import SdlStick
 
 class StickListener(QObject):
     pressed = Signal(object, str)  # SdlStick, input as the game writes it ("button5")
+    moved = Signal(object, int, float)  # SdlStick, SDL axis number, -1..1
 
     def __init__(self, parent: QObject | None = None, hub=None) -> None:
         super().__init__(parent)
         self._hub = hub
         self.on = False
+        self.axes_on = False
 
     def hub(self):
         if self._hub is None:
@@ -36,6 +38,19 @@ class StickListener(QObject):
         if self.on:
             self.on = False
             self.hub().remove_input_listener(self._input)
+
+    def start_axes(self) -> None:
+        if not self.axes_on:
+            self.axes_on = True
+            self.hub().add_axis_listener(self._axis)
+
+    def stop_axes(self) -> None:
+        if self.axes_on:
+            self.axes_on = False
+            self.hub().remove_axis_listener(self._axis)
+
+    def _axis(self, dev, axis: int, value: float) -> None:  # SDL's thread
+        self.moved.emit(SdlStick(*dev), axis, value)
 
     def connected(self) -> list[SdlStick]:
         return [SdlStick(g, o, n) for g, o, n in self.hub().table.connected()]

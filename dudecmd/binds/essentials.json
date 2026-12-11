@@ -239,5 +239,75 @@
     "mining_salvage",
     "ground_vehicles",
     "turrets"
-  ]
+  ],
+  "axes": {
+    "ship_flight": [
+      {
+        "action": "spaceship_movement/v_pitch",
+        "name": "Pitch",
+        "toward": "raise the nose"
+      },
+      {
+        "action": "spaceship_movement/v_yaw",
+        "name": "Yaw",
+        "toward": "turn the nose right"
+      },
+      {
+        "action": "spaceship_movement/v_roll",
+        "name": "Roll",
+        "toward": "roll right"
+      },
+      {
+        "action": "spaceship_movement/v_strafe_longitudinal",
+        "name": "Throttle",
+        "toward": "go forward"
+      },
+      {
+        "action": "spaceship_movement/v_strafe_lateral",
+        "name": "Strafe left / right",
+        "toward": "slide right"
+      },
+      {
+        "action": "spaceship_movement/v_strafe_vertical",
+        "name": "Strafe up / down",
+        "toward": "rise"
+      },
+      {
+        "action": "spaceship_movement/v_ifcs_speed_limiter_abs",
+        "name": "Speed limit",
+        "toward": "raise the speed limit",
+        "relative": "spaceship_movement/v_ifcs_speed_limiter_rel"
+      },
+      {
+        "action": "spaceship_movement/v_accel_range_abs",
+        "name": "Acceleration limit",
+        "toward": "raise the acceleration limit",
+        "relative": "spaceship_movement/v_accel_range_rel"
+      }
+    ],
+    "ground_vehicles": [
+      {
+        "action": "vehicle_driver/v_move",
+        "name": "Drive",
+        "toward": "drive forward"
+      },
+      {
+        "action": "vehicle_driver/v_yaw",
+        "name": "Steer",
+        "toward": "turn right"
+      }
+    ],
+    "turrets": [
+      {
+        "action": "turret_movement/turret_pitch",
+        "name": "Aim up / down",
+        "toward": "aim up"
+      },
+      {
+        "action": "turret_movement/turret_yaw",
+        "name": "Aim left / right",
+        "toward": "aim right"
+      }
+    ]
+  }
 }

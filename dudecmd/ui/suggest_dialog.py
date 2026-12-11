@@ -503,7 +503,7 @@ def bind_many(parent, service, actions: list[Action], voiced: set[str]) -> Told 
                             game_running=running)  # fmt: skip
     except (WriteError, OSError) as exc:
         return Told(f"Couldn't add the keybinds. {exc}")
-    n = len(changes)
+    n = _binds(changes)
     many = f"{n} keybind{'s' if n != 1 else ''}"
     undo = undo_for(service, session, out, changes)
     if out.how == LAYOUT:
@@ -516,6 +516,13 @@ def bind_many(parent, service, actions: list[Action], voiced: set[str]) -> Told 
         save_config(service.config)
         return Told(f"{many.capitalize()} are added when Star Citizen closes.", undo)
     return Told(f"Added {many}.", undo)
+
+
+def _binds(changes) -> int:
+    """Keybinds, not counting an axis's invert, which rides along with its bind."""
+    from dudecmd.binds.writer import OptionChange
+
+    return sum(1 for c in changes if not isinstance(c, OptionChange))
 
 
 def session_for(service) -> BindSession | None:
@@ -558,7 +565,7 @@ def undo_for(service, session: BindSession, out, changes) -> Callable[[], str] |
             return f"Couldn't undo it. {exc}"
         if out.how == "queued":
             save_config(service.config)
-        n = len(changes)
+        n = _binds(changes)
         return f"Took back {n} keybind{'s' if n != 1 else ''}."
 
     return undo

@@ -533,7 +533,7 @@ class CommandEditor(FitScroll):
             self.suggest_card.setVisible(False)
             return
         waiting = any(
-            f"{c.action_map}/{c.action}" == a.id
+            f"{getattr(c, 'action_map', '')}/{c.action}" == a.id
             for c in PendingQueue.from_config(self.service.config).changes
         )
         cmd = self.service.commands.for_action(a.id)

@@ -85,6 +85,7 @@ def merge(
                     status=_status(binds),
                     is_toggle="toggle" in text,
                     is_new=previous_ids is not None and action_id not in previous_ids,
+                    option_group=pa.option_group,
                 )
             )
     return actions

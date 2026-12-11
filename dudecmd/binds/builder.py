@@ -136,6 +136,18 @@ class Answers:
         self.picks.setdefault(aid, {})
         self.picks[aid]["stick"] = {"instance": int(instance), "input": token}
 
+    def set_axis(self, aid: str, instance: int, token: str, invert: bool) -> None:
+        """An axis for this action, and whether the game should read it inverted."""
+        self.picks.setdefault(aid, {})
+        self.picks[aid]["axis"] = {"instance": int(instance), "input": token, "invert": invert}
+
+    def clear_axis(self, aid: str) -> None:
+        (self.picks.get(aid) or {}).pop("axis", None)
+
+    def axis(self, aid: str) -> tuple[int, str, bool] | None:
+        p = (self.picks.get(aid) or {}).get("axis")
+        return (int(p["instance"]), p["input"], bool(p["invert"])) if p else None
+
     def press(self, aid: str) -> tuple[int, str] | None:
         p = (self.picks.get(aid) or {}).get("stick")
         return (int(p["instance"]), p["input"]) if p else None
@@ -255,6 +267,7 @@ class Planned:
     device: str = "keyboard"  # the slot it writes: keyboard, mouse, joystick, gamepad
     instance: int = 1
     new_text: str = ""  # how to show a bind that isn't a keyboard combo
+    invert: bool | None = None  # an axis: read inverted or not (its optionGroup)
 
     @property
     def new(self) -> str:
@@ -266,6 +279,16 @@ class Planned:
         return Change(
             self.action.action_map, self.action.name, self.combo, self.device, self.instance
         )
+
+    def changes(self) -> list:
+        """The bind, and an axis's invert where the game keeps it."""
+        out = [self.change()]
+        if self.invert is not None and self.action.option_group:
+            from dudecmd.binds.writer import OptionChange
+
+            out.append(OptionChange(self.device, self.instance, self.action.option_group,
+                                    invert=self.invert, action=self.action.name))  # fmt: skip
+        return out
 
 
 FROM_FILE = "From the file"
@@ -346,6 +369,7 @@ def plan(session: BindSession, data: Situations, answers: Answers) -> list[Plann
     # 1b. Stick buttons and hats, as pressed (any action: a Swap moves another one).
     if answers.uses_sticks and not voice_only:
         out += planned_presses(session, data, answers)
+        out += planned_axes(session, data, answers)
 
     # 2. Separate on and off actions, where asked for. Both: the pair goes on the Voice &
     # Macro Pad layer, so voice can say "gear down" without ever raising it.
@@ -644,6 +668,60 @@ def planned_presses(session: BindSession, data: Situations, answers: Answers) ->
                 stick_text(inst, token, answers.modifier, maps.get(inst)) if token else "",
             )
         )
+    return out
+
+
+AXIS_WORDS = {
+    "x": "X axis", "y": "Y axis", "z": "Z axis", "rotx": "X rotation", "roty": "Y rotation",
+    "rotz": "Z rotation (twist)", "slider1": "Slider 1", "slider2": "Slider 2",
+}  # fmt: skip
+
+
+def axis_text(instance: int, token: str, invert: bool | None = None) -> str:
+    """ "Stick 2: Y axis, inverted"."""
+    out = f"Stick {instance}: {AXIS_WORDS.get(token, token)}"
+    return out + (", inverted" if invert else "")
+
+
+def planned_axes(session: BindSession, data: Situations, answers: Answers) -> list[Planned]:
+    """Axes the player moved, with the invert their move asked for. Always written with
+    the invert, even when the bind is already there: the move is the answer."""
+    out = []
+    for aid in answers.picks:
+        got = answers.axis(aid)
+        a = session.action(aid)
+        if got is None or a is None:
+            continue
+        inst, token, invert = got
+        now = stick_binds(a, inst)
+        sit = data.of_map(a.action_map)
+        out.append(
+            Planned(
+                sit.id if sit else "",
+                a,
+                ", ".join(axis_text(inst, b.input) for b in now),
+                Combo(frozenset(), token),
+                "Moved",
+                "joystick",
+                inst,
+                axis_text(inst, token, invert),
+                invert,
+            )
+        )
+        for other in sorted(set(answers.sticks.values()) - {inst}):  # one stick per axis
+            old = [b for b in stick_binds(a, other) if b.input in AXIS_WORDS]
+            if old:
+                out.append(
+                    Planned(
+                        sit.id if sit else "",
+                        a,
+                        ", ".join(axis_text(other, b.input) for b in old),
+                        None,
+                        "Moved off",
+                        "joystick",
+                        other,
+                    )  # fmt: skip
+                )
     return out
 
 

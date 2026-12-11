@@ -653,6 +653,7 @@ class FakeHub:
 
         self.error = None
         self.input_listeners = []
+        self.axis_listeners = []
         self.table = DeviceTable()
         for i, (guid, name) in enumerate(sticks):
             self.table.add(i, guid, name)
@@ -666,6 +667,18 @@ class FakeHub:
     @property
     def listeners(self):
         return self.input_listeners
+
+    def add_axis_listener(self, fn):
+        self.axis_listeners.append(fn)
+
+    def remove_axis_listener(self, fn):
+        self.axis_listeners.remove(fn)
+
+    def move(self, index, axis, *values):
+        guid, name, _ = self.table.devices[index]
+        for v in values:
+            for fn in list(self.axis_listeners):
+                fn((guid, self.table.occurrence(index), name), axis, v)
 
     def press(self, index, token="button1"):
         guid, name, _ = self.table.devices[index]
@@ -967,3 +980,89 @@ def test_modifier_offset_from_two_presses():
     assert B.modifier_offset("button11", "button41") == 30
     assert B.modifier_offset("button11", "button5") is None
     assert B.modifier_offset("hat1_up", "button41") is None
+
+
+def test_axes_by_moving_them(qapp, import_session):
+    """B4: move each axis the way that should make it go up, right or forward; the move
+    picks the axis and says whether the game should read it inverted."""
+    from dataclasses import replace
+
+    from dudecmd.binds.writer import OptionChange
+    from dudecmd.ui.keybind_builder import StickAxesPage
+
+    s, hub = _hosas_session(import_session)
+    for name, group in (("v_pitch", "flight_move_pitch"), ("v_roll", "flight_move_roll")):
+        a = replace(_act(f"spaceship_movement/{name}", Bind("joystick", 1, "x")),
+                    option_group=group)  # fmt: skip
+        s.actions.append(a)
+        s.by_id[a.id] = a
+    w = _builder(s)
+    w.stick_hub = hub
+    w.answers.goal, w.answers.setup = B.IMPROVE, "hosas"
+    w.answers.situations = ["ship_flight"]
+    w.answers.sticks = {"left": 1, "right": 2}
+    page = StickAxesPage(w, w.data.get("ship_flight"))
+    page.entering()
+    pitch, roll = "spaceship_movement/v_pitch", "spaceship_movement/v_roll"
+    assert page.active == pitch and hub.axis_listeners
+    hub.move(1, 1, 0.0, 0.2, 0.7)  # right stick pulled back for nose up: no invert
+    qapp.processEvents()
+    assert w.answers.axis(pitch) == (2, "y", False)
+    assert page.active == roll
+    hub.move(1, 1, 0.3, 0.0)  # pitch returning to the middle isn't an answer
+    hub.move(1, 1, -0.6)  # and moving it again is "Pitch already"
+    qapp.processEvents()
+    assert "Pitch already" in page.widgets[roll][0].text() and w.answers.axis(roll) is None
+    hub.move(1, 5, 0.0, -0.8)  # twist left for "roll right": inverted
+    qapp.processEvents()
+    assert w.answers.axis(roll) == (2, "rotz", True)
+    assert page.widgets[roll][1].text() == "Stick 2: Z rotation (twist), inverted"
+    assert page.widgets[roll][0].text() == "✓ Twisted left to roll right"
+    assert page.widgets[pitch][0].text() == "✓ Pulled back to raise the nose"
+    assert page.active is None and not hub.axis_listeners
+    got = [c for p in B.plan(s, w.data, w.answers) for c in p.changes()]
+    assert OptionChange("joystick", 2, "flight_move_roll", invert=True, action="v_roll") in got
+    cleared = {(c.action, c.instance) for c in got if getattr(c, "combo", 1) is None}
+    assert cleared == {("v_pitch", 1), ("v_roll", 1)}  # the old stick 1 axes go
+    assert any(getattr(c, "combo", None) and c.combo.key == "rotz" and c.instance == 2
+               for c in got)  # fmt: skip
+    page.left()
+
+
+def test_axes_lever_or_spring_and_the_list(qapp, import_session):
+    from dataclasses import replace
+
+    from dudecmd.ui.keybind_builder import StickAxesPage
+
+    s, hub = _hosas_session(import_session)
+    for name in ("v_ifcs_speed_limiter_abs", "v_ifcs_speed_limiter_rel"):
+        a = replace(_act(f"spaceship_movement/{name}"), option_group="flight_move_" + name[-3:])
+        s.actions.append(a)
+        s.by_id[a.id] = a
+    w = _builder(s)
+    w.stick_hub = hub
+    w.answers.goal, w.answers.setup = B.IMPROVE, "hosas"
+    w.answers.sticks = {"left": 1, "right": 2}
+    page = StickAxesPage(w, w.data.get("ship_flight"))
+    page.entering()
+    ab, rel = (
+        "spaceship_movement/v_ifcs_speed_limiter_abs",
+        "spaceship_movement/v_ifcs_speed_limiter_rel",
+    )
+    assert page.active == ab
+    hub.move(0, 6, -1.0, -0.7)  # the meter shows it before it counts
+    qapp.processEvents()
+    assert page.meter.value() > 0 and "Stick 1, Slider 1" in page.meter_text.text()
+    hub.move(0, 6, 0.9)
+    qapp.processEvents()
+    assert w.answers.axis(ab) == (1, "slider1", False)
+    page._how(ab, 1)  # springs back: the same axis goes to the relative action
+    assert w.answers.axis(ab) is None and w.answers.axis(rel) == (1, "slider1", False)
+    page.left()
+    hub.error = "no SDL"
+    listless = StickAxesPage(w, w.data.get("ship_flight"))
+    listless.entering()
+    pick = listless.widgets[ab][5]
+    assert pick is not None and not pick.isHidden() and listless.widgets[ab][2].isHidden()
+    pick.setCurrentIndex(pick.findText("Stick 2: Y axis, inverted"))
+    assert w.answers.axis(rel) == (2, "y", True)

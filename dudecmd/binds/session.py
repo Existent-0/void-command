@@ -193,6 +193,8 @@ class BindSession:
             return Outcome("queued")
         result = write_changes(self.actionmaps, changes, self.backups(), summary)
         for c in changes:  # taken from now on, so the next suggestion doesn't reuse it
+            if not isinstance(c, Change):
+                continue
             a = self.by_id.get(f"{c.action_map}/{c.action}")
             if a is not None and c.combo is not None:
                 self.occupancy.add(c.combo, a)
@@ -217,6 +219,8 @@ class BindSession:
             raise WriteError("Its backup is gone. Restore one in Settings › General.")
         restore(self.actionmaps, outcome.result.backup, self.backups())
         for c in changes:
+            if not isinstance(c, Change):
+                continue
             a = self.by_id.get(f"{c.action_map}/{c.action}")
             if a is not None and c.combo is not None:
                 self.occupancy.remove(c.combo, a)
@@ -253,8 +257,10 @@ def interact_keys(actions: list[Action]) -> set[str]:
     return out
 
 
-def _slot(c: Change) -> tuple:
-    return (c.action_map, c.action, c.device, c.instance)
+def _slot(c) -> tuple:
+    from dudecmd.binds.writer import slot
+
+    return slot(c)
 
 
 def bound(action: Action) -> bool:

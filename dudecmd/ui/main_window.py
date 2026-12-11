@@ -422,7 +422,7 @@ class MainWindow(QMainWindow):
         from dudecmd import system
 
         if system.IS_WINDOWS:
-            menu.addAction(self._shortcut("Stick Setup Guide…", self.stick_guide))
+            menu.addAction(self._shortcut("Stick Setup Guide (Beta)…", self.stick_guide))
         menu.addAction(self._shortcut("User Guide", self.user_guide, "F1"))
         menu.addAction(self._shortcut("What's New", self.whats_new))
         self.tours_menu = menu.addMenu("Tours")

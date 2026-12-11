@@ -1,4 +1,4 @@
-"""Joystick Gremlin starter profiles (B10): made-up devices, the R14 shape."""
+"""Joystick Gremlin starter profiles (B10): made-up devices, the profile shape."""
 
 import xml.etree.ElementTree as ET
 
@@ -87,7 +87,7 @@ def test_starter_step_by_pressing(qapp, tmp_path, monkeypatch):  # noqa: F811
     hub.table.sizes = {0: (128, 1), 1: (24, 1), 2: (0, 0)}
     monkeypatch.setattr(StickSetupGuide, "gremlin_log", lambda self: LOG)
     g = StickSetupGuide(2, hub=hub)
-    g.go(2)
+    g.go(3)
     page = g.page()
     assert isinstance(page, StarterStep) and hub.listeners
     hub.press(0)  # the left stick
@@ -151,15 +151,16 @@ def test_every_stick_guide_picture_is_there_and_shows(qapp):  # noqa: F811
 
     g = StickSetupGuide(2, hub=FakeHub([]))
     pics = [p for page in g.pages for p in page.findChildren(Picture)]
-    assert len(pics) >= 6  # vJoy x2, HidHide x2, Gremlin's toolbar x2
+    assert len(pics) >= 8  # vJoy x2, HidHide x2, toolbar x2, Swap Devices x2
     for p in pics:
         assert p.pixmap() is not None or p.sizeHint().width() > 0
         assert p.accessibleName()  # said aloud by a screen reader
     for name in ("vjoy_device_1", "vjoy_device_2", "hidhide_applications",
-                 "hidhide_devices", "gremlin_toolbar"):  # fmt: skip
+                 "hidhide_devices", "gremlin_toolbar", "gremlin_tools_menu",
+                 "gremlin_swap"):  # fmt: skip
         assert picture_path(name).is_file(), name
     one = StickSetupGuide(1, hub=FakeHub([]))  # one stick: no device 2 picture
-    names = [p.accessibleName() for p in one.pages[0].findChildren(Picture)]
+    names = [p.accessibleName() for p in one.pages[1].findChildren(Picture)]
     assert len(names) == 1 and "128" in names[0]
     g.reject()
     one.reject()
@@ -171,3 +172,41 @@ def test_vjoy_devices_never_share_a_button_count():
     assert _button_counts(1) == "128."
     assert _button_counts(2).startswith("128 on device 1, 127 on device 2.")
     assert "126 on device 3" in _button_counts(3)
+
+
+def test_a_profile_from_elsewhere_names_its_swap():
+    """Gremlin's Swap Devices, From and To: by name, left to left."""
+    prof = (
+        "<profile><devices>"
+        "<device><device-id>{AAAAAAAA-0000-0000-0000-000000000001}</device-id>"
+        "<device-name> VKB Gladiator  L </device-name></device>"
+        "<device><device-id>aaaaaaaa-0000-0000-0000-000000000002</device-id>"
+        "<device-name>VKB Gladiator R</device-name></device>"
+        "<device><device-id>aaaaaaaa-0000-0000-0000-000000000003</device-id>"
+        "<device-name>VKB T-Rudder</device-name></device>"
+        "<device><device-id>aaaaaaaa-0000-0000-0000-000000000009</device-id>"
+        "<device-name>vJoy Device</device-name></device>"
+        "</devices></profile>"
+    )
+    devices = G.profile_devices(prof)
+    assert [d.name for d in devices] == ["VKB Gladiator L", "VKB Gladiator R", "VKB T-Rudder"]
+    assert devices[0].guid == "aaaaaaaa-0000-0000-0000-000000000001"
+    here = [
+        G.GremlinDevice("aaaaaaaa-0000-0000-0000-000000000002", "VKB Gladiator R"),
+        G.GremlinDevice("bbbbbbbb-0000-0000-0000-000000000001", " VKB Gladiator L "),
+        G.GremlinDevice("bbbbbbbb-0000-0000-0000-000000000005", "VKB Gladiator R"),
+    ]
+    out = [(d.name, to and to.guid) for d, to in G.unmatched(devices, here)]
+    # R is already right; L goes to the plugged-in L; the pedals aren't plugged in.
+    assert out == [
+        ("VKB Gladiator L", "bbbbbbbb-0000-0000-0000-000000000001"),
+        ("VKB T-Rudder", None),
+    ]
+    assert G.unmatched(devices[1:2], here) == []
+
+
+def test_gremlins_last_profile_is_read_safely():
+    good = '{"global": {"internal": {"last-profile": {"value": "C:/x/Mine.xml"}}}}'
+    assert G.last_profile(good) == "C:/x/Mine.xml"
+    for bad in ("", "not json", "{}", '{"global": {"internal": {"last-profile": {"value": 3}}}}'):
+        assert G.last_profile(bad) == ""

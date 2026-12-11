@@ -2125,20 +2125,40 @@ class SettingsDialog(QDialog):
         """Notes, a page of its own. Notes save as you go, so these act straight away."""
         nw, nl = page(
             "Notes",
-            "Notes sit over the game. Pin one to keep it up while you play. Press an "
-            "Overlay Focus key (Settings › Hotkeys) or say “edit notes” to type "
-            "in them. Say “note” and then the words to add a line to the note you last "
-            "edited. While you're typing in a note, push-to-talk writes at the cursor.",
+            "Small boxes over the game for checklists, routes, anything you want in front "
+            "of you while you play.",
             back=("Overlays", lambda: self.nav_to("Overlays")),
         )
+        hg = self._group(nl, "How Notes Work")
+        for name, text in (
+            ("1. Make one", "Click New Note below. It opens over the game, ready to type in."),
+            (
+                "2. Type in it",
+                "Later, press your Overlay Focus key (Settings › Hotkeys) or say “edit "
+                "notes”. Esc gives the game your keys back.",
+            ),
+            (
+                "3. Keep it up",
+                "Click Pin on its top bar. A pinned note stays on screen while you play, "
+                "and clicks go straight through it.",
+            ),
+            (
+                "4. Add by voice",
+                "Say “note” and the words: “note, pick up medpens” adds a line to the "
+                "note you last used.",
+            ),
+        ):
+            hg.row(name, text, keywords="notes how pin edit type voice")
         self.note_list = QListWidget()
         self.note_list.setObjectName("keyList")
         self.note_list.setMinimumHeight(140)
         self.note_new = QPushButton("New Note")
         self.note_new.clicked.connect(self._new_note)
-        self.note_edit = QPushButton("Edit")
+        self.note_edit = QPushButton("Open")
+        self.note_edit.setToolTip("Opens the note over the game to type in")
         self.note_edit.clicked.connect(self._edit_note)
-        self.note_look = QPushButton("Look")
+        self.note_look = QPushButton("Appearance")
+        self.note_look.setToolTip("Text size, colors and background")
         self.note_look.clicked.connect(self._look_note)
         self.note_copy = QPushButton("Copy")
         self.note_copy.setToolTip("Copy the whole note, to paste somewhere else")
@@ -2165,9 +2185,9 @@ class SettingsDialog(QDialog):
                 self.note_delete,
             )
         )
-        nl.addWidget(holder)
-        self.notes_info = label("", "muted", wrap=True)
-        nl.addWidget(self.notes_info)
+        lg = self._group(nl, "Your Notes")
+        lg.row("", below=holder)
+        self.notes_info = lg.note(label("", "muted", wrap=True))
         ng = self._group(nl, "Note Phrases")
         n = self.cfg.get("notes") or {}
         self.note_phrase_fields = {}
@@ -2267,9 +2287,9 @@ class SettingsDialog(QDialog):
 
     def _new_note(self) -> None:
         notes = self._notes()
-        if notes is not None:
-            notes.new_note()
-            self._fill_notes()
+        if notes is not None:  # made here, then opened to type in once Settings steps aside
+            box = notes.new_note(editing=False)
+            self._step_aside(f"open:note:{box.note.id}")
 
     def _edit_note(self) -> None:
         box = self._current_note()

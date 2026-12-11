@@ -1016,6 +1016,9 @@ class MainWindow(QMainWindow):
     def _arrange_then_settings(self, key: str, draft: dict) -> None:
         """An Arrange button in Settings: show that overlay to move, then open Settings
         again on the Overlay page, with the changes you hadn't saved still there."""
+        if key.startswith("open:"):
+            self._open_then_settings(key.removeprefix("open:"), draft)
+            return
         if key == "all":
             box, start = self.overlays, self.overlays.arrange_all
         else:
@@ -1035,6 +1038,29 @@ class MainWindow(QMainWindow):
         box.arranged.connect(back)
         self.overlay.settings_changed()
         QTimer.singleShot(150, start)
+
+    def _open_then_settings(self, what: str, draft: dict) -> None:
+        """An Open button in Settings: open that overlay to click and type in, then open
+        Settings again when it closes."""
+        if what == "prices":
+            box = self.prices
+        elif what == "board":
+            box = self.board
+        else:
+            box = self.notes.find(what.removeprefix("note:"))
+        page = {"prices": "Price Check", "board": "Contracts"}.get(what, "Notes")
+        if box is None:
+            QTimer.singleShot(0, lambda: self.open_settings(page, draft))
+            return
+
+        def back(editing: bool) -> None:
+            if editing:
+                return
+            box.editing_changed.disconnect(back)
+            QTimer.singleShot(0, lambda: self.open_settings(page, draft))
+
+        box.editing_changed.connect(back)
+        QTimer.singleShot(150, box.start_editing)
 
     def _seq_message(self, payload) -> None:
         """A sequence's message step ran: show it on the overlay the step picked."""

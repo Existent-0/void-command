@@ -297,6 +297,26 @@ def test_arrange_keeps_settings_open_and_saves_nothing_else(service, qapp):  # n
     assert again.wake_grace.value() == 9  # still there when Settings comes back
 
 
+def test_open_buttons_step_aside_so_the_overlay_takes_clicks(service, qapp):  # noqa: F811
+    """Settings is modal: an overlay opened while it's up can't be clicked. So the Open
+    buttons close Settings (keeping a draft) and the main window opens the overlay."""
+    from types import SimpleNamespace
+
+    from PySide6.QtWidgets import QWidget
+
+    from dudecmd.ui.settings import SettingsDialog
+
+    host = QWidget()
+    host.board = SimpleNamespace()
+    d = SettingsDialog(service, host, "Overlays")
+    d.ensure_all()
+    codes = []
+    d.finished.connect(codes.append)
+    d._open_board()
+    assert codes == [SettingsDialog.ARRANGE] and d.arrange_target == "open:board"
+    assert d.draft is not None
+
+
 def test_open_mic_history_can_last_this_session_or_always(qapp, tmp_path, monkeypatch):  # noqa: F811
     monkeypatch.setenv("DUDECMD_HOME", str(tmp_path))
     from dudecmd.service import VoiceService

@@ -473,6 +473,8 @@ class SettingsDialog(QDialog):
         self.nav.prepare = self.build_page
         self.nav.currentRowChanged.connect(self._open_page)
         self.nav.setCurrentRow(start)
+        if start_page and start_page not in self.pages:  # a sub-page, like "Notes"
+            QTimer.singleShot(0, lambda: self.open_sub(start_page))
         self._fill = QTimer(self)  # started once the window is on screen
         self._fill.setInterval(10)
         self._fill.timeout.connect(self._build_next)
@@ -2162,16 +2164,20 @@ class SettingsDialog(QDialog):
         )
 
     def _open_prices(self) -> None:
-        window = self.parent()
-        if getattr(window, "prices", None) is not None:
-            if not self.prices_on.isChecked():
-                return
-            window.prices.start_editing()
+        if getattr(self.parent(), "prices", None) is not None and self.prices_on.isChecked():
+            self._step_aside("open:prices")
 
     def _open_board(self) -> None:
-        board = getattr(self.parent(), "board", None)
-        if board is not None:
-            board.start_editing()
+        if getattr(self.parent(), "board", None) is not None:
+            self._step_aside("open:board")
+
+    def _step_aside(self, target: str) -> None:
+        """Open an overlay you can click. Settings waits for an answer, and while it's up
+        no other window takes clicks, so step aside like Arrange does: keep the changes
+        as a draft, and the main window opens Settings again when the overlay closes."""
+        self.draft = self.result_config()
+        self.arrange_target = target
+        self.done(self.ARRANGE)
 
     # -- notes --
     def _notes(self):
@@ -2217,7 +2223,7 @@ class SettingsDialog(QDialog):
     def _edit_note(self) -> None:
         box = self._current_note()
         if box is not None:
-            box.start_editing()
+            self._step_aside(f"open:note:{box.note.id}")
 
     def _copy_note(self) -> None:
         box = self._current_note()

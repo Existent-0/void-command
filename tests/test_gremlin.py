@@ -100,6 +100,13 @@ def test_starter_step_by_pressing(qapp, tmp_path, monkeypatch):  # noqa: F811
     assert "not a hat" in page.lines["modifier"].text()
     hub.press(0, "button5")
     qapp.processEvents()
+    assert not page.save.isEnabled() and "Button 5" in page.lines["modifier"].text()
+    hub.press(0, "button6")  # not the same: asked again
+    qapp.processEvents()
+    assert "different button" in page.lines["confirm"].text() and not page.save.isEnabled()
+    hub.press(0, "button5")  # the second press confirms it
+    qapp.processEvents()
+    assert "Confirmed: Button 5" in page.lines["confirm"].text()
     assert page.save.isEnabled() and not hub.listeners
     plans, modifier = page.plans()
     assert [(p.device.name, p.vjoy, p.axes, p.axis_start, p.first_axis) for p in plans] == [
@@ -126,11 +133,41 @@ def test_clear_stick_defaults_writes_a_layout(make_channel, tmp_path, monkeypatc
     aid, a = next(iter(s.defaults.items()))
     a.binds.append(Bind("joystick", 1, "button1"))
     a.binds.append(Bind("joystick", 1, "button2"))  # one change per action and stick
-    keys = s.actions[0].binds[:]
+    mine = next(x for x in s.actions if x.id not in s.defaults or x.id != aid)
+    mine.binds.append(Bind("joystick", 2, "button7"))  # the player's own: cleared too
+    keys = [b for b in s.actions[0].binds if b.slot != "joystick"]
     changes = B.clear_stick_defaults(s)
     got = [(c.action, c.device, c.instance, c.combo) for c in changes]
     assert got.count((a.name, "joystick", 1, None)) == 1
+    assert (mine.name, "joystick", 2, None) in got
     assert all(c.device == "joystick" and c.combo is None for c in changes)
     out = s.apply(changes, LAYOUT, "test", layout_name="no_sticks")
     assert out.layout.is_file() and "js1_ " in out.layout.read_text()
-    assert s.actions[0].binds == keys  # keyboard binds untouched
+    assert [b for b in s.actions[0].binds if b.slot != "joystick"] == keys  # keys untouched
+
+
+def test_every_stick_guide_picture_is_there_and_shows(qapp):  # noqa: F811
+    from dudecmd.ui.stick_guide import Picture, StickSetupGuide, picture_path
+
+    g = StickSetupGuide(2, hub=FakeHub([]))
+    pics = [p for page in g.pages for p in page.findChildren(Picture)]
+    assert len(pics) >= 6  # vJoy x2, HidHide x2, Gremlin's toolbar x2
+    for p in pics:
+        assert p.pixmap() is not None or p.sizeHint().width() > 0
+        assert p.accessibleName()  # said aloud by a screen reader
+    for name in ("vjoy_device_1", "vjoy_device_2", "hidhide_applications",
+                 "hidhide_devices", "gremlin_toolbar"):  # fmt: skip
+        assert picture_path(name).is_file(), name
+    one = StickSetupGuide(1, hub=FakeHub([]))  # one stick: no device 2 picture
+    names = [p.accessibleName() for p in one.pages[0].findChildren(Picture)]
+    assert len(names) == 1 and "128" in names[0]
+    g.reject()
+    one.reject()
+
+
+def test_vjoy_devices_never_share_a_button_count():
+    from dudecmd.ui.stick_guide import _button_counts
+
+    assert _button_counts(1) == "128."
+    assert _button_counts(2).startswith("128 on device 1, 127 on device 2.")
+    assert "126 on device 3" in _button_counts(3)

@@ -15,9 +15,9 @@ thing I want to do is give someone bad suggestions." Check a change against thos
 
 from __future__ import annotations
 
-from PySide6.QtCore import QUrl
-from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QHBoxLayout, QPushButton
+from PySide6.QtCore import Qt, QUrl
+from PySide6.QtGui import QDesktopServices, QPixmap
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSizePolicy
 
 from dudecmd.binds import stick_check as SC
 from dudecmd.binds.devices import sdl_ids
@@ -35,12 +35,74 @@ DOUBLING = (
 )
 
 
+class Pic:
+    """A picture of the real tool, marked up with numbers that match the lines around it
+    (assets/stick_guide, made by tools/make_stick_guide_images.py)."""
+
+    def __init__(self, name: str, alt: str) -> None:
+        self.name = name
+        self.alt = alt
+
+
+def picture_path(name: str):
+    from dudecmd.streamdeck.plugin import _base
+
+    return _base() / "assets" / "stick_guide" / f"{name}.png"
+
+
+class Picture(QLabel):
+    """A screenshot at its own size, or narrower to fit: never stretched past it."""
+
+    def __init__(self, pic: Pic) -> None:
+        super().__init__()
+        self.setObjectName("guidePicture")
+        self._pix = QPixmap(str(picture_path(pic.name)))
+        self.setAccessibleName(pic.alt)
+        self.setToolTip(pic.alt)
+        self.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        policy = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        policy.setHeightForWidth(True)
+        self.setSizePolicy(policy)
+        self.setMinimumWidth(1)
+        if self._pix.isNull():
+            self.setText(pic.alt)
+            self.setWordWrap(True)
+
+    def narrow(self) -> bool:
+        return not self._pix.isNull() and self._pix.width() < 450
+
+    def _width(self, w: int) -> int:
+        return max(1, min(w, self._pix.width()))
+
+    def hasHeightForWidth(self) -> bool:  # noqa: N802 - Qt override
+        return not self._pix.isNull()
+
+    def heightForWidth(self, w: int) -> int:  # noqa: N802 - Qt override
+        if self._pix.isNull():
+            return super().heightForWidth(w)
+        return round(self._pix.height() * self._width(w) / self._pix.width())
+
+    def sizeHint(self):  # noqa: N802 - Qt override
+        from PySide6.QtCore import QSize
+
+        if self._pix.isNull():
+            return super().sizeHint()
+        return QSize(self._pix.width(), self._pix.height())
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        if not self._pix.isNull():
+            w = self._width(self.width())
+            self.setPixmap(self._pix.scaledToWidth(w, Qt.TransformationMode.SmoothTransformation))
+        super().resizeEvent(event)
+
+
 class _Step(BuilderPage):
     optional = True  # Skip, for setups Void Command can't see
 
     def __init__(self, guide: StickSetupGuide, title: str, subtitle: str, *,
-                 do: str, worked: str, mistake: str, link: tuple[str, str] | None = None,
-                 checks: bool = True) -> None:  # fmt: skip
+                 do: str | tuple, worked: str, mistake: str,
+                 link: tuple[str, str] | None = None, checks: bool = True,
+                 pictures: tuple[Pic, ...] = ()) -> None:  # fmt: skip
         super().__init__(title, subtitle)
         from dudecmd.ui.widgets.builder import scroll_body
 
@@ -48,7 +110,24 @@ class _Step(BuilderPage):
         self.guide = guide
         self.checks = checks
         self.body.addWidget(label("Do this", "cardSection"))
-        self.body.addWidget(label(do, wrap=True))
+        parts = list((do,) if isinstance(do, str) else do)  # lines, with pictures between
+        while parts:
+            part = parts.pop(0)
+            if not isinstance(part, Pic):
+                self.body.addWidget(label(part, wrap=True))
+                continue
+            pic = Picture(part)
+            if pic.narrow() and parts and isinstance(parts[0], str):
+                # A narrow window: its numbered lines go beside it, not under it.
+                row = QHBoxLayout()
+                row.setSpacing(16)
+                row.addWidget(pic, 0, Qt.AlignmentFlag.AlignTop)
+                row.addWidget(label(parts.pop(0), wrap=True), 1, Qt.AlignmentFlag.AlignTop)
+                self.body.addLayout(row)
+            else:
+                self.body.addWidget(pic)
+        for pic in pictures:
+            self.body.addWidget(Picture(pic))
         if link:
             row = QHBoxLayout()
             b = QPushButton(link[0])
@@ -100,12 +179,32 @@ class VJoyStep(_Step):
             "vJoy makes virtual sticks. Gremlin sends everything to them, and Star Citizen "
             "binds to those instead of your real sticks. This comes first.",
             do=(
-                "1. If an older vJoy is installed, uninstall it and restart Windows.\n"
-                "2. Install vJoy as administrator, then restart Windows.\n"
-                f"3. Open Configure vJoy. Turn on {_many(n, 'device')}. On each: tick every "
-                "axis, set 128 buttons, and 4 POV hats set to Continuous. Click Apply.\n"
-                "4. Close Configure vJoy before you start Gremlin. If it asks, restart "
-                "Windows again."
+                "Install vJoy, then restart Windows. Open Configure vJoy from the Start "
+                f"menu, and set up {_many(n, 'device')} like this:",
+                Pic(
+                    "vjoy_device_1",
+                    "Configure vJoy on device 1: every axis ticked, 128 buttons, Continuous "
+                    "POV with 4 POVs, then Apply.",
+                ),
+                (
+                    "1. Click the device's tab"
+                    + (" (1 first, then 2)." if n > 1 else " (1).")
+                    + "\n2. Tick every axis.\n"
+                    "3. Number of Buttons: " + _button_counts(n) + "\n"
+                    "4. Pick Continuous, then 4 in the POVs list.\n"
+                    "5. Click Apply. Leave Enable vJoy ticked at the bottom."
+                ),
+                *(
+                    (
+                        Pic(
+                            "vjoy_device_2",
+                            "Configure vJoy on device 2: the same, with 127 buttons.",
+                        ),
+                    )
+                    if n > 1
+                    else ()
+                ),
+                "Close Configure vJoy before you start Gremlin. If it asks, restart Windows.",
             ),
             worked=(
                 f"Void Command sees {_many(n, 'vJoy device')}, each with axes. Windows' game "
@@ -133,8 +232,9 @@ class GremlinStep(_Step):
             "Install Joystick Gremlin",
             "Gremlin reads your real sticks and decides what each button sends to vJoy.",
             do=(
-                "1. Uninstall any older Gremlin first. R13 is too old: use R14 or newer.\n"
-                "2. Install the latest Gremlin.\n"
+                "1. Download Gremlin R14.3, the version this guide shows (newer ones work "
+                "too). R13 is too old. Keep only one Gremlin on your PC.\n"
+                "2. Unzip it somewhere you'll keep it, like your Documents folder.\n"
                 "3. Make it run as administrator: right-click joystick_gremlin.exe, "
                 "Properties, Compatibility, tick Run this program as an administrator. "
                 "Without it, its key presses don't reach the game.\n"
@@ -170,10 +270,20 @@ class StarterStep(_Step):
             "sent to vJoy, and a Modifier button that gives every other button a second job "
             "while you hold it. Button 11 sends 11, or 41 with Modifier held.",
             do=(
-                "Do what each line asks, then Save Profile. Open the file in Gremlin and "
-                "turn it on with the joystick icon in its toolbar (it lights up)."
+                "Do what each line asks, then Save Profile. In Gremlin, File › Load Profile "
+                "and pick the file. Then click the joystick icon (On, below) to turn it on."
             ),
-            worked="Gremlin shows your buttons in two modes, Base and Modifier.",
+            worked=(
+                "Gremlin shows your buttons in two modes, Base and Modifier, and the status "
+                "at its bottom left says Active."
+            ),
+            pictures=(
+                Pic(
+                    "gremlin_toolbar",
+                    "Gremlin R14.3's toolbar: Save, the joystick icon that turns the profile "
+                    "on, and the Input Viewer.",
+                ),
+            ),
             mistake="Picking a Modifier you also need for something else. It only "
             "switches modes; it never reaches the game. And Gremlin doesn't save with "
             "Ctrl+S: use its Save icon after any change.",
@@ -186,7 +296,15 @@ class StarterStep(_Step):
              ("right", "Press any button on your right stick."))
             if guide.sticks > 1 else (("stick", "Press any button on your stick."),)
         )  # fmt: skip
-        self.roles = (*roles, ("modifier", "Press the button you want as your Modifier."))
+        self.roles = (
+            *roles,
+            (
+                "modifier",
+                "Press the button you want as your Modifier. You'll hold it to give your "
+                "other buttons a second job.",
+            ),
+            ("confirm", "Press the same button again to confirm it."),
+        )
         self.picks: dict[str, tuple] = {}  # role -> (GremlinDevice, SdlStick, token)
         self.lines: dict[str, object] = {}
         at = 2  # right under "Do this"
@@ -244,9 +362,14 @@ class StarterStep(_Step):
                 text, name = warn, "warnText"
             elif r in self.picks:
                 dev, _s, token = self.picks[r]
-                what = token.replace("button", "Button ") if r == "modifier" else dev.name
-                what = " ".join(what.split())  # Gremlin pads names with spaces
-                text, name = f"✓ Heard: {what}", "okText"
+                dev_name = " ".join(dev.name.split())  # Gremlin pads names with spaces
+                if r == "modifier":
+                    text = f"✓ Heard: {dev_name}, {_input_name(token)}"
+                elif r == "confirm":
+                    text = f"✓ Confirmed: {_input_name(token)} is your Modifier."
+                else:
+                    text = f"✓ Heard: {dev_name}"
+                name = "okText"
             elif r == now and self.devices:
                 text, name = ask, "accentText"
             else:
@@ -272,9 +395,18 @@ class StarterStep(_Step):
                              "plugged in, then Start Over.")  # fmt: skip
             return
         dev = same[min(stick.occurrence, len(same)) - 1]
-        if role == "modifier":
+        if role == "confirm":
+            want_dev, _s, want = self.picks["modifier"]
+            if dev != want_dev or token != want:
+                self._show(
+                    role,
+                    f"That was a different button. Press {_input_name(want)} again to "
+                    "confirm it, or Start Over to pick another.",
+                )
+                return
+        elif role == "modifier":
             n = token[6:] if token.startswith("button") else ""
-            sticks = [p[0] for r, p in self.picks.items() if r != "modifier"]
+            sticks = [p[0] for r, p in self.picks.items() if r not in ("modifier", "confirm")]
             if not n.isdigit() or dev not in sticks:
                 self._show(role, "Press a button (not a hat) on one of your sticks.")
                 return
@@ -300,7 +432,9 @@ class StarterStep(_Step):
 
         hub = self.guide.table()
         plans, axes_used = [], {}
-        for vjoy, (role, _ask) in enumerate(r for r in self.roles if r[0] != "modifier"):
+        for vjoy, (role, _ask) in enumerate(
+            r for r in self.roles if r[0] not in ("modifier", "confirm")
+        ):
             dev, stick, _t = self.picks[role]
             axes, buttons, hats = hub.size(stick.guid, stick.occurrence)
             plans.append(GR.Plan(dev, vjoy + 1, max(buttons, 0), max(axes, 0), max(hats, 0)))
@@ -312,7 +446,7 @@ class StarterStep(_Step):
             same = [d for d in self.devices if GR.same_name(d.name, name)]
             if buttons == 0 and axes > 0 and same and same[0].guid not in picked:
                 plans += GR.place_axes(same[0], axes, axes_used)
-        dev, _s, token = self.picks["modifier"]
+        dev, _s, token = self.picks["modifier"]  # confirmed by a second press
         return plans, (dev.guid, int(token[6:]))
 
     def _save(self) -> None:
@@ -365,8 +499,16 @@ class WhichButtonStep(_Step):
             do=(
                 "With the profile on, press a few buttons, then hold Modifier and press "
                 "them again. Each press shows below: the button on your stick, and the vJoy "
-                "button it sent. In Gremlin, Tools › Input Viewer shows the same for every "
-                "device (it only updates while its window is in front)."
+                "button it sent. In Gremlin, the Input Viewer (Viewer, below, or Tools › "
+                "Input Viewer) shows the same for every device. It only updates while its "
+                "window is in front."
+            ),
+            pictures=(
+                Pic(
+                    "gremlin_toolbar",
+                    "Gremlin R14.3's toolbar: Save, the joystick icon that turns the profile "
+                    "on, and the Input Viewer.",
+                ),
             ),
             worked="A press shows on your stick and on vJoy, 30 higher with Modifier held.",
             mistake=(
@@ -428,13 +570,28 @@ class HidHideStep(_Step):
             "Gremlin, and your stick maker's software. Star Citizen, and Void Command, then "
             "see only the vJoy sticks, so a press never counts twice.",
             do=(
-                "1. Install HidHide (update it if yours is old), then restart Windows.\n"
-                "2. Open HidHide Configuration Client. On Applications, click + and add "
-                "joystick_gremlin.exe. Add your stick maker's software too if you use it "
-                "(VKBDevCfg, Virpil, Thrustmaster TARGET).\n"
-                "3. On Devices, tick your real sticks, throttle and pedals. Leave every "
-                "vJoy device unticked. Then tick Enable Device Hiding.\n"
-                "4. Unplug the sticks and plug them back in, or restart Windows."
+                "Install HidHide (update it if yours is old), then restart Windows. Open "
+                "HidHide Configuration Client from the Start menu. It opens on Applications:",
+                Pic(
+                    "hidhide_applications",
+                    "HidHide's Applications tab: the plus button, and joystick_gremlin.exe "
+                    "in the list. Inverse application cloak stays off.",
+                ),
+                "1. Click + and pick joystick_gremlin.exe.\n"
+                "2. It shows in the list. Add your stick maker's app the same way if you use "
+                "it (VKBDevCfg, Virpil, Thrustmaster TARGET).\n"
+                "Leave Inverse application cloak off. Never add Star Citizen.",
+                Pic(
+                    "hidhide_devices",
+                    "HidHide's Devices tab: the real sticks ticked with a red lock, the vJoy "
+                    "devices left unticked, and Enable device hiding ticked.",
+                ),
+                "1. Click the Devices tab.\n"
+                "2. Tick your real sticks, throttle and pedals. A red lock shows on each.\n"
+                "3. Tick Enable device hiding.\n"
+                "Leave the vJoy devices unticked (they're called Shaul Eizikovich vJoy - "
+                "Virtual Joystick). Then unplug your sticks and plug them back in, or "
+                "restart Windows.",
             ),
             worked=(
                 "Void Command sees the vJoy devices and not your real sticks. In Windows' "
@@ -541,28 +698,61 @@ class DoneStep(_Step):
             mistake="Binding the Modifier button itself to something in game.",
             checks=False,
         )
-        if guide.service is not None:
-            at = self.body.count() - 1
-            self.body.insertWidget(
-                at,
-                label(
-                    "The game comes with its own stick binds, which can fight the new ones. "
-                    "This layout file clears them; load it in Star Citizen's keybinding "
-                    "options.",
-                    "muted",
-                    wrap=True,
-                ),
-            )
-            row = QHBoxLayout()
-            clear = QPushButton("Save a Layout Without Stick Binds")
-            clear.clicked.connect(self._clear)
-            row.addWidget(clear)
-            row.addStretch(1)
-            self.body.insertLayout(at + 1, row)
-            self.saved = label("", "okText", wrap=True)
-            self.body.insertWidget(at + 2, self.saved)
 
-    def _clear(self) -> None:
+
+class BlankSlateStep(_Step):
+    """The blank-slate layout file: every stick bind cleared, the game's and the
+    player's own, so binds start clean on the vJoy sticks. Like the Clear Bindings layout
+    Subliminal's docs load first."""
+
+    NAME = "Void_Command_Blank_Sticks"
+
+    def __init__(self, guide: StickSetupGuide) -> None:
+        super().__init__(
+            guide,
+            "Start From a Blank Slate",
+            "The game comes with its own stick binds, and your old ones may still be there. "
+            "They'd fight your new setup, so start with every stick bind cleared. Your "
+            "keyboard and mouse binds stay as they are.",
+            do=(
+                "1. Click Make the Blank Slate. It goes straight into the game's layouts "
+                "folder.\n"
+                "2. In Star Citizen: Options › Keybindings › Control Profiles. Click "
+                f"{self.NAME} in the list.\n"
+                "3. When it asks which devices, tick Joystick 1 and Joystick 2 and confirm."
+            ),
+            worked=(
+                "Options › Keybindings › Advanced Controls Customization shows no stick "
+                "binds. Your keyboard and mouse still work as before."
+            ),
+            mistake=(
+                "Loading it after binding your sticks: it clears those too. Load it first, "
+                "then bind. Your current keybinds are kept as a layout called "
+                "Before_Void_Command if you want them back."
+            ),
+            checks=False,
+        )
+        at = 2  # right under "Do this"
+        row = QHBoxLayout()
+        self.make = QPushButton("Make the Blank Slate")
+        self.make.clicked.connect(self._make)
+        row.addWidget(self.make)
+        row.addStretch(1)
+        self.body.insertLayout(at, row)
+        self.saved = label("", "okText", wrap=True)
+        self.saved.hide()
+        self.body.insertWidget(at + 1, self.saved)
+        if guide.service is None:
+            self.make.setEnabled(False)
+
+    def _say(self, text: str, ok: bool) -> None:
+        self.saved.setText(text)
+        self.saved.setObjectName("okText" if ok else "warnText")
+        self.saved.style().unpolish(self.saved)
+        self.saved.style().polish(self.saved)
+        self.saved.show()
+
+    def _make(self) -> None:
         from dudecmd.binds import builder as B
         from dudecmd.binds.session import LAYOUT
         from dudecmd.ui.suggest_dialog import session_for
@@ -570,19 +760,31 @@ class DoneStep(_Step):
         try:
             session = session_for(self.guide.service)
         except Exception as exc:  # the game folder can't be read
-            self.saved.setText(f"Couldn't read your keybinds: {exc}")
+            self._say(f"Couldn't read your keybinds: {exc}", False)
             return
         if session is None:
-            self.saved.setText("Pick your game folder in Settings first.")
+            self._say("Pick your game folder in Settings first.", False)
             return
+        if session.keep_before() is not None:  # the keybinds as they are, as a layout, once
+            from dudecmd.store.config import save_config
+
+            save_config(self.guide.service.config)
         changes = B.clear_stick_defaults(session)
-        out = session.apply(changes, LAYOUT, "Clear the game's stick binds",
-                            layout_name="void_command_no_sticks")  # fmt: skip
-        self.saved.setText(
-            f"✓ Saved {out.layout.name if out.layout else 'the layout'} "
-            f"({len(changes)} stick binds cleared). Load it in Star Citizen's keybinding "
-            "options."
+        out = session.apply(changes, LAYOUT, "Clear every stick bind", layout_name=self.NAME)
+        self._say(
+            f"✓ Made {self.NAME} ({_many(len(changes), 'stick bind')} cleared). Load it in "
+            "the game as above.",
+            True,
         )
+        self.path = out.layout
+
+
+def _button_counts(n: int) -> str:
+    """vJoy devices can't share a button count, so each gets one fewer (Jakob)."""
+    if n == 1:
+        return "128."
+    counts = ", ".join(f"{128 - i} on device {i + 1}" for i in range(n))
+    return f"{counts}. Two devices can't have the same number."
 
 
 def _many(n: int, word: str) -> str:
@@ -604,6 +806,7 @@ class StickSetupGuide(BuilderShell):
                 HidHideStep(self),
                 PressStep(self),
                 SwapStep(self),
+                BlankSlateStep(self),
                 DoneStep(self),
             ]
         )

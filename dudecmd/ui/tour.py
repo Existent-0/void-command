@@ -33,7 +33,6 @@ class Stop:
     target: tuple[str, ...] | None
     page: str | None = None  # "commands" | "sequences" | "diagnostics"
     settings: str | None = None  # a Settings page name: the stop opens Settings there
-    turn_on: bool = False  # offers Turn On, which switches the page's feature on for you
     pad: int = 4  # room around what it lights up; less hugs a button with its own margin
 
 
@@ -125,19 +124,10 @@ STOPS = (
     ),
     Stop(
         "Overlays",
-        "Boxes over the game: what was heard, notes you can type in, and the Contract "
-        "Board, which lists your hauling contracts by stop. Turn them on and place them here.",
+        "Boxes over the game: what you said, mining scans, UEX prices, your contracts and "
+        "notes. They all start on. Turn off what you don't use, and place the rest here.",
         None,
         settings="Overlays",
-    ),
-    Stop(
-        "Optical Character Recognition",
-        "Lets Void Command read the game window. Turn it on to name mining scans "
-        "and to let Sequences click buttons by their text, even when they move. Turn On "
-        "switches both on for you.",
-        None,
-        settings="Optical Character Recognition",
-        turn_on=True,
     ),
     Stop(
         "Macro Pad",
@@ -211,10 +201,6 @@ class Tour(QWidget):
         buttons.addStretch(1)
         buttons.addWidget(self.back)
         buttons.addWidget(self.next)
-        self.turn_on = QPushButton("Turn On")
-        self.turn_on.setToolTip("Turns on Optical Character Recognition and mining scans")
-        self.turn_on.clicked.connect(self._turn_on)
-        buttons.addWidget(self.turn_on)
         lay.addLayout(buttons)
         self.host = window  # the window the tour is drawn over: main window or Settings
         self.dialog = None  # the Settings window, while a Settings stop is showing
@@ -263,51 +249,7 @@ class Tour(QWidget):
         self.text.setText(stop.text)
         self.back.setVisible(self.index > 0)
         self.next.setText("Finish" if self.index == len(STOPS) - 1 else "Next")
-        self._show_turn_on(stop)
         self._place()
-
-    def _show_turn_on(self, stop: Stop) -> None:
-        from dudecmd import system
-
-        offered = stop.turn_on and system.screen_capture_available()
-        self.turn_on.setVisible(offered)
-        if not offered:
-            self._primary(self.next)
-            return
-        s = self.window_.service.config.get("screen", {})
-        done = bool(s.get("enabled") and s.get("scan"))
-        self.turn_on.setText("Turned On" if done else "Turn On")
-        self.turn_on.setEnabled(not done)
-        self._primary(self.next if done else self.turn_on)
-
-    def _primary(self, button: QPushButton) -> None:
-        """One button stands out: Turn On while it's offered, otherwise Next."""
-        for b in (self.next, self.turn_on):
-            name = "primary" if b is button else ""
-            if b.objectName() != name:
-                b.setObjectName(name)
-                b.style().unpolish(b)
-                b.style().polish(b)
-
-    def _turn_on(self) -> None:
-        """Optical Character Recognition and mining scans on, saved straight away (the
-        tour closes Settings without saving what's on its pages)."""
-        from dudecmd.store.config import save_config
-
-        service = self.window_.service
-        service.config.setdefault("screen", {}).update(enabled=True, scan=True)
-        save_config(service.config)
-        service.apply_screen()
-        if self.dialog is not None:  # the page shows it, too
-            for name in ("scr_enabled", "scr_scan"):
-                switch = getattr(self.dialog, name, None)
-                if switch is not None:
-                    switch.setChecked(True)
-        reload = getattr(self.window_, "_reload_pages", None)
-        if reload is not None:
-            reload()  # Sequences' text steps stop saying they need it
-        self._show_turn_on(STOPS[self.index])
-        self.setFocus()
 
     def _move_to(self, host: QWidget) -> None:
         if host is self.host:

@@ -165,6 +165,7 @@ def test_the_record_dialog_offers_click_text_and_typing(qapp, tmp_path, monkeypa
     from dudecmd.ui.record_dialog import RecordDialog
 
     s = VoiceService(load_config())
+    s.config["screen"]["enabled"] = False  # as where the screen can't be read
     dlg = RecordDialog(s, room=30)
     assert not dlg.click_text.isEnabled()  # OCR is off
     dlg.events = [

@@ -163,7 +163,7 @@ def test_message_overlay_shows_messages_only(index, tmp_path, monkeypatch, qapp)
     s = VoiceService(load_config())
     main = Overlay(s)
     own = Overlay(s, key="message_overlay")
-    assert not main.enabled and own.enabled  # the result overlay starts off
+    assert main.enabled and own.enabled  # both start on
     own.show_message("Reload missiles", "🚀", "#E05561", "Missiles")
     assert own.status == MESSAGE and own.command == "🚀 Reload missiles"
     assert own.msg_color == "#E05561" and own.isVisible()

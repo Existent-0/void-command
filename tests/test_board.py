@@ -162,9 +162,10 @@ def test_the_strip_shows_the_next_stop_only_when_on(service, qapp, tmp_path):  #
     from dudecmd.ui.overlays.contracts import ContractStrip
 
     store = _store(tmp_path)
+    service.config.setdefault("contracts", {})["strip_on"] = False
     strip = ContractStrip(service, store)
     assert strip.text.text() == "Next: Brookfield: pick up 12 SCU Waste"
-    assert not strip.isVisible()  # off by default
+    assert not strip.isVisible()  # switched off
     service.config.setdefault("contracts", {})["strip_on"] = True
     strip.refresh()
     assert strip.isVisible()

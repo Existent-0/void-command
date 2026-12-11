@@ -327,13 +327,13 @@ def test_the_reader_says_so_when_its_models_are_missing(monkeypatch):
     assert problems == [reader.MISSING]
 
 
-def test_screen_reading_is_off_until_both_switches_are_on(tmp_path, monkeypatch):
+def test_ocr_is_always_on_and_the_scan_reader_follows_its_switch(tmp_path, monkeypatch):
     from dudecmd import system
     from dudecmd.ocr import reader
     from dudecmd.store.config import DEFAULTS
 
     monkeypatch.setenv("DUDECMD_HOME", str(tmp_path / "home"))
-    assert DEFAULTS["screen"] == {"enabled": False, "scan": False}
+    assert DEFAULTS["screen"] == {"enabled": True, "scan": True}
     started = []
     monkeypatch.setattr(reader.ScreenReader, "start", lambda self: started.append(self) or True)
     monkeypatch.setattr(reader.ScreenReader, "stop", lambda self: started.remove(self))
@@ -341,9 +341,9 @@ def test_screen_reading_is_off_until_both_switches_are_on(tmp_path, monkeypatch)
     from dudecmd.service import VoiceService
     from dudecmd.store.config import load_config
 
-    s = VoiceService(load_config())
-    s.apply_screen()
-    assert s.screen is None and not started
+    config = load_config()
+    assert config["screen"]["enabled"]  # always on, whatever was saved
+    s = VoiceService(config)
     s.config["screen"] = {"enabled": True, "scan": False}  # nothing uses it yet
     s.apply_screen()
     assert s.screen is None
@@ -448,7 +448,7 @@ def test_the_scan_overlay_shows_results_and_its_own_place(qapp, tmp_path, monkey
     box.close()
 
 
-def test_settings_ocr_starts_off_and_links_from_mining_signatures(qapp, tmp_path, monkeypatch):
+def test_settings_has_no_ocr_switch_and_lists_mining_signatures(qapp, tmp_path, monkeypatch):
     monkeypatch.setenv("DUDECMD_HOME", str(tmp_path / "home"))
     from dudecmd import system
     from dudecmd.service import VoiceService
@@ -457,21 +457,9 @@ def test_settings_ocr_starts_off_and_links_from_mining_signatures(qapp, tmp_path
 
     monkeypatch.setattr(system, "screen_capture_available", lambda: True)
     s = VoiceService(load_config())
-    d = SettingsDialog(s, start_page="Optical Character Recognition")
-    assert not d.scr_enabled.isChecked() and not d.scr_scan.isChecked()
-    assert not d.scr_scan_row.isEnabled()
-    # Mining Signatures, here and on the Overlay page: off, with a link to turn OCR on.
-    d.nav_to("Overlays")
-    rows = d._mining_rows
-    assert len(rows) == 2
-    for row, button in rows:
-        assert not button.isEnabled() and "Requires" in row.hint() and "href" in row.hint()
-    rows[1][0].hint_label.linkActivated.emit("ocr")
-    assert d.nav.currentRow() == d.pages["Optical Character Recognition"]
-    d.scr_enabled.setChecked(True)
-    assert d.scr_scan_row.isEnabled()
-    for row, button in rows:
-        assert button.isEnabled() and row.hint() == ""
-    d.scr_scan.setChecked(True)
-    assert d.result_config()["screen"] == {"enabled": True, "scan": True}
+    d = SettingsDialog(s, start_page="Optical Character Recognition")  # an old name
+    assert d.nav.currentRow() == d.pages["Overlays"]
+    assert "scr_enabled" not in d.__dict__ and d.scr_scan.isChecked()  # on to start with
+    d.scr_scan.setChecked(False)
+    assert d.result_config()["screen"] == {"enabled": True, "scan": False}
     d.reject()

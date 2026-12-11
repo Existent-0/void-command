@@ -154,6 +154,7 @@ def test_the_editor_adds_and_edits_a_click_text_step(qapp, tmp_path, monkeypatch
     from dudecmd.ui.sequences_tab import NOTE_ROLE, OCR_NEEDED, SequenceEditor
 
     s = VoiceService(load_config())
+    s.config["screen"]["enabled"] = False  # as where the screen can't be read
     seq = Sequence("s", "S", phrases=["take it"])
     s.commands.sequences.append(seq)
     ed = SequenceEditor(s)

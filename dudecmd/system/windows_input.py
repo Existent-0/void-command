@@ -280,8 +280,39 @@ advapi32.GetTokenInformation.argtypes = (
 )
 
 
+VK_LWIN, VK_OEM_PERIOD = 0x5B, 0xBE
+
+
+def open_emoji_picker() -> bool:
+    """Win+. into whichever of our windows has focus (a note the player is typing in).
+    A key press the player asked for, by clicking the note's emoji button."""
+    try:
+        for vk, up in ((VK_LWIN, False), (VK_OEM_PERIOD, False), (VK_OEM_PERIOD, True),
+                       (VK_LWIN, True)):  # fmt: skip
+            inp = INPUT(type=INPUT_KEYBOARD)
+            inp.ki = KEYBDINPUT(vk, 0, KEYEVENTF_KEYUP if up else 0, 0, INJECTED_TAG)
+            _send(inp)
+    except OSError:
+        return False
+    return True
+
+
 def foreground_window() -> int:
     return user32.GetForegroundWindow() or 0
+
+
+user32.SetForegroundWindow.argtypes = (wintypes.HWND,)
+user32.SetForegroundWindow.restype = wintypes.BOOL
+user32.IsWindow.argtypes = (wintypes.HWND,)
+user32.IsWindow.restype = wintypes.BOOL
+
+
+def focus_window(hwnd: int) -> bool:
+    """Put a window back in front. Windows allows it while our own window is in front,
+    which it is when a note's editing closes."""
+    if not hwnd or not user32.IsWindow(hwnd):
+        return False
+    return bool(user32.SetForegroundWindow(hwnd))
 
 
 def window_pid(hwnd: int) -> int:

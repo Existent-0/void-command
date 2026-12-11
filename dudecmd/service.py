@@ -140,6 +140,8 @@ class VoiceService:
         self.on_message: list[Callable[[str], None]] = []
         self.on_muted: list[Callable[[bool], None]] = []
         self.on_app: list[Callable[[str], None]] = []  # spoken app commands: pages, show, mute
+        self.on_dictate: list[Callable[[tuple], None]] = []  # (text, at_cursor) into a note
+        self.on_price: list[Callable[[str], None]] = []  # a spoken price lookup
         self.on_partial: list[Callable[[str], None]] = []  # words so far, while talking
         self._live_gen = 0  # one live-words loop per push-to-talk press
         self.on_caption: list[Callable[[str], None]] = []  # what the voice just said
@@ -160,6 +162,7 @@ class VoiceService:
         self._ocr = None  # the OCR engine, while Optical Character Recognition is on
         self._ocr_lock = threading.Lock()
         self.on_scan: list[Callable[[object], None]] = []  # a mining scan value read on screen
+        self.notes_editing = False  # a note takes keys now (set by the UI)
         self.overlay_windows: tuple[int, ...] = ()  # the overlays, never read (set by the UI)
 
     @staticmethod
@@ -266,6 +269,10 @@ class VoiceService:
             timer_ctx=timer,
         )
         self.pipeline.on_app = lambda name: self._emit(self.on_app, name)
+        self.pipeline.on_dictate = lambda text, at: self._emit(self.on_dictate, (text, at))
+        self.pipeline.dictating = lambda: self.notes_editing
+        self.pipeline.on_price = lambda words: self._emit(self.on_price, words)
+        self.pipeline.layout_names = lambda: list(self.config.get("overlay_layouts") or {})
         self.pipeline.on_prompt = lambda text: self._emit(self.on_prompt, text)
         self.pipeline.on_message = lambda step, name: self._emit(self.on_seq_message, (step, name))
         from dudecmd.ocr.find import TextFinder
@@ -497,6 +504,18 @@ class VoiceService:
             b = self.config["behavior"]
             self.pipeline.voice_abort = bool(b.get("voice_abort", True))
             self.pipeline.abort_phrases = clean_wake_phrases(b.get("abort_phrases"))
+            n = self.config.get("notes") or {}
+            if "dictate_phrases" in n:
+                self.pipeline.dictate_phrases = clean_wake_phrases(n.get("dictate_phrases"))
+            pr = self.config.get("prices") or {}
+            self.pipeline.prices_on = bool(pr.get("enabled"))
+            if "phrases" in pr:
+                self.pipeline.price_phrases = clean_wake_phrases(pr.get("phrases"))
+            self.pipeline.note_phrases = {
+                f"app:{k}_notes": clean_wake_phrases(n.get(f"{k}_phrases"))
+                for k in ("show", "hide", "edit")
+                if f"{k}_phrases" in n
+            }
             word = " ".join(str(b.get("combine_word") or "").lower().split())
             self.pipeline.combine_word = word if b.get("combine") else ""
             self.pipeline.concurrent = bool(b.get("concurrent", True))
@@ -537,10 +556,19 @@ class VoiceService:
         b = self.config["behavior"]
         abort = parse_triggers(b.get("abort_hotkeys") or [], self.message)
         mute = parse_triggers(b.get("mute_hotkeys") or [], self.message)
+        hide = parse_triggers(b.get("hide_overlay_hotkeys") or [], self.message)
+        focus = parse_triggers(b.get("overlay_focus_hotkeys") or [], self.message)
+        board = parse_triggers(b.get("contract_board_hotkeys") or [], self.message)
+        prices = parse_triggers(b.get("price_check_hotkeys") or [], self.message)
         states = [
             PushToTalkState(ptt, self._ptt_down, self._ptt_up),
             HotkeyState(abort, self.abort),
             HotkeyState(mute, lambda: self.set_muted(not self.muted)),
+            # Hide All runs on the UI thread, like a spoken app command.
+            HotkeyState(hide, lambda: self._emit(self.on_app, "overlays")),
+            HotkeyState(focus, lambda: self._emit(self.on_app, "focus")),
+            HotkeyState(board, lambda: self._emit(self.on_app, "contracts")),
+            HotkeyState(prices, lambda: self._emit(self.on_app, "prices")),
         ]
         if self.router is None:
             self.router = TriggerRouter(states)
@@ -548,6 +576,8 @@ class VoiceService:
             self.router.states = states  # read on every event, so a swap is enough
         if self.source is None:
             source = HookTriggerSource(self.router)
+            # Typing in a note: push-to-talk still works, but its key doesn't type there.
+            source.hold_back = lambda: self.notes_editing and system.own_window_in_front()
             try:
                 source.start()
                 self.source = source
@@ -555,7 +585,7 @@ class VoiceService:
                 # Joystick push-to-talk can still work, so carry on.
                 log.warning("Can't watch the keyboard: %s", exc)
                 self.message(str(exc))
-        wants_joy = any(t.joy is not None for t in [*ptt, *abort, *mute])
+        wants_joy = any(t.joy is not None for t in [*ptt, *abort, *mute, *hide, *focus])
         if wants_joy and self.joy_source is None:
             from dudecmd.triggers.joystick import JoystickTriggerSource
 
@@ -721,7 +751,14 @@ class VoiceService:
             self.open_mic()
         else:
             self.set_open_mic()
-        hotkeys = ("abort_hotkeys", "mute_hotkeys")
+        hotkeys = (
+            "abort_hotkeys",
+            "mute_hotkeys",
+            "hide_overlay_hotkeys",
+            "overlay_focus_hotkeys",
+            "contract_board_hotkeys",
+            "price_check_hotkeys",
+        )
         if old["push_to_talk"] != new["push_to_talk"] or any(
             old["behavior"].get(k) != new["behavior"].get(k) for k in hotkeys
         ):

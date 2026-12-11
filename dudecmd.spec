@@ -44,6 +44,8 @@ a = Analysis(
         *collect_data_files("faster_whisper"),
         ("dudecmd/binds/*.json", "dudecmd/binds"),  # reserved keys, contexts
         ("dudecmd/binds/device_maps", "dudecmd/binds/device_maps"),  # stick button names
+        ("dudecmd/gamelog/*.json", "dudecmd/gamelog"),  # Game.log patterns
+        ("dudecmd/market/*.json", "dudecmd/market"),  # Price Check aliases
     ],
     hiddenimports=["sdl2", "sdl2dll"],
     # PyAV (FFmpeg, ~68 MB) is left out: Custom Voices read audio with miniaudio, and

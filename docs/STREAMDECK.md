@@ -1,6 +1,7 @@
 # Macro Pad Plug-ins
 
-Void Command ships one plug-in, with two actions, **Keybinds** and **Sequences**, for two
+Void Command ships one plug-in, with three actions, **Keybinds**, **Sequences** and **Void
+Command** (its own controls: the Contract Board, Price Check, notes, Overlay Focus, Hide All), for two
 macro pads: **Elgato Stream Deck** and **VSD Stream Dock** (MiraBox's, run by the VSD Craft
 app). Players install them from **Settings › Macro Pad** (the page and the config key are
 still `streamdeck` in the code). This page is for working on them.
@@ -31,7 +32,7 @@ The key pictures it sends at run time are SVG data URLs, which both apps show.
 | `assets/streamdeck/io.github.existent-0.voidcommand.sdPlugin/` | The plug-in folder, as Stream Deck loads it |
 | `  manifest.json` | Elgato manifest: SDK 2, Stream Deck 7.1+, Node.js 24, Windows only (Stream Dock's is made from it) |
 | `  bin/plugin.js` | The background part. Plain Node.js (Stream Deck brings Node 24, which has `WebSocket` and `fetch`), so there are no packages and no build step |
-| `  ui/keybind.html`, `ui/sequence.html`, `ui/panel.js`, `ui/panel.css` | The settings panel under a key, in the Void theme's colors |
+| `  ui/keybind.html`, `ui/sequence.html`, `ui/app.html`, `ui/panel.js`, `ui/panel.css` | The settings panel under a key, in the Void theme's colors |
 | `  imgs/` | Made by `tools/make_streamdeck_images.py`; run it again after changing the theme or icons |
 | `dudecmd/streamdeck/plugin.py` | Packs the folder into each app's file (a zip of the folder, with an entry for every folder), stamps the app's version into the manifest, and adds the theme's fonts |
 | `dudecmd/streamdeck/link.py` | The local link the plug-in talks to |
@@ -56,9 +57,9 @@ own. The file is removed when the link stops (only if it still holds this run's 
 
 | Request | Answer |
 | --- | --- |
-| `GET /v1/catalog` | `{keybinds: {items: {id: {name, keys}}, views: {categorized: [{name, ids}], in_game: [...]}}, sequences: {items: {id: {name, on}}, groups: [{name, ids}]}, view, ready, note, rev, app, version, api}` |
+| `GET /v1/catalog` | `{keybinds: {items: {id: {name, keys}}, views: {categorized: [{name, ids}], in_game: [...]}}, sequences: {items: {id: {name, on}}, groups: [{name, ids}]}, controls: {items: {id: {name}}, groups: [{name, ids}]}, view, ready, note, rev, app, version, api}` |
 | `GET /v1/catalog?rev=R` | `{rev, same: true, ready, note}` when nothing changed |
-| `POST /v1/run` `{kind: "keybind" \| "sequence", id}` | `{ok, reason}` |
+| `POST /v1/run` `{kind: "keybind" \| "sequence" \| "app", id}` | `{ok, reason}` |
 
 Turned away with 403: no or wrong token, any `Origin` header (a web page), or a `Host` other
 than `127.0.0.1` / `localhost` (DNS rebinding).
@@ -110,3 +111,12 @@ Stream Deck was started with administrator rights. Quit it from the tray and ope
 
 `panel.js` has `window.voidCommandPreview(state, settings)` for looking at the panel in a
 plain browser without Stream Deck.
+
+## Void Command's own controls
+
+The **Void Command** action runs one of the app's own controls, listed in
+`link.APP_BUTTONS`. Each id is a spoken app command (`MainWindow.app_command`), so a button
+does exactly what saying it does, and a new control only needs a line there. The catalog
+calls the list `controls` (its `app` key is the app's name). While Void Command is closed
+the Macro Pad helper has no windows to open, so these buttons say "Open Void Command to use
+this button."

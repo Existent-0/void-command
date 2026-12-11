@@ -119,6 +119,10 @@ class TriggerRouter:
         for st in self.states:
             st.event(key_id, down)
 
+    def uses(self, key_id: tuple) -> bool:
+        """Is this the main key of a push-to-talk key or hotkey (not a modifier)?"""
+        return any(key_id in getattr(st, "_main", {}) for st in self.states)
+
     @property
     def talking(self) -> bool:
         return any(getattr(st, "talking", False) for st in self.states[:1])
@@ -159,14 +163,22 @@ class HookTriggerSource:
 
         self.state: PushToTalkState = state
         self.hooks = system.input_hooks(self._on_event)
+        # Set by the service: True while a note of ours is being typed in and our window is
+        # in front. Then our own keys work but don't also type (or flip Caps Lock).
+        self.hold_back: Callable[[], bool] = lambda: False
 
-    def _on_event(self, e) -> None:
+    def _on_event(self, e) -> bool:
+        """Returns True to hold the key back from everything else (Windows only)."""
         if e.ours:
-            return
+            return False
         if e.kind == "key":
-            self.state.event(("key", e.scan, e.extended), e.down)
+            key = ("key", e.scan, e.extended)
+            self.state.event(key, e.down)
+            uses = getattr(self.state, "uses", None)
+            return bool(uses and uses(key) and self.hold_back())
         elif e.kind == "mouse":
             self.state.event(("mouse", e.button), e.down)
+        return False
 
     def start(self) -> None:
         self.hooks.start()

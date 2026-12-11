@@ -1,7 +1,10 @@
 """Windows low-level keyboard/mouse hooks on their own message-loop thread.
 
-Hooks only observe: every event is passed on (no suppression), so input still reaches
-the game. Events we injected ourselves carry INJECTED_TAG in dwExtraInfo.
+Hooks observe: every event is passed on, so input still reaches the game. The one
+exception: the keyboard callback may return True to hold a key back, which the trigger
+source does only for its own keys while a note of ours is being typed in (so a Caps Lock
+push-to-talk doesn't flip caps in the note). Events we injected ourselves carry
+INJECTED_TAG in dwExtraInfo.
 """
 
 from __future__ import annotations
@@ -96,23 +99,29 @@ class LowLevelHooks:
         self._hooks: list[int] = []
 
     def _on_keyboard(self, code, wparam, lparam):
+        hold = False
         if code >= 0:
             try:
                 k = ctypes.cast(lparam, ctypes.POINTER(KBDLLHOOKSTRUCT)).contents
-                self.callback(
-                    HookEvent(
-                        "key",
-                        wparam in (WM_KEYDOWN, WM_SYSKEYDOWN),
-                        time.perf_counter(),
-                        scan=k.scanCode,
-                        extended=bool(k.flags & LLKHF_EXTENDED),
-                        vk=k.vkCode,
-                        injected=bool(k.flags & LLKHF_INJECTED),
-                        ours=k.dwExtraInfo == INJECTED_TAG,
+                hold = (
+                    self.callback(
+                        HookEvent(
+                            "key",
+                            wparam in (WM_KEYDOWN, WM_SYSKEYDOWN),
+                            time.perf_counter(),
+                            scan=k.scanCode,
+                            extended=bool(k.flags & LLKHF_EXTENDED),
+                            vk=k.vkCode,
+                            injected=bool(k.flags & LLKHF_INJECTED),
+                            ours=k.dwExtraInfo == INJECTED_TAG,
+                        )
                     )
+                    is True
                 )
             except Exception:  # never let an error break system input
-                pass
+                hold = False
+        if hold:
+            return 1  # held back: no other app (or the system's Caps Lock) sees it
         return user32.CallNextHookEx(None, code, wparam, lparam)
 
     def _on_mouse(self, code, wparam, lparam):

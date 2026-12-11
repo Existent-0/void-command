@@ -1,10 +1,12 @@
 """The local link the Stream Deck plug-in talks to: a small JSON web server on 127.0.0.1.
 
-    GET  /v1/catalog[?rev=R]  the keybinds and Sequences a button can pick, and whether
-                              Void Command is ready ({"rev": R, "same": true} if unchanged)
+    GET  /v1/catalog[?rev=R]  the keybinds, Sequences and controls a button can pick, and
+                              whether Void Command is ready ({"rev": R, "same": true} if
+                              unchanged)
     GET  /v1/art?kind=K&id=I[&caption=0][&dim=1][&text=125]
                               a key picture: {"image": "data:image/png;base64,..."}
-    POST /v1/run              {"kind": "keybind" | "sequence", "id": ...} -> {"ok": ...}
+    POST /v1/run              {"kind": "keybind" | "sequence" | "app", "id": ...}
+                              -> {"ok": ...}
     POST /v1/text-size        {"size": 125}: the keys' text size, in percent
     POST /v1/quit             the Macro Pad helper only: Void Command is opening, so stop
                               ({"ok": true}). See helper.py.
@@ -47,6 +49,44 @@ NO_BINDS = "Void Command hasn't read your keybinds yet. Choose your game folder 
 GONE_SEQUENCE = "That Sequence isn't in your command set any more."
 OFF_SEQUENCE = "That Sequence is turned off in Void Command."
 GONE_KEYBIND = "That keybind isn't in the game's keybinds any more."
+GONE_APP = "Void Command doesn't have that button any more. Pick another."
+APP_CLOSED = "Open Void Command to use this button."
+
+# Void Command's own controls a button can pick: (group, [(id, name)]). Each id is a
+# spoken app command (MainWindow.app_command), so a button does what saying it does.
+APP_BUTTONS = (
+    (
+        "Contract Board",
+        [
+            ("contracts", "Open or Close the Contract Board"),
+            ("show_contracts", "Show the Contract Board"),
+            ("hide_contracts", "Hide the Contract Board"),
+            ("next_stop", "Next Stop"),
+        ],
+    ),
+    (
+        "Price Check",
+        [
+            ("prices", "Open or Close Price Check"),
+        ],
+    ),
+    (
+        "Notes",
+        [
+            ("edit_notes", "Edit Notes"),
+            ("show_notes", "Show Notes"),
+            ("hide_notes", "Hide Notes"),
+        ],
+    ),
+    (
+        "Overlays",
+        [
+            ("focus", "Overlay Focus"),
+            ("overlays", "Hide All Overlays"),
+        ],
+    ),
+)
+APP_IDS = {i: name for _g, items in APP_BUTTONS for i, name in items}
 
 
 def link_path() -> Path:
@@ -121,6 +161,10 @@ def catalog(service) -> dict:
             "items": seq_items,
             "groups": [{"name": k, "ids": v} for k, v in seq_groups.items()],
         },
+        "controls": {
+            "items": {i: {"name": n} for i, n in APP_IDS.items()},
+            "groups": [{"name": g, "ids": [i for i, _n in items]} for g, items in APP_BUTTONS],
+        },
         "textSize": text_size(service),
         "art": keyart.fingerprint(),
         "view": ui.get("category_view")
@@ -149,6 +193,8 @@ def art(
         if seq is None:
             return None
         return keyart.sequence_png(seq.name, on=bool(seq.enabled), dim=dim, text=text)
+    if kind == "app" and item_id in APP_IDS:
+        return keyart.sequence_png(APP_IDS[item_id], dim=dim, text=text)
     return None
 
 
@@ -192,6 +238,13 @@ def run(service, kind: str, item_id: str) -> str | None:
         if item_id not in p.actions:
             return GONE_KEYBIND
         return p.queue_action(item_id, _command_for(service, item_id), source=SOURCE)
+    if kind == "app":
+        if item_id not in APP_IDS:
+            return GONE_APP
+        if not service.on_app:
+            return APP_CLOSED  # the Macro Pad helper runs no windows
+        service._emit(service.on_app, item_id)
+        return None
     return "Void Command doesn't know that kind of button. Try updating the plug-in."
 
 

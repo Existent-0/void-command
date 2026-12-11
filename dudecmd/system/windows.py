@@ -298,6 +298,32 @@ def keyboard_has_altgr() -> bool:
         return False
 
 
+def active_window() -> int:
+    """The window in front, to give focus back to later (an interactive overlay)."""
+    from dudecmd.system import windows_input as ws
+
+    return ws.foreground_window()
+
+
+def open_emoji_picker() -> bool:
+    from dudecmd.system import windows_input as ws
+
+    return ws.open_emoji_picker()
+
+
+def own_window_in_front() -> bool:
+    """Is one of Void Command's own windows the active one?"""
+    from dudecmd.system import windows_input as ws
+
+    return ws.window_pid(ws.foreground_window()) == os.getpid()
+
+
+def focus_window(handle: int) -> bool:
+    from dudecmd.system import windows_input as ws
+
+    return ws.focus_window(handle)
+
+
 def make_sender(only_when_game_focused: bool):
     from dudecmd.system import windows_input as ws
 

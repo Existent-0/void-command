@@ -9,6 +9,19 @@ progress file points to it.
    Check, Contract Board, notes). Cause: Settings is modal, so no other window took
    input. **Fixed** (e5123d8): the Open buttons step aside like Arrange.
 
+## Status, 2026-12-11
+
+Done (local commits on main): the overlay click bug; UEX Lookup rename and quiet first
+download; a Hotkeys page; one Overlays list with a switch per overlay; OCR always on and
+its page gone; every feature on by default (once for existing players); notes explained
+and New Note fixed; the builder's Start Over / Add to Your Keybinds first page and
+group wording; the Before_Void_Command layout kept in the game.
+
+Still to do, in the order suggested: first run (auto keybind check, how you talk
+instead of a required push-to-talk key, no audio twice), then several short welcome
+tours, the Stream Deck Overlay action, then the Stick Setup Guide (needs vJoy and
+HidHide research first).
+
 ## Decisions (Jakob's)
 
 - **Rename Price Check to UEX Lookup** everywhere players see it.

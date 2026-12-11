@@ -263,6 +263,13 @@ questions). What's below is what's still open.
      decides.**
    - Known flaky: `test_streamdeck.py::...hands_over` fails now and then under the full
      suite (timing); passes alone.
+   - 2026-12-10, at Jakob's go-ahead: every epic is merged into local `main`
+     (epic-b-builder fast-forwarded, then epic-f-prices, which holds the overlays,
+     notes, contracts and prices; conflicts were all keep-both). 879 tests pass; the
+     app starts. The epic branches stay as they were. Then a review pass (see that
+     commit): axis settings checked in layout files, the stick page's per-row clash
+     check, the settings split, SQLite connections closed. Measured idle: ~1% of a
+     core, no redraws at rest.
    **Pick up here next:** Epic B is built. Left: B6 device-map data (needs verified
    button layouts), B7's decision, curves and dead zones (a later slice by the spec),
    gamepads. Otherwise Jakob's in-game checks above.

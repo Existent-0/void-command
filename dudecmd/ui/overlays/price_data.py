@@ -45,12 +45,15 @@ ANSWER_FOR = {"players": "players", "rent": "rentals"}  # view -> answer key; el
 NONE_TEXT = {"sell": "No shop buys it", "buy": "No shop sells it", "rent": "No shop rents it"}
 
 
-def summarize(e: Entry, answers: dict, system: str = "", *, fallback: bool = False, short=False):
+def summarize(
+    e: Entry, answers: dict, system: str = "", *, fallback: bool = False, short=False, need=0
+):
     """What each tile says: [(view, heading, value, unit, sub)].
 
     `system` limits shops to one star system; with `fallback`, a view with nothing there
     quotes the best anywhere and names its system. `short` units are for the card, which
-    says aUEC once."""
+    says aUEC once. `need` (SCU) leaves out places that can't take or supply that much.
+    A price over a day old says so in its heading ("Best sell · 3 days old")."""
     from dudecmd.market import results
 
     unit = "aUEC / SCU" if e.kind == "commodity" else "aUEC"
@@ -78,15 +81,18 @@ def summarize(e: Entry, answers: dict, system: str = "", *, fallback: bool = Fal
             why = str(ans) if isinstance(ans, UexError) else "UEX can't be reached"
             out.append((view, heading, "–", "", why))
             continue
-        rows = results.places(ok.data, view, system)
+        rows = results.places(ok.data, view, system, need)
         if not rows and fallback and system:
-            rows = results.places(ok.data, view)
+            rows = results.places(ok.data, view, "", need)
         if not rows:
             out.append((view, heading, "–", "", NONE_TEXT[view]))
             continue
         p = rows[0]
         where = p.where if not system or p.system == system else f"{p.where}, {p.system}"
-        out.append((view, heading, results.amount(p.price), unit, where))
+        old = results.old_note(p)
+        out.append(
+            (view, f"{heading} · {old}" if old else heading, results.amount(p.price), unit, where)
+        )
     return out
 
 

@@ -64,9 +64,10 @@ def _num(v) -> float:
         return 0.0
 
 
-def places(rows: list, side: str, system: str = "") -> list[Place]:
+def places(rows: list, side: str, system: str = "", need: int = 0) -> list[Place]:
     """Where to `sell` (best price first), `buy` or `rent` (cheapest first), optionally
-    in one star system."""
+    in one star system. With `need` (SCU), only places that can take (or have) that much;
+    a place that doesn't say how much stays in."""
     price_key = {"sell": "price_sell", "buy": "price_buy", "rent": "price_rent"}[side]
     scu_key = {"sell": "scu_sell_stock", "buy": "scu_buy"}.get(side, "")
     out = []
@@ -87,8 +88,45 @@ def places(rows: list, side: str, system: str = "") -> list[Place]:
                 int(_num(r.get("date_modified"))),
             )
         )
+    if need > 0:
+        out = [p for p in out if p.scu is None or p.scu >= need]
     out.sort(key=lambda p: -p.price if side == "sell" else p.price)
     return out
+
+
+@dataclass(frozen=True)
+class Trade:
+    buy: Place
+    sell: Place
+
+    @property
+    def margin(self) -> float:
+        return self.sell.price - self.buy.price
+
+
+def trade(rows: list, system: str = "", need: int = 0) -> Trade | None:
+    """A commodity's best run: the cheapest place to buy it and the best place to sell
+    it, for `need` SCU, within one star system (a run never needs a jump). With no
+    system, the best run in any one system. None when it loses money."""
+    if not system:
+        runs = [t for s in systems(rows) if (t := trade(rows, s, need)) is not None]
+        return max(runs, key=lambda t: t.margin, default=None)
+    buy = places(rows, "buy", system, need)
+    sell = places(rows, "sell", system, need)
+    if not buy or not sell or sell[0].price <= buy[0].price:
+        return None
+    return Trade(buy[0], sell[0])
+
+
+def old_note(p: Place, now: float | None = None) -> str:
+    """ "3 days old" for a price over a day old, else ""."""
+    if not p.updated:
+        return ""
+    s = (now or time.time()) - p.updated
+    if s < 2 * FRESH_S:  # a day or so is normal for UEX: only older is worth saying
+        return ""
+    days = round(s / 86400)
+    return f"{days} day{'s' if days != 1 else ''} old"
 
 
 def systems(rows: list) -> list[str]:

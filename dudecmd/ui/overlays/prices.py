@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QPushButton,
     QScrollArea,
+    QSpinBox,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -53,6 +54,10 @@ from dudecmd.ui.overlays.price_parts import (
 from dudecmd.ui.widgets.common import PALETTE, label
 
 ROWS = 25  # places shown per list
+CAUTION = (
+    "UEX prices are reported by players. They're usually close, but can be days old or "
+    "wrong, and shops change their prices. Check the terminal before a big trade."
+)
 ALL_SYSTEMS = "All systems"
 __all__ = ["PriceCheck", "prices_cfg"]
 
@@ -104,6 +109,18 @@ class PriceCheck(PanelOverlay):
         self.status_label = label("", "muted", wrap=True)
         self.status_label.setVisible(False)
         lay.addWidget(self.status_label)
+        self.caution = QFrame()
+        self.caution.setObjectName("priceCaution")
+        ch = QHBoxLayout(self.caution)
+        ch.setContentsMargins(10, 8, 8, 8)
+        ch.setSpacing(10)
+        ch.addWidget(label(CAUTION, "warnText", wrap=True), 1)
+        seen = QPushButton("Got It")
+        seen.setObjectName("boardAction")
+        seen.clicked.connect(self._caution_seen)
+        ch.addWidget(seen, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.caution.setVisible(not self.cfg.get("caution_seen"))
+        lay.addWidget(self.caution)
 
         self.stack = QStackedWidget()
         self.stack.addWidget(self._results_page())
@@ -118,8 +135,10 @@ class PriceCheck(PanelOverlay):
         foot.setContentsMargins(2, 0, 2, 0)
         credit = QLabel(
             f'Prices from <a href="{SITE}" style="color:{PALETTE["accent_light"]}">UEX</a>, '
-            "reported by players"
+            "reported by players: can be old or wrong"
         )
+        credit.setToolTip(CAUTION)
+        credit.setWordWrap(True)  # large text: wraps rather than cuts off
         credit.setObjectName("priceFoot")
         credit.setTextFormat(Qt.TextFormat.RichText)
         credit.setOpenExternalLinks(True)
@@ -216,6 +235,17 @@ class PriceCheck(PanelOverlay):
         self.system.setAccessibleName("Star system")
         self.system.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         self.system.currentTextChanged.connect(lambda _t: self._render())
+        self.amount = QSpinBox()
+        self.amount.setRange(0, 100_000)
+        self.amount.setSingleStep(10)
+        self.amount.setSuffix(" SCU")
+        self.amount.setSpecialValueText("Any amount")
+        self.amount.setAccessibleName("How much you're trading, in SCU")
+        self.amount.setToolTip(
+            "How much you're buying or selling. Places that can't take it all drop off the list."
+        )
+        self.amount.valueChanged.connect(lambda _n: self._render())
+        section.addWidget(self.amount)
         section.addWidget(self.system)
         v.addLayout(section)
 
@@ -426,9 +456,12 @@ class PriceCheck(PanelOverlay):
                     self.system.setCurrentText(self.data.here)
                 self.system.blockSignals(False)
         system = self._system()
-        for t, (_v, _h, value, unit, sub) in zip(
-            self.tiles, summarize(self.entry, self.answers, system), strict=False
+        commodity = self.entry.kind == "commodity"
+        need = self.amount.value() if commodity else 0
+        for t, (_v, heading, value, unit, sub) in zip(
+            self.tiles, summarize(self.entry, self.answers, system, need=need), strict=False
         ):
+            t.heading.setText(heading)
             t.show_value(value, unit, sub)
 
         body = QWidget()
@@ -436,10 +469,15 @@ class PriceCheck(PanelOverlay):
         v = QVBoxLayout(body)
         v.setContentsMargins(0, 0, 4, 0)
         v.setSpacing(8)
+        if self.view in ("sell", "buy"):
+            run = self._trade(ok_shops, system, need)
+            if run:
+                v.addWidget(label(run, "priceTrade", wrap=True))
         title = next(x[2] for x in VIEWS[self.entry.kind] if x[0] == self.view)
         self.section.setText(title)
         self.count.setText("")
         self.system.setVisible(self.view != "players" and self.system.count() > 1)
+        self.amount.setVisible(commodity and self.view in ("sell", "buy"))
         answer = self.answers.get(ANSWER_FOR.get(self.view, "shops"))
         if answer is None:
             v.addWidget(label("Asking UEX.", "muted"))
@@ -457,10 +495,37 @@ class PriceCheck(PanelOverlay):
         self.scroll.verticalScrollBar().setValue(bar)
         self._footer(self._ok(answer))
 
+    def _trade(self, shops, system: str, need: int) -> str:
+        """A commodity's run, in one line: buy here, sell there, what it makes."""
+        t = (
+            results.trade(shops.data, system, need)
+            if shops and self.entry.kind == "commodity"
+            else None
+        )
+        if t is None:
+            return ""
+        where = "" if system else f" in {t.buy.system}"
+        text = (
+            f"Best run{where}: buy at {t.buy.where} ({results.amount(t.buy.price)}), sell at "
+            f"{t.sell.where} ({results.amount(t.sell.price)}). "
+            f"{results.amount(t.margin)} aUEC profit a SCU"
+        )
+        if need:
+            text += f", {results.money(t.margin * need)} on {need:,} SCU"
+        return text + "."
+
+    def _caution_seen(self) -> None:
+        self.cfg["caution_seen"] = True
+        self.caution.setVisible(False)
+        self.data.save()
+
     def _places(self, v, ans) -> None:
         system = self._system()
-        rows = results.places(ans.data, self.view, system)
+        need = self.amount.value() if self.entry.kind == "commodity" else 0
+        rows = results.places(ans.data, self.view, system, need)
         where = f" in {system}" if system else ""
+        if need:
+            where += f" for {need:,} SCU"
         if not rows:
             text = f"{NONE_TEXT[self.view]}{where}, as far as UEX knows."
             v.addWidget(label(text, "muted", wrap=True))

@@ -102,13 +102,14 @@ class Tile(QPushButton):
         return self.layout().sizeHint()
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802 - Qt override
-        return QSize(80, self.layout().minimumSize().height())
+        return QSize(80, self.layout().sizeHint().height())  # never squeezed: the list gives
 
     def show_value(self, value: str, unit: str = "", sub: str = "") -> None:
         self.value.setText(value)
         self.unit.setText(unit)
         self.unit.setVisible(bool(unit))
         self.sub.setText(sub)
+        self.setMinimumHeight(self.layout().sizeHint().height())  # never squeezed
         name = f"{self.heading.text()}: {value} {unit}. {sub}".strip()
         self.setAccessibleName(name)
 

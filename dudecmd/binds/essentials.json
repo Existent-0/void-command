@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "_note": "Spec 6.3 step 4, B0. What matters most in each situation, in order: movement first. Keyboard and mouse only for now (B1); axes come with sticks (B3, B4). 'choices' are the actions the game offers both as one toggle and as separate on and off actions (step 7). Checked by tools/check_situations.py.",
+  "_note": "Spec 6.3 step 4, B0. What matters most in each situation, in order: movement first. Keyboard and mouse only for now (B1); axes come with sticks (B3, B4). 'choices' are the actions the game offers both as one toggle and as separate on and off actions (step 7). Checked by tools/check_situations.py. 'movement' lists the essentials a stick does with its axes (B4); a stick setup binds the rest to buttons and hats. 'sticks' are the situations a stick setup covers; the others stay on keyboard and mouse.",
   "essentials": {
     "ship_flight": [
       "spaceship_movement/v_strafe_forward",
@@ -209,5 +209,35 @@
       "on_word": "On",
       "off_word": "Off"
     }
+  ],
+  "movement": {
+    "ship_flight": [
+      "spaceship_movement/v_strafe_forward",
+      "spaceship_movement/v_strafe_back",
+      "spaceship_movement/v_strafe_left",
+      "spaceship_movement/v_strafe_right",
+      "spaceship_movement/v_strafe_up",
+      "spaceship_movement/v_strafe_down",
+      "spaceship_movement/v_roll_left",
+      "spaceship_movement/v_roll_right",
+      "spaceship_movement/v_pitch_up",
+      "spaceship_movement/v_pitch_down",
+      "spaceship_movement/v_yaw_left",
+      "spaceship_movement/v_yaw_right"
+    ],
+    "ground_vehicles": [
+      "vehicle_driver/v_move_forward",
+      "vehicle_driver/v_move_back",
+      "vehicle_driver/v_yaw_left",
+      "vehicle_driver/v_yaw_right"
+    ]
+  },
+  "sticks": [
+    "ship_flight",
+    "ship_combat",
+    "ship_systems",
+    "mining_salvage",
+    "ground_vehicles",
+    "turrets"
   ]
 }

@@ -13,7 +13,7 @@ from dudecmd.binds.devices import SdlStick
 
 
 class StickListener(QObject):
-    pressed = Signal(object, int)  # SdlStick, button (1-based)
+    pressed = Signal(object, str)  # SdlStick, input as the game writes it ("button5")
 
     def __init__(self, parent: QObject | None = None, hub=None) -> None:
         super().__init__(parent)
@@ -30,12 +30,12 @@ class StickListener(QObject):
     def start(self) -> None:
         if not self.on:
             self.on = True
-            self.hub().add_listener(self._button)
+            self.hub().add_input_listener(self._input)
 
     def stop(self) -> None:
         if self.on:
             self.on = False
-            self.hub().remove_listener(self._button)
+            self.hub().remove_input_listener(self._input)
 
     def connected(self) -> list[SdlStick]:
         return [SdlStick(g, o, n) for g, o, n in self.hub().table.connected()]
@@ -43,6 +43,6 @@ class StickListener(QObject):
     def error(self) -> str | None:
         return self.hub().error
 
-    def _button(self, b, down: bool) -> None:  # SDL's thread
+    def _input(self, dev, token: str, down: bool) -> None:  # SDL's thread
         if down:
-            self.pressed.emit(SdlStick(b.guid, b.occurrence, b.name), b.button)
+            self.pressed.emit(SdlStick(*dev), token)

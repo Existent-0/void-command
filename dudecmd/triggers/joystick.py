@@ -120,6 +120,19 @@ class DeviceTable:
 
 
 Listener = Callable[[JoyButton, bool], None]
+# (guid, occurrence, name), the input as Star Citizen writes it ("button5", "hat1_up"), down
+InputListener = Callable[[tuple[str, int, str], str, bool], None]
+
+HAT_BITS = ((1, "up"), (2, "right"), (4, "down"), (8, "left"))
+
+
+def hat_changes(old: int, new: int, hat_index: int) -> list[tuple[str, bool]]:
+    """SDL hat values to Star Citizen inputs: [("hat1_up", True), ...]. Diagonals press two."""
+    out = []
+    for bit, name in HAT_BITS:
+        if (old ^ new) & bit:
+            out.append((f"hat{hat_index + 1}_{name}", bool(new & bit)))
+    return out
 
 
 class JoystickHub:
@@ -141,6 +154,7 @@ class JoystickHub:
 
     def __init__(self) -> None:
         self.listeners: list[Listener] = []
+        self.input_listeners: list[InputListener] = []
         self.table = DeviceTable()
         self.error: str | None = None
         self._lock = threading.Lock()
@@ -161,6 +175,31 @@ class JoystickHub:
         with self._lock:
             if fn in self.listeners:
                 self.listeners.remove(fn)
+
+    def add_input_listener(self, fn: InputListener) -> None:
+        """Buttons and hats, named the game's way (the Keybind Builder's captures)."""
+        with self._lock:
+            if fn not in self.input_listeners:
+                self.input_listeners.append(fn)
+            start = self._thread is None or not self._thread.is_alive()
+        if start:
+            self._start()
+
+    def remove_input_listener(self, fn: InputListener) -> None:
+        with self._lock:
+            if fn in self.input_listeners:
+                self.input_listeners.remove(fn)
+
+    def _emit_input(self, iid: int, token: str, down: bool) -> None:
+        info = self.table.devices.get(iid)
+        if info is None:
+            return
+        dev = (info[0], self.table.occurrence(iid), info[1])
+        for fn in list(self.input_listeners):
+            try:
+                fn(dev, token, down)
+            except Exception:
+                log.exception("joystick input listener failed")
 
     def _start(self) -> None:
         if self._shut:  # app is exiting; see the class docstring
@@ -206,6 +245,7 @@ class JoystickHub:
         self.error = None
         self.table = DeviceTable()
         handles: dict[int, object] = {}
+        hats: dict[tuple[int, int], int] = {}
 
         def open_device(index: int) -> None:
             j = sdl2.SDL_JoystickOpen(index)
@@ -233,6 +273,15 @@ class JoystickHub:
                         b = self.table.button(event.jbutton.which, event.jbutton.button)
                         if b is not None:
                             self._emit(b, t == sdl2.SDL_JOYBUTTONDOWN)
+                            if self.input_listeners:
+                                self._emit_input(event.jbutton.which, f"button{b.button}",
+                                                 t == sdl2.SDL_JOYBUTTONDOWN)  # fmt: skip
+                    elif t == sdl2.SDL_JOYHATMOTION:
+                        key = (event.jhat.which, event.jhat.hat)
+                        old, hats[key] = hats.get(key, 0), event.jhat.value
+                        if self.input_listeners:
+                            for token, down in hat_changes(old, event.jhat.value, key[1]):
+                                self._emit_input(key[0], token, down)
                     elif t == sdl2.SDL_JOYDEVICEADDED:
                         open_device(event.jdevice.which)  # a device index here
                     elif t == sdl2.SDL_JOYDEVICEREMOVED:
@@ -241,7 +290,8 @@ class JoystickHub:
                         if j is not None:
                             sdl2.SDL_JoystickClose(j)
                         self.table.remove(iid)
-                self._stop.wait(POLL_S if self.listeners else IDLE_S)
+                busy = self.listeners or self.input_listeners
+                self._stop.wait(POLL_S if busy else IDLE_S)
         finally:
             for j in handles.values():
                 sdl2.SDL_JoystickClose(j)

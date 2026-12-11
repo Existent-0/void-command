@@ -72,7 +72,7 @@ SETUPS = (
     ("hotam", "HOTAM", "A throttle in one hand and the mouse in the other."),
     ("gamepad", "Gamepad", "A controller, like an Xbox pad."),
 )
-LATER = "Sticks and gamepads come in a later update. Keyboard & Mouse works today."
+LATER = "Gamepads come in a later update."
 
 CHOICE_TEXT = (
     (B.TOGGLE, "One Button", "One key switches it."),
@@ -136,8 +136,8 @@ class SetupPage(BuilderPage):
         self.wiz = wiz
         cards = _cards(self, SETUPS, wiz.answers.setup, self._pick, cols=2)
         for key, card in cards.items():
-            card.setEnabled(key == B.KBM)
-            if key != B.KBM:
+            card.setEnabled(key != "gamepad")
+            if key == "gamepad":
                 card.setToolTip(LATER)
         self.body.addWidget(label(LATER, "muted", wrap=True))
         self.body.addStretch(1)
@@ -147,7 +147,184 @@ class SetupPage(BuilderPage):
         self.changed.emit()
 
     def complete(self) -> bool:
-        return self.wiz.answers.setup == B.KBM
+        return self.wiz.answers.setup in (B.KBM, *B.STICK_SETUPS)
+
+
+# -- 2b. which stick is which (confirm by input, DESIGN.md §11) --
+class _Listening(BuilderPage):
+    """A page that hears stick presses while it's shown."""
+
+    def __init__(self, wiz: KeybindBuilder, title: str, subtitle: str) -> None:
+        super().__init__(title, subtitle)
+        from dudecmd.binds import devices as D
+        from dudecmd.ui.widgets.stick_listen import StickListener
+
+        self.wiz = wiz
+        self.game = D.game_sticks(wiz.session.actionmaps)
+        self.listener = StickListener(self, hub=wiz.stick_hub)
+        self.listener.pressed.connect(self._heard)
+
+    def instance_of(self, stick) -> int | None:
+        from dudecmd.binds import devices as D
+
+        m = D.game_stick_for(stick, self.listener.connected(), self.game)
+        return m.stick.instance if m else None
+
+    def stick_name(self, inst: int) -> str:
+        g = next((g for g in self.game if g.instance == inst), None)
+        return f"Stick {inst}: {g.name}" if g else f"Stick {inst}"
+
+    def can_listen(self) -> bool:
+        if self.listener.error():
+            self.wiz.say("Void Command can't read sticks here, so pick from the lists.")
+            return False
+        return True
+
+    def left(self) -> None:
+        self.listener.stop()
+
+    def _heard(self, stick, token: str) -> None:
+        raise NotImplementedError
+
+
+def _restyle(w: QWidget, name: str) -> None:
+    w.setObjectName(name)
+    w.style().unpolish(w)
+    w.style().polish(w)
+
+
+class YourSticksPage(_Listening):
+    def __init__(self, wiz: KeybindBuilder) -> None:
+        super().__init__(
+            wiz,
+            "Which Stick Is Which?",
+            "Do what each line asks, so Void Command knows which stick is which.",
+        )
+        from PySide6.QtWidgets import QComboBox
+
+        self.setup = wiz.answers.setup
+        self.roles = B.STICK_ROLES.get(self.setup, ())
+        self.rows: dict[str, tuple[QLabel, QPushButton, QComboBox]] = {}
+        self.active: str | None = None
+        if not self.game:
+            self.body.addWidget(
+                label(
+                    "Star Citizen hasn't listed a stick yet. Plug your sticks in, start the "
+                    "game once, then open the Keybind Builder again.",
+                    "warnText",
+                    wrap=True,
+                )
+            )
+        for role, ask in self.roles:
+            box = QFrame()
+            box.setObjectName("builderRow")
+            h = QHBoxLayout(box)
+            h.setContentsMargins(12, 8, 12, 8)
+            h.setSpacing(10)
+            names = QVBoxLayout()
+            names.setSpacing(2)
+            names.addWidget(label(B.ROLE_NAMES[role], "cardTitle"))
+            status = label(ask, "muted", wrap=True)
+            names.addWidget(status)
+            h.addLayout(names, 1)
+            again = QPushButton("Press Again")
+            again.clicked.connect(lambda _=False, r=role: self._listen(r))
+            h.addWidget(again)
+            pick = QComboBox()
+            pick.setAccessibleName(f"Or pick your {B.ROLE_NAMES[role].lower()}")
+            pick.addItem("Pick from the list", 0)
+            for g in self.game:
+                pick.addItem(f"Stick {g.instance}: {g.name}", g.instance)
+            pick.setCurrentIndex(max(0, pick.findData(wiz.answers.sticks.get(role, 0))))
+            pick.currentIndexChanged.connect(
+                lambda _i, r=role, p=pick: self._set(r, p.currentData(), picked=True)
+            )
+            h.addWidget(pick)
+            self.body.addWidget(box)
+            self.rows[role] = (status, again, pick)
+        self.body.addWidget(
+            label("Nothing happens? Pick from the list instead.", "muted", wrap=True)
+        )
+        self.body.addStretch(1)
+        for role, _ in self.roles:
+            self._show(role)
+
+    def entering(self) -> None:
+        if not self.game or not self.can_listen():
+            for _s, again, _p in self.rows.values():
+                again.setEnabled(False)
+            return
+        nxt = self._next()
+        if nxt:
+            self._listen(nxt)
+
+    def left(self) -> None:
+        super().left()
+        self.active = None
+        for role, _ in self.roles:
+            self._show(role)
+
+    def _next(self) -> str | None:
+        return next((r for r, _ in self.roles if not self.wiz.answers.sticks.get(r)), None)
+
+    def _listen(self, role: str) -> None:
+        self.active = role
+        self.listener.start()
+        for r, _ in self.roles:
+            self._show(r)
+
+    def _show(self, role: str, note: str = "") -> None:
+        status, again, _pick = self.rows[role]
+        ask = dict(self.roles)[role]
+        inst = self.wiz.answers.sticks.get(role)
+        if note:
+            text, name = note, "warnText"
+        elif self.active == role:
+            text, name = ask, "accentText"
+        elif inst:
+            text, name = f"Heard: {self.stick_name(inst)}", "okText"
+        else:
+            text, name = ask, "muted"
+        status.setText(text)
+        _restyle(status, name)
+        again.setText("Listening" if self.active == role else "Press Again")
+
+    def _heard(self, stick, _token: str) -> None:
+        role = self.active
+        if role is None:
+            return
+        inst = self.instance_of(stick)
+        if inst is None:
+            self._show(role, f"Star Citizen doesn't list {stick.name or 'that stick'}.")
+            return
+        other = next(
+            (r for r, i in self.wiz.answers.sticks.items() if i == inst and r != role), None
+        )
+        if other and other in dict(self.roles):
+            self._show(role, f"That's your {B.ROLE_NAMES[other].lower()}. Use the other one.")
+            return
+        self._set(role, inst)
+
+    def _set(self, role: str, inst: int, picked: bool = False) -> None:
+        status, again, pick = self.rows[role]
+        pick.blockSignals(True)
+        pick.setCurrentIndex(max(0, pick.findData(inst)))
+        pick.blockSignals(False)
+        if inst:
+            self.wiz.answers.sticks[role] = int(inst)
+        else:
+            self.wiz.answers.sticks.pop(role, None)
+        if not picked or self.active == role:
+            self.active = self._next()
+        if self.active is None:
+            self.listener.stop()
+        for r, _ in self.roles:
+            self._show(r)
+        self.changed.emit()
+
+    def complete(self) -> bool:
+        got = [self.wiz.answers.sticks.get(r) for r, _ in self.roles]
+        return all(got) and len(set(got)) == len(got)
 
 
 # -- 3. where you'll use it --
@@ -301,6 +478,162 @@ class EssentialsPage(BuilderPage):
         if problem:
             self.wiz.say(f"{combo.label()}: {problem}. It's still picked; check it on the review.")
         self._set(e, B.OWN, combo)
+
+
+class StickEssentialsPage(_Listening):
+    """A stick setup's essentials: the player presses the button or hat they want for
+    each, and the press is the answer. Clashes show at once, with a Swap."""
+
+    optional = True
+
+    def __init__(self, wiz: KeybindBuilder, sit: Situation) -> None:
+        super().__init__(
+            wiz,
+            f"{sit.name}: On Your Sticks",
+            "Press the button or hat you want for each. Leave any you'd rather not have on "
+            "a stick.",
+        )
+        self.sit = sit
+        self.active: str | None = None
+        self.rows = scroll_body(self)
+        self.widgets: dict[str, tuple] = {}
+        self.built = False
+
+    def _sticks(self) -> list[int]:
+        return sorted(set(self.wiz.answers.sticks.values()))
+
+    def entering(self) -> None:
+        if not self.built:
+            self.built = True
+            if self.sit.movement:
+                self.rows.addWidget(
+                    label(
+                        "Moving, turning and strafing go on your sticks' axes. Setting those "
+                        "up comes in a later update; the game's own stay as they are.",
+                        "muted",
+                        wrap=True,
+                    )
+                )
+            for aid in self.sit.button_essentials:
+                a = self.wiz.session.action(aid)
+                if a is not None:
+                    self.rows.addWidget(self._row(a))
+            self.rows.addStretch(1)
+        if not self.can_listen():
+            for w in self.widgets.values():
+                w[3].setEnabled(False)
+        else:  # start on the first one without a stick input
+            first = next((x for x in self.widgets if not self._now(x)), None)
+            if first:
+                self._listen(first)
+        for aid in self.widgets:
+            self._show(aid)
+
+    def _row(self, a) -> QFrame:
+        box = QFrame()
+        box.setObjectName("builderRow")
+        h = QHBoxLayout(box)
+        h.setContentsMargins(12, 7, 8, 7)
+        h.setSpacing(10)
+        names = QVBoxLayout()
+        names.setSpacing(0)
+        names.addWidget(label(a.label, "cardTitle"))
+        status = label("", "muted", wrap=True)
+        names.addWidget(status)
+        h.addLayout(names, 1)
+        chip = tag("", "keyChip")
+        h.addWidget(chip)
+        swap = QPushButton("Swap")
+        swap.setAccessibleName(f"Swap with the action that has it for {a.label}")
+        swap.clicked.connect(lambda _=False, aid=a.id: self._swap(aid))
+        h.addWidget(swap)
+        press = QPushButton("Press")
+        press.setAccessibleName(f"Press a button for {a.label}")
+        press.clicked.connect(lambda _=False, aid=a.id: self._listen(aid))
+        h.addWidget(press)
+        self.widgets[a.id] = (status, chip, swap, press, a)
+        return box
+
+    def _now(self, aid: str) -> str:
+        parts = []
+        for inst in self._sticks():
+            token = B.stick_input(self.wiz.session, self.wiz.answers, aid, inst)
+            if token:
+                parts.append(B.stick_text(inst, token))
+        return ", ".join(parts)
+
+    def _show(self, aid: str, note: str = "") -> None:
+        status, chip, swap, press, a = self.widgets[aid]
+        text = self._now(aid)
+        chip.setText(text or "Not on a stick")
+        chip.setProperty("none", not text)
+        chip.style().unpolish(chip)
+        chip.style().polish(chip)
+        problem = B.check_presses(self.wiz.session, self.wiz.answers, self.wiz.data).get(aid)
+        if note:
+            msg, name = note, "warnText"
+        elif self.active == aid:
+            msg, name = "Press the button or hat you want for this.", "accentText"
+        elif problem:
+            msg, name = problem, "warnText"
+        else:
+            msg, name = "", "muted"
+        status.setText(msg)
+        status.setVisible(bool(msg))
+        _restyle(status, name)
+        swap.setVisible(bool(problem) and self.active != aid)
+        press.setText("Listening" if self.active == aid else "Press")
+
+    def _listen(self, aid: str) -> None:
+        was, self.active = self.active, aid
+        self.listener.start()
+        if was and was in self.widgets:
+            self._show(was)
+        self._show(aid)
+
+    def left(self) -> None:
+        super().left()
+        was, self.active = self.active, None
+        if was in self.widgets:
+            self._show(was)
+
+    def _heard(self, stick, token: str) -> None:
+        aid = self.active
+        if aid is None:
+            return
+        inst = self.instance_of(stick)
+        if inst is None or inst not in self._sticks():
+            self._show(aid, "That's not one of the sticks you picked. Use one of those.")
+            return
+        a = self.widgets[aid][4]
+        for other in self._sticks():  # one stick input per action: clear any other stick's
+            if other != inst and B.stick_input(self.wiz.session, self.wiz.answers, aid, other):
+                self.wiz.answers.set_press(aid, other, "")
+        self.wiz.answers.set_press(aid, inst, token)
+        clash = B.stick_users(self.wiz.session, self.wiz.answers, a, inst, token, self.wiz.data)
+        self.active = None
+        if not clash:  # on to the next one without a stick input
+            self.active = next((x for x in self.widgets if x != aid and not self._now(x)), None)
+        if self.active is None:
+            self.listener.stop()
+        for x in self.widgets:
+            self._show(x)
+        self.changed.emit()
+
+    def _swap(self, aid: str) -> None:
+        press = self.wiz.answers.press(aid)
+        if press is None:
+            return
+        B.swap(self.wiz.session, self.wiz.answers, aid, *press, self.wiz.data)
+        # Anything the swap left without a stick input is next.
+        self.active = next((x for x in self.widgets if not self._now(x)), None)
+        if self.active:
+            self.listener.start()
+        else:
+            self.listener.stop()
+        for x in self.widgets:
+            self._show(x)
+        self.changed.emit()
 
 
 # -- 5. one button or two --
@@ -644,7 +977,7 @@ class SticksPage(BuilderPage):
         status.style().polish(status)
         listen.setText("Listening" if self.active == inst else "Press a Button on It")
 
-    def _pressed(self, stick, _button: int) -> None:
+    def _pressed(self, stick, _token: str) -> None:
         from dudecmd.binds import devices as D
 
         inst = self.active
@@ -800,6 +1133,10 @@ class ReviewPage(BuilderPage):
         try:
             self.planned = B.plan(self.wiz.session, self.wiz.data, self.wiz.answers)
             self.wiz.problems = B.check(self.wiz.session, self.planned)
+            if self.wiz.answers.uses_sticks:
+                self.wiz.problems |= B.check_presses(
+                    self.wiz.session, self.wiz.answers, self.wiz.data
+                )
         finally:
             QGuiApplication.restoreOverrideCursor()
         _clear(self.rows)
@@ -822,6 +1159,11 @@ class ReviewPage(BuilderPage):
             self.rows.addSpacing(4)
             self.rows.addWidget(label(f"{sit.name} ({len(items)})", "section"))
             for p in items:
+                self.rows.addWidget(self._row(p))
+        if by_sit.get(""):
+            self.rows.addSpacing(4)
+            self.rows.addWidget(label(f"Moved by a Swap ({len(by_sit[''])})", "section"))
+            for p in by_sit[""]:
                 self.rows.addWidget(self._row(p))
         self.rows.addStretch(1)
         self.changed.emit()
@@ -882,7 +1224,7 @@ class KeybindBuilder(BuilderShell):
     def _rebuild(self) -> None:
         """The pages after Where You'll Use It depend on the answers so far."""
         a = self.answers
-        key = (a.goal, tuple(a.situations), a.layout, self._unmatched())
+        key = (a.goal, a.setup, tuple(a.situations), a.layout, self._unmatched())
         if key == self._built_for:
             return
         self._built_for = key
@@ -890,8 +1232,8 @@ class KeybindBuilder(BuilderShell):
         old = {_key(p): p for p in self.pages}
         if a.goal == B.IMPORT:
             pages.append(self._keep(FilePage))
-            if key[3]:
-                pages.append(SticksPage(self, list(key[3])))
+            if key[4]:
+                pages.append(SticksPage(self, list(key[4])))
             pages += [self._keep(TakePage), ReviewPage(self)]
             self.set_pages(pages)
             return
@@ -899,11 +1241,19 @@ class KeybindBuilder(BuilderShell):
             pages += [self._keep(GroupPage), self._keep(LayerPage), ReviewPage(self)]
             self.set_pages(pages)
             return
-        pages += [self._keep(SetupPage), self._keep(SituationsPage)]
+        pages.append(self._keep(SetupPage))
+        if a.uses_sticks and a.goal != B.VOICE_SET:
+            was = old.get("YourSticksPage")
+            pages.append(was if was and was.setup == a.setup else YourSticksPage(self))
+        pages.append(self._keep(SituationsPage))
         sits = [self.data.get(s) for s in a.situations]
         if a.goal != B.VOICE_SET:
             for s in sits:
-                pages.append(old.get(f"essentials:{s.id}") or EssentialsPage(self, s))
+                if a.uses_sticks and s.sticks:
+                    k, kind = f"sticks:{s.id}", StickEssentialsPage
+                else:
+                    k, kind = f"essentials:{s.id}", EssentialsPage
+                pages.append(old.get(k) or kind(self, s))
             choices = B.choices_for(self.data, a)
             if choices:
                 pages.append(ChoicesPage(self, choices))
@@ -975,6 +1325,8 @@ class KeybindBuilder(BuilderShell):
 def _key(page: BuilderPage) -> str:
     if isinstance(page, EssentialsPage):
         return f"essentials:{page.sit.id}"
+    if isinstance(page, StickEssentialsPage):
+        return f"sticks:{page.sit.id}"
     return type(page).__name__
 
 

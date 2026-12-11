@@ -26,12 +26,33 @@ GROUP = "group"  # a whole group (emotes) on one layer
 IMPORT = "import"  # take situations from a layout file
 
 KBM = "kbm"
+STICK_SETUPS = ("hotas", "hosas", "hosam", "hotam")
+# The sticks each setup asks the player to press a button on: (role, what to do).
+STICK_ROLES = {
+    "hotas": (
+        ("stick", "Press any button on your stick."),
+        ("throttle", "Press any button on your throttle."),
+    ),
+    "hosas": (
+        ("left", "Squeeze the trigger on your left stick."),
+        ("right", "Squeeze the trigger on your right stick."),
+    ),
+    "hosam": (("stick", "Press any button on your stick."),),
+    "hotam": (("throttle", "Press any button on your throttle."),),
+}
+ROLE_NAMES = {
+    "stick": "Stick",
+    "throttle": "Throttle",
+    "left": "Left stick",
+    "right": "Right stick",
+}
 
 # Each essential
 KEEP = "keep"
 DEFAULT = "default"
 SUGGESTED = "suggested"
 OWN = "own"
+PRESSED = "stick"  # a stick button or hat the player pressed
 
 # Toggle or separate on and off
 TOGGLE = "toggle"
@@ -57,6 +78,7 @@ class Answers:
     layout: str | None = None  # IMPORT: the file
     take: list[str] = field(default_factory=list)  # IMPORT: situation ids to take
     devices: dict[str, int] = field(default_factory=dict)  # IMPORT: file js -> mine, 0 skips
+    sticks: dict[str, int] = field(default_factory=dict)  # role ("left") -> the game's js
 
     @classmethod
     def from_config(cls, config: dict) -> Answers:
@@ -74,6 +96,7 @@ class Answers:
             d.get("layout"),
             [t for t in d.get("take", []) if isinstance(t, str)],
             {str(k): int(v) for k, v in (d.get("devices") or {}).items()},
+            {str(k): int(v) for k, v in (d.get("sticks") or {}).items()},
         )
 
     def to_config(self, config: dict) -> None:
@@ -90,6 +113,7 @@ class Answers:
             "layout": self.layout,
             "take": list(self.take),
             "devices": dict(self.devices),
+            "sticks": dict(self.sticks),
         }
 
     def empty(self) -> bool:
@@ -101,7 +125,21 @@ class Answers:
         return p.get("how"), (Combo.parse(combo) if combo else None)
 
     def set_pick(self, aid: str, how: str, combo: Combo | None = None) -> None:
-        self.picks[aid] = {"how": how, "combo": combo.game_text() if combo else None}
+        p = self.picks.setdefault(aid, {})
+        p.update(how=how, combo=combo.game_text() if combo else None)
+
+    def set_press(self, aid: str, instance: int, token: str) -> None:
+        """A stick input for this action ("" clears that stick's slot)."""
+        self.picks.setdefault(aid, {})
+        self.picks[aid]["stick"] = {"instance": int(instance), "input": token}
+
+    def press(self, aid: str) -> tuple[int, str] | None:
+        p = (self.picks.get(aid) or {}).get("stick")
+        return (int(p["instance"]), p["input"]) if p else None
+
+    @property
+    def uses_sticks(self) -> bool:
+        return self.setup in STICK_SETUPS
 
 
 def clear(config: dict) -> None:
@@ -278,6 +316,8 @@ def plan(session: BindSession, data: Situations, answers: Answers) -> list[Plann
     # 1. Essentials, as picked.
     if not voice_only:
         for sit in sits:
+            if answers.uses_sticks and sit.sticks:
+                continue  # the stick does these; the keyboard stays as it is
             for e in essentials(session, sit):
                 how, combo = answers.pick(e.action.id)
                 how = how or first_pick(answers.goal, e)
@@ -299,6 +339,10 @@ def plan(session: BindSession, data: Situations, answers: Answers) -> list[Plann
                 if new == key_combo(e.action) and how != DEFAULT:
                     continue
                 out.append(Planned(sit.id, e.action, e.now, new, why))
+
+    # 1b. Stick buttons and hats, as pressed (any action: a Swap moves another one).
+    if answers.uses_sticks and not voice_only:
+        out += planned_presses(session, data, answers)
 
     # 2. Separate on and off actions, where asked for. Both: the pair goes on the Voice &
     # Macro Pad layer, so voice can say "gear down" without ever raising it.
@@ -363,6 +407,50 @@ def check(session: BindSession, planned: list[Planned]) -> dict[str, str]:
                 more = f" and {len(users) - 1} more" if len(users) > 1 else ""
                 out[p.action.id] = f"Already used by {users[0].label}{more}"
     return out
+
+
+def check_presses(
+    session: BindSession, answers: Answers, data: Situations | None = None
+) -> dict[str, str]:
+    """Action id -> why its stick input can't be used: something else has it there too."""
+    out = {}
+    for aid in answers.picks:
+        press = answers.press(aid)
+        a = session.action(aid)
+        if press is None or a is None or not press[1]:
+            continue
+        users = stick_users(session, answers, a, *press, data)
+        if users:
+            if len(users) > 1:
+                out[aid] = f"{users[0].label} and {len(users) - 1} more have it too"
+            else:
+                out[aid] = f"{users[0].label} has it too"
+    return out
+
+
+def stick_input(session: BindSession, answers: Answers, aid: str, instance: int) -> str:
+    """What this action will have on that stick: the press, or the bind it has now."""
+    press = answers.press(aid)
+    if press is not None and press[0] == instance:
+        return press[1]
+    now = stick_binds(session.action(aid), instance)
+    return now[0].input if now else ""
+
+
+def swap(
+    session: BindSession,
+    answers: Answers,
+    aid: str,
+    instance: int,
+    token: str,
+    data: Situations | None = None,
+) -> None:
+    """Give this action the stick input; whatever had it takes this action's old one."""
+    old = stick_input(session, answers, aid, instance)
+    a = session.action(aid)
+    for other in stick_users(session, answers, a, instance, token, data):
+        answers.set_press(other.id, instance, old if old != token else "")
+    answers.set_press(aid, instance, token)
 
 
 # -- a whole group on one layer (B2) --
@@ -464,4 +552,88 @@ def voice_phrases(
             out[p.action.id] = s
             pool[f"new:{p.action.id}"] = [s]
             break
+    return out
+
+
+# -- sticks (B3) --
+def stick_text(instance: int, token: str) -> str:
+    """ "Stick 2: Button 5", "Stick 1: Hat 1 Up"."""
+    from dudecmd.importer.display import key_name
+
+    if token.startswith("hat") and "_" in token:
+        n, _, way = token[3:].partition("_")
+        what = f"Hat {n} {way.title()}"
+    else:
+        what = key_name(token)
+    return f"Stick {instance}: {what}"
+
+
+def stick_binds(a: Action | None, instance: int) -> list[Bind]:
+    if a is None:
+        return []
+    return [b for b in a.binds if b.slot == "joystick" and b.instance == instance and b.input]
+
+
+def stick_now(a: Action | None, instances) -> str:
+    return ", ".join(stick_text(b.instance, b.input) for i in instances for b in stick_binds(a, i))
+
+
+def planned_presses(session: BindSession, data: Situations, answers: Answers) -> list[Planned]:
+    out = []
+    for aid in answers.picks:
+        press = answers.press(aid)
+        a = session.action(aid)
+        if press is None or a is None:
+            continue
+        inst, token = press
+        now = stick_binds(a, inst)
+        if [b.input for b in now] == ([token] if token else []):
+            continue
+        sit = data.of_map(a.action_map)
+        out.append(
+            Planned(
+                sit.id if sit else "",
+                a,
+                ", ".join(stick_text(inst, b.input) for b in now),
+                Combo(frozenset(), token) if token else None,
+                "Pressed" if token else "Swapped off",
+                "joystick",
+                inst,
+                stick_text(inst, token) if token else "",
+            )
+        )
+    return out
+
+
+def stick_users(
+    session: BindSession,
+    answers: Answers,
+    action: Action,
+    instance: int,
+    token: str,
+    data: Situations | None = None,
+) -> list[Action]:
+    """Other actions that would have this stick input too, where both could be live.
+
+    With `data`, only actions in the same situation count: the game's own stick binds
+    share buttons across modes all the time (mining, emotes, spectator), and taking a
+    button from something the player never uses alongside would break what works."""
+    mine = data.of_map(action.action_map) if data is not None else None
+    out = []
+    for other in session.actions:
+        if other.id == action.id:
+            continue
+        press = answers.press(other.id)
+        if press is not None and press[0] == instance:
+            has = press[1] == token  # the press replaces what it had on this stick
+        else:
+            has = any(b.input == token for b in stick_binds(other, instance))
+        if not has:
+            continue
+        if data is not None and data.of_map(other.action_map) is not mine:
+            continue
+        if session.contexts is None or session.contexts.can_clash(
+            action.action_map, other.action_map
+        ):
+            out.append(other)
     return out

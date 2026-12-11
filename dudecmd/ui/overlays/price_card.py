@@ -2,7 +2,7 @@
 shows the three numbers that matter, then hides itself.
 
 Passive like the Contract Strip: it never takes the mouse or the keyboard, so it never
-pulls you out of the game. Arrange All moves it. For the full lists, open Price Check:
+pulls you out of the game. Arrange All moves it. For the full lists, open UEX Lookup:
 the card's lookup is at the top of its Recent list.
 """
 
@@ -117,7 +117,7 @@ class PriceCard(PanelOverlay):
                 names = ", ".join(h.entry.name for h in hits[:CHOICES])
                 self.note.setText(
                     f"Did you mean {names}? Say “price check” and the full name, or open "
-                    "Price Check to pick one."
+                    "UEX Lookup to pick one."
                 )
             else:
                 self.note.setText("Nothing by that name on UEX. Try another name.")
@@ -148,7 +148,7 @@ class PriceCard(PanelOverlay):
                 continue
             if not fetch:  # the pin at start-up: what's stored, no call
                 self.answers[key] = self.data.stored(req[0], req[1]) or UexError(
-                    "Open Price Check to update"
+                    "Open UEX Lookup to update"
                 )
                 continue
 

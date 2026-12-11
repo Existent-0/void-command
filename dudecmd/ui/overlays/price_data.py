@@ -1,7 +1,7 @@
-"""What Price Check and the quick lookup card share: the UEX client, the cache, the
+"""What UEX Lookup and the quick lookup card share: the UEX client, the cache, the
 commodity and item list, and calls on a worker thread (spec Epic F).
 
-UEX is asked only while Price Check is open or a price was asked for. Answers come back on
+UEX is asked only while UEX Lookup is open or a price was asked for. Answers come back on
 the Qt thread through a signal.
 """
 
@@ -131,7 +131,7 @@ class PriceData(QObject):
         self.index = Index([])
         self.loading = False
         self.here = ""  # your star system, from the game log; "" when it hasn't said
-        self.keep_loading = lambda: False  # set by Price Check: True while it's open
+        self.keep_loading = lambda: False  # set by UEX Lookup: True while it's open
         self._waiting: list[tuple[str, object]] = []  # (words, callback)
         self._done.connect(lambda pair: pair[0](pair[1]))
 
@@ -193,8 +193,10 @@ class PriceData(QObject):
                 self.status.emit("UEX can't be reached right now. Searching the saved list.")
                 self.loading = False
             else:
-                total = len(cat.item_categories)
-                self.status.emit(f"Getting the item list from UEX: {len(cat.loaded)} of {total}.")
+                # One quiet line, the same each step: no count ticking up while it works.
+                self.status.emit(
+                    "First time: still getting UEX's item list. Some items may not show yet."
+                )
                 QTimer.singleShot(0, self._step)
 
         self.run(lambda: catalog_mod.load(self.cache, calls=2 if first else 1), done)

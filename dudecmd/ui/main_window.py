@@ -298,7 +298,7 @@ class MainWindow(QMainWindow):
 
         self.price_data = PriceData(service)
         self.prices = PriceCheck(service, self.price_data)
-        self.overlays.register(self.prices, "Price Check")  # its own key, not Overlay Focus
+        self.overlays.register(self.prices, "UEX Lookup")  # its own key, not Overlay Focus
         self.price_card = PriceCard(service, self.price_data)
         self.overlays.register(self.price_card, "Price Card")
         QTimer.singleShot(0, self.price_card.show_pinned)  # what's stored: no call
@@ -714,7 +714,7 @@ class MainWindow(QMainWindow):
         self.log_timer.start()
 
     def _log_readers(self) -> tuple[bool, bool]:
-        """Who wants the game log: the Contract Board, and Price Check (your star system)."""
+        """Who wants the game log: the Contract Board, and UEX Lookup (your star system)."""
         c = self.service.config
         return (
             bool((c.get("contracts") or {}).get("enabled", True)),
@@ -972,7 +972,7 @@ class MainWindow(QMainWindow):
             if self._log_readers() != old_reading:
                 self._watch_log()  # the game log switch: start or stop reading
             self._contracts_changed()  # the strip, box breakdown
-            self.price_card.show_pinned()  # Price Check turned off: the pin goes too
+            self.price_card.show_pinned()  # UEX Lookup turned off: the pin goes too
             s = self.service.config.get("screen", {})
             if not (s.get("enabled") and s.get("scan")) and not self.scan_overlay.arranging:
                 self.scan_overlay.clear()  # turned off: take any results down too
@@ -982,11 +982,11 @@ class MainWindow(QMainWindow):
     def _prices_ready(self) -> bool:
         if (self.service.config.get("prices") or {}).get("enabled"):
             return True
-        self._message("Turn on Price Check in Settings › Overlays › Price Check first.")
+        self._message("Turn on UEX Lookup in Settings › Overlays › UEX Lookup first.")
         return False
 
     def price_lookup(self, words: str) -> None:
-        """ "price check quantainium": open Price Check on the answer."""
+        """ "price check quantainium": open UEX Lookup on the answer."""
         if not self._prices_ready():
             return
         card = (self.service.config.get("prices") or {}).get("card", True)
@@ -1048,7 +1048,7 @@ class MainWindow(QMainWindow):
             box = self.board
         else:
             box = self.notes.find(what.removeprefix("note:"))
-        page = {"prices": "Price Check", "board": "Contracts"}.get(what, "Notes")
+        page = {"prices": "UEX Lookup", "board": "Contracts"}.get(what, "Notes")
         if box is None:
             QTimer.singleShot(0, lambda: self.open_settings(page, draft))
             return

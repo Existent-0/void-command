@@ -92,7 +92,7 @@ class OverlayManager(QObject):
 
     # -- O3: Overlay Focus --
     def anything_editing(self) -> bool:
-        """Any overlay open for clicks, Price Check included (it has its own key and
+        """Any overlay open for clicks, UEX Lookup included (it has its own key and
         isn't part of Overlay Focus)."""
         return any(getattr(w, "editing", False) for w in self.windows())
 

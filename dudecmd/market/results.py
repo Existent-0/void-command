@@ -1,4 +1,4 @@
-"""What a Price Check result shows, as plain rows (spec 7B.5). No widgets here."""
+"""What a UEX Lookup result shows, as plain rows (spec 7B.5). No widgets here."""
 
 from __future__ import annotations
 

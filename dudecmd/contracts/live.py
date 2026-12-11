@@ -60,7 +60,7 @@ class LogWatch:
         contracts: bool = True,
         on_place: Callable[[str], None] = lambda system: None,
     ) -> None:
-        self.contracts = contracts  # False: only the star system is wanted (Price Check)
+        self.contracts = contracts  # False: only the star system is wanted (UEX Lookup)
         self.on_place = on_place
         self.system = ""  # the star system of the last place the log named
         self.store = store

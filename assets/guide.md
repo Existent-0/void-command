@@ -236,13 +236,13 @@ Contracts held from an earlier session come back when you log in, because the ga
 **Box breakdown**, on the same page, shows each amount as cargo boxes, largest first: 20 SCU is *2 × 8 + 1 × 4*. Set **Box sizes** to the boxes your ship takes.
 
 
-## Price Check
+## UEX Lookup
 
-Price Check looks up what commodities, items and ships sell for, and where, from UEX, a site where players report prices. Turn it on in **Settings › Overlays › Price Check**.
+UEX Lookup shows what commodities, items and ships sell for, and where, from UEX (uexcorp.space). UEX is a community site: players report the prices by hand, so a price can be days old or wrong. Check the terminal before a big trade. Turn it on in **Settings › Overlays › UEX Lookup**.
 
-Open it with a **Price Check** key (set one in **Settings › General**), by saying "price check", from the tray menu, or with a macro pad button. Type a name and press Enter, or pick it from the list. Esc, the key again, or the close button closes it. With nothing typed, it lists what you looked up last.
+Open it with a **UEX Lookup** key (set one in **Settings › General**), by saying "UEX lookup" or "price check", from the tray menu, or with a macro pad button. Type a name and press Enter, or pick it from the list. Esc, the key again, or the close button closes it. With nothing typed, it lists what you looked up last.
 
-Or ask for a price out loud: "price check quantainium", "price of a P8-SC", "going rate for laranite". A small card shows the best place to sell, the cheapest place to buy, and what players ask, then hides after 15 seconds. You can't click it, so it never takes you out of the game; move it with **Arrange All**. When the name could be more than one thing, the card names the choices. Turn off **Quick card** to have Price Check open on the answer instead. Change the phrases on the same Settings page.
+Or ask for a price out loud: "price check quantainium", "price of a P8-SC", "going rate for laranite". A small card shows the best place to sell, the cheapest place to buy, and what players ask, then hides after 15 seconds. You can't click it, so it never takes you out of the game; move it with **Arrange All**. When the name could be more than one thing, the card names the choices. Turn off **Quick card** to have UEX Lookup open on the answer instead. Change the phrases on the same Settings page.
 
 Three tiles at the top sum up what you picked. Click one to see its whole list below:
 
@@ -250,14 +250,14 @@ Three tiles at the top sum up what you picked. Click one to see its whole list b
 - **Items:** **Cheapest** to buy and what it **Sells for**.
 - **Ships and ground vehicles:** the **Cheapest** place to buy, and where to **Rent** one. **Open on UEX** opens UEX's vehicle list.
 - **Players ask:** what players asked for it on UEX over the last 7 and 30 days. With only a few listings, it says it's a rough guide. **Show Listings** shows the listings up right now.
-- Pick a star system to see only its shops. Price Check starts on the system you're in, which it learns from the game's log when you open an inventory or terminal. The quick card does the same, and says where when the best price is in another system.
+- Pick a star system to see only its shops. UEX Lookup starts on the system you're in, which it learns from the game's log when you open an inventory or terminal. The quick card does the same, and says where when the best price is in another system.
 - **Open on UEX** opens its page on uexcorp.space.
 
-**Pin** keeps the result on screen as the quick card while you trade, marked Pinned. A spoken lookup shows over it for a moment, then the pin comes back. **Unpin** takes it away. The pin stays across restarts, showing the prices Void Command already has; opening Price Check brings them up to date.
+**Pin** keeps the result on screen as the quick card while you trade, marked Pinned. A spoken lookup shows over it for a moment, then the pin comes back. **Unpin** takes it away. The pin stays across restarts, showing the prices Void Command already has; opening UEX Lookup brings them up to date.
 
-Every price says how old it is, because players report them by hand: green for the last day, amber for over a week. When UEX can't be reached, Price Check shows the prices it got last time and says how old they are.
+Every price says how old it is, because players report them by hand: green for the last day, amber for over a week. When UEX can't be reached, UEX Lookup shows the prices it got last time and says how old they are.
 
-Price Check asks UEX only while it's open or when you ask for a price, and the request names only the commodity or item. Settings shows how many requests it made in the last hour and day.
+UEX Lookup asks UEX only while it's open or when you ask for a price, and the request names only the commodity or item. Settings shows how many requests it made in the last hour and day.
 
 ## Settings
 
@@ -387,7 +387,7 @@ Put your keybinds, Sequences, and Void Command's own controls on macro pad butto
    - **Search**: type part of a name, like "gear" or "shields", and pick it from the list with the mouse, or with the arrow keys and Enter.
    - **Keybinds**: or choose **Categorized** or **In-Game** (the same two views as the Commands page), then a category and a keybind. The line under it shows the key it presses.
    - **Sequences**: or choose a Sequence. They're listed under the same folders as the Sequences page.
-   - **Void Command**: or choose a control: open or close the Contract Board, show or hide it, next stop, open or close Price Check, edit, show or hide notes, Overlay Focus, or Hide All Overlays. A button does the same as saying it. These need Void Command open.
+   - **Void Command**: or choose a control: open or close the Contract Board, show or hide it, next stop, open or close UEX Lookup, edit, show or hide notes, Overlay Focus, or Hide All Overlays. A button does the same as saying it. These need Void Command open.
    - **Name on key** puts the name on the button. Turn it off for a bigger symbol with no name, or to use your own title.
    - **Text size** makes the names bigger or smaller on every key, from 75% to 200%. The symbol shrinks to make room. Turn on **Only this key** to give one key its own size.
 
@@ -498,7 +498,7 @@ On Wayland desktops, Void Command can't tell which window is in front, so **Only
 
 ## Privacy
 
-Void Command listens only while you hold push-to-talk, or all the time if you pick Open Mic or Voice Activated. Audio is checked in memory and thrown away straight after. Nothing you say is recorded, saved, or sent anywhere. Void Command goes online to check for updates, which you can turn off in Settings › General, and, if you turn on Price Check, to ask UEX for prices while Price Check is open or when you ask for one. A price request names only the commodity or item.
+Void Command listens only while you hold push-to-talk, or all the time if you pick Open Mic or Voice Activated. Audio is checked in memory and thrown away straight after. Nothing you say is recorded, saved, or sent anywhere. Void Command goes online to check for updates, which you can turn off in Settings › General, and, if you turn on UEX Lookup, to ask UEX for prices while UEX Lookup is open or when you ask for one. A price request names only the commodity or item.
 
 With **Allow Macro Pad buttons** on, Void Command listens for the macro pad plug-ins on this PC only. Other computers can't reach it, and the plug-in proves who it is with a code that changes every time Void Command starts and that only your Windows account can read. Websites open in your browser can't use it.
 

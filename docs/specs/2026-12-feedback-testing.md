@@ -1,0 +1,77 @@
+# Jakob's testing feedback, 2026-12-11
+
+Taken from Jakob's notes after testing the merged `main`. Status is kept here; the
+progress file points to it.
+
+## Bugs
+
+1. **Overlays opened from Settings couldn't be clicked, typed in or dragged** (Price
+   Check, Contract Board, notes). Cause: Settings is modal, so no other window took
+   input. **Fixed** (e5123d8): the Open buttons step aside like Arrange.
+
+## Decisions (Jakob's)
+
+- **Rename Price Check to UEX Lookup** everywhere players see it.
+- **OCR is always on.** No switch to turn it off; drop the opt-in.
+- **Features are on by default** (mining scan, UEX Lookup, the Contract Board, notes).
+  Players can turn things off, at the latest in the welcome tour.
+- **Keep the UEX card and UEX Lookup together, and the Contract Board and its strip
+  together**, in Settings and in how they're explained.
+
+## Settings
+
+- A **Hotkeys** page: every hotkey in one place (there are too many to spread around).
+- **Overlays** page: simpler. A clear list of every overlay, on or off, with one way
+  to open, move and arrange each.
+- **Notes as an overlay**, explained so it's obvious how they work.
+
+## First run
+
+- Choose the game folder, then **check keybinds automatically**. No button.
+- Don't ask about audio in both setup and the welcome tour.
+- Don't require a push-to-talk key. Ask how they want to talk: push-to-talk, open
+  mic, or both. Shape the rest from that.
+- **Several welcome tours**, listed in Settings: getting started with voice commands,
+  then separate short tours for features like mining scans and UEX Lookup. Teach a
+  little at first, and let players find the rest later.
+
+## Keybind Builder
+
+- First question: **a brand-new set, or add to / refine what you have?** Then "what
+  are you building".
+- Say plainly that binding a group (emotes and so on) **adds to your keybinds**. It
+  doesn't build a second layer.
+- **Backups:** the player's current keybinds are saved first, as a separate file that
+  is always kept. The new keybinds go into the game. Tell them where the backup is
+  and how to put it back.
+- Jakob wants a safe way to test the builder without risking his own binds (answered
+  in chat: the builder backs up first, and Start Over / Undo puts the file back).
+
+## Stick Setup Guide
+
+- Much clearer, step by step, so players avoid problems.
+- **vJoy first**, then **HidHide**: only the virtual sticks are seen by Star Citizen
+  (and apps the player adds). Needs research (Subliminal's videos and docs). Never
+  give advice that could leave a player stuck.
+- Joystick Gremlin: explain how to watch inputs there so players can trace "this
+  button does that".
+- **Generate a Gremlin starter file:** ask the player to press the button they want
+  as a modifier ("you'll hold this to give other buttons a second job"), then build a
+  starter profile with it. Builds on the blank-slate keybind file made earlier.
+
+## Contract Board
+
+- Jakob wonders whether the box breakdown (8/4/2/1) comes from game files. It's
+  worked out from the SCU amount (largest boxes first); see the answer in chat.
+
+## Stream Deck plug-in
+
+- A separate **Overlay button** action, so it's clear the Macro Pad can open, hide
+  and arrange overlays. Today it's a general Void Command button under keybinds and
+  sequences.
+
+## UEX Lookup
+
+- The "55 checks" when it opened was the first download of UEX's list of items: one
+  call per item category, spaced out so UEX isn't flooded. It should happen quietly
+  in the background, once, and say nothing unless something goes wrong.

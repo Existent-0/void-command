@@ -55,7 +55,7 @@ DEFAULTS: dict = {
         "hide_overlay_hotkeys": [],  # any of these hides every overlay, and brings them back
         "overlay_focus_hotkeys": [],  # notes take the mouse and keys, and give them back
         "contract_board_hotkeys": [],  # open and close the Contract Board
-        "price_check_hotkeys": [],  # open and close Price Check
+        "price_check_hotkeys": [],  # open and close UEX Lookup
         "overlay_hotkey": None,  # no longer used: the Arrange overlay key was taken out
     },
     # Suggest a Keybind: ship, vehicle, and on-foot keybinds may share a key.
@@ -131,12 +131,12 @@ DEFAULTS: dict = {
         "edit_phrases": ["edit notes"],
         "dictate_phrases": ["take a note", "note"],  # "note, pick up medpens" adds a line
     },
-    # Price Check (Epic F): prices from UEX. Off until the player turns it on; even then
-    # UEX is only asked when Price Check is open or a price is asked for.
+    # UEX Lookup (Epic F): prices from UEX. Off until the player turns it on; even then
+    # UEX is only asked when UEX Lookup is open or a price is asked for.
     "prices": {
         "enabled": False,
         "phrases": ["price check", "price of", "going rate for", "how much is"],
-        "card": True,  # a spoken lookup shows the quick card; False opens Price Check
+        "card": True,  # a spoken lookup shows the quick card; False opens UEX Lookup
     },
     # Settings › Screen Reading: off until the user turns it on. Reads only while Star
     # Citizen is the active window. "scan": identify mining scan signatures.

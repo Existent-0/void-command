@@ -44,7 +44,7 @@ class Tray(QSystemTrayIcon):
         board = QAction("Contract Board", menu)
         board.triggered.connect(lambda: window.board.start_editing())
         menu.addAction(board)
-        prices = QAction("Price Check", menu)
+        prices = QAction("UEX Lookup", menu)
         prices.triggered.connect(lambda: window.app_command("show_prices"))
         menu.addAction(prices)
         self.notes_menu = menu.addMenu("Notes")

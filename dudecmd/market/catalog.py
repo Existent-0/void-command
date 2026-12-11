@@ -1,7 +1,7 @@
 """What can be looked up: commodities, items and vehicles, from UEX's catalog in the cache.
 
 Commodities and vehicles come in one call each. Items need one call per category, so they
-arrive a few at a time while Price Check is open, and search works on what's there so far.
+arrive a few at a time while UEX Lookup is open, and search works on what's there so far.
 """
 
 from __future__ import annotations

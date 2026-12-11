@@ -117,3 +117,18 @@ def test_axis_watch_holds_until_settled():
     assert w.feed(k, -0.3).sign == 1
     assert w.feed(("g", 1, "Stick", 9), 0.0) is None
     assert w.feed(("g", 1, "Stick", 9), 1.0) is None  # past the axes the game names
+
+
+def test_a_layout_file_keeps_axis_settings(tmp_path):
+    from dudecmd.binds.writer import save_layout
+
+    path = tmp_path / "actionmaps.xml"
+    path.write_text(BEFORE, encoding="utf-8")
+    changes = [
+        Change("spaceship_movement", "v_roll", Combo.parse("rotz"), "joystick", 2),
+        OptionChange("joystick", 2, "flight_move_roll", invert=True),
+    ]
+    out = save_layout(path, changes, "axes", tmp_path / "Mappings")
+    got = read_options(out.read_text(encoding="utf-8"))
+    assert got[("joystick", "2", "flight_move_roll")] == {"invert": "1"}
+    assert path.read_text(encoding="utf-8") == BEFORE  # the player's file stays as it was

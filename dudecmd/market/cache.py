@@ -7,6 +7,7 @@ version changes. When UEX can't be reached, the last answer is used, with its ag
 
 from __future__ import annotations
 
+import contextlib
 import json
 import sqlite3
 import threading
@@ -49,8 +50,15 @@ class Cache:
                 " max_age INTEGER, version TEXT, body TEXT)"
             )
 
-    def _db(self) -> sqlite3.Connection:
-        return sqlite3.connect(self.path, timeout=5)
+    @contextlib.contextmanager
+    def _db(self):
+        """A connection for one transaction: committed (or rolled back), then closed."""
+        db = sqlite3.connect(self.path, timeout=5)
+        try:
+            with db:
+                yield db
+        finally:
+            db.close()
 
     @staticmethod
     def key(resource: str, params: dict) -> str:

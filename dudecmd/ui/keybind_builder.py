@@ -632,6 +632,23 @@ class EssentialsPage(BuilderPage):
         self._set(e, B.OWN, combo)
 
 
+def _stick_row(title: str) -> tuple[QFrame, QHBoxLayout, QLabel]:
+    """A row on the stick pages: the name with a status line under it; the caller adds
+    the chip and buttons to the returned layout."""
+    box = QFrame()
+    box.setObjectName("builderRow")
+    h = QHBoxLayout(box)
+    h.setContentsMargins(12, 7, 8, 7)
+    h.setSpacing(10)
+    names = QVBoxLayout()
+    names.setSpacing(0)
+    names.addWidget(label(title, "cardTitle"))
+    status = label("", "muted", wrap=True)
+    names.addWidget(status)
+    h.addLayout(names, 1)
+    return box, h, status
+
+
 class StickEssentialsPage(_Listening):
     """A stick setup's essentials: the player presses the button or hat they want for
     each, and the press is the answer. Clashes show at once, with a Swap."""
@@ -678,21 +695,10 @@ class StickEssentialsPage(_Listening):
             first = next((x for x in self.widgets if not self._now(x)), None)
             if first:
                 self._listen(first)
-        for aid in self.widgets:
-            self._show(aid)
+        self._show_all()
 
     def _row(self, a) -> QFrame:
-        box = QFrame()
-        box.setObjectName("builderRow")
-        h = QHBoxLayout(box)
-        h.setContentsMargins(12, 7, 8, 7)
-        h.setSpacing(10)
-        names = QVBoxLayout()
-        names.setSpacing(0)
-        names.addWidget(label(a.label, "cardTitle"))
-        status = label("", "muted", wrap=True)
-        names.addWidget(status)
-        h.addLayout(names, 1)
+        box, h, status = _stick_row(a.label)
         chip = tag("", "keyChip")
         h.addWidget(chip)
         swap = QPushButton("Swap")
@@ -716,14 +722,21 @@ class StickEssentialsPage(_Listening):
                 )
         return ", ".join(parts)
 
-    def _show(self, aid: str, note: str = "") -> None:
+    def _show_all(self) -> None:
+        problems = B.check_presses(self.wiz.session, self.wiz.answers, self.wiz.data)
+        for aid in self.widgets:
+            self._show(aid, problems=problems)
+
+    def _show(self, aid: str, note: str = "", problems: dict | None = None) -> None:
         status, chip, swap, press, a = self.widgets[aid]
         text = self._now(aid)
         chip.setText(text or "Not on a stick")
         chip.setProperty("none", not text)
         chip.style().unpolish(chip)
         chip.style().polish(chip)
-        problem = B.check_presses(self.wiz.session, self.wiz.answers, self.wiz.data).get(aid)
+        if problems is None:
+            problems = B.check_presses(self.wiz.session, self.wiz.answers, self.wiz.data)
+        problem = problems.get(aid)
         if note:
             msg, name = note, "warnText"
         elif self.active == aid:
@@ -770,8 +783,7 @@ class StickEssentialsPage(_Listening):
             self.active = next((x for x in self.widgets if x != aid and not self._now(x)), None)
         if self.active is None:
             self.listener.stop()
-        for x in self.widgets:
-            self._show(x)
+        self._show_all()
         self.changed.emit()
 
     def _swap(self, aid: str) -> None:
@@ -785,8 +797,7 @@ class StickEssentialsPage(_Listening):
             self.listener.start()
         else:
             self.listener.stop()
-        for x in self.widgets:
-            self._show(x)
+        self._show_all()
         self.changed.emit()
 
 
@@ -869,17 +880,7 @@ class StickAxesPage(_Listening):
     def _row(self, x, a) -> QFrame:
         from dudecmd.binds.axes import AXIS_NAMES
 
-        box = QFrame()
-        box.setObjectName("builderRow")
-        h = QHBoxLayout(box)
-        h.setContentsMargins(12, 7, 8, 7)
-        h.setSpacing(10)
-        names = QVBoxLayout()
-        names.setSpacing(0)
-        names.addWidget(label(x.name, "cardTitle"))
-        status = label("", "muted", wrap=True)
-        names.addWidget(status)
-        h.addLayout(names, 1)
+        box, h, status = _stick_row(x.name)
         if x.relative:
             how = QComboBox()
             how.addItems(self.HOW)

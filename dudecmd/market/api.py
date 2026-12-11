@@ -27,6 +27,7 @@ log = logging.getLogger(__name__)
 BASE = "https://api.uexcorp.uk/2.0/"
 SITE = "https://uexcorp.space"
 TIMEOUT_S = 15
+MAX_BODY = 32 * 1024 * 1024  # far past any real answer; a runaway one stops here
 MIN_GAP_S = 1.2  # between calls: at most 50 a minute
 BACKOFF_S = (5, 15, 60, 300)  # after the 1st, 2nd, 3rd, later errors in a row
 # How long each kind of data stays current when UEX's answer doesn't say (its own
@@ -79,7 +80,7 @@ def _fetch(url: str, headers: dict) -> tuple[int, dict, bytes]:
     req = urllib.request.Request(url, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT_S) as r:  # noqa: S310 - fixed https host
-            return r.status, dict(r.headers), r.read()
+            return r.status, dict(r.headers), r.read(MAX_BODY)
     except urllib.error.HTTPError as e:
         return e.code, dict(e.headers or {}), e.read() or b""
 

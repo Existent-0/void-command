@@ -2,4 +2,4 @@
 # Each one is Jakob's call, kept as written (docs/specs/2026-12-decisions.md).
 # When a string is rewritten, delete its line here; a stale line fails the test.
 Donations aren't set up yet. Thanks for thinking of it!
-Click the logo to open, save, and share command sets. Quick Search (Ctrl+K) jumps to anything, and the User Guide (F1) explains every feature. That's the tour. Enjoy the flight!
+Click the logo to open, save, and share command sets. Tours has short tours of overlays, keybinds and Sequences for when you're ready. Quick Search (Ctrl+K) jumps to anything, and the User Guide (F1) explains every feature. Enjoy the flight!

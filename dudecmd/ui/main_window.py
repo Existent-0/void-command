@@ -425,7 +425,8 @@ class MainWindow(QMainWindow):
             menu.addAction(self._shortcut("Stick Setup Guide…", self.stick_guide))
         menu.addAction(self._shortcut("User Guide", self.user_guide, "F1"))
         menu.addAction(self._shortcut("What's New", self.whats_new))
-        menu.addAction(self._shortcut("Take the Tour", self.tour))
+        self.tours_menu = menu.addMenu("Tours")
+        self.tours_menu.aboutToShow.connect(self._fill_tours)
         menu.addAction(self._shortcut("Check for Updates…", self.check_updates))
         menu.addAction(self._shortcut("Donate", self.donate))
         menu.addAction(self._shortcut("About", self.about))
@@ -1183,11 +1184,24 @@ class MainWindow(QMainWindow):
         else:
             WhatsNewDialog(parent=self).exec()
 
-    def tour(self) -> None:
+    def tour(self, key: str = "start") -> None:
         from dudecmd.ui.tour import Tour
 
-        self._tour = Tour(self)
+        self._tour = Tour(self, key)
         self._tour.start()
+
+    def _fill_tours(self) -> None:
+        """Tours in the logo menu: each one, ticked once it's been taken."""
+        from dudecmd.ui.tour import TOURS
+
+        self.tours_menu.clear()
+        done = set(self.service.config["ui"].get("tours_done") or [])
+        for key, t in TOURS.items():
+            a = self.tours_menu.addAction(t.title, lambda k=key: self.tour(k))
+            a.setToolTip(t.about)
+            a.setCheckable(True)
+            a.setChecked(key in done)
+        self.tours_menu.setToolTipsVisible(True)
 
     def copy_referral(self) -> None:
         from PySide6.QtGui import QGuiApplication

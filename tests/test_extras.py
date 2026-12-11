@@ -157,50 +157,61 @@ def test_quick_search_finds_actions_phrases_sequences_and_settings(service):  # 
 def test_tour_walks_every_stop_and_remembers(service, qapp):  # noqa: F811
     from dudecmd.ui.bridge import Bridge
     from dudecmd.ui.main_window import MainWindow
+    from dudecmd.ui.settings import SUB_PAGES
     from dudecmd.ui.theme import load_theme
-    from dudecmd.ui.tour import STOPS, Tour, _resolve
+    from dudecmd.ui.tour import TOURS, Tour, _resolve
 
     w = MainWindow(service, Bridge(service), load_theme("void"))
     w.resize(1360, 820)
     w.show()
-    for stop in STOPS:
-        for path in stop.target or ():
-            assert _resolve(w, path) is not None, path
-    t = Tour(w)
-    t.start()
-    for i in range(len(STOPS)):
-        t.go(i)
-        stop = STOPS[i]
-        assert t.title.text() == stop.title
-        assert t.card.geometry().right() <= t.host.width()
-        assert t.card.geometry().bottom() <= t.host.height()
-        # The lit box stays inside the window, and the card never covers it.
-        for hole in [t.hole, *t.holes]:
-            if not hole.isNull():
-                assert t.rect().contains(hole), (stop.title, hole)
-        if stop.target:
-            assert not t.hole.isNull(), stop.title
-            card, W, H = t.card.geometry(), t.width(), t.height()
-            room = (
-                t.hole.width() < W - card.width() - 40 or t.hole.height() < H - card.height() - 40
-            )
-            if room:  # (a box filling the window gets the card inside it)
-                assert not card.intersects(t.hole), stop.title
-        # The whole paragraph fits: nothing is cut off at the bottom of the card.
-        need = t.text.heightForWidth(t.text.width())
-        assert t.text.height() >= need, (stop.title, t.text.height(), need)
-        if stop.settings:  # Settings is open at that page, with the tour drawn over it
-            assert t.dialog is not None and t.host is t.dialog
-            assert t.dialog.stack.currentIndex() == t.dialog.pages[stop.settings]
-            assert len(t.holes) == 2
-        else:
-            assert t.dialog is None and t.host is w
-    assert {"Voice", "Sound", "Overlays"} <= {s.settings for s in STOPS}
-    t.go(STOPS.index(next(s for s in STOPS if s.settings)))
-    assert t.dialog is not None
-    t.go(len(STOPS))  # finishing from inside Settings closes it again
-    assert t.dialog is None
+    for key, info in TOURS.items():
+        stops = info.stops
+        for stop in stops:
+            for path in stop.target or ():
+                assert _resolve(w, path) is not None, path
+        t = Tour(w, key)
+        t.start()
+        for i in range(len(stops)):
+            t.go(i)
+            stop = stops[i]
+            assert t.title.text() == stop.title
+            assert t.card.geometry().right() <= t.host.width()
+            assert t.card.geometry().bottom() <= t.host.height()
+            # The lit box stays inside the window, and the card never covers it.
+            for hole in [t.hole, *t.holes]:
+                if not hole.isNull():
+                    assert t.rect().contains(hole), (stop.title, hole)
+            if stop.target:
+                assert not t.hole.isNull(), stop.title
+                card, W, H = t.card.geometry(), t.width(), t.height()
+                room = (
+                    t.hole.width() < W - card.width() - 40
+                    or t.hole.height() < H - card.height() - 40
+                )
+                if room:  # (a box filling the window gets the card inside it)
+                    assert not card.intersects(t.hole), stop.title
+            # The whole paragraph fits: nothing is cut off at the bottom of the card.
+            need = t.text.heightForWidth(t.text.width())
+            assert t.text.height() >= need, (stop.title, t.text.height(), need)
+            if stop.settings:  # Settings is open at that page, with the tour drawn over it
+                assert t.dialog is not None and t.host is t.dialog
+                if stop.settings in SUB_PAGES:  # the page inside a page
+                    assert t.dialog.stack.currentWidget() is t.dialog.subs[stop.settings]
+                else:
+                    page = t.dialog.pages[stop.settings]
+                    assert t.dialog.stack.currentIndex() == page, stop.title
+                assert len(t.holes) == 2
+            else:
+                assert t.dialog is None and t.host is w
+        t.go(len(stops))  # finishing, from inside Settings or not, closes it again
+        assert t.dialog is None
+        assert key in service.config["ui"]["tours_done"]
     assert service.config["ui"]["toured"] is True
+    # The menu lists every tour, ticked once taken.
+    w._fill_tours()
+    acts = w.tours_menu.actions()
+    assert [a.text() for a in acts] == [t.title for t in TOURS.values()]
+    assert all(a.isChecked() for a in acts)
     w.close()
 
 
@@ -636,12 +647,17 @@ def test_custom_voice_lines_keep_their_file_names_when_edited(tmp_path):
     assert pack.line("confirmed", "confirmed_4.wav").name == "confirmed_4.wav"
 
 
-def test_the_tour_has_no_ocr_stop_now_its_always_on():
-    from dudecmd.ui.tour import STOPS
+def test_tours_are_short_and_setup_questions_are_not_asked_again():
+    from dudecmd.ui.tour import STOPS, TOURS
 
-    titles = [s.title for s in STOPS]
-    assert "Optical Character Recognition" not in titles and "Overlays" in titles
-    assert "start on" in next(s.text for s in STOPS if s.title == "Overlays")
+    assert len(STOPS) <= 8  # the first one is light; the rest wait in the menu
+    every = [s for t in TOURS.values() for s in t.stops]
+    titles = [s.title for s in every]
+    assert "Optical Character Recognition" not in titles
+    assert "start on" in next(s.text for s in every if s.title == "Your Overlays")
+    # Setup already asked about the microphone and voice.
+    assert not {"Voice", "Sound"} & {s.settings for s in STOPS}
+    assert {"UEX Lookup", "Contract Board", "Notes"} <= {s.settings for s in every}
 
 
 def test_status_bar_undo_shows_with_its_message_only(service, qapp):  # noqa: F811

@@ -217,6 +217,18 @@ questions). What's below is what's still open.
      Deviations: one stick input per action; no capture of modifiers or long-press yet;
      movement essentials wait for B4 (axes, inversion by "push it as if to dive").
      **Check in game:** a pressed hat writes as js1_hat1_up and works.
+   - B8, B9, B11: button-doubling card on Your Setup (Show Me How / Not Now; not
+     shown when the game already sees vJoy), Stick Setup Guide (menu, Windows only;
+     each step checks what it can see; Try It confirms a press arrives through vJoy),
+     Setup Check as Diagnostics tips. Verified 2026-12-10: pp_resortdevices joystick 1 2
+     (RSI support article), Gremlin R14 download page, BrunnerInnovation vJoy releases,
+     nefarius HidHide releases. On Jakob's PC the check finds 2 vJoy with 8 axes each
+     and says Gremlin isn't running (true at the time).
+     Deviations: "Gremlin running without a profile on" isn't detected (no reliable
+     signal without reading Gremlin's window or files); the guide's Gremlin step
+     describes the Base/Modifier +30 rule in words until B10's starter files exist
+     (still waiting on Jakob's Gremlin profile). B6 device maps need real button
+     layouts from the makers' manuals; not guessed.
    **Pick up here next:** what's left of Epic B needs sticks: B3 (SDL2 device list,
    button and hat capture), B4 (axes, gated on Jakob's before/after fixtures), B6
    device maps, B8-B11 the Gremlin guide (B10 needs Jakob's Gremlin profile). Also

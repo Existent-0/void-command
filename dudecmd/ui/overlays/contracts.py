@@ -202,6 +202,14 @@ class ContractBoard(PanelOverlay):
         if contracts:
             n = len(contracts)
             parts.append(f"{n} contract{'s' if n != 1 else ''}")
+        unsure = any(
+            lg.sureness(f) != "sure"
+            for c in contracts
+            for lg in c.legs
+            for f in ("scu", "cargo", "pickup", "dropoff")
+        )
+        if unsure:  # the log didn't say everything: tell them the ? and ~ can be fixed
+            parts.append("Click a ? or ~ to fix it")
         if hidden:
             parts.append(
                 f'{len(hidden)} hidden · <a href="unhide" '

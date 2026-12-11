@@ -1679,9 +1679,16 @@ class KeybindBuilder(BuilderShell):
             self._kept[name] = kind(self)
         return self._kept[name]
 
+    def _decides(self, page: BuilderPage) -> bool:
+        """Answering this page can change which pages come after it."""
+        return page is self._goal or isinstance(page, SituationsPage | SetupPage | FilePage)
+
     def leaving(self, page: BuilderPage) -> None:
-        if page is self._goal or isinstance(page, SituationsPage | SetupPage | FilePage):
+        if self._decides(page):
             self._rebuild()
+
+    def count_known(self) -> bool:
+        return not any(self._decides(p) for p in self.pages[self.index :])
 
     def layout_file(self):
         """The picked layout file, read (None when there's none or it can't be read)."""

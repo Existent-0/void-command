@@ -229,8 +229,16 @@ questions). What's below is what's still open.
      describes the Base/Modifier +30 rule in words until B10's starter files exist
      (still waiting on Jakob's Gremlin profile). B6 device maps need real button
      layouts from the makers' manuals; not guessed.
+   - Gremlin-aware labels (d331bfb): Your Modifier Button (shown when the game sees
+     vJoy) learns what Modifier adds by pressing a button without and then with it;
+     binds read "Button 41 (11 + Modifier)". B6 device-map format, loader, checker
+     and labels ("Stick 2: Trigger (Button 1)"); folder `binds/device_maps/` (the spec
+     says `binds/devices/`, but `binds/devices.py` already exists). **No maps ship**:
+     the makers' numbered diagrams couldn't be confirmed online, and guessing is worse
+     than nothing. Jakob: a map can come from the manual PDFs or by pressing each
+     button in Windows' Game Controllers panel.
+   - First-run wizard moved onto the Builder shell (deviation closed).
    **Pick up here next:** what's left of Epic B needs sticks: B3 (SDL2 device list,
    button and hat capture), B4 (axes, gated on Jakob's before/after fixtures), B6
-   device maps, B8-B11 the Gremlin guide (B10 needs Jakob's Gremlin profile). Also
-   open: move the first-run wizard onto the Builder shell. Otherwise Jakob's in-game
-   checks above.
+   device maps (format done, data needed), B10 (needs Jakob's Gremlin profile), B7
+   (research spike, Jakob decides). Otherwise Jakob's in-game checks above.

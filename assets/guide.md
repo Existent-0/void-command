@@ -274,7 +274,7 @@ UEX Lookup asks UEX only while it's open or when you ask for a price, and the re
 
 ## Settings
 
-Settings has eight pages. Each setting has its name on the left and its switch or box on the right, and rows with **›** open a page of their own. Type in **Search settings** at the top left to find any setting by name. **Reset This Page** at the bottom puts the page you're on back to how it started. Nothing changes until you press **Save**.
+Settings has eight pages. Each setting has its name on the left and its switch or box on the right, and rows with **›** open a page of their own. Type in **Search settings** at the top left to find any setting by name. **Reset This Page** at the bottom puts the page you're on back to how Void Command starts out. Every change saves as you make it, so there's no Save button: **Close** (or Esc) just closes. If something needs fixing first, like the same key set for two hotkeys, Settings shows it, and that one change isn't saved until it's fixed.
 
 ### General
 

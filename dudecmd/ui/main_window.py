@@ -935,50 +935,61 @@ class MainWindow(QMainWindow):
         self._message(f"Exported a copy to {path}. You're still working in your own file.")
 
     def open_settings(self, page: str | None = None, draft: dict | None = None) -> None:
-        from dudecmd.store.config import TALK_MODES, talk_mode, talk_triggers
-
-        old_ptt = talk_triggers(self.service.config)
-        old_mode = talk_mode(self.service.config)
-        old_look = copy.deepcopy(self.service.config.get("access"))
-        old_reading = self._log_readers()
+        self._settings_before = self._settings_snapshot()
         dlg = SettingsDialog(self.service, self, page, draft)
+        dlg.saved.connect(self._settings_saved)  # each change, as it's made
         code = dlg.exec()
-        accepted = code == SettingsDialog.DialogCode.Accepted
         # Free the dialog now: a closed one left alive keeps its timers running, and every
         # later restyle has to walk through it too.
         dlg.deleteLater()
         if code == SettingsDialog.ARRANGE:
             self._arrange_then_settings(dlg.arrange_target, dlg.draft or {})
             return
-        if accepted:
-            self.test_tab.refresh_hint()
-            self._state(self.service.state)
-            ptt = self.service.config["push_to_talk"]
-            if not ptt["triggers"] and not ptt.get("open_mic"):
-                self._message(
-                    "No push-to-talk key is set, so voice commands can't start. "
-                    "Add one in Settings › Voice."
-                )
-            elif old_mode != talk_mode(self.service.config):
-                self._message(f"You're now using {TALK_MODES[talk_mode(self.service.config)]}.")
-            elif old_ptt != talk_triggers(self.service.config):
-                which = "Override key" if old_mode == "voice" else "Push-to-talk key"
-                self._message(f"{which} updated.")
-            if self.service.config.get("access") != old_look:
-                self.apply_appearance()  # restyles everything: only when the look changed
-                self.sequences_tab.reload()
-            else:
-                self._reload_pages()
-            self.overlay.settings_changed()
-            if self._log_readers() != old_reading:
-                self._watch_log()  # the game log switch: start or stop reading
-            self._contracts_changed()  # the strip, box breakdown
-            self.price_card.show_pinned()  # UEX Lookup turned off: the pin goes too
-            s = self.service.config.get("screen", {})
-            if not (s.get("enabled") and s.get("scan")) and not self.scan_overlay.arranging:
-                self.scan_overlay.clear()  # turned off: take any results down too
-            if dlg.access_page.restart_now:
-                self.restart()
+        if dlg.access_page.restart_now:
+            self.restart()
+
+    def _settings_snapshot(self) -> dict:
+        from dudecmd.store.config import talk_mode, talk_triggers
+
+        return {
+            "ptt": talk_triggers(self.service.config),
+            "mode": talk_mode(self.service.config),
+            "look": copy.deepcopy(self.service.config.get("access")),
+            "reading": self._log_readers(),
+        }
+
+    def _settings_saved(self) -> None:
+        """A change in Settings was saved: bring the rest of the app up to date."""
+        from dudecmd.store.config import TALK_MODES, talk_mode, talk_triggers
+
+        old = getattr(self, "_settings_before", None) or self._settings_snapshot()
+        self._settings_before = self._settings_snapshot()
+        self.test_tab.refresh_hint()
+        self._state(self.service.state)
+        ptt = self.service.config["push_to_talk"]
+        if not ptt["triggers"] and not ptt.get("open_mic"):
+            self._message(
+                "No push-to-talk key is set, so voice commands can't start. "
+                "Add one in Settings › Voice."
+            )
+        elif old["mode"] != talk_mode(self.service.config):
+            self._message(f"You're now using {TALK_MODES[talk_mode(self.service.config)]}.")
+        elif old["ptt"] != talk_triggers(self.service.config):
+            which = "Override key" if old["mode"] == "voice" else "Push-to-talk key"
+            self._message(f"{which} updated.")
+        if self.service.config.get("access") != old["look"]:
+            self.apply_appearance()  # restyles everything: only when the look changed
+            self.sequences_tab.reload()
+        else:
+            self._reload_pages()
+        self.overlay.settings_changed()
+        if self._log_readers() != old["reading"]:
+            self._watch_log()  # the game log switch: start or stop reading
+        self._contracts_changed()  # the strip, box breakdown
+        self.price_card.show_pinned()  # UEX Lookup turned off: the pin goes too
+        s = self.service.config.get("screen", {})
+        if not (s.get("enabled") and s.get("scan")) and not self.scan_overlay.arranging:
+            self.scan_overlay.clear()  # turned off: take any results down too
 
     def _prices_ready(self) -> bool:
         if (self.service.config.get("prices") or {}).get("enabled"):

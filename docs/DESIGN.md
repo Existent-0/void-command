@@ -228,7 +228,8 @@ Pop-ups look like Export Sequences and Add Message:
 3. Choices as chips or segments where there are a handful; a drop-down only for long lists.
 4. A preview when the result is something you'll see (overlay messages).
 5. Buttons bottom right: the primary action (`#primary`, a verb: Add, Save, Export, Apply)
-   then Cancel. The primary button is disabled until there's something to do.
+   then Cancel. The primary button is disabled until there's something to do. Settings is
+   the exception: it saves each change as it's made, so its only button is Close.
 6. Margins 20, 18, 20, 14; spacing 10.
 
 The wizard (and the Keybind Builder) is a run of pages, each with a step caption, a `title`,

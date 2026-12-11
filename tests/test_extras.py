@@ -724,3 +724,33 @@ def test_stick_setup_check_shows_as_a_tip(service, qapp, monkeypatch):  # noqa: 
     tab._dismiss("sticks:no_gremlin", True)
     tab._coach()
     assert "sticks:no_gremlin" in service.config["ui"]["coach_dismissed"]
+
+
+def test_a_settings_change_reaches_the_app_while_settings_is_open(service, qapp):  # noqa: F811
+    from PySide6.QtCore import QTimer
+
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.main_window import MainWindow
+    from dudecmd.ui.settings import SettingsDialog
+    from dudecmd.ui.theme import load_theme
+
+    w = MainWindow(service, Bridge(service), load_theme("void"))
+    seen = {}
+
+    def flip() -> None:
+        d = qapp.activeModalWidget()  # the one open now, not one left from a test before
+        assert isinstance(d, SettingsDialog)
+        d.ensure_all()
+        d.contracts_on.setChecked(not d.contracts_on.isChecked())
+        d.save_now()
+        seen["live"] = service.config["contracts"]["enabled"]
+        seen["was"] = d.contracts_on.isChecked()
+        d.accept()
+
+    calls = []
+    w._contracts_changed = lambda: calls.append(1)  # the app catching up, per save
+    QTimer.singleShot(0, flip)
+    w.open_settings("Overlays")
+    assert seen["live"] is seen["was"] and calls  # saved, and the app told, before Close
+    w.close()
+    w.deleteLater()

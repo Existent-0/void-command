@@ -426,3 +426,32 @@ def test_settings_opens_on_a_page_inside_a_page(service, qapp):  # noqa: F811
     d = SettingsDialog(service, None, "Contract Board")
     assert d.nav.currentRow() == d.pages["Overlays"]
     assert d.stack.currentWidget() is d.subs["Contract Board"]
+
+
+def test_settings_save_as_you_go_and_close_keeps_them(service, qapp):  # noqa: F811
+    """No Save or Cancel: a change saves a moment later, closing keeps it, and only what
+    changed in Settings is written, so other changes made meanwhile stay."""
+    from PySide6.QtWidgets import QPushButton
+
+    from dudecmd.ui.settings import SettingsDialog
+
+    d = SettingsDialog(service, None, "General")
+    assert d.close_btn.text() == "Close" and not d.findChildren(QPushButton, "primary")
+    was = service.config["updates"]["check_on_start"]
+    d.check_updates.setChecked(not was)
+    assert d._autosave.isActive()  # a short pause, so typing isn't saved a letter at a time
+    service.config["ui"]["tours_done"] = ["start"]  # meanwhile, elsewhere in the app
+    d.save_now()
+    assert service.config["updates"]["check_on_start"] is (not was)
+    assert service.config["ui"]["tours_done"] == ["start"]  # left alone
+    # Something to fix holds Close once, on its page; Close again leaves it unsaved.
+    d.ensure_all()
+    d.hide_keys.set_texts(["f8"])
+    d.mute_keys.add_text("f8")
+    d.accept()
+    assert d.current_page() == "Hotkeys" and d.hotkey_warn.isVisibleTo(d)
+    assert "f8" not in service.config["behavior"]["mute_hotkeys"]
+    assert d.result() != d.DialogCode.Accepted
+    d.reject()  # Esc or the X: closes, like Close
+    assert d.result() == d.DialogCode.Accepted
+    d.deleteLater()

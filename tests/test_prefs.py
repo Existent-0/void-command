@@ -175,19 +175,21 @@ def test_settings_pages_hold_the_right_settings(service, qapp):  # noqa: F811
     } <= names("Commands")
     assert groups("Overlays") == {
         "Your Overlays",
-        "Placement",
         "When It Shows",  # the Command Overlay's own page
         "Look",
         "How Notes Work",
         "Note Phrases",
         "Contract Board",
         "UEX Lookup",
-    }
+    } | {"Look"}  # Mining Signatures' and Custom Messages' own pages
+    rows = [r for r, _w in d._rows["Overlays"] if r.group.title == "Your Overlays"]
+    assert rows[0].name == "All overlays"  # Arrange All first, then the overlays
+    assert not [b for r in rows[1:-1] for b in r.findChildren(QPushButton) if b.text()]
     assert {"Command Overlay", "Mining Signatures", "UEX Lookup", "Contract Board"} <= {
         r.name for r, _w in d._rows["Overlays"] if r.group.title == "Your Overlays"
     }
-    # Both overlays are arranged from rows side by side.
-    assert {"Arrange Command Overlay", "Arrange Custom Messages"} <= {
+    # Each overlay is arranged from its own page.
+    assert {"Arrange Command Overlay", "Arrange Custom Messages", "Arrange Mining Signatures"} <= {
         b.accessibleName() for r, _w in d._rows["Overlays"] for b in r.findChildren(QPushButton)
     }
     assert "Confirm risky commands" not in names("Accessibility")

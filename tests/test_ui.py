@@ -1806,8 +1806,27 @@ def test_setup_wizard_on_the_builder_shell(service, qapp):
         assert wiz.index == was + 1
     assert titles[0] == ("Step 1 of 6", "Game Folder")
     assert [t for _s, t in titles] == [
-        "Game Folder", "Microphone", "Push-to-Talk", "Speech Model", "Voice", "Your Commands"
+        "Game Folder", "How Do You Want to Talk?", "Microphone", "Speech Model", "Voice",
+        "Your Commands",
     ]  # fmt: skip
     assert wiz.next_btn.text() == "Start"
     wiz.reject()  # never asks: settings already applied as you went
     assert not wiz.isVisible()
+
+
+def test_setup_asks_how_you_talk_and_only_push_to_talk_needs_a_key(service, qapp):
+    from dudecmd.store.config import talk_mode
+    from dudecmd.ui.wizard import SetupWizard, TalkPage
+
+    service.config["push_to_talk"]["triggers"] = []
+    wiz = SetupWizard(service)
+    talk = next(p for p in wiz.pages if isinstance(p, TalkPage))
+    talk.cards["ptt"].setChecked(True)
+    assert not talk.complete() and not talk.triggers.isHidden()  # a key to hold, then
+    talk.cards["open"].setChecked(True)
+    assert talk.complete() and talk_mode(service.config) == "open"
+    talk.cards["voice"].setChecked(True)
+    talk.wake.setText("computer")
+    assert talk.complete() and talk_mode(service.config) == "voice"
+    assert service.config["push_to_talk"]["wake_phrases"] == ["computer"]
+    wiz.reject()

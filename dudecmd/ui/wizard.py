@@ -1,7 +1,8 @@
-"""First-run wizard: game folder, microphone, push-to-talk, recognition, voice, and how to
-set up the first command set. Runs with the service already started, so the mic test
-and speed test use the real pipeline. Built on the Builder shell (DESIGN.md §11), like the
-Keybind Builder: settings apply as you go, so closing it early loses nothing."""
+"""First-run wizard: game folder (keybinds read as soon as it's picked), how you talk,
+microphone, recognition, voice, and how to set up the first command set. Runs with the
+service already started, so the mic test and speed test use the real pipeline. Built on
+the Builder shell (DESIGN.md §11), like the Keybind Builder: settings apply as you go, so
+closing it early loses nothing."""
 
 from __future__ import annotations
 
@@ -53,7 +54,7 @@ class GamePage(_Page):
             wiz,
             "Game Folder",
             "Pick the LIVE folder of your Star Citizen install, the one with Data.p4k in it. "
-            "Your keybinds are read from there.",
+            "Your keybinds are read from there as soon as it's picked.",
         )
         self.path = QLineEdit(wiz.cfg.get("active_channel") or "")
         self.path.setPlaceholderText(f"Like {system.EXAMPLE_GAME_FOLDER}")
@@ -65,8 +66,12 @@ class GamePage(_Page):
             self.path.setText(found[0])
         if found:
             self.lay.addWidget(label("Found: " + ", ".join(found), "muted", wrap=True))
-        self.import_btn = QPushButton("Read My Keybinds")
+        # Reading the keybinds is automatic: when the page opens with a folder, and whenever
+        # you pick one. The button is only there to try again after a problem.
+        self.import_btn = QPushButton("Try Again")
         self.import_btn.clicked.connect(self._import)
+        self.import_btn.hide()
+        self.path.editingFinished.connect(self._path_edited)
         self.progress = QProgressBar()
         self.progress.setRange(0, 0)
         self.progress.hide()
@@ -76,8 +81,18 @@ class GamePage(_Page):
         self.lay.addWidget(self.status)
         self.lay.addStretch(1)
         self.done = bool(self.service.index.actions)
+        self._read = ""  # the folder last read, so the same one isn't read twice
         if self.done:
             self.status.setText(f"{len(self.service.index.actions)} actions already loaded.")
+            self._read = self.path.text().strip()
+
+    def entering(self) -> None:
+        if self.path.text().strip() and not self.done:
+            self._import()
+
+    def _path_edited(self) -> None:
+        if self.path.text().strip() and self.path.text().strip() != self._read:
+            self._import()
 
     def _browse(self) -> None:
         folder = QFileDialog.getExistingDirectory(
@@ -87,6 +102,7 @@ class GamePage(_Page):
             from dudecmd.importer.channel import resolve_channel
 
             self.path.setText(str(resolve_channel(Path(folder))))
+            self._import()
 
     def _import(self) -> None:
         folder = self.path.text().strip()
@@ -99,7 +115,11 @@ class GamePage(_Page):
         if v is None or not v.ok:
             self.status.setStyleSheet(f"color: {PALETTE['error']};")
             self.status.setText((v.errors[0] if v else "Pick a folder first.") + " " + LIVE_HINT)
+            self.done = False
+            self.changed.emit()
             return
+        self._read = folder
+        self.import_btn.hide()
         self.import_btn.setEnabled(False)
         self.progress.show()
         self.status.setStyleSheet("")
@@ -111,6 +131,7 @@ class GamePage(_Page):
             if err:
                 self.status.setStyleSheet(f"color: {PALETTE['error']};")
                 self.status.setText(f"Couldn't read your keybinds: {err}")
+                self.import_btn.show()
                 return
             folder_s = str(Path(folder))
             if folder_s not in self.wiz.cfg["channels"]:
@@ -195,27 +216,114 @@ class MicPage(_Page):
             self.result.setText("That was too short. Keep holding the button while you speak.")
 
 
-class PttPage(_Page):
+# How you talk to it (Jakob, 2026-12-11): a choice, not a key you must set first.
+TALK_CHOICES = (
+    (
+        "ptt",
+        "Push-to-Talk",
+        "Hold a key while you speak. Nothing else you say is acted on, so it's the best "
+        "fit with voice chat open.",
+    ),
+    (
+        "open",
+        "Open Mic",
+        "Always listening: just say the command. A Mute key pauses it when you need to.",
+    ),
+    (
+        "voice",
+        "Wake Phrase",
+        "Always listening, but it only acts after a word like “computer”. Everything else "
+        "you say is ignored.",
+    ),
+)
+
+
+class TalkPage(_Page):
     def __init__(self, wiz) -> None:
         super().__init__(
             wiz,
-            "Push-to-Talk",
-            "Pick the key, mouse button, or joystick button you'll hold while giving a "
-            "command. It still works in the game as usual.",
+            "How Do You Want to Talk?",
+            "You can change this any time in Settings › Voice.",
         )
-        self.triggers = TriggerList(wiz.service, wiz.cfg["push_to_talk"]["triggers"], 120)
+        from dudecmd.store.config import talk_mode
+        from dudecmd.ui.widgets.builder import ChoiceCard, card_group, scroll_body
+
+        self.lay = scroll_body(self)  # large text: scrolls rather than squeezing the cards
+        self.mode = talk_mode(wiz.cfg)
+        group = card_group(self)
+        self.cards = {}
+        for key, title, text in TALK_CHOICES:
+            c = ChoiceCard(title, text)
+            c.setChecked(key == self.mode)
+            c.toggled.connect(lambda on, k=key: on and self._pick(k))
+            group.addButton(c)
+            self.lay.addWidget(c)
+            self.cards[key] = c
+        self.key_label = label("Your push-to-talk key", "groupTitle")
+        self.triggers = TriggerList(wiz.service, wiz.cfg["push_to_talk"]["triggers"], 90)
         self.triggers.changed.connect(self._update)
-        self.lay.addWidget(self.triggers)
+        self.key_hint = label(
+            "Pick the key, mouse button or stick button you'll hold. It still does its usual "
+            "job in the game.",
+            "muted",
+            wrap=True,
+        )
+        self.wake_label = label("Your wake phrase", "groupTitle")
+        phrases = wiz.cfg["push_to_talk"].get("wake_phrases") or ["computer"]
+        self.wake = QLineEdit(phrases[0])
+        self.wake.setAccessibleName("Wake phrase")
+        self.wake.textChanged.connect(self._update)
+        self.wake_hint = label(
+            "Say it first: “computer, landing gear”. One or two words that don't come up in "
+            "chat work best.",
+            "muted",
+            wrap=True,
+        )
+        self.open_hint = label(
+            "Tip: set a Mute key in Settings › Hotkeys, for when you're talking to people.",
+            "muted",
+            wrap=True,
+        )
+        for w in (
+            self.key_label,
+            self.triggers,
+            self.key_hint,
+            self.wake_label,
+            self.wake,
+            self.wake_hint,
+            self.open_hint,
+        ):
+            self.lay.addWidget(w)
         self.lay.addStretch(1)
+        self._pick(self.mode)
+
+    def _pick(self, mode: str) -> None:
+        self.mode = mode
+        for w in (self.key_label, self.triggers, self.key_hint):
+            w.setVisible(mode == "ptt")
+        for w in (self.wake_label, self.wake, self.wake_hint):
+            w.setVisible(mode == "voice")
+        self.open_hint.setVisible(mode == "open")
         self._update()
 
     def _update(self) -> None:
-        self.wiz.cfg["push_to_talk"]["triggers"] = self.triggers.texts()
+        from dudecmd.store.config import clean_wake_phrases
+
+        p = self.wiz.cfg["push_to_talk"]
+        p["triggers"] = self.triggers.texts()
+        p["open_mic"] = self.mode != "ptt"
+        p["wake_enabled"] = self.mode == "voice"
+        if self.mode == "voice":
+            p["wake_phrases"] = clean_wake_phrases([self.wake.text()])
         self.wiz.apply()
         self.changed.emit()
 
     def complete(self) -> bool:
-        return bool(self.triggers.texts())
+        if self.mode == "ptt":
+            return bool(self.triggers.texts())
+        if self.mode == "voice":
+            return bool(self.wake.text().strip())
+        return True
 
 
 class RecognitionPage(_Page):
@@ -362,8 +470,8 @@ class SetupWizard(BuilderShell):
         self.set_pages(
             [
                 GamePage(self),
+                TalkPage(self),
                 MicPage(self),
-                PttPage(self),
                 RecognitionPage(self),
                 VoicePage(self),
                 self.set_page,

@@ -17,10 +17,31 @@ its page gone; every feature on by default (once for existing players); notes ex
 and New Note fixed; the builder's Start Over / Add to Your Keybinds first page and
 group wording; the Before_Void_Command layout kept in the game.
 
-Still to do, in the order suggested: first run (auto keybind check, how you talk
-instead of a required push-to-talk key, no audio twice), then several short welcome
-tours, the Stream Deck Overlay action, then the Stick Setup Guide (needs vJoy and
-HidHide research first).
+Then, also done:
+
+- **First run** (3be305c): the keybinds are read as soon as the game folder is found
+  or picked. A "How Do You Want to Talk?" page (Push-to-Talk, Open Mic, Wake Phrase)
+  replaces the required push-to-talk key; only Push-to-Talk asks for a key.
+- **Tours** (b22cabe): Getting Started runs once, without the microphone and voice
+  stops setup already covered, and ends on Everything Starts On, where overlays can be
+  switched off. Overlays, Keybinds and Sticks, Sequences and the Macro Pad, and Make It
+  Yours are short tours of their own under Tours in the logo menu, ticked once taken.
+  (They're in the logo menu rather than a Settings page: that's where the tour already
+  was.)
+- **Stream Deck** (a15f699): an Overlays action of its own (Contract Board, UEX Lookup,
+  notes, Overlay Focus, hide or show all, each saved layout). The Void Command action
+  keeps the app's own controls (Mute or Unmute, show the app, open a page). Buttons
+  placed before still work.
+- **Stick Setup Guide** (843b7a8): steps checked against Subliminal's Subs Curated
+  Bindings setup docs and HidHide's guide. Fixes: 128 buttons and 4 continuous POV hats
+  per vJoy device (it said 64 buttons); Gremlin R14 or newer, one install, run as
+  administrator; HidHide's allow list before Enable Device Hiding, vendor software on
+  the list, check with joy.cpl. New step, Which Button Is Which: live presses on the
+  real stick and on vJoy, and Gremlin's Tools › Input Viewer.
+
+Still open from these notes: nothing. To check by hand on a real setup: the guide's
+wording against Gremlin R16's toolbar, and the new Stream Deck action in the Stream
+Deck app (reinstall the plug-in from Settings › Macro Pad).
 
 ## Decisions (Jakob's)
 

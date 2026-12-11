@@ -151,6 +151,7 @@ class TriggerList(QWidget):
         height: int = 160,
         parent=None,
         add_text: str = "Add",
+        compact: bool = False,
     ) -> None:
         super().__init__(parent)
         self.service = service
@@ -160,7 +161,8 @@ class TriggerList(QWidget):
         self.list = QListWidget()
         self.list.setObjectName("keyList")
         self.list.setFixedHeight(height)
-        self.empty = empty_hint(self.list, f"Click {add_text.rstrip('…')} to pick a key or button.")
+        word = "+" if compact else add_text.rstrip("…")
+        self.empty = empty_hint(self.list, f"Click {word} to pick a key or button.")
         for t in texts:
             self._add_item(t)
         self.list.currentRowChanged.connect(lambda _r: self._warn())
@@ -171,12 +173,24 @@ class TriggerList(QWidget):
         h = QHBoxLayout()
         h.setSpacing(10)
         h.addWidget(self.list, 1)
-        side = QVBoxLayout()
-        side.setSpacing(6)
-        for b in (self.add_btn, rm):
-            b.setFixedWidth(SIDE_BUTTON_WIDTH)
-            side.addWidget(b)
-        side.addStretch(1)
+        if compact:  # small icons side by side, so a short list stays short
+            from dudecmd.ui.widgets.rows import set_icon
+
+            side = QHBoxLayout()
+            side.setSpacing(6)
+            for b, icon, name in ((self.add_btn, "plus", add_text), (rm, "trash", "Remove")):
+                b.setText("")
+                set_icon(b, icon)
+                b.setToolTip(name)
+                b.setAccessibleName(name)
+                side.addWidget(b, 0, Qt.AlignmentFlag.AlignTop)
+        else:
+            side = QVBoxLayout()
+            side.setSpacing(6)
+            for b in (self.add_btn, rm):
+                b.setFixedWidth(SIDE_BUTTON_WIDTH)
+                side.addWidget(b)
+            side.addStretch(1)
         h.addLayout(side)
         lay.addLayout(h)
         self.warn = label("", wrap=True)

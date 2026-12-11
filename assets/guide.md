@@ -375,9 +375,9 @@ To move it, open **Command Overlay** in **Settings › Overlays** and click **Ar
 
 **Large and Clear** sets big text, a solid background, and a longer stay in one click.
 
-**Custom Messages** are the lines your sequences show with **Message** steps. They show on the Command Overlay, even with it turned off, or pick **Custom Messages** for a step to use a second box with its own place, size, header and body text sizes, background, and stay time. Click **Arrange** next to **Custom Messages** in **Settings › Overlays** to set it up. Settings opens again when you press **Done**. On the main overlay, a message stays up its full time, even when the sequence finishes first.
+**Custom Messages** are the lines your sequences show with **Message** steps. They show on the Command Overlay, even with it turned off, or pick **Custom Messages** for a step to use a second box with its own place, size, header and body text sizes, background, and stay time. Open **Custom Messages** in **Settings › Overlays** and click **Arrange** to set it up. Settings opens again when you press **Done**. On the main overlay, a message stays up its full time, even when the sequence finishes first.
 
-**Mining Signatures** is the third box: what a mining scan means (see **Reading the Screen**, below). Its switch and **Arrange** are in the list on **Settings › Overlays**.
+**Mining Signatures** is the third box: what a mining scan means (see **Reading the Screen**, below). Its switch is in the list on **Settings › Overlays**; open it for **Arrange**.
 
 Star Citizen needs to be in Borderless or Windowed mode for the overlay to show on top. In exclusive Fullscreen the game hides it.
 
@@ -385,7 +385,7 @@ Star Citizen needs to be in Borderless or Windowed mode for the overlay to show 
 
 Void Command reads Star Citizen's text on screen (optical character recognition, or OCR). It tells you what a mining scan found, and lets a sequence click a button by its text with **Click Text** or wait for text with **Wait for Text**, which **Record** can make from your clicks (see **Sequences**). There's nothing to turn on: it's ready whenever something needs it. It only reads while Star Citizen is the active window, and the game needs to be in Borderless or Windowed mode.
 
-- **Mining Signatures** (on to start with, in **Settings › Overlays**) reads the signature value a scan shows, like 6,340, and shows what it means on a third overlay, **Mining Signatures**: *Quantainium × 2*, which is two Quantainium rocks. It stays up while the scan is on screen and fades 2 seconds after. Click **Arrange** next to **Mining Signatures** to place it and set its header and body text sizes and background.
+- **Mining Signatures** (on to start with, in **Settings › Overlays**) reads the signature value a scan shows, like 6,340, and shows what it means on a third overlay, **Mining Signatures**: *Quantainium × 2*, which is two Quantainium rocks. It stays up while the scan is on screen and fades 2 seconds after. Open **Mining Signatures** and click **Arrange** to place it and set its header and body text sizes and background.
 
 Gem deposits show as **ROC Mineable** or **FPS Mineable**, since every gem of a kind gives the same signature. A few round values, like 12,000, fit more than one thing, so each one is listed with **or** between them.
 

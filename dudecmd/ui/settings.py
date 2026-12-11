@@ -130,6 +130,8 @@ SUB_PAGES = {
     "Contract Board": "Overlays",
     "UEX Lookup": "Overlays",
     "Notes": "Overlays",
+    "Mining Signatures": "Overlays",
+    "Custom Messages": "Overlays",
 }
 # What Reset This Page puts back, per page (section, key) in the config.
 RESET = {
@@ -244,6 +246,7 @@ RESET = {
 }
 
 KEY_LIST_HEIGHT = 70
+HOTKEY_LIST_HEIGHT = 50  # most hotkeys have one key or two
 FIELD_W = 200  # text boxes and drop-downs on the right of a row
 NUMBER_W = 130  # number boxes
 CHIPS_W = 320  # chip lists (wake phrases, filler words), wide enough for a few per line
@@ -766,7 +769,7 @@ class SettingsDialog(QDialog):
 
         g = self._group(lay, "Commands")
         self.abort_keys = TriggerList(
-            self.service, b.get("abort_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add"
+            self.service, b.get("abort_hotkeys") or [], HOTKEY_LIST_HEIGHT, compact=True
         )
         self.abort_row = g.row(
             "Abort hotkey", "", below=self.abort_keys, keywords="abort sequence stop key"
@@ -775,7 +778,7 @@ class SettingsDialog(QDialog):
         self.abort_warn.setVisible(False)
         self.abort_keys.changed.connect(self._abort_overlaps)
         self.mute_keys = TriggerList(
-            self.service, b.get("mute_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add"
+            self.service, b.get("mute_hotkeys") or [], HOTKEY_LIST_HEIGHT, compact=True
         )
         g.row(
             "Mute keys",
@@ -785,7 +788,7 @@ class SettingsDialog(QDialog):
         )
         g = self._group(lay, "Overlays")
         self.hide_keys = TriggerList(
-            self.service, b.get("hide_overlay_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add"
+            self.service, b.get("hide_overlay_hotkeys") or [], HOTKEY_LIST_HEIGHT, compact=True
         )
         g.row(
             "Hide overlays keys",
@@ -795,7 +798,7 @@ class SettingsDialog(QDialog):
         )
 
         self.focus_keys = TriggerList(
-            self.service, b.get("overlay_focus_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add"
+            self.service, b.get("overlay_focus_hotkeys") or [], HOTKEY_LIST_HEIGHT, compact=True
         )
         g.row(
             "Overlay Focus keys",
@@ -804,7 +807,7 @@ class SettingsDialog(QDialog):
             keywords="overlay focus notes edit click interactive",
         )
         self.board_keys = TriggerList(
-            self.service, b.get("contract_board_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add"
+            self.service, b.get("contract_board_hotkeys") or [], HOTKEY_LIST_HEIGHT, compact=True
         )
         g.row(
             "Contract Board keys",
@@ -813,7 +816,7 @@ class SettingsDialog(QDialog):
             keywords="contract board hauling cargo hotkey",
         )
         self.price_keys = TriggerList(
-            self.service, b.get("price_check_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add"
+            self.service, b.get("price_check_hotkeys") or [], HOTKEY_LIST_HEIGHT, compact=True
         )
         g.row(
             "UEX Lookup keys",
@@ -1860,6 +1863,18 @@ class SettingsDialog(QDialog):
         k = self.cfg.get("contracts") or {}
 
         g = self._group(lay, "Your Overlays")
+        arrange_all = QPushButton("Arrange All")
+        arrange_all.setToolTip(
+            "Shows every overlay at once so you can lay out the whole screen. Edges snap "
+            "to each other. Settings comes back when you're done."
+        )
+        arrange_all.clicked.connect(lambda: self._arrange("all"))
+        g.row(
+            "All overlays",
+            "Move and size every overlay at once.",
+            arrange_all,
+            keywords="arrange all move layout snap overlays placement",
+        )
         self.ov_enabled = Switch("Command Overlay", bool(o.get("enabled", True)))
         self.ov_enabled.setToolTip(
             "Green means the command ran, amber means it didn't catch you, and red means it "
@@ -1900,38 +1915,18 @@ class SettingsDialog(QDialog):
             opens=lambda: self.open_sub("Notes"),
             keywords="notes notepad checklist pin new note",
         )
-        arrange_msg = QPushButton("Arrange")
-        arrange_msg.setAccessibleName("Arrange Custom Messages")
-        arrange_msg.setToolTip(
-            "Shows the Custom Messages box so you can move it, resize it, and set its text "
-            "sizes, background, and how long it stays. Settings comes back when you're done."
-        )
-        arrange_msg.clicked.connect(self._arrange_message_overlay)
         g.row(
             "Custom Messages",
             "What your Sequences' message steps show.",
-            arrange_msg,
+            opens=lambda: self.open_sub("Custom Messages"),
             keywords="message overlay sequence move resize",
         )
         if not system.screen_capture_available():
             self.scr_scan.setChecked(False)
             self.scr_scan.setEnabled(False)
 
-        # Where they sit. Named layouts (O5) change where overlays sit, so they act
-        # straight away like Arrange does, rather than waiting for Save.
-        g = self._group(lay, "Placement")
-        arrange_all = QPushButton("Arrange All")
-        arrange_all.setToolTip(
-            "Shows every overlay at once so you can lay out the whole screen. Edges snap "
-            "to each other. Settings comes back when you're done."
-        )
-        arrange_all.clicked.connect(lambda: self._arrange("all"))
-        g.row(
-            "All overlays",
-            "",
-            arrange_all,
-            keywords="arrange all move layout snap overlays",
-        )
+        # Named layouts (O5) change where overlays sit, so they act straight away like
+        # Arrange does, rather than waiting for Save.
         self.layout_pick = QComboBox()
         self.layout_pick.setMinimumWidth(FIELD_W)
         self.layout_use = QPushButton("Use")
@@ -2026,6 +2021,19 @@ class SettingsDialog(QDialog):
         g.row("Easier to read", "", clear, keywords="large clear")
         ol.addStretch(1)
         self._sub("Command Overlay", ow)
+        self._arrange_page(
+            "Mining Signatures",
+            "Shows what a mining scan means: which ore, and how many rocks. The game needs "
+            "Borderless or Windowed mode.",
+            "Move it, and set its text sizes and background.",
+            lambda: self._arrange("scan_overlay"),
+        )
+        self._arrange_page(
+            "Custom Messages",
+            "A box of its own for your Sequences' message steps, with its own place and look.",
+            "Move and resize it, and set its text sizes, background, and how long it stays.",
+            self._arrange_message_overlay,
+        )
         self._contracts_page()
         self._prices_page()
         self._notes_page()
@@ -2377,24 +2385,30 @@ class SettingsDialog(QDialog):
         return system.screen_capture_available()
 
     def _mining_row(self, g, switch) -> None:
-        """Mining Signatures on the Overlays page: its switch and its Arrange button."""
-        b = QPushButton("Arrange")
-        b.setAccessibleName("Arrange Mining Signatures")
-        b.setToolTip(
-            "Shows the Mining Signatures box so you can move it and set its text sizes and "
-            "background. Settings comes back when you're done."
-        )
-        b.clicked.connect(lambda: self._arrange("scan_overlay"))
+        """Mining Signatures on the Overlays page: its switch, and its own page."""
         hint = "Reads a mining scan and says which ore, and how many rocks."
         if not self._ocr_on():
             hint = "Reads the screen, which works on Windows only for now."
         g.row(
             "Mining Signatures",
-            hint + " The game needs Borderless or Windowed mode.",
+            hint,
             switch,
-            b,
+            opens=lambda: self.open_sub("Mining Signatures"),
             keywords="mining scan signature ore rock rs ocr optical character recognition",
         )
+
+    def _arrange_page(self, name: str, about: str, what: str, arrange) -> None:
+        """An overlay whose only setting is where it sits and how it looks: a page of its
+        own with one Arrange row, so the Overlays list stays switches and arrows."""
+        w, lay = page(name, about, back=("Overlays", lambda: self.nav_to("Overlays")))
+        g = self._group(lay, "Look")
+        b = QPushButton("Arrange")
+        b.setAccessibleName(f"Arrange {name}")
+        b.setToolTip(f"Shows the {name} box. {what} Settings comes back when you're done.")
+        b.clicked.connect(arrange)
+        g.row("Where it sits", what, b, keywords="arrange move resize text size background")
+        lay.addStretch(1)
+        self._sub(name, w)
 
     # -- Macro Pad --
     def _streamdeck(self) -> QWidget:

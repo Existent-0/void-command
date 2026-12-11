@@ -91,6 +91,7 @@ class DeviceTable:
         self.devices: dict[int, tuple[str, str, str]] = {}  # id -> (guid, name, path)
         self.axes: dict[int, int] = {}  # id -> how many axes it has
         self.pads: set[int] = set()  # ids SDL knows as gamepads (an Xbox controller)
+        self.sizes: dict[int, tuple[int, int]] = {}  # id -> (buttons, hats)
         self.order: list[int] = []  # instance ids in the order they were added
 
     def add(
@@ -101,6 +102,8 @@ class DeviceTable:
         path: str = "",
         axes: int = -1,
         pad: bool = False,
+        buttons: int = -1,
+        hats: int = -1,
     ) -> None:
         if instance_id not in self.order:
             self.order.append(instance_id)
@@ -108,11 +111,13 @@ class DeviceTable:
         self.axes[instance_id] = axes
         if pad:
             self.pads.add(instance_id)
+        self.sizes[instance_id] = (buttons, hats)
 
     def remove(self, instance_id: int) -> None:
         self.devices.pop(instance_id, None)
         self.axes.pop(instance_id, None)
         self.pads.discard(instance_id)
+        self.sizes.pop(instance_id, None)
         if instance_id in self.order:
             self.order.remove(instance_id)
 
@@ -132,6 +137,13 @@ class DeviceTable:
     def connected(self) -> list[tuple[str, int, str]]:
         """(guid, occurrence, name) for each connected device."""
         return [(self.devices[i][0], self.occurrence(i), self.devices[i][1]) for i in self.order]
+
+    def size(self, guid: str, occurrence: int) -> tuple[int, int, int]:
+        """(axes, buttons, hats) of a connected device; -1 where unknown."""
+        for i in self.order:
+            if self.devices[i][0] == guid.lower() and self.occurrence(i) == occurrence:
+                return (self.axes.get(i, -1), *self.sizes.get(i, (-1, -1)))
+        return (-1, -1, -1)
 
     def with_axes(self, pads: bool = True) -> list[tuple[str, int, str, int]]:
         """(guid, occurrence, name, axes) for each connected device; axes -1: unknown.
@@ -292,7 +304,8 @@ class JoystickHub:
             handles[iid] = j
             pad = bool(sdl2.SDL_IsGameController(index))
             axes = sdl2.SDL_JoystickNumAxes(j)
-            self.table.add(iid, buf.value.decode(), name, path, axes, pad)
+            buttons, hats = sdl2.SDL_JoystickNumButtons(j), sdl2.SDL_JoystickNumHats(j)
+            self.table.add(iid, buf.value.decode(), name, path, axes, pad, buttons, hats)
 
         for i in range(sdl2.SDL_NumJoysticks()):
             open_device(i)

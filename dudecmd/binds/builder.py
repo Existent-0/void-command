@@ -679,3 +679,22 @@ def stick_users(
         ):
             out.append(other)
     return out
+
+
+def clear_stick_defaults(session: BindSession) -> list:
+    """Changes that clear every stick bind the game ships (spec B10's layout file), so
+    old defaults never fight a Gremlin profile's buttons. Keyboard, mouse and gamepad
+    stay as they are."""
+    from dudecmd.binds.writer import Change
+
+    out, seen = [], set()
+    for aid, a in session.defaults.items():
+        for b in a.binds:
+            if b.slot != "joystick" or not b.input:
+                continue
+            key = (aid, b.instance)
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append(Change(a.action_map, a.name, None, device="joystick", instance=b.instance))
+    return out

@@ -894,6 +894,8 @@ def test_stick_setup_guide_checks_each_step(qapp, monkeypatch):
     running["on"] = True
     g.page().check()
     g.next()
+    assert g.page().title == "Make a Starter Profile"
+    g.next()  # nothing to save here: it's optional
     assert g.page().title == "Install HidHide" and "VKB Gladiator R" in g.page().status.text()
     hub.table.remove(0)  # hidden, unplugged and plugged back in
     g.page().check()

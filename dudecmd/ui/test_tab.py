@@ -624,7 +624,7 @@ class TestTab(QWidget):
         if kind == "stick_guide":
             from dudecmd.ui.stick_guide import show_stick_guide
 
-            show_stick_guide(self)
+            show_stick_guide(self, service=self.service)
             self.check_sticks()
             return
         if kind != "add_phrase":

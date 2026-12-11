@@ -140,6 +140,190 @@ class GremlinStep(_Step):
         return False, "Gremlin isn't running yet."
 
 
+class StarterStep(_Step):
+    """B10: a Gremlin profile for the player's own sticks, made by pressing (confirm by
+    input): a button on each stick, then the one they want as Modifier. Comes before
+    HidHide, while Void Command can still see the real sticks."""
+
+    def __init__(self, guide: StickSetupGuide) -> None:
+        super().__init__(
+            guide,
+            "Make a Starter Profile",
+            "Void Command can write a Gremlin profile for your sticks: every button and "
+            "axis sent to vJoy, and a Modifier that gives each button a second job.",
+            do="Do what each line asks. Then save the profile, open it in Gremlin and turn it on.",
+            worked="Gremlin shows your buttons in two modes, Base and Modifier.",
+            mistake="Picking a Modifier you also need for something else. It only "
+            "switches modes; it never reaches the game.",
+            checks=False,
+        )
+        from dudecmd.ui.widgets.stick_listen import StickListener
+
+        roles = (
+            (("left", "Press any button on your left stick."),
+             ("right", "Press any button on your right stick."))
+            if guide.sticks > 1 else (("stick", "Press any button on your stick."),)
+        )  # fmt: skip
+        self.roles = (*roles, ("modifier", "Press the button you want as your Modifier."))
+        self.picks: dict[str, tuple] = {}  # role -> (GremlinDevice, SdlStick, token)
+        self.lines: dict[str, object] = {}
+        at = 2  # right under "Do this"
+        for i, (role, ask) in enumerate(self.roles):
+            line = label(ask, "muted", wrap=True)
+            self.body.insertWidget(at + i, line)
+            self.lines[role] = line
+        row = QHBoxLayout()
+        self.again = QPushButton("Start Over")
+        self.again.clicked.connect(self._again)
+        self.save = QPushButton("Save Profile")
+        self.save.clicked.connect(self._save)
+        row.addWidget(self.save)
+        row.addWidget(self.again)
+        row.addStretch(1)
+        self.body.insertLayout(at + len(self.roles), row)
+        self.note = label(
+            "Buttons past 30 aren't in it (some sticks report far more than they have). "
+            "Add any you need in Gremlin.",
+            "muted",
+            wrap=True,
+        )
+        self.body.insertWidget(at + len(self.roles) + 1, self.note)
+        self.body.insertWidget(at + len(self.roles) + 2, self.status)  # saved, or what's wrong
+        self.listener = StickListener(self, hub=guide.hub)
+        self.listener.pressed.connect(self._heard)
+        self.devices: list = []
+
+    def entering(self) -> None:
+        from dudecmd.binds import gremlin as GR
+
+        self.devices = GR.devices_from_log(self.guide.gremlin_log())
+        if not self.devices:
+            self.status.setText(
+                "Gremlin hasn't seen your sticks yet. Start it once with them plugged in, "
+                "then come back to this step."
+            )
+        if not self.listener.error() and self.devices:
+            self.listener.start()
+        self._show()
+
+    def left(self) -> None:
+        self.listener.stop()
+
+    def _next(self) -> str | None:
+        return next((r for r, _a in self.roles if r not in self.picks), None)
+
+    def _show(self, role: str | None = None, warn: str = "") -> None:
+        now = self._next()
+        for r, ask in self.roles:
+            line = self.lines[r]
+            if r == role and warn:
+                text, name = warn, "warnText"
+            elif r in self.picks:
+                dev, _s, token = self.picks[r]
+                what = token.replace("button", "Button ") if r == "modifier" else dev.name
+                what = " ".join(what.split())  # Gremlin pads names with spaces
+                text, name = f"✓ Heard: {what}", "okText"
+            elif r == now and self.devices:
+                text, name = ask, "accentText"
+            else:
+                text, name = ask, "muted"
+            line.setText(text)
+            line.setObjectName(name)
+            line.style().unpolish(line)
+            line.style().polish(line)
+        self.save.setEnabled(now is None)
+
+    def _heard(self, stick, token: str) -> None:
+        from dudecmd.binds import gremlin as GR
+
+        role = self._next()
+        if role is None:
+            return
+        if SC.is_vjoy(stick.name, sdl_ids(stick.guid)):
+            self._show(role, "That's a vJoy device. Press a button on the real stick.")
+            return
+        same = [d for d in self.devices if GR.same_name(d.name, stick.name)]
+        if not same:
+            self._show(role, f"Gremlin hasn't seen {stick.name}. Start it with the stick "
+                             "plugged in, then Start Over.")  # fmt: skip
+            return
+        dev = same[min(stick.occurrence, len(same)) - 1]
+        if role == "modifier":
+            n = token[6:] if token.startswith("button") else ""
+            sticks = [p[0] for r, p in self.picks.items() if r != "modifier"]
+            if not n.isdigit() or dev not in sticks:
+                self._show(role, "Press a button (not a hat) on one of your sticks.")
+                return
+            if int(n) > 30:
+                self._show(role, "Pick a button numbered 30 or lower.")
+                return
+        elif any(p[0] == dev for p in self.picks.values()):
+            self._show(role, "That's the same stick. Use the other one.")
+            return
+        self.picks[role] = (dev, stick, token)
+        if self._next() is None:
+            self.listener.stop()
+        self._show()
+
+    def _again(self) -> None:
+        self.picks.clear()
+        if not self.listener.error() and self.devices:
+            self.listener.start()
+        self._show()
+
+    def plans(self) -> tuple[list, tuple[str, int]]:
+        from dudecmd.binds import gremlin as GR
+
+        hub = self.guide.table()
+        plans, axes_used = [], {}
+        for vjoy, (role, _ask) in enumerate(r for r in self.roles if r[0] != "modifier"):
+            dev, stick, _t = self.picks[role]
+            axes, buttons, hats = hub.size(stick.guid, stick.occurrence)
+            plans.append(GR.Plan(dev, vjoy + 1, max(buttons, 0), max(axes, 0), max(hats, 0)))
+            axes_used[vjoy + 1] = max(axes, 0)
+        # Pedals and other axis-only devices: their axes go on the vJoy devices' free ones.
+        picked = {p.device.guid for p in plans}
+        for g, occ, name, axes in hub.with_axes(pads=False):
+            _a, buttons, _h = hub.size(g, occ)
+            same = [d for d in self.devices if GR.same_name(d.name, name)]
+            if buttons == 0 and axes > 0 and same and same[0].guid not in picked:
+                plans += GR.place_axes(same[0], axes, axes_used)
+        dev, _s, token = self.picks["modifier"]
+        return plans, (dev.guid, int(token[6:]))
+
+    def _save(self) -> None:
+        from pathlib import Path
+
+        from PySide6.QtWidgets import QFileDialog
+
+        from dudecmd import system
+        from dudecmd.binds import gremlin as GR
+
+        plans, modifier = self.plans()
+        folder = system.documents_dir() or Path.home()
+        path, _f = QFileDialog.getSaveFileName(
+            self, "Save the Gremlin Profile", str(Path(folder) / "Void Command starter.xml"),
+            "Gremlin profile (*.xml)",
+        )  # fmt: skip
+        if not path:
+            return
+        self.write(path, GR.starter_profile(plans, modifier))
+
+    def write(self, path: str, text: str) -> None:
+        from pathlib import Path
+
+        try:
+            Path(path).write_text(text, encoding="utf-8")
+        except OSError as exc:
+            self.status.setText(f"Couldn't save it: {exc}")
+            self.status.setObjectName("warnText")
+        else:
+            self.status.setText(f"✓ Saved {Path(path).name}. Open it in Gremlin and turn it on.")
+            self.status.setObjectName("okText")
+        self.status.style().unpolish(self.status)
+        self.status.style().polish(self.status)
+
+
 class HidHideStep(_Step):
     def __init__(self, guide: StickSetupGuide) -> None:
         super().__init__(
@@ -253,6 +437,48 @@ class DoneStep(_Step):
             mistake="Binding the Modifier button itself to something in game.",
             checks=False,
         )
+        if guide.service is not None:
+            at = self.body.count() - 1
+            self.body.insertWidget(
+                at,
+                label(
+                    "The game comes with its own stick binds, which can fight the new ones. "
+                    "This layout file clears them; load it in Star Citizen's keybinding "
+                    "options.",
+                    "muted",
+                    wrap=True,
+                ),
+            )
+            row = QHBoxLayout()
+            clear = QPushButton("Save a Layout Without Stick Binds")
+            clear.clicked.connect(self._clear)
+            row.addWidget(clear)
+            row.addStretch(1)
+            self.body.insertLayout(at + 1, row)
+            self.saved = label("", "okText", wrap=True)
+            self.body.insertWidget(at + 2, self.saved)
+
+    def _clear(self) -> None:
+        from dudecmd.binds import builder as B
+        from dudecmd.binds.session import LAYOUT
+        from dudecmd.ui.suggest_dialog import session_for
+
+        try:
+            session = session_for(self.guide.service)
+        except Exception as exc:  # the game folder can't be read
+            self.saved.setText(f"Couldn't read your keybinds: {exc}")
+            return
+        if session is None:
+            self.saved.setText("Pick your game folder in Settings first.")
+            return
+        changes = B.clear_stick_defaults(session)
+        out = session.apply(changes, LAYOUT, "Clear the game's stick binds",
+                            layout_name="void_command_no_sticks")  # fmt: skip
+        self.saved.setText(
+            f"✓ Saved {out.layout.name if out.layout else 'the layout'} "
+            f"({len(changes)} stick binds cleared). Load it in Star Citizen's keybinding "
+            "options."
+        )
 
 
 def _many(n: int, word: str) -> str:
@@ -260,14 +486,16 @@ def _many(n: int, word: str) -> str:
 
 
 class StickSetupGuide(BuilderShell):
-    def __init__(self, sticks: int = 2, parent=None, hub=None) -> None:
+    def __init__(self, sticks: int = 2, parent=None, hub=None, service=None) -> None:
         super().__init__("Stick Setup Guide", parent)
         self.sticks = max(1, sticks)
         self.hub = hub
+        self.service = service  # with it, the last step can save a layout file
         self.set_pages(
             [
                 VJoyStep(self),
                 GremlinStep(self),
+                StarterStep(self),
                 HidHideStep(self),
                 PressStep(self),
                 SwapStep(self),
@@ -279,17 +507,30 @@ class StickSetupGuide(BuilderShell):
     def has_answers(self) -> bool:
         return False  # nothing to lose: closing never asks
 
-    def seen(self) -> list[SC.SeenStick]:
+    def table(self):
         hub = self.hub
         if hub is None:
             from dudecmd.triggers.joystick import JoystickHub
 
             hub = JoystickHub.shared()
             hub.ensure_started()
-        return [SC.SeenStick(g, n, a) for g, _o, n, a in hub.table.with_axes(pads=False)]
+        return hub.table
+
+    def seen(self) -> list[SC.SeenStick]:
+        return [SC.SeenStick(g, n, a) for g, _o, n, a in self.table().with_axes(pads=False)]
+
+    def gremlin_log(self) -> str:
+        """Gremlin's system.log, read only, for the devices it has seen."""
+        from dudecmd import system
+
+        folder = system.gremlin_folder()
+        try:
+            return (folder / "system.log").read_text(encoding="utf-8", errors="replace")
+        except (OSError, TypeError):
+            return ""
 
 
-def show_stick_guide(parent, sticks: int = 2) -> None:
+def show_stick_guide(parent, sticks: int = 2, service=None) -> None:
     from dudecmd import system
 
     if not system.IS_WINDOWS:
@@ -302,4 +543,4 @@ def show_stick_guide(parent, sticks: int = 2) -> None:
             "Guide is only on Windows.",
         )
         return
-    StickSetupGuide(sticks, parent).exec()
+    StickSetupGuide(sticks, parent, service=service).exec()

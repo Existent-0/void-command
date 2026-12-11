@@ -76,6 +76,10 @@ Star Citizen can't use a stick button as a modifier, so a stick only does as muc
 
 Open it from the menu (**Stick Setup Guide**), or with **Show Me How** when you pick sticks in the Keybind Builder. One step per page: what to do, how to tell it worked, and the most common mistake. Where Void Command can see the result (vJoy devices with axes, Gremlin running, your sticks hidden, a press coming through vJoy) it checks before you go on. Windows only.
 
+**Make a Starter Profile** writes a Gremlin profile for your own sticks: press a button on each stick, then the one you want as your Modifier. Every button and axis goes to vJoy, and holding Modifier adds 30 to a button's number (button 11 becomes 41), so binds stay easy to read in game. Pedals go on the free vJoy axes. The last step can also save a layout file that clears the game's own stick binds, so they don't fight the new ones.
+
+With Gremlin running, the Keybind Builder asks you to show it your Modifier (press a button, then the same one with Modifier held), and names binds that use it: "Button 41 (11 + Modifier)".
+
 The Diagnostics page checks the setup too, and says what's wrong in plain words: real sticks and vJoy both visible, vJoy without Gremlin running, a vJoy device with no axes, or a game started before Gremlin.
 
 ### The Command Editor

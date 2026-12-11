@@ -198,7 +198,7 @@ class IntroStep(BuilderPage):
         self.body.addWidget(
             label(
                 "Your sticks keep working as they are. Skip any step that doesn't fit your "
-                "setup, or stop now and come back any time: it's in the menu as Stick "
+                "setup, or stop now and come back any time: it's in the menu under Tools, as Stick "
                 "Setup Guide (Beta). It's new, so if a step doesn't match what you see, "
                 "skip it.",
                 wrap=True,

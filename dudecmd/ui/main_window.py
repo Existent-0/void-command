@@ -416,20 +416,25 @@ class MainWindow(QMainWindow):
         menu.addAction(self.undo_action)
         menu.addAction(self.redo_action)
         menu.addSeparator()
-        menu.addAction(self._shortcut("Quick Search…", self.quick_search, "Ctrl+K"))
-        menu.addAction(self._shortcut("Macro Pad…", lambda: self.open_settings("Macro Pad")))
-        menu.addAction(self._shortcut("Keybind Builder (Beta)…", self.keybind_builder))
+        # The tools sit one level down, so the menu stays short.
+        self.tools_menu = menu.addMenu("Tools")
+        tools = self.tools_menu
+        tools.addAction(self._shortcut("Quick Search…", self.quick_search, "Ctrl+K"))
+        tools.addAction(self._shortcut("Keybind Builder (Beta)…", self.keybind_builder))
         from dudecmd import system
 
         if system.IS_WINDOWS:
-            menu.addAction(self._shortcut("Stick Setup Guide (Beta)…", self.stick_guide))
+            tools.addAction(self._shortcut("Stick Setup Guide (Beta)…", self.stick_guide))
+        tools.addAction(self._shortcut("Macro Pad…", lambda: self.open_settings("Macro Pad")))
+        menu.addSeparator()
         menu.addAction(self._shortcut("User Guide", self.user_guide, "F1"))
-        menu.addAction(self._shortcut("What's New", self.whats_new))
-        self.tours_menu = menu.addMenu("Tours")
+        self.tours_menu = menu.addMenu("Feature Tours")
         self.tours_menu.aboutToShow.connect(self._fill_tours)
+        menu.addAction(self._shortcut("What's New", self.whats_new))
         menu.addAction(self._shortcut("Check for Updates…", self.check_updates))
         menu.addAction(self._shortcut("Donate", self.donate))
         menu.addAction(self._shortcut("About", self.about))
+        menu.addSeparator()
         menu.addAction(self._shortcut("Exit", self.quit_app, "Ctrl+Q"))
         # The logo is the menu button: it lights up on hover, and the small arrow beside it
         # says there's a menu behind it.
@@ -1224,7 +1229,7 @@ class MainWindow(QMainWindow):
         self._tour.start()
 
     def _fill_tours(self) -> None:
-        """Tours in the logo menu: each one, ticked once it's been taken."""
+        """Feature Tours in the logo menu: each one, ticked once it's been taken."""
         from dudecmd.ui.tour import TOURS
 
         self.tours_menu.clear()

@@ -2,7 +2,7 @@
 
 Void Command lets you control Star Citizen with your voice. You hold a push-to-talk key, say a short phrase, and it presses the matching keybind in the game for you. Everything runs on your own PC, so it works offline.
 
-This guide walks through each part of the app. Press **F1** any time to open it again, or choose **Tours** from the menu under the logo. Getting Started covers the basics in about a minute; the others show overlays, keybinds and sticks, Sequences and the macro pad, and how to make the app yours.
+This guide walks through each part of the app. Press **F1** any time to open it again, or choose **Feature Tours** from the menu under the logo. Getting Started covers the basics in about a minute; the others show overlays, keybinds and sticks, Sequences and the macro pad, and how to make the app yours.
 
 ## Getting Started
 
@@ -56,7 +56,7 @@ Left and right modifiers count as different keys, so a single letter can carry a
 
 ### Keybind Builder (Beta)
 
-It's new and still being tested, so it's marked Beta. Open it from the menu: **Keybind Builder (Beta)**. It asks one question per page, and nothing changes until the last page, where you see every change first.
+It's new and still being tested, so it's marked Beta. Open it from the menu: **Tools › Keybind Builder (Beta)**. It asks one question per page, and nothing changes until the last page, where you see every change first.
 
 The first page asks what you'd like to do. **Start Over** has one choice:
 
@@ -81,7 +81,7 @@ Axes work the same way: for Pitch, move the axis you want the way that should ra
 
 Star Citizen can't use a stick button as a modifier, so a stick only does as much as it has buttons. Three free Windows tools fix that: **Joystick Gremlin** reads your real sticks and, while you hold one button, gives every other button a second job; **vJoy** makes the virtual sticks Gremlin sends to; **HidHide** hides your real sticks from the game, so it never gets the same press twice.
 
-It's new and still being tested, so it's marked Beta. Open it from the menu (**Stick Setup Guide (Beta)**), or with **Show Me How** when you pick sticks in the Keybind Builder. One step per page: what to do, how to tell it worked, and the most common mistake. The vJoy, HidHide and Gremlin steps show pictures of the real windows, with numbers that match the lines beside them. Each vJoy device needs its own number of buttons: 128 on the first, 127 on the second. The first page says what it takes and that you can stop at any step; a macro pad like a Stream Deck is another way to get more binds. Run Gremlin the same way you run Star Citizen: if the game runs as administrator, Gremlin needs to as well, or the keys it sends never reach the game. Where Void Command can see the result (vJoy devices with axes, Gremlin running, your sticks hidden, a press coming through vJoy) it checks before you go on. Windows only.
+It's new and still being tested, so it's marked Beta. Open it from the menu (**Tools › Stick Setup Guide (Beta)**), or with **Show Me How** when you pick sticks in the Keybind Builder. One step per page: what to do, how to tell it worked, and the most common mistake. The vJoy, HidHide and Gremlin steps show pictures of the real windows, with numbers that match the lines beside them. Each vJoy device needs its own number of buttons: 128 on the first, 127 on the second. The first page says what it takes and that you can stop at any step; a macro pad like a Stream Deck is another way to get more binds. Run Gremlin the same way you run Star Citizen: if the game runs as administrator, Gremlin needs to as well, or the keys it sends never reach the game. Where Void Command can see the result (vJoy devices with axes, Gremlin running, your sticks hidden, a press coming through vJoy) it checks before you go on. Windows only.
 
 **Make a Starter Profile** writes a Gremlin profile for your own sticks: press a button on each stick, then the one you want as your Modifier, then that same button again to confirm it. Every button and axis goes to vJoy, and holding Modifier adds 30 to a button's number (button 11 becomes 41), so binds stay easy to read in game. Pedals go on the free vJoy axes.
 

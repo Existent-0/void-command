@@ -330,6 +330,11 @@ def _parse(text: str) -> UserActionMaps:
         raise WriteError(f"actionmaps.xml couldn't be read ({exc}). Nothing was changed.") from exc
 
 
+def _option_values(text: str) -> dict:
+    """Device options that carry a setting, as a layout file keeps them."""
+    return {k: v for k, v in read_options(text).items() if v}
+
+
 def check_options(before: str, after: str, changes: list[OptionChange]) -> list[str]:
     old, new = read_options(before), read_options(after)
     want = {k: dict(v) for k, v in old.items()}
@@ -353,14 +358,8 @@ def check(before: str, after: str, changes: list[Change | OptionChange]) -> list
     """Problems, in plain words: each change reads back exactly, and nothing else moved."""
     options = [c for c in changes if isinstance(c, OptionChange)]
     changes = [c for c in changes if not isinstance(c, OptionChange)]
-    if options or before != after:
-        try:
-            opt_problems = check_options(before, after, options)
-        except ET.ParseError as exc:
-            raise WriteError(f"actionmaps.xml couldn't be read ({exc}).") from exc
-    else:
-        opt_problems = []
-    old, new = _rebinds(_parse(before)), _rebinds(_parse(after))
+    old, new = _rebinds(_parse(before)), _rebinds(_parse(after))  # refuses damaged files
+    opt_problems = check_options(before, after, options)
     expected = dict(old)
     for c in changes:
         expected[(c.action_map, c.action, c.device, c.instance)] = None  # placeholder
@@ -447,7 +446,9 @@ def save_layout(actionmaps: Path, changes: list[Change], name: str, folder: Path
     after = before
     for c in changes:
         after = apply_text(after, c)
-    if _rebinds(_parse(text)) != _rebinds(_parse(after)):
+    if _rebinds(_parse(text)) != _rebinds(_parse(after)) or _option_values(text) != (
+        _option_values(after)
+    ):
         raise WriteError("The layout file didn't come out right, so it wasn't saved.")
     folder.mkdir(parents=True, exist_ok=True)
     base = f"layout_{safe_name(name)}"

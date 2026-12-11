@@ -1960,8 +1960,13 @@ class SettingsDialog(QDialog):
         self.overlay_warn = g.note(label("", "errorText", wrap=True))
         self.overlay_warn.setVisible(False)
         lay.addStretch(1)
+        self._contracts_page()
+        self._prices_page()
+        self._notes_page()
+        return w
 
-        # The Contract Board (spec Epic D). Saved with the rest of Settings.
+    def _contracts_page(self) -> None:
+        """The Contract Board (spec Epic D). Saved with the rest of Settings."""
         cw, cl = page(
             "Contracts",
             "Void Command reads the game's log as you play and lists the contracts you "
@@ -2013,7 +2018,8 @@ class SettingsDialog(QDialog):
         cl.addStretch(1)
         self._sub("Contracts", cw)
 
-        # Price Check (spec Epic F). Saved with the rest of Settings.
+    def _prices_page(self) -> None:
+        """Price Check (spec Epic F). Saved with the rest of Settings."""
         pw, pl = page(
             "Price Check",
             "Look up what commodities and items sell for, where, and what players are "
@@ -2062,7 +2068,8 @@ class SettingsDialog(QDialog):
         pl.addStretch(1)
         self._sub("Price Check", pw)
 
-        # Notes, a page of its own. Notes save as you go, so these act straight away.
+    def _notes_page(self) -> None:
+        """Notes, a page of its own. Notes save as you go, so these act straight away."""
         nw, nl = page(
             "Notes",
             "Notes sit over the game. Pin one to keep it up while you play. Press an "
@@ -2135,7 +2142,6 @@ class SettingsDialog(QDialog):
         nl.addStretch(1)
         self._sub("Notes", nw)
         self._fill_notes()
-        return w
 
     def _show_log_status(self) -> None:
         from dudecmd.contracts.live import describe

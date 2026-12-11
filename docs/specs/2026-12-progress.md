@@ -210,6 +210,13 @@ questions). What's below is what's still open.
      id. On Jakob's PC both vJoy devices have the same id (and SDL sees 127 and 128
      buttons on them), so twins pair in order and the page says it's assuming:
      **check in game** that SDL's order matches Star Citizen's js1/js2 there.
+   - B3 (sticks, pressed to confirm): stick setups open; Which Stick Is Which? by
+     pressing; stick essentials pressed per action with inline clash + Swap; the hub
+     reports hats as hat1_up etc. Clashes count only within one situation (the game's
+     defaults share stick buttons across modes). Keyboard keys in stick situations stay.
+     Deviations: one stick input per action; no capture of modifiers or long-press yet;
+     movement essentials wait for B4 (axes, inversion by "push it as if to dive").
+     **Check in game:** a pressed hat writes as js1_hat1_up and works.
    **Pick up here next:** what's left of Epic B needs sticks: B3 (SDL2 device list,
    button and hat capture), B4 (axes, gated on Jakob's before/after fixtures), B6
    device maps, B8-B11 the Gremlin guide (B10 needs Jakob's Gremlin profile). Also

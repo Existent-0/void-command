@@ -442,6 +442,8 @@ QWidget#priceBody { background: transparent; }
 QWidget#priceBody QLabel, QPushButton#priceTile QLabel { background: transparent; }
 QLabel#priceName { font-family: "{title_font}"; font-size: 14pt; font-weight: 600; color: {text}; }
 QLabel#priceSection { font-family: "{title_font}"; font-size: 11pt; color: {accent_light}; }
+QFrame#priceCaution { background: {warning_wash}; border: 1px solid {warning}; border-radius: 6px; }
+QLabel#priceTrade { color: {text}; background: {raised}; border: 1px solid {hairline}; border-radius: 6px; padding: 6px 10px; }
 QLabel#tableHeading, QLabel#tileHeading { color: {muted}; font-size: 8.5pt; font-weight: 600; }
 QPushButton#priceBack {
     background: transparent; border: none; border-radius: 6px; color: {text}; padding: 0 0 2px 0;

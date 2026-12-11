@@ -406,7 +406,8 @@ def test_vehicles_show_where_to_buy_and_rent(price_check, card):
     pc._open_selected()
     assert pc.kind.text() == "Ship" and not pc.tiles[2].isVisible()
     assert _wait(lambda: pc.tiles[0].value.text() not in ("", "–"))
-    assert pc.tiles[0].heading.text() == "Cheapest" and pc.tiles[1].heading.text() == "Rent from"
+    assert pc.tiles[0].heading.text() == "Cheapest · 28 days old"  # its price is old: said
+    assert pc.tiles[1].heading.text().startswith("Rent from")
     assert _wait(lambda: pc.tiles[1].value.text() not in ("", "–"))
     assert pc.tiles[0].value.text() == "2.01M"
     pc.tiles[1].click()
@@ -432,3 +433,41 @@ def test_a_missing_answer_holds_back_nothing_else(uex):
     with pytest.raises(api.UexError) as e:
         client.get("categories")  # backing off, and it says why: not "slow down"
     assert str(e.value) == api.OFFLINE
+
+
+def test_amount_trade_run_and_old_prices():
+    import time
+
+    from dudecmd.market import results
+
+    now = time.time()
+    rows = [
+        {"terminal_name": "A", "star_system_name": "Stanton", "price_buy": 100, "scu_buy": 900,
+         "date_modified": now},
+        {"terminal_name": "B", "star_system_name": "Stanton", "price_buy": 90, "scu_buy": 50,
+         "date_modified": now},
+        {"terminal_name": "C", "star_system_name": "Stanton", "price_sell": 200,
+         "scu_sell_stock": 99, "date_modified": now - 3 * 86400},
+        {"terminal_name": "D", "star_system_name": "Stanton", "price_sell": 180,
+         "scu_sell_stock": 450, "date_modified": now},
+    ]  # fmt: skip
+    t = results.trade(rows)
+    assert (t.buy.terminal, t.sell.terminal, t.margin) == ("B", "C", 110)
+    t = results.trade(rows, need=300)  # B has only 50, C takes only 99
+    assert (t.buy.terminal, t.sell.terminal, t.margin) == ("A", "D", 80)
+    assert results.old_note(results.places(rows, "sell")[0]) == "3 days old"
+    assert results.old_note(results.places(rows, "sell", need=300)[0]) == ""
+    assert results.trade(rows, need=1000) is None  # nowhere has that much
+
+
+
+def test_one_reason_for_every_tile_is_said_once(card):
+    from dudecmd.market.api import NOTHING, UexError
+
+    c, fake = card
+    c.lookup("agri")
+    assert _wait(lambda: c.tiles[0].value.text() == "12,000")
+    c.answers = {k: UexError(NOTHING) for k in c.answers}
+    c._render()
+    assert c.note.text() == NOTHING and not c.note.isHidden()
+    assert all(t.isHidden() for t in c.tiles)

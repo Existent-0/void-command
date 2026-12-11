@@ -12,7 +12,7 @@ from PySide6.QtCore import QRect, QTimer
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout
 
 from dudecmd.market import results
-from dudecmd.market.api import UexError
+from dudecmd.market.api import NOTHING, UexError
 from dudecmd.market.catalog import Entry
 from dudecmd.ui.overlays.panel import PanelOverlay
 from dudecmd.ui.overlays.price_data import VIEWS, PriceData, prices_cfg, resources, summarize
@@ -167,13 +167,21 @@ class PriceCard(PanelOverlay):
         if e is None:
             return
         here = self.data.here
-        for t, (_v, _h, value, unit, sub) in zip(
-            self.tiles, summarize(e, self.answers, here, fallback=True, short=True), strict=False
-        ):
+        said = summarize(e, self.answers, here, fallback=True, short=True)
+        why = {s[4] for s in said if s[0] != "players"}
+        if all(s[2] == "–" for s in said) and len(why) == 1 and NOTHING in why:
+            self._tiles_visible(False)  # UEX has nothing at all: say it once
+            self.note.setText(why.pop())
+            return
+        self._tiles_visible(True)
+        for n, t in enumerate(self.tiles):
+            t.setVisible(n < len(said))
+        for t, (_v, heading, value, unit, sub) in zip(self.tiles, said, strict=False):
+            t.heading.setText(heading)
             t.show_value(value, unit, sub)
         shops = self.answers.get("shops")
         if shops is not None and not isinstance(shops, (UexError, str)):
-            text = f"Prices in aUEC from UEX, asked {results.age(shops.age_s())}"
+            text = f"aUEC from UEX, reported by players, asked {results.age(shops.age_s())}"
             if self.showing_pin:
                 text = "Pinned · " + text
             self.foot.setText(text + (", offline" if shops.error else ""))

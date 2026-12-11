@@ -128,15 +128,24 @@ class SpeechEngine:
         ids = res[0].sequences_ids
         return self._tokenizer.decode(ids[0]).strip() if ids and ids[0] else ""
 
-    def transcribe(self, audio: np.ndarray) -> Transcript:
+    def transcribe(self, audio: np.ndarray, *, hints: bool = True) -> Transcript:
         """Decode with a shortened encoder window (15 s instead of Whisper's 30 s).
 
         Measured on 40 test clips: same accuracy, about half the time. Clips are at most
         8 s, so they always fit. If the output looks like a repetition loop, decode again
         with the full window.
+
+        Dictation passes hints=False: the command phrases would pull ordinary words
+        toward command names.
         """
         with self._lock:
-            return self._transcribe(audio)
+            if hints:
+                return self._transcribe(audio)
+            saved, self.hotwords = self.hotwords, None
+            try:
+                return self._transcribe(audio)
+            finally:
+                self.hotwords = saved
 
     def partial(self, audio: np.ndarray) -> str | None:
         """What's been said so far, while push-to-talk is still held: shown on the

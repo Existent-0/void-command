@@ -1,0 +1,508 @@
+"""Notes over the game (spec Epic E): saving, the two states, the pin, formatting, and
+working with the overlay manager."""
+
+from __future__ import annotations
+
+import json
+
+import numpy as np
+import pytest
+from PySide6.QtCore import QMimeData, QRect, Qt
+from PySide6.QtGui import QColor, QKeySequence, QTextCursor
+from PySide6.QtTest import QTest
+from test_ui import qapp, service  # noqa: F401
+from test_voice import index  # noqa: F401
+
+from dudecmd.store.notes import Note, delete_note, load_notes, save_note
+
+
+@pytest.fixture
+def focus_calls(monkeypatch):
+    from dudecmd import system
+
+    calls = []
+    monkeypatch.setattr(system, "active_window", lambda: 4242)
+    monkeypatch.setattr(system, "focus_window", lambda h: calls.append(h) or True)
+    return calls
+
+
+def _box(service, tmp_path, **kw):  # noqa: F811
+    from dudecmd.ui.overlays.note import NoteOverlay
+
+    note = Note(name="Route", **kw)
+    note.cfg["geometry"] = [100, 100, 360, 260]
+    return NoteOverlay(service, note, tmp_path)
+
+
+# -- the store --
+def test_notes_save_with_a_markdown_copy_and_load_back(tmp_path):
+    n = Note(name="Shopping", pinned=True, html="<p>x</p>", markdown="- medpens\n")
+    n.cfg["geometry"] = [1, 2, 300, 200]
+    save_note(n, tmp_path)
+    assert (tmp_path / f"{n.id}.md").read_text(encoding="utf-8") == "- medpens\n"
+    (tmp_path / "broken.json").write_text("{nope", encoding="utf-8")
+    [back] = load_notes(tmp_path)
+    assert back.name == "Shopping" and back.pinned and back.cfg["geometry"] == [1, 2, 300, 200]
+    assert back.look["font"]  # older files get the default look
+    delete_note(n.id, tmp_path)
+    assert not list(tmp_path.glob(f"{n.id}.*"))
+
+
+# -- the two states and the pin --
+def test_editing_takes_input_and_closing_gives_focus_back(service, qapp, tmp_path, focus_calls):  # noqa: F811
+    box = _box(service, tmp_path)
+    assert box.windowFlags() & Qt.WindowType.WindowTransparentForInput  # closed: click-through
+    box.start_editing()
+    assert box.editing and not box.text.isReadOnly() and not box.bar.isHidden()
+    assert not box.windowFlags() & Qt.WindowType.WindowTransparentForInput
+    assert box.idle.interval() == 20_000 and box.idle.isActive()
+    box.stop_editing()
+    assert focus_calls == [4242]  # back to the window that was in front
+    assert box.text.isReadOnly() and box.windowFlags() & Qt.WindowType.WindowTransparentForInput
+
+
+def test_pinned_stays_up_unpinned_hides(service, qapp, tmp_path, focus_calls):  # noqa: F811
+    box = _box(service, tmp_path)
+    box.start_editing()
+    box.stop_editing()
+    assert not box.isVisible()  # unpinned: hides when editing closes
+    box.start_editing()
+    box.pin.click()
+    assert box.note.pinned and "Pinned" in box.pin.toolTip()
+    box.stop_editing()
+    assert box.isVisible()
+    saved = json.loads((tmp_path / f"{box.note.id}.json").read_text(encoding="utf-8"))
+    assert saved["pinned"] is True
+
+
+def test_esc_and_twenty_quiet_seconds_close_editing(service, qapp, tmp_path, focus_calls):  # noqa: F811
+    box = _box(service, tmp_path)
+    box.start_editing()
+    QTest.keyClick(box, Qt.Key.Key_Escape)
+    assert not box.editing
+    box.start_editing()
+    box.idle.timeout.emit()
+    assert not box.editing
+
+
+# -- formatting --
+def test_typing_a_dash_or_brackets_starts_a_list(service, qapp, tmp_path):  # noqa: F811
+    box = _box(service, tmp_path)
+    box.start_editing()
+    QTest.keyClicks(box.text, "- ")
+    assert box.text.textCursor().currentList() is not None
+    QTest.keyClicks(box.text, "medpens")
+    QTest.keyClick(box.text, Qt.Key.Key_Return)
+    QTest.keyClick(box.text, Qt.Key.Key_Return)  # an empty item ends the list
+    QTest.keyClicks(box.text, "[ ] ")
+    fmt = box.text.textCursor().blockFormat()
+    assert fmt.marker() == fmt.MarkerType.Unchecked
+    QTest.keyClick(box.text, Qt.Key.Key_Return, Qt.KeyboardModifier.ControlModifier)
+    assert box.text.textCursor().blockFormat().marker() == fmt.MarkerType.Checked
+    box.stop_editing()
+
+
+def test_toolbar_formats_and_saves_markdown(service, qapp, tmp_path, focus_calls):  # noqa: F811
+    box = _box(service, tmp_path)
+    box.start_editing()
+    box.text.setPlainText("Lorville")
+    c = box.text.textCursor()
+    c.select(QTextCursor.SelectionType.Document)
+    box.text.setTextCursor(c)
+    box.toggle_bold()
+    box.make_list("checks")
+    box.save()
+    md = (tmp_path / f"{box.note.id}.md").read_text(encoding="utf-8")
+    assert "- [ ] Lorville" in md
+    # Bold is in the HTML (Qt writes **bold** to Markdown only when real fonts are loaded,
+    # which the test run doesn't have).
+    assert "font-weight:700" in box.note.html
+    box.make_list("checks")  # again: no longer a list
+    assert box.text.textCursor().currentList() is None
+    box.set_heading(1)
+    assert box.text.textCursor().blockFormat().headingLevel() == 1
+
+
+def test_paste_keeps_bold_and_drops_colors_and_pictures(service, qapp, tmp_path):  # noqa: F811
+    box = _box(service, tmp_path)
+    box.start_editing()
+    m = QMimeData()
+    m.setHtml(
+        '<p><b>Hurston</b> <span style="color:#ff0000">red</span>'
+        '<img src="https://example.invalid/x.png"></p>'
+    )
+    box.text.insertFromMimeData(m)
+    html = box.text.toHtml()
+    assert "font-weight" in html or "<b>" in html
+    assert "#ff0000" not in html.lower() and "<img" not in html
+    box.stop_editing()
+
+
+# -- with the overlay manager --
+def test_overlay_focus_opens_every_note_and_closes_them(service, qapp, tmp_path, focus_calls):  # noqa: F811
+    from dudecmd.ui.overlays.manager import OverlayManager
+    from dudecmd.ui.overlays.notes import Notes
+
+    m = OverlayManager(service)
+    notes = Notes(service, m, tmp_path)
+    a = notes.new_note("Route")
+    b = notes.new_note()
+    assert b.note.name == "Note 2" and a.editing and b.editing
+    assert m.toggle_focus() is False  # something was open: close them all
+    assert not a.editing and not b.editing
+    assert m.toggle_focus() is True and a.editing and b.editing
+    m.toggle_focus()
+    assert service.overlay_windows[-2:] == (int(a.winId()), int(b.winId()))
+    notes.delete(a)
+    assert notes.boxes == [b] and not list(tmp_path.glob(f"{a.note.id}.*"))
+    assert len(service.overlay_windows) == 1
+
+
+def test_hide_all_and_layouts_include_notes(service, qapp, tmp_path, focus_calls):  # noqa: F811
+    from dudecmd.ui.overlays.manager import OverlayManager
+    from dudecmd.ui.overlays.notes import Notes
+
+    m = OverlayManager(service)
+    notes = Notes(service, m, tmp_path)
+    box = notes.new_note("Route")
+    box.pin.setChecked(True)
+    box.stop_editing()
+    assert box.isVisible()
+    m.set_hidden(True)
+    assert not box.isVisible()
+    m.set_hidden(False)
+    assert box.isVisible()  # pinned, so it comes back
+    m.save_layout("Hauling")
+    box.pin.setChecked(False)
+    box.show_pinned()
+    assert not box.isVisible()
+    m.apply_layout("Hauling")
+    assert box.note.pinned and box.isVisible()
+
+
+def test_notes_load_at_start_and_pinned_ones_show(service, qapp, tmp_path):  # noqa: F811
+    from dudecmd.ui.overlays.manager import OverlayManager
+    from dudecmd.ui.overlays.notes import Notes
+
+    up = Note(name="Up", pinned=True)
+    up.cfg["geometry"] = [100, 100, 360, 200]
+    save_note(up, tmp_path)
+    save_note(Note(name="Down"), tmp_path)
+    notes = Notes(service, OverlayManager(service), tmp_path)
+    shown = {b.note.name: b.isVisible() for b in notes.boxes}
+    assert shown == {"Up": True, "Down": False}
+    assert notes.find(up.id).geometry() == QRect(100, 100, 360, 200)
+
+
+def test_note_phrases_are_app_commands():
+    from dudecmd.pipeline import APP_PHRASES
+
+    assert APP_PHRASES["app:edit_notes"] == ["edit notes"]
+    assert APP_PHRASES["app:show_notes"] == ["show notes"]
+    assert APP_PHRASES["app:hide_notes"] == ["hide notes"]
+
+
+# -- typing in a note while push-to-talk works (spec 7A.5) --
+def test_our_own_keys_are_held_back_only_while_typing_in_a_note():
+    from dudecmd.system.events import HookEvent
+    from dudecmd.triggers.base import (
+        HookTriggerSource,
+        HotkeyState,
+        PushToTalkState,
+        TriggerRouter,
+        parse_triggers,
+    )
+
+    talks = []
+    router = TriggerRouter(
+        [
+            PushToTalkState(parse_triggers(["capslock"]), lambda: talks.append(1), lambda: None),
+            HotkeyState(parse_triggers(["lalt+v"]), lambda: None),
+        ]
+    )
+    src = HookTriggerSource(router)
+    caps = parse_triggers(["capslock"])[0].key_id
+    v = parse_triggers(["v"])[0].key_id
+    lalt = parse_triggers(["lalt"])[0].key_id
+
+    def press(key_id, ours=False):
+        _, scan, ext = key_id
+        return src._on_event(HookEvent("key", True, 0.0, scan=scan, extended=ext, ours=ours))
+
+    typing = [False]
+    src.hold_back = lambda: typing[0]
+    assert press(caps) is False and talks == [1]  # not typing in a note: passes on
+    typing[0] = True
+    assert press(caps) is True  # still push-to-talk, but Caps Lock doesn't flip
+    assert press(v) is True  # a hotkey's main key doesn't type either
+    assert press(lalt) is False  # modifiers always pass on
+    assert press(parse_triggers(["k"])[0].key_id) is False  # any other key types as usual
+    assert press(caps, ours=True) is False  # our own key presses are never held
+
+
+def test_editing_a_note_tells_the_service(service, qapp, tmp_path, focus_calls):  # noqa: F811
+    from dudecmd.ui.overlays.manager import OverlayManager
+    from dudecmd.ui.overlays.notes import Notes
+
+    notes = Notes(service, OverlayManager(service), tmp_path)
+    box = notes.new_note()
+    assert service.notes_editing is True
+    box.stop_editing()
+    assert service.notes_editing is False
+
+
+def test_size_and_font_go_to_the_selection_or_the_whole_note(service, qapp, tmp_path):  # noqa: F811
+    from dudecmd.ui.overlays.note import note_fonts
+
+    box = _box(service, tmp_path)
+    box.start_editing()
+    box.text.setPlainText("Crusader")
+    box.set_size(18)  # nothing selected: the whole note
+    assert box.note.look["size"] == 18
+    c = box.text.textCursor()
+    c.select(QTextCursor.SelectionType.Document)
+    box.text.setTextCursor(c)
+    box.set_size(9)
+    assert box.note.look["size"] == 18 and "font-size:9pt" in box.text.toHtml()
+    fonts = note_fonts()
+    assert fonts[:2] == ["Lato", "Saira Semi Condensed"]  # the system's only if installed
+    box.text.setTextCursor(QTextCursor(box.text.document()))
+    box.set_font(fonts[-1])
+    assert box.note.look["font"] == fonts[-1]
+
+
+def test_the_emoji_button_opens_the_systems_picker(service, qapp, tmp_path, monkeypatch):  # noqa: F811
+    from dudecmd import system
+
+    opened = []
+    monkeypatch.setattr(system, "open_emoji_picker", lambda: opened.append(1) or True)
+    box = _box(service, tmp_path)
+    box.emoji_btn.click()
+    assert opened == [1] and box.editing  # it opens editing first, so the emoji lands here
+
+
+# -- the look (7A.2, 7A.7) --
+def test_every_preset_passes_contrast_and_nearest_passing_does():
+    from dudecmd.store.notes import (
+        DARK_TEXT,
+        LIGHT_TEXT,
+        MIN_CONTRAST,
+        PRESETS,
+        contrast,
+        nearest_passing,
+        text_for,
+    )
+
+    for _name, bg, fg in PRESETS:
+        assert contrast(fg, bg) >= MIN_CONTRAST, _name
+    assert text_for("#000000") == LIGHT_TEXT and text_for("#FFFFFF") == DARK_TEXT
+    for bg in ("#7A6F8C", "#808080", "#3F6FAF", "#C04040"):
+        fg = text_for(bg)
+        fixed = nearest_passing(bg, fg)
+        assert contrast(fg, fixed) >= MIN_CONTRAST
+    assert nearest_passing("#14121C", LIGHT_TEXT) == "#14121C"  # already fine: unchanged
+
+
+def test_look_dialog_previews_warns_and_cancel_puts_it_back(service, qapp, tmp_path):  # noqa: F811
+    from dudecmd.store.notes import MIN_CONTRAST, contrast
+    from dudecmd.ui.overlays.note_look import NoteLookDialog
+
+    box = _box(service, tmp_path)
+    d = NoteLookDialog(box)
+    paper = next(s for s in d.swatches if "Paper" in s.text())
+    paper.click()
+    assert box.note.look["background"] == "#F1EDE3" and box.ink == box.note.look["text"]
+    assert paper.text().startswith("✓") and d.warn_row.isHidden()
+    d.set_background("#808080", "#ECE8F4")  # mid gray with light text: hard to read
+    assert not d.warn_row.isHidden() and d.fix.text().startswith("Use #")
+    d.fix.click()
+    look = box.note.look
+    assert contrast(look["text"], look["background"]) >= MIN_CONTRAST and d.warn_row.isHidden()
+    d.opacity.setValue(50)
+    assert look["opacity"] == 0.5
+    d.reject()
+    assert box.note.look["background"] == "#14121C" and box.note.look["opacity"] == 0.85
+
+
+def test_high_contrast_overrides_a_notes_colors(service, qapp, tmp_path):  # noqa: F811
+    from dudecmd.ui.widgets.common import PALETTE
+
+    box = _box(service, tmp_path)
+    box.note.look.update(background="#F1EDE3", text="#16141C")
+    service.config.setdefault("access", {})["high_contrast"] = "on"
+    box._apply_look()
+    assert box.ink == PALETTE["text"]
+    assert box._background().name() == QColor(PALETTE["background"]).name()
+
+
+# -- export, import, and phrases (7A.4, 7A.6) --
+def test_export_as_markdown_or_plain_text_and_import_back(service, qapp, tmp_path, focus_calls):  # noqa: F811
+    from dudecmd.ui.overlays.manager import OverlayManager
+    from dudecmd.ui.overlays.note import plain_text
+    from dudecmd.ui.overlays.notes import MAX_IMPORT, Notes
+
+    notes = Notes(service, OverlayManager(service), tmp_path / "notes")
+    (tmp_path / "notes").mkdir(exist_ok=True)
+    box = notes.new_note("Route")
+    box.text.setMarkdown("# Lorville\n\n- [x] Medpens\n- [ ] Ammo\n")
+    notes.export(box, tmp_path / "route.md")
+    md = (tmp_path / "route.md").read_text(encoding="utf-8")
+    assert "# Lorville" in md and "- [x] Medpens" in md
+    notes.export(box, tmp_path / "route.txt", plain=True)
+    txt = (tmp_path / "route.txt").read_text(encoding="utf-8")
+    assert txt.startswith("Lorville") and "- [ ] Ammo" in txt
+    assert plain_text("**Sell** at *TDD*, 2*3*4\n") == "Sell at TDD, 2*3*4\n"
+
+    src = tmp_path / "Shopping list.md"
+    src.write_text(
+        "## Lorville\n\n- [ ] Medpens ![x](http://example.invalid/a.png)<img src=x>\n",
+        encoding="utf-8",
+    )
+    new = notes.import_file(src)
+    assert new.note.name == "Shopping list" and new in notes.boxes
+    assert "Medpens" in new.note.markdown and "img" not in new.note.html
+    assert "example.invalid" not in new.note.markdown
+    big = tmp_path / "big.md"
+    big.write_bytes(b"x" * (MAX_IMPORT + 1))
+    with pytest.raises(ValueError):
+        notes.import_file(big)
+
+
+def test_note_phrases_can_be_changed(service):  # noqa: F811
+    from dudecmd.store.config import DEFAULTS
+
+    assert DEFAULTS["notes"]["edit_phrases"] == ["edit notes"]
+    p = service.pipeline
+    p.voice_control = True
+    p.note_phrases = {"app:edit_notes": ["open notepad"], "app:hide_notes": []}
+    p.reload_phrases()
+    assert p.matcher.match("open notepad").command_id == "app:edit_notes"
+    hit = p.matcher.match("edit notes")
+    assert hit is None or hit.command_id != "app:edit_notes"  # replaced, not added to
+    assert p.matcher.match("show notes").command_id == "app:show_notes"  # untouched
+
+
+def test_the_service_passes_note_phrases_on(service):  # noqa: F811
+    service.config["notes"] = {"show_phrases": [" pull  up notes ", "Pull up notes"]}
+    service._apply_access()
+    assert service.pipeline.note_phrases == {"app:show_notes": ["pull up notes"]}
+
+
+# -- dictation into notes (7A.6, E5) --
+def test_the_dictation_phrase_comes_off():
+    from dudecmd.pipeline import DEFAULT_DICTATE_PHRASES, strip_dictate_phrase
+
+    ps = DEFAULT_DICTATE_PHRASES
+    assert strip_dictate_phrase("Note: pick up medpens at Lorville.", ps) == (
+        "Pick up medpens at Lorville."
+    )
+    assert strip_dictate_phrase("Take a note, refuel at Everus.", ps) == "Refuel at Everus."
+    assert strip_dictate_phrase("note", ps) is None  # nothing to write
+    assert strip_dictate_phrase("Notebook open", ps) is None
+    assert strip_dictate_phrase("landing gear", ps) is None
+
+
+def _dictation_pipeline(index, text, tmp_path, commands=None):  # noqa: F811
+    from test_voice import make_pipeline
+
+    from dudecmd.store.commands import CommandSet
+
+    p, sender, fb = make_pipeline(index, text, commands or CommandSet([]), tmp_path)
+    hints = []
+    real = p.engine.transcribe
+
+    def transcribe(audio, hints_on=True, **kw):
+        hints.append(kw.get("hints", True))
+        return real(audio)
+
+    p.engine.transcribe = transcribe
+    said = []
+    p.on_dictate = lambda text, at: said.append((text, at))
+    return p, sender, fb, said, hints
+
+
+def test_note_then_words_adds_a_line(index, tmp_path):  # noqa: F811
+    p, sender, fb, said, hints = _dictation_pipeline(index, "Note, buy medpens.", tmp_path)
+    p.process(np.zeros(16000, np.float32), 0.0)
+    assert said == [("Buy medpens.", False)] and fb.played == ["confirmed"]
+    assert hints == [True] and not sender.sequence()
+
+
+def test_while_typing_in_a_note_everything_said_goes_in(index, tmp_path):  # noqa: F811
+    from dudecmd.store.commands import Command, CommandSet
+
+    cs = CommandSet([Command("c_01", "ship_general/v_toggle_gear", ["landing gear"])])
+    p, sender, fb, said, hints = _dictation_pipeline(index, "Landing gear", tmp_path, cs)
+    p.dictating = lambda: True
+    p.process(np.zeros(16000, np.float32), 0.0)
+    assert said == [("Landing gear", True)] and hints == [False]  # no command hints
+    assert p._exec_q.empty()  # the command didn't run
+    p.engine.text = "edit notes"  # a Void Command phrase said on its own still works
+    apps = []
+    p.on_app = apps.append
+    p.voice_control = True
+    p.reload_phrases()
+    p.process(np.zeros(16000, np.float32), 0.0)
+    assert apps == ["edit_notes"] and len(said) == 1
+
+
+def test_open_mic_never_dictates_without_its_wake_phrase(index, tmp_path):  # noqa: F811
+    p, sender, fb, said, hints = _dictation_pipeline(index, "Note, buy medpens", tmp_path)
+    p.dictating = lambda: True
+    p.process(np.zeros(16000, np.float32), 0.0, open_mic=True)
+    assert said == []
+
+
+def test_dictation_lands_in_the_right_note(service, qapp, tmp_path, focus_calls):  # noqa: F811
+    from dudecmd.ui.overlays.manager import OverlayManager
+    from dudecmd.ui.overlays.notes import Notes
+
+    notes = Notes(service, OverlayManager(service), tmp_path)
+    first = notes.dictate("Buy medpens.", False)  # no notes yet: one is made, not opened
+    assert notes.boxes == [first] and not first.editing and first.isVisible()  # a peek
+    assert first.text.toPlainText() == "Buy medpens."
+    box = notes.new_note("Route")
+    box.text.setMarkdown("- [x] Hurston\n")
+    box.stop_editing()
+    assert notes.dictate("Arial.", False) is box  # the note last opened for typing
+    lines = box.text.toPlainText().splitlines()
+    assert lines == ["Hurston", "Arial"]  # the next list item, full stop dropped
+    last = box.text.document().lastBlock()
+    assert last.textList() is not None
+    assert last.blockFormat().marker() == last.blockFormat().MarkerType.Unchecked
+    box.start_editing()
+    box.text.setPlainText("Refuel")
+    c = box.text.textCursor()
+    c.movePosition(QTextCursor.MoveOperation.End)
+    box.text.setTextCursor(c)
+    notes.dictate("at Everus", True)
+    assert box.text.toPlainText() == "Refuel at Everus"
+
+
+# -- the clipboard --
+def test_copy_gives_markdown_as_plain_text_and_paste_takes_it(service, qapp, tmp_path):  # noqa: F811
+    from PySide6.QtWidgets import QApplication
+
+    box = _box(service, tmp_path)
+    box.start_editing()
+    box.text.setMarkdown("- [ ] Medpens\n- [x] Ammo\n")
+    box.text.selectAll()
+    data = box.text.selection_data()
+    assert "- [ ] Medpens" in data.text() and "- [x] Ammo" in data.text() and data.hasHtml()
+    QApplication.clipboard().clear()
+    QTest.keySequence(box.text, QKeySequence.StandardKey.Copy)
+    assert "- [x] Ammo" in QApplication.clipboard().text()
+    box.copy_all()
+    assert "- [ ] Medpens" in QApplication.clipboard().text()
+
+    other = _box(service, tmp_path)
+    other.start_editing()
+    m = QMimeData()
+    m.setText("- [ ] Refuel\n- [ ] Repair\n")
+    other.text.insertFromMimeData(m)
+    assert other.text.document().firstBlock().textList() is not None
+    m.setText("just words, 2 * 3")
+    other.text.insertFromMimeData(m)
+    assert "just words, 2 * 3" in other.text.toPlainText()
+    box.stop_editing()
+    other.stop_editing()

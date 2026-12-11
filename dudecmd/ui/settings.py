@@ -188,6 +188,11 @@ RESET = {
             )
         ),
     ],
+    "Contracts": [("contracts", k) for k in ("enabled", "strip_on", "show_boxes", "box_sizes")],
+    "Price Check": [("prices", "enabled"), ("prices", "phrases"), ("prices", "card")],
+    "Notes": [
+        ("notes", k) for k in ("show_phrases", "hide_phrases", "edit_phrases", "dictate_phrases")
+    ],
     "Optical Character Recognition": [("screen", "enabled"), ("screen", "scan")],
     "Macro Pad": [("streamdeck", "enabled")],
     "Accessibility": [
@@ -218,6 +223,16 @@ FIELD_W = 200  # text boxes and drop-downs on the right of a row
 NUMBER_W = 130  # number boxes
 CHIPS_W = 320  # chip lists (wake phrases, filler words), wide enough for a few per line
 SLIDER_W = 180
+
+
+def parse_box_sizes(text: str) -> list[int]:
+    """ "8, 4, 2, 1" -> [8, 4, 2, 1]: whole SCU sizes, largest first, no repeats."""
+    sizes = set()
+    for part in text.replace(";", ",").split(","):
+        part = part.strip()
+        if part.isdigit() and 0 < int(part) <= 1000:
+            sizes.add(int(part))
+    return sorted(sizes, reverse=True)
 
 
 def page(title: str, subtitle: str = "", back: tuple[str, object] | None = None):
@@ -790,6 +805,42 @@ class SettingsDialog(QDialog):
             "Switches voice commands off and on.",
             below=self.mute_keys,
             keywords="mute pause off",
+        )
+        self.hide_keys = TriggerList(
+            self.service, b.get("hide_overlay_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add"
+        )
+        g.row(
+            "Hide overlays keys",
+            "Hides every overlay, and brings them back.",
+            below=self.hide_keys,
+            keywords="hide all overlays screenshot stream",
+        )
+        self.focus_keys = TriggerList(
+            self.service, b.get("overlay_focus_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add"
+        )
+        g.row(
+            "Overlay Focus keys",
+            "Lets you click and type in your notes, and again to go back to the game.",
+            below=self.focus_keys,
+            keywords="overlay focus notes edit click interactive",
+        )
+        self.board_keys = TriggerList(
+            self.service, b.get("contract_board_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add"
+        )
+        g.row(
+            "Contract Board keys",
+            "Opens the Contract Board over the game, and closes it again.",
+            below=self.board_keys,
+            keywords="contract board hauling cargo hotkey",
+        )
+        self.price_keys = TriggerList(
+            self.service, b.get("price_check_hotkeys") or [], KEY_LIST_HEIGHT, add_text="Add"
+        )
+        g.row(
+            "Price Check keys",
+            "Opens Price Check over the game, and closes it again.",
+            below=self.price_keys,
+            keywords="price check uex prices trade hotkey",
         )
         self.hotkey_warn = g.note(label("", "errorText", wrap=True))
         self.hotkey_warn.setVisible(False)
@@ -1786,6 +1837,62 @@ class SettingsDialog(QDialog):
 
         # Where each overlay sits first, then how the Command Overlay looks.
         g = self._group(lay, "Overlay Preferences")
+        arrange_all = QPushButton("Arrange All")
+        arrange_all.setToolTip(
+            "Shows every overlay at once so you can lay out the whole screen. Edges snap "
+            "to each other. Settings comes back when you're done."
+        )
+        arrange_all.clicked.connect(lambda: self._arrange("all"))
+        g.row(
+            "All overlays",
+            "",
+            arrange_all,
+            keywords="arrange all move layout snap overlays",
+        )
+        # Named layouts (O5). They change where overlays sit, so they act straight away
+        # like Arrange does, rather than waiting for Save.
+        self.layout_pick = QComboBox()
+        self.layout_pick.setMinimumWidth(FIELD_W)
+        self.layout_use = QPushButton("Use")
+        self.layout_use.clicked.connect(self._use_layout)
+        self.layout_save = QPushButton("Save Current")
+        self.layout_save.setToolTip("Keep where the overlays sit now, under a name")
+        self.layout_save.clicked.connect(self._save_layout)
+        self.layout_delete = QPushButton("Delete")
+        self.layout_delete.clicked.connect(self._delete_layout)
+        controls = QWidget()
+        cl = QHBoxLayout(controls)
+        cl.setContentsMargins(0, 0, 0, 0)
+        cl.setSpacing(6)
+        for ctl in (self.layout_pick, self.layout_use, self.layout_save, self.layout_delete):
+            cl.addWidget(ctl)
+        cl.addStretch(1)
+        self.layout_row = g.row(
+            "Layouts",
+            "Where your overlays sit, saved under a name. With Voice control on, say the "
+            "name and “layout” to switch.",
+            below=controls,
+            keywords="layout hauling mining switch arrangement",
+        )
+        self._fill_layouts()
+        g.row(
+            "Notes",
+            "",
+            opens=lambda: self.open_sub("Notes"),
+            keywords="notes notepad checklist pin new note",
+        )
+        g.row(
+            "Price Check",
+            "",
+            opens=lambda: self.open_sub("Price Check"),
+            keywords="price check uex prices trade commodity item market",
+        )
+        g.row(
+            "Contracts",
+            "",
+            opens=lambda: self.open_sub("Contracts"),
+            keywords="contract board strip hauling cargo boxes scu",
+        )
         arrange = QPushButton("Arrange")
         arrange.setAccessibleName("Arrange Command Overlay")
         arrange.setToolTip(
@@ -1853,7 +1960,333 @@ class SettingsDialog(QDialog):
         self.overlay_warn = g.note(label("", "errorText", wrap=True))
         self.overlay_warn.setVisible(False)
         lay.addStretch(1)
+
+        # The Contract Board (spec Epic D). Saved with the rest of Settings.
+        cw, cl = page(
+            "Contracts",
+            "Void Command reads the game's log as you play and lists the contracts you "
+            "accept, by stop, by contract, or by cargo. Open the board with a Contract "
+            "Board key (Settings › General › Hotkeys) or say “show contracts”. Nothing "
+            "leaves your computer.",
+            back=("Overlays", lambda: self.nav_to("Overlays")),
+        )
+        k = self.cfg.get("contracts") or {}
+        cg = self._group(cl, "Contract Board")
+        self.contracts_on = Switch("Read the game log", bool(k.get("enabled", True)))
+        cg.row(
+            "Read the game log",
+            "How the board learns about your contracts. Off: the board stays empty.",
+            self.contracts_on,
+            keywords="game log contracts read",
+        )
+        self.log_status = cg.note(label("", "muted", wrap=True))
+        self._show_log_status()
+        self.strip_on = Switch("Contract strip", bool(k.get("strip_on")))
+        cg.row(
+            "Contract strip",
+            "A thin line over the game with your next stop. Move it with Arrange All.",
+            self.strip_on,
+            keywords="strip next stop",
+        )
+        self.boxes_on = Switch("Box breakdown", bool(k.get("show_boxes")))
+        cg.row(
+            "Box breakdown",
+            "Shows each amount as cargo boxes, largest first: 20 SCU is "
+            "2\u00a0×\u00a08 + 1\u00a0×\u00a04.",
+            self.boxes_on,
+            keywords="boxes scu breakdown",
+        )
+        self.box_sizes = QLineEdit(", ".join(str(n) for n in k.get("box_sizes") or [8, 4, 2, 1]))
+        self.box_sizes.setAccessibleName("Box sizes")
+        self.box_sizes.setPlaceholderText("8, 4, 2, 1")
+        cg.row(
+            "Box sizes",
+            "In SCU, the sizes your ship takes, separated by commas.",
+            _width(self.box_sizes, NUMBER_W * 2),
+            keywords="box sizes scu",
+        )
+        self.boxes_on.toggled.connect(self.box_sizes.setEnabled)
+        self.box_sizes.setEnabled(self.boxes_on.isChecked())
+        open_board = QPushButton("Open the Contract Board")
+        open_board.clicked.connect(self._open_board)
+        cg.row("Contract Board", "", open_board, keywords="open board")
+        cl.addStretch(1)
+        self._sub("Contracts", cw)
+
+        # Price Check (spec Epic F). Saved with the rest of Settings.
+        pw, pl = page(
+            "Price Check",
+            "Look up what commodities and items sell for, where, and what players are "
+            "asking, from UEX. Type a name, or say “price check” and the name. Void Command "
+            "asks UEX only while Price Check is open or when you ask for a price, and sends "
+            "nothing about you.",
+            back=("Overlays", lambda: self.nav_to("Overlays")),
+        )
+        pr = self.cfg.get("prices") or {}
+        pg = self._group(pl, "Price Check")
+        self.prices_on = Switch("Price Check", bool(pr.get("enabled")))
+        pg.row(
+            "Price Check",
+            "Turns on the lookup, its key and its phrases.",
+            self.prices_on,
+            keywords="price check uex turn on",
+        )
+        self.price_card_on = Switch(
+            "Quick card", (self.cfg.get("prices") or {}).get("card", True) is not False
+        )
+        pg.row(
+            "Quick card",
+            "A spoken lookup shows a small card for 15 seconds instead of opening Price Check.",
+            self.price_card_on,
+            keywords="price check quick card voice lookup",
+        )
+        self.price_phrases = _width(
+            ChipField(
+                list(pr.get("phrases") or []),
+                "Add a phrase",
+                "Type a phrase, like “price of”, and press Enter",
+            ),
+            CHIPS_W,
+        )
+        pg.row(
+            "Lookup phrases",
+            "Say one, then the name: “price check quantainium”.",
+            self.price_phrases,
+            keywords="price phrase voice lookup",
+        )
+        open_prices = QPushButton("Open Price Check")
+        open_prices.clicked.connect(self._open_prices)
+        pg.row("Price Check", "", open_prices, keywords="open price check")
+        self.uex_calls = pg.note(label("", "muted", wrap=True))
+        self._show_uex_calls()
+        pl.addStretch(1)
+        self._sub("Price Check", pw)
+
+        # Notes, a page of its own. Notes save as you go, so these act straight away.
+        nw, nl = page(
+            "Notes",
+            "Notes sit over the game. Pin one to keep it up while you play. Press an "
+            "Overlay Focus key (Settings › General › Hotkeys) or say “edit notes” to type "
+            "in them. Say “note” and then the words to add a line to the note you last "
+            "edited. While you're typing in a note, push-to-talk writes at the cursor.",
+            back=("Overlays", lambda: self.nav_to("Overlays")),
+        )
+        self.note_list = QListWidget()
+        self.note_list.setObjectName("keyList")
+        self.note_list.setMinimumHeight(140)
+        self.note_new = QPushButton("New Note")
+        self.note_new.clicked.connect(self._new_note)
+        self.note_edit = QPushButton("Edit")
+        self.note_edit.clicked.connect(self._edit_note)
+        self.note_look = QPushButton("Look")
+        self.note_look.clicked.connect(self._look_note)
+        self.note_copy = QPushButton("Copy")
+        self.note_copy.setToolTip("Copy the whole note, to paste somewhere else")
+        self.note_copy.clicked.connect(self._copy_note)
+        self.note_export = QPushButton("Export")
+        self.note_export.clicked.connect(self._export_note)
+        self.note_import = QPushButton("Import")
+        self.note_import.clicked.connect(self._import_note)
+        self.note_rename = QPushButton("Rename")
+        self.note_rename.clicked.connect(self._rename_note)
+        self.note_delete = QPushButton("Delete")
+        self.note_delete.clicked.connect(self._delete_note)
+        holder = QWidget()
+        holder.setLayout(
+            side_buttons(
+                self.note_list,
+                self.note_new,
+                self.note_edit,
+                self.note_look,
+                self.note_rename,
+                self.note_copy,
+                self.note_export,
+                self.note_import,
+                self.note_delete,
+            )
+        )
+        nl.addWidget(holder)
+        self.notes_info = label("", "muted", wrap=True)
+        nl.addWidget(self.notes_info)
+        ng = self._group(nl, "Note Phrases")
+        n = self.cfg.get("notes") or {}
+        self.note_phrase_fields = {}
+        for key, name, example, about in (
+            ("show", "Show notes", "show notes", ""),
+            ("hide", "Hide notes", "hide notes", ""),
+            ("edit", "Edit notes", "edit notes", ""),
+            (
+                "dictate",
+                "Write in a note",
+                "take a note",
+                "Then the words: “note, pick up medpens”.",
+            ),
+        ):
+            field = _width(
+                ChipField(
+                    list(n.get(f"{key}_phrases") or []),
+                    "Add a phrase",
+                    f"Type a phrase, like “{example}”, and press Enter",
+                ),
+                CHIPS_W,
+            )
+            self.note_phrase_fields[key] = field
+            ng.row(name, about, field, keywords=f"notes phrase dictate speech {example}")
+        nl.addStretch(1)
+        self._sub("Notes", nw)
+        self._fill_notes()
         return w
+
+    def _show_log_status(self) -> None:
+        from dudecmd.contracts.live import describe
+
+        text, warn = describe(self.cfg, getattr(self.parent(), "log_watch", None))
+        self.log_status.setText(text)
+        self.log_status.setObjectName("warningText" if warn else "muted")
+        self.log_status.style().unpolish(self.log_status)
+        self.log_status.style().polish(self.log_status)
+
+    def _show_uex_calls(self) -> None:
+        prices = getattr(self.parent(), "prices", None)
+        hour = prices.client.calls_since(3600) if prices is not None else 0
+        day = prices.client.calls_since(86400) if prices is not None else 0
+        self.uex_calls.setText(
+            f"Prices from UEX (uexcorp.space), reported by players. Calls to UEX: {hour} "
+            f"in the last hour, {day} today."
+        )
+
+    def _open_prices(self) -> None:
+        window = self.parent()
+        if getattr(window, "prices", None) is not None:
+            if not self.prices_on.isChecked():
+                return
+            window.prices.start_editing()
+
+    def _open_board(self) -> None:
+        board = getattr(self.parent(), "board", None)
+        if board is not None:
+            board.start_editing()
+
+    # -- notes --
+    def _notes(self):
+        return getattr(self.parent(), "notes", None)
+
+    def _fill_notes(self) -> None:
+        notes = self._notes()
+        self.note_list.clear()
+        boxes = notes.boxes if notes is not None else []
+        for b in boxes:
+            pin = "Pinned" if b.note.pinned else "Not pinned"
+            it = QListWidgetItem(f"{b.note.name}  ·  {pin}")
+            it.setData(Qt.ItemDataRole.UserRole, b.note.id)
+            self.note_list.addItem(it)
+        if boxes:
+            self.note_list.setCurrentRow(0)
+        self.notes_info.setText("" if boxes else "No notes yet.")
+        self.notes_info.setVisible(not boxes)
+        for btn in (
+            self.note_edit,
+            self.note_look,
+            self.note_rename,
+            self.note_copy,
+            self.note_export,
+            self.note_delete,
+        ):
+            btn.setEnabled(bool(boxes))
+        self.note_new.setEnabled(notes is not None)
+        self.note_import.setEnabled(notes is not None)
+
+    def _current_note(self):
+        notes, it = self._notes(), self.note_list.currentItem()
+        if notes is None or it is None:
+            return None
+        return notes.find(it.data(Qt.ItemDataRole.UserRole))
+
+    def _new_note(self) -> None:
+        notes = self._notes()
+        if notes is not None:
+            notes.new_note()
+            self._fill_notes()
+
+    def _edit_note(self) -> None:
+        box = self._current_note()
+        if box is not None:
+            box.start_editing()
+
+    def _copy_note(self) -> None:
+        box = self._current_note()
+        if box is not None:
+            box.copy_all()
+
+    def _export_note(self) -> None:
+        from PySide6.QtWidgets import QFileDialog
+
+        box, notes = self._current_note(), self._notes()
+        if box is None or notes is None:
+            return
+        md, txt = "Markdown (*.md)", "Plain text (*.txt)"
+        path, kind = QFileDialog.getSaveFileName(
+            self, "Export Note", f"{box.note.name}.md", f"{md};;{txt}"
+        )
+        if not path:
+            return
+        try:
+            notes.export(box, path, plain=kind == txt or path.lower().endswith(".txt"))
+        except OSError as e:
+            self.notes_info.setText(f"Couldn't save {box.note.name}: {e.strerror or e}")
+            self.notes_info.setVisible(True)
+
+    def _import_note(self) -> None:
+        from PySide6.QtWidgets import QFileDialog
+
+        notes = self._notes()
+        if notes is None:
+            return
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Import Note", "", "Markdown or text (*.md *.markdown *.txt)"
+        )
+        if not path:
+            return
+        try:
+            notes.import_file(path)
+        except (OSError, ValueError) as e:
+            self.notes_info.setText(f"Couldn't import that file. {e}")
+            self.notes_info.setVisible(True)
+            return
+        self._fill_notes()
+
+    def _look_note(self) -> None:
+        box = self._current_note()
+        if box is not None:
+            box.edit_look(self)
+
+    def _rename_note(self) -> None:
+        from PySide6.QtWidgets import QInputDialog
+
+        box = self._current_note()
+        if box is None:
+            return
+        name, ok = QInputDialog.getText(self, "Rename Note", "Name:", text=box.note.name)
+        if ok and name.strip():
+            box.rename(name)
+            if box.manager is not None:
+                for e in box.manager.entries:
+                    if e.window is box:
+                        e.name = box.overlay_name
+            self._fill_notes()
+
+    def _delete_note(self) -> None:
+        box, notes = self._current_note(), self._notes()
+        if box is None or notes is None:
+            return
+        if confirm(
+            self,
+            "Delete Note",
+            f"Delete {box.note.name}? It can't be brought back.",
+            "Delete",
+        ):
+            notes.delete(box)
+            self._fill_notes()
 
     # -- Optical Character Recognition --
     def _screen(self) -> QWidget:
@@ -2118,6 +2551,58 @@ class SettingsDialog(QDialog):
         self.sd_note.style().polish(self.sd_note)
         self.sd_note.setVisible(True)
 
+    def _overlays(self):
+        return getattr(self.parent(), "overlays", None)
+
+    def _fill_layouts(self) -> None:
+        names = list(self.service.config.get("overlay_layouts") or {})
+        current = self.layout_pick.currentText() or self.service.config.get("overlay_layout")
+        self.layout_pick.clear()
+        self.layout_pick.addItems(names)
+        if current in names:
+            self.layout_pick.setCurrentText(current)
+        has = bool(names) and self._overlays() is not None
+        self.layout_pick.setVisible(bool(names))
+        self.layout_use.setVisible(bool(names))
+        self.layout_delete.setVisible(bool(names))
+        self.layout_use.setEnabled(has)
+        self.layout_delete.setEnabled(has)
+        self.layout_save.setEnabled(self._overlays() is not None)
+
+    def _use_layout(self) -> None:
+        ov = self._overlays()
+        name = self.layout_pick.currentText()
+        if ov is None or not ov.apply_layout(name):
+            return
+        live = self.service.config.get("overlay") or {}
+        self.ov_enabled.setChecked(bool(live.get("enabled")))
+        for k in ("overlay", "message_overlay", "scan_overlay"):  # where they sit now
+            if "geometry" in (self.service.config.get(k) or {}):
+                self.cfg.setdefault(k, {})["geometry"] = self.service.config[k]["geometry"]
+
+    def _save_layout(self) -> None:
+        from PySide6.QtWidgets import QInputDialog
+
+        ov = self._overlays()
+        if ov is None:
+            return
+        name, ok = QInputDialog.getText(
+            self, "Save Overlay Layout", "Name, e.g. Hauling or Mining:"
+        )
+        if ok and name.strip():
+            name = ov.save_layout(name)
+            self._fill_layouts()
+            self.layout_pick.setCurrentText(name)
+
+    def _delete_layout(self) -> None:
+        ov = self._overlays()
+        name = self.layout_pick.currentText()
+        if ov is None or not name:
+            return
+        if confirm(self, "Delete Layout", f"Delete the {name} layout?", "Delete"):
+            ov.delete_layout(name)
+            self._fill_layouts()
+
     def _arrange_message_overlay(self) -> None:
         self._arrange("message_overlay")
 
@@ -2126,8 +2611,9 @@ class SettingsDialog(QDialog):
         (the main window opens Settings again on this page when you're done), and let the
         overlay show its new look while you move it. Nothing else is saved yet."""
         self.draft = self.result_config()
-        live = self.service.config.setdefault(key, {})
-        live.update({k: v for k, v in self.draft[key].items() if k != "geometry"})
+        for k in ("overlay", "message_overlay", "scan_overlay") if key == "all" else (key,):
+            live = self.service.config.setdefault(k, {})
+            live.update({n: v for n, v in self.draft.get(k, {}).items() if n != "geometry"})
         self.arrange_target = key
         self.done(self.ARRANGE)
 
@@ -2158,6 +2644,9 @@ class SettingsDialog(QDialog):
             ),
             "an Open Mic key": set(self._om_keys or []) if "_om_keys" in self.__dict__ else set(),
             "a Mute key": set(self.mute_keys.texts()) if "mute_keys" in self.__dict__ else set(),
+            "a Hide overlays key": (
+                set(self.hide_keys.texts()) if "hide_keys" in self.__dict__ else set()
+            ),
         }
         index = getattr(self.service, "index", None)
         for v in self.abort_keys.texts():
@@ -2197,6 +2686,52 @@ class SettingsDialog(QDialog):
         for v in mutes:
             if v in ptt:
                 return "General", f"Mute key {trigger_label(v)} is also a push-to-talk key."
+        focus = self.focus_keys.texts()
+        for v in self.price_keys.texts():
+            if v in ptt:
+                return (
+                    "General",
+                    f"Price Check key {trigger_label(v)} is also a push-to-talk key.",
+                )
+            others = (*aborts, *mutes, *self.hide_keys.texts(), *focus, *self.board_keys.texts())
+            if v in others:
+                return (
+                    "General",
+                    f"{trigger_label(v)} can't be both a Price Check key and another hotkey.",
+                )
+        for v in self.board_keys.texts():
+            if v in ptt:
+                return (
+                    "General",
+                    f"Contract Board key {trigger_label(v)} is also a push-to-talk key.",
+                )
+            if v in aborts or v in mutes or v in self.hide_keys.texts() or v in focus:
+                return (
+                    "General",
+                    f"{trigger_label(v)} can't be both a Contract Board key and another hotkey.",
+                )
+        for v in focus:
+            if v in ptt:
+                return (
+                    "General",
+                    f"Overlay Focus key {trigger_label(v)} is also a push-to-talk key.",
+                )
+            if v in aborts or v in mutes or v in self.hide_keys.texts():
+                return (
+                    "General",
+                    f"{trigger_label(v)} can't be both an Overlay Focus key and another hotkey.",
+                )
+        for v in self.hide_keys.texts():
+            if v in ptt:
+                return (
+                    "General",
+                    f"Hide overlays key {trigger_label(v)} is also a push-to-talk key.",
+                )
+            if v in aborts or v in mutes:
+                return (
+                    "General",
+                    f"{trigger_label(v)} can't be both a Hide overlays key and another hotkey.",
+                )
         return "", ""
 
     # -- apply --
@@ -2257,8 +2792,31 @@ class SettingsDialog(QDialog):
         c["behavior"]["abort_phrases"] = clean_wake_phrases(self.abort_phrases.values())
         c["behavior"].pop("abort_hotkey", None)
         c["behavior"]["mute_hotkeys"] = self.mute_keys.texts()
+        c["behavior"]["hide_overlay_hotkeys"] = self.hide_keys.texts()
+        c["behavior"]["overlay_focus_hotkeys"] = self.focus_keys.texts()
+        c["behavior"]["contract_board_hotkeys"] = self.board_keys.texts()
+        k = c.setdefault("contracts", {})
+        k["enabled"] = self.contracts_on.isChecked()
+        k["strip_on"] = self.strip_on.isChecked()
+        k["show_boxes"] = self.boxes_on.isChecked()
+        k["box_sizes"] = parse_box_sizes(self.box_sizes.text()) or [8, 4, 2, 1]
+        c["behavior"]["price_check_hotkeys"] = self.price_keys.texts()
+        pr = c.setdefault("prices", {})
+        pr["enabled"] = self.prices_on.isChecked()
+        pr["phrases"] = clean_wake_phrases(self.price_phrases.values())
+        pr["card"] = self.price_card_on.isChecked()
+        c.setdefault("notes", {})
+        for key, field in self.note_phrase_fields.items():
+            c["notes"][f"{key}_phrases"] = clean_wake_phrases(field.values())
         c["behavior"].pop("mute_hotkey", None)
         c["behavior"]["overlay_hotkey"] = None  # the Arrange overlay key is gone
+        # Layouts act straight away (like Arrange), so the live ones are the ones to keep.
+        live = self.service.config
+        c["overlay_layouts"] = copy.deepcopy(live.get("overlay_layouts") or {})
+        if live.get("overlay_layout"):
+            c["overlay_layout"] = live["overlay_layout"]
+        else:
+            c.pop("overlay_layout", None)
         o = c["overlay"]
         o["enabled"] = self.ov_enabled.isChecked()
         o["show_listening"] = self.ov_listening.isChecked()

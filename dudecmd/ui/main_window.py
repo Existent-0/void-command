@@ -4,6 +4,7 @@ Refresh Binds, Mute, Settings), the current page in a framed box, the status bar
 from __future__ import annotations
 
 import copy
+import logging
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QObject, QRectF, QSize, Qt, QTimer
@@ -268,11 +269,43 @@ class MainWindow(QMainWindow):
             lambda: self._message("Mining Signatures position saved.")
         )
         bridge.scan.connect(self._scan)
-        # The screen reader paints over the overlays before reading, so it never reads its
-        # own results back.
-        service.overlay_windows = tuple(
-            int(box.winId()) for box in (self.overlay, self.message_overlay, self.scan_overlay)
-        )
+        # Every overlay goes through one manager: Hide All, Arrange All, screens, and the
+        # screen reader's mask (it paints over them, so it never reads its own results).
+        from dudecmd.ui.overlays.manager import OverlayManager
+
+        self.overlays = OverlayManager(service, self)
+        self.overlays.register(self.overlay, "Command Overlay")
+        self.overlays.register(self.message_overlay, "Custom Messages")
+        self.overlays.register(self.scan_overlay, "Mining Signatures")
+        self.overlays.arranged.connect(lambda: self._message("Overlay positions saved."))
+        from dudecmd.ui.overlays.notes import Notes
+
+        self.notes = Notes(service, self.overlays, parent=self)
+        from dudecmd.contracts.model import ContractStore
+        from dudecmd.gamelog.tailer import POLL_MS
+        from dudecmd.ui.overlays.contracts import ContractBoard, ContractStrip
+
+        self.contracts = ContractStore()  # the Contract Board's contracts
+        self.game_data = None  # place and cargo names, once a game folder is known
+        self.board = ContractBoard(service, self.contracts, game=self._game_data)
+        self.strip = ContractStrip(service, self.contracts)
+        self.board.changed.connect(self.strip.refresh)
+        self.overlays.register(self.board, "Contract Board", interactive=True)
+        self.overlays.register(self.strip, "Contract Strip")
+        from dudecmd.ui.overlays.price_card import PriceCard
+        from dudecmd.ui.overlays.price_data import PriceData
+        from dudecmd.ui.overlays.prices import PriceCheck
+
+        self.price_data = PriceData(service)
+        self.prices = PriceCheck(service, self.price_data)
+        self.overlays.register(self.prices, "Price Check")  # its own key, not Overlay Focus
+        self.price_card = PriceCard(service, self.price_data)
+        self.overlays.register(self.price_card, "Price Card")
+        QTimer.singleShot(0, self.price_card.show_pinned)  # what's stored: no call
+        self.log_watch = None
+        self.log_timer = QTimer(self)
+        self.log_timer.setInterval(POLL_MS)
+        self.log_timer.timeout.connect(self._poll_log)
         bridge.seq_message.connect(self._seq_message)
         bridge.state.connect(self.overlay.set_state)
         bridge.partial.connect(self.overlay.show_partial)
@@ -280,6 +313,8 @@ class MainWindow(QMainWindow):
         bridge.caption.connect(self.overlay.show_caption)
         bridge.prompt.connect(self._prompt)
         bridge.app.connect(self.app_command)
+        bridge.dictate.connect(lambda said: self.notes.dictate(*said))
+        bridge.price.connect(self.price_lookup)
         self.overlay.arranged.connect(lambda: self._message("Overlay position saved."))
 
         bridge.state.connect(self._state)
@@ -593,6 +628,7 @@ class MainWindow(QMainWindow):
         self.sequences_tab.reload()
         if index.actions:
             QTimer.singleShot(1500, self._offer_binds)  # after the window settles
+        self._watch_log()
 
     def _clear_message(self) -> None:
         self.message_label.setText("")
@@ -654,6 +690,55 @@ class MainWindow(QMainWindow):
     def _bind_them(self) -> None:
         self.show_page("Commands")
         self.commands_tab.bind_unbound()
+
+    # -- the game log, for the Contract Board (spec Epic D) --
+    def _watch_log(self) -> None:
+        """Follow Game.log in the active game folder. Read-only; nothing is sent."""
+        from dudecmd.contracts.live import LogWatch, game_data_for
+
+        self.log_timer.stop()
+        self.log_watch = None
+        channel = self.service.config.get("active_channel")
+        board, prices = self._log_readers()
+        if not channel or not (board or prices):
+            return
+        self.game_data = game_data_for(channel)
+        self.log_watch = LogWatch(
+            channel,
+            self.contracts,
+            self.game_data,
+            on_change=self._contracts_changed,
+            contracts=board,
+            on_place=self._place_changed,
+        )
+        self.log_timer.start()
+
+    def _log_readers(self) -> tuple[bool, bool]:
+        """Who wants the game log: the Contract Board, and Price Check (your star system)."""
+        c = self.service.config
+        return (
+            bool((c.get("contracts") or {}).get("enabled", True)),
+            bool((c.get("prices") or {}).get("enabled")),
+        )
+
+    def _place_changed(self, system: str) -> None:
+        self.price_data.here = system
+
+    def _game_data(self):
+        from dudecmd.contracts.gamedata import GameData
+
+        return self.game_data or GameData.empty()
+
+    def _contracts_changed(self) -> None:
+        self.board.refresh()
+        self.strip.refresh()
+
+    def _poll_log(self) -> None:
+        if self.log_watch is not None:
+            try:
+                self.log_watch.poll()
+            except Exception:  # never let the log reader take the app down
+                logging.getLogger(__name__).exception("Game.log reader")
 
     def _message(self, text: str) -> None:
         self.message_label.setText(text)
@@ -854,6 +939,7 @@ class MainWindow(QMainWindow):
         old_ptt = talk_triggers(self.service.config)
         old_mode = talk_mode(self.service.config)
         old_look = copy.deepcopy(self.service.config.get("access"))
+        old_reading = self._log_readers()
         dlg = SettingsDialog(self.service, self, page, draft)
         code = dlg.exec()
         accepted = code == SettingsDialog.DialogCode.Accepted
@@ -883,18 +969,61 @@ class MainWindow(QMainWindow):
             else:
                 self._reload_pages()
             self.overlay.settings_changed()
+            if self._log_readers() != old_reading:
+                self._watch_log()  # the game log switch: start or stop reading
+            self._contracts_changed()  # the strip, box breakdown
+            self.price_card.show_pinned()  # Price Check turned off: the pin goes too
             s = self.service.config.get("screen", {})
             if not (s.get("enabled") and s.get("scan")) and not self.scan_overlay.arranging:
                 self.scan_overlay.clear()  # turned off: take any results down too
             if dlg.access_page.restart_now:
                 self.restart()
 
+    def _prices_ready(self) -> bool:
+        if (self.service.config.get("prices") or {}).get("enabled"):
+            return True
+        self._message("Turn on Price Check in Settings › Overlays › Price Check first.")
+        return False
+
+    def price_lookup(self, words: str) -> None:
+        """ "price check quantainium": open Price Check on the answer."""
+        if not self._prices_ready():
+            return
+        card = (self.service.config.get("prices") or {}).get("card", True)
+        if self.prices.editing or card is False:
+            self.prices.lookup(words)  # open already, or the player wants the full view
+        else:
+            self.price_card.lookup(words)
+
+    def use_layout(self, name: str) -> None:
+        if self.overlays.apply_layout(name):
+            self._message(f"Using the {name} overlay layout.")
+
+    def save_layout(self) -> None:
+        """Keep where the overlays sit now under a name (tray menu, Settings)."""
+        from PySide6.QtWidgets import QInputDialog
+
+        name, ok = QInputDialog.getText(
+            self, "Save Overlay Layout", "Name, e.g. Hauling or Mining:"
+        )
+        if not ok or not name.strip():
+            return
+        name = self.overlays.save_layout(name)
+        voice = (self.service.config.get("access") or {}).get("voice_control")
+        say = f" Say “{name} layout” to use it." if voice else ""
+        self._message(f"Saved the {name} overlay layout.{say}")
+
     def _arrange_then_settings(self, key: str, draft: dict) -> None:
         """An Arrange button in Settings: show that overlay to move, then open Settings
         again on the Overlay page, with the changes you hadn't saved still there."""
-        box = {"message_overlay": self.message_overlay, "scan_overlay": self.scan_overlay}.get(
-            key, self.overlay
-        )
+        if key == "all":
+            box, start = self.overlays, self.overlays.arrange_all
+        else:
+            box = {
+                "message_overlay": self.message_overlay,
+                "scan_overlay": self.scan_overlay,
+            }.get(key, self.overlay)
+            start = box.arrange
 
         def back() -> None:
             box.arranged.disconnect(back)
@@ -905,7 +1034,7 @@ class MainWindow(QMainWindow):
 
         box.arranged.connect(back)
         self.overlay.settings_changed()
-        QTimer.singleShot(150, box.arrange)
+        QTimer.singleShot(150, start)
 
     def _seq_message(self, payload) -> None:
         """A sequence's message step ran: show it on the overlay the step picked."""
@@ -929,6 +1058,43 @@ class MainWindow(QMainWindow):
         """A spoken app command (Settings › Accessibility › Voice control)."""
         if name == "mute":
             self.set_muted(True)
+        elif name.startswith("layout:"):  # "hauling layout"
+            if self.overlays.apply_layout(name.removeprefix("layout:")):
+                self._message(f"Using the {name.removeprefix('layout:')} overlay layout.")
+        elif name == "focus":  # Overlay Focus: click the notes, or back to the game
+            if not self.overlays.interactive():
+                self._message("No overlays to click yet. Add a note from the tray menu.")
+            else:
+                self.overlays.toggle_focus()
+        elif name == "contracts":  # the Contract Board key: open or close it
+            self.board.toggle_editing()
+        elif name == "show_contracts":
+            self.board.start_editing()
+        elif name == "hide_contracts":
+            self.board.stop_editing()
+        elif name == "next_stop":
+            from dudecmd.contracts.board import summary
+
+            text = summary(self.contracts.board(), self.contracts.stop_order)
+            self.overlay.show_message(text or "No contracts on the board.")
+        elif name in ("prices", "show_prices", "hide_prices"):
+            if name == "hide_prices":
+                self.prices.stop_editing()
+            elif self._prices_ready():
+                self.price_card.dismiss()
+                if name == "show_prices":
+                    self.prices.start_editing()
+                else:
+                    self.prices.toggle_editing()
+        elif name == "edit_notes":
+            self.notes.edit_all()
+        elif name == "show_notes":
+            self.notes.show_all()
+        elif name == "hide_notes":
+            self.notes.hide_all()
+        elif name == "overlays":  # Hide All, or bring them back
+            hidden = self.overlays.toggle_hidden()
+            self._message("Overlays hidden." if hidden else "Overlays showing again.")
         elif name == "show":
             self.bring_to_front()
         elif name == "settings":

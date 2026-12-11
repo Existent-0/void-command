@@ -52,6 +52,10 @@ DEFAULTS: dict = {
         "record_mouse_spots": True,
         "combine_word": "and",
         "mute_hotkeys": [],  # any of these turns voice commands off and on
+        "hide_overlay_hotkeys": [],  # any of these hides every overlay, and brings them back
+        "overlay_focus_hotkeys": [],  # notes take the mouse and keys, and give them back
+        "contract_board_hotkeys": [],  # open and close the Contract Board
+        "price_check_hotkeys": [],  # open and close Price Check
         "overlay_hotkey": None,  # no longer used: the Arrange overlay key was taken out
     },
     # Suggest a Keybind: ship, vehicle, and on-foot keybinds may share a key.
@@ -113,6 +117,27 @@ DEFAULTS: dict = {
     "updates": {"check_on_start": True, "skipped": None},
     # Settings › Macro Pad: let the Void Command plug-in press keybinds and run Sequences.
     "streamdeck": {"enabled": False, "text_size": 100},
+    # Notes over the game (spec 7A.6): the phrases, editable like abort_phrases.
+    # The Contract Board (spec Epic D). Reads Game.log while on; nothing is sent anywhere.
+    "contracts": {
+        "enabled": True,
+        "strip_on": False,  # the passive strip with the next stop
+        "show_boxes": False,  # each amount split into boxes
+        "box_sizes": [8, 4, 2, 1],
+    },
+    "notes": {
+        "show_phrases": ["show notes"],
+        "hide_phrases": ["hide notes"],
+        "edit_phrases": ["edit notes"],
+        "dictate_phrases": ["take a note", "note"],  # "note, pick up medpens" adds a line
+    },
+    # Price Check (Epic F): prices from UEX. Off until the player turns it on; even then
+    # UEX is only asked when Price Check is open or a price is asked for.
+    "prices": {
+        "enabled": False,
+        "phrases": ["price check", "price of", "going rate for", "how much is"],
+        "card": True,  # a spoken lookup shows the quick card; False opens Price Check
+    },
     # Settings › Screen Reading: off until the user turns it on. Reads only while Star
     # Citizen is the active window. "scan": identify mining scan signatures.
     "screen": {"enabled": False, "scan": False},

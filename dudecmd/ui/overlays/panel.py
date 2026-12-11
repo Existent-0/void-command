@@ -1,0 +1,289 @@
+"""An overlay you can click (spec 3.3, 3.5): notes, the Contract Board.
+
+Two states. Closed: click-through, never takes focus, the game keeps every key. Open
+(`editing`): takes the mouse and keys, shows a 1 px accent edge, moves by its bar and
+resizes by its edges. Esc, the Overlay Focus key, or 20 quiet seconds closes it, and focus
+goes back to the window that was in front.
+
+Works with the overlay manager like the other overlays: geometry in `cfg`, Arrange All
+(snapping, the name and an overlap warning), Hide All.
+"""
+
+from __future__ import annotations
+
+from PySide6.QtCore import QEvent, QPoint, QRect, QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QCursor, QFont, QPainter, QPainterPath, QPen
+from PySide6.QtWidgets import QWidget
+
+from dudecmd.ui.widgets.common import PALETTE
+
+IDLE_S = 20  # an open panel closes after this long with no mouse or typing
+GRIP = 7  # px around the edge that resize it while open
+RADIUS = 10
+
+
+class PanelOverlay(QWidget):
+    editing_changed = Signal(bool)
+
+    MIN_W, MIN_H = 300, 120
+    DEFAULT = QRect(80, 160, 400, 240)
+    LABEL_FONT = "Lato"
+
+    def __init__(self, service, key: str, name: str, parent=None) -> None:
+        super().__init__(parent)
+        self.service = service
+        self.key = key
+        # What the overlay manager uses (see overlay.Overlay).
+        self.manager = None
+        self.overlay_name = name
+        self.suppressed = False
+        self.overlap = False
+        self.arranging = False
+        self.editing = False
+        self.bar: QWidget | None = None  # set by the subclass: drags the panel
+        self._return_to = 0  # the window that was in front when it opened
+        self._drag: tuple[str, QPoint, QRect] | None = None
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        self.setMouseTracking(True)
+        self.setMinimumSize(self.MIN_W, self.MIN_H)
+        self.idle = QTimer(self)
+        self.idle.setSingleShot(True)
+        self.idle.setInterval(IDLE_S * 1000)
+        self.idle.timeout.connect(self.stop_editing)
+
+    def drag_by(self, *widgets: QWidget) -> None:
+        """These widgets' empty space moves the panel."""
+        for w in widgets:
+            w.installEventFilter(self)
+
+    # -- the overlay manager's side --
+    @property
+    def cfg(self) -> dict:
+        raise NotImplementedError
+
+    def saved_geometry(self) -> QRect:
+        g = self.cfg.get("geometry")
+        if isinstance(g, (list, tuple)) and len(g) == 4:
+            r = QRect(int(g[0]), int(g[1]), max(self.MIN_W, g[2]), max(self.MIN_H, g[3]))
+            return self.fit(r)
+        return self.fit(QRect(self.DEFAULT))
+
+    def fit(self, r: QRect) -> QRect:
+        from dudecmd.ui.overlay import fit_on_screen
+
+        if fit_on_screen(r, height=r.height()) == r:
+            return r
+        return QRect(self.DEFAULT.x(), self.DEFAULT.y(), r.width(), r.height())
+
+    def settings_changed(self) -> None:
+        self.update()
+
+    def arrange(self, bar: bool = True) -> None:
+        """Arrange All: shown and movable, like the others."""
+        self.arranging = True
+        self.setGeometry(self.saved_geometry())
+        self._set_interactive(True)
+        self.arranging_changed()
+        self.show()
+        self.raise_()
+        self.update()
+
+    def end_arrange(self, quiet: bool = False) -> None:
+        if not self.arranging:
+            return
+        self.arranging = False
+        self.overlap = False
+        self._keep_geometry()
+        self._set_interactive(self.editing)
+        self.arranging_changed()
+        self.show_when_closed()
+
+    def arranging_changed(self) -> None:
+        """For subclasses: arrange mode started or ended."""
+
+    def show_when_closed(self) -> None:
+        """Shown or hidden once it's closed. By default it hides."""
+        self.hide()
+
+    # -- open and closed --
+    def start_editing(self) -> None:
+        if self.editing:
+            return
+        from dudecmd import system
+
+        self._return_to = system.active_window()
+        self.editing = True
+        self._set_interactive(True)
+        self.setGeometry(self.saved_geometry())
+        self.show()
+        self.raise_()
+        self.activateWindow()
+        self.opened()
+        self.idle.start()
+        self.update()
+        self.editing_changed.emit(True)
+
+    def stop_editing(self) -> None:
+        if not self.editing:
+            return
+        self.editing = False
+        self.idle.stop()
+        self._keep_geometry()
+        self.closing()
+        self._set_interactive(False)
+        self.show_when_closed()
+        if self.manager is None or not self.manager.anything_editing():
+            self._give_focus_back()
+        self.update()
+        self.editing_changed.emit(False)
+
+    def toggle_editing(self) -> None:
+        if self.editing:
+            self.stop_editing()
+        else:
+            self.start_editing()
+
+    def opened(self) -> None:
+        """For subclasses: just opened (put the focus somewhere useful)."""
+
+    def closing(self) -> None:
+        """For subclasses: about to close (save)."""
+
+    def _give_focus_back(self) -> None:
+        from dudecmd import system
+
+        if self._return_to:
+            system.focus_window(self._return_to)
+        self._return_to = 0
+
+    def _active(self) -> None:
+        if self.editing:
+            self.idle.start()
+
+    def _set_interactive(self, on: bool) -> None:
+        visible = self.isVisible()
+        self.setWindowFlags(
+            Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.Tool
+            | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.NoDropShadowWindowHint
+            | (Qt.WindowType.Widget if on else Qt.WindowType.WindowDoesNotAcceptFocus)
+            | (Qt.WindowType.Widget if on else Qt.WindowType.WindowTransparentForInput)
+        )
+        if self.bar is not None:
+            self.bar.setVisible(on and not self.arranging)
+        if visible:
+            self.show()
+
+    def _keep_geometry(self) -> None:
+        g = self.geometry()
+        self.cfg["geometry"] = [g.x(), g.y(), g.width(), g.height()]
+
+    def geometry_kept(self) -> None:
+        """For subclasses: the panel moved or resized and `cfg` has it (save it)."""
+
+    # -- look --
+    def _background(self) -> QColor:
+        c = QColor(PALETTE["background"])
+        c.setAlphaF(0.92)
+        return c
+
+    # -- events --
+    def keyPressEvent(self, event) -> None:  # noqa: N802 - Qt override
+        if event.key() == Qt.Key.Key_Escape:
+            if self.arranging and self.manager is not None and self.manager.arranging_all:
+                self.manager.end_arrange_all()
+            else:
+                self.stop_editing()
+            return
+        super().keyPressEvent(event)
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt override
+        t = event.type()
+        if t == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
+            self._drag = ("", QCursor.pos(), self.geometry())
+            return True
+        if t == QEvent.Type.MouseMove and self._drag is not None:
+            self._move_drag()
+            return True
+        if t == QEvent.Type.MouseButtonRelease and self._drag is not None:
+            self._drag = None
+            self._keep_geometry()
+            self.geometry_kept()
+            return True
+        return super().eventFilter(obj, event)
+
+    def _edge(self, pos: QPoint) -> str:
+        w, h = self.width(), self.height()
+        e = ""
+        if pos.y() < GRIP:
+            e += "t"
+        elif pos.y() > h - GRIP:
+            e += "b"
+        if pos.x() < GRIP:
+            e += "l"
+        elif pos.x() > w - GRIP:
+            e += "r"
+        return e
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802 - Qt override
+        if event.button() != Qt.MouseButton.LeftButton or not (self.editing or self.arranging):
+            return
+        self._drag = (self._edge(event.position().toPoint()), QCursor.pos(), self.geometry())
+
+    def mouseMoveEvent(self, event) -> None:  # noqa: N802 - Qt override
+        self._active()
+        if not (self.editing or self.arranging):
+            return
+        if self._drag is None:
+            from dudecmd.ui.overlay import Overlay
+
+            self.setCursor(Overlay.CURSORS[self._edge(event.position().toPoint())])
+            return
+        self._move_drag()
+
+    def _move_drag(self) -> None:
+        from dudecmd.ui.overlay import resize_rect
+
+        edge, start, g0 = self._drag
+        d = QCursor.pos() - start
+        r = resize_rect(g0, edge, d.x(), d.y())
+        if r.width() < self.MIN_W or r.height() < self.MIN_H:
+            return
+        if self.manager is not None and self.manager.arranging_all:
+            r = self.manager.snap(self, r, edge)
+        self.setGeometry(r)
+        if self.manager is not None:
+            self.manager.moved()
+
+    def mouseReleaseEvent(self, _event) -> None:  # noqa: N802 - Qt override
+        if self._drag is not None:
+            self._drag = None
+            self._keep_geometry()
+            self.geometry_kept()
+
+    def paintEvent(self, _event) -> None:  # noqa: N802 - Qt override
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        path = QPainterPath()
+        path.addRoundedRect(r, RADIUS, RADIUS)
+        p.fillPath(path, self._background())
+        if self.overlap:
+            p.setPen(QPen(QColor(PALETTE["warning"]), 2))
+        elif self.editing or self.arranging:
+            p.setPen(QPen(QColor(PALETTE["accent"]), 1))  # open: a 1 px accent edge
+        else:
+            p.setPen(Qt.PenStyle.NoPen)
+        p.drawPath(path)
+        if self.arranging and self.manager is not None and self.manager.arranging_all:
+            p.setPen(QColor(PALETTE["warning"] if self.overlap else PALETTE["text"]))
+            p.setFont(QFont(self.LABEL_FONT, 8))
+            label = self.overlay_name + ("  ·  Covers another overlay" if self.overlap else "")
+            p.drawText(
+                r.adjusted(14, 0, -14, -6),
+                Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignBottom,
+                label,
+            )
+        p.end()

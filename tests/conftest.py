@@ -110,3 +110,13 @@ def _no_real_sticks(monkeypatch):
     from dudecmd.triggers.joystick import JoystickHub
 
     monkeypatch.setattr(JoystickHub, "_instance", _QuietHub())
+
+
+@pytest.fixture(autouse=True)
+def _own_data_folder(tmp_path_factory, monkeypatch):
+    """Every test gets its own app data folder, so nothing reads or writes the player's
+    (notes, contracts, settings). Tests that need a particular one set it themselves."""
+    import os
+
+    if "DUDECMD_HOME" not in os.environ:
+        monkeypatch.setenv("DUDECMD_HOME", str(tmp_path_factory.mktemp("home")))

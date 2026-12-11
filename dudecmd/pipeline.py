@@ -55,6 +55,15 @@ APP_PHRASES = {
     "app:diagnostics": ["open diagnostics"],
     "app:settings": ["open settings"],
     "app:show": ["show void command"],
+    "app:overlays": ["hide overlays", "show overlays"],
+    "app:focus": ["overlay focus"],
+    "app:show_notes": ["show notes"],
+    "app:hide_notes": ["hide notes"],
+    "app:edit_notes": ["edit notes"],
+    "app:show_contracts": ["show contracts"],
+    "app:hide_contracts": ["hide contracts"],
+    "app:next_stop": ["next stop"],
+    "app:prices": ["price check"],
 }
 APP_LABELS = {
     "app:release": "Let go of held keys",
@@ -67,12 +76,53 @@ APP_LABELS = {
     "app:diagnostics": "Open the Diagnostics page",
     "app:settings": "Open Settings",
     "app:show": "Show Void Command",
+    "app:overlays": "Hide or show the overlays",
+    "app:focus": "Click the overlays (Overlay Focus)",
+    "app:show_notes": "Show notes",
+    "app:hide_notes": "Hide notes",
+    "app:edit_notes": "Edit notes",
+    "app:show_contracts": "Show the Contract Board",
+    "app:hide_contracts": "Hide the Contract Board",
+    "app:next_stop": "Say the next stop",
+    "app:prices": "Open Price Check",
 }
 CONFIRM_S = 10.0  # how long a risky command waits for "confirm"
 WAKE_TRIES = 3  # after the wake phrase, how many misses in a row can be retried
 
 
 # -- bind choice -------------------------------------------------------------------------
+
+
+DEFAULT_DICTATE_PHRASES = ("take a note", "note")
+# Said before a name, these look up its price: "price check quantainium".
+DEFAULT_PRICE_PHRASES = ("price check", "price of", "going rate for", "how much is")
+# Phrases for a feature's own overlay work whenever the feature is on, like Abort's,
+# without turning on Voice control (which runs the rest of the app by voice).
+FEATURE_PHRASES = {
+    "app:show_notes",
+    "app:hide_notes",
+    "app:edit_notes",
+    "app:show_contracts",
+    "app:hide_contracts",
+    "app:next_stop",
+}
+EXACT_SCORE = 95.0  # a phrase said in full, not just close
+
+
+def strip_dictate_phrase(text: str, phrases) -> str | None:
+    """ "Note: pick up medpens." -> "pick up medpens." None when it doesn't start with
+    one of the phrases, or nothing follows it."""
+    import re
+
+    for p in sorted((" ".join(str(p).split()) for p in phrases), key=len, reverse=True):
+        if not p:
+            continue
+        words = r"\W+".join(re.escape(w) for w in p.split())
+        m = re.match(rf"\s*{words}\b[\s,:;.!\-–—]*", text, re.IGNORECASE)
+        if m:
+            rest = text[m.end() :].strip()
+            return rest[:1].upper() + rest[1:] if rest else None
+    return None
 
 
 def bind_key(b: Bind) -> str:
@@ -412,6 +462,7 @@ class VoicePipeline:
         self.voice_control = False  # the app:* phrases beyond release/confirm/abort
         self.voice_abort = True  # "abort" stops a running Sequence, like the Abort key
         self.abort_phrases = list(DEFAULT_ABORT_PHRASES)
+        self.note_phrases: dict[str, list[str]] = {}  # app id -> the player's phrases
         # Settings › Commands › Chain commands: "gear and lights" runs both ("" = off).
         self.combine_word = ""
         # A sequence's message step: (step, sequence name), shown on an overlay.
@@ -420,6 +471,14 @@ class VoicePipeline:
         self.confirm_ids: set[str] = set()  # actions that wait for the confirmation phrase
         self.confirm_phrase = "confirm"  # Settings › Commands › Confirmation phrase
         self.on_app: Callable[[str], None] = lambda name: None  # pages, mute, show
+        # Dictation into notes (spec 7A.6, E5). While a note is being typed in, what's said
+        # goes in at the cursor; otherwise "note, <words>" adds a line. (text, at_cursor)
+        self.on_dictate: Callable[[str, bool], None] = lambda text, at_cursor: None
+        self.dictating: Callable[[], bool] = lambda: False  # set by the service
+        self.dictate_phrases: list[str] = list(DEFAULT_DICTATE_PHRASES)
+        self.on_price: Callable[[str], None] = lambda words: None  # a spoken lookup
+        self.price_phrases: list[str] = list(DEFAULT_PRICE_PHRASES)
+        self.prices_on = False  # Price Check is turned on in Settings
         self.on_prompt: Callable[[str], None] = lambda text: None  # "Say confirm…"
         self.held: list[KeyInfo] = []  # sticky holds still down
         self._held_lock = threading.Lock()
@@ -451,11 +510,16 @@ class VoicePipeline:
 
         # A phrase you gave one of your own commands or Sequences stays yours.
         taken = {normalize(p, ()) for ps in phrases.values() for p in ps}
-        for app_id, words in APP_PHRASES.items():
+        app_phrases = dict(APP_PHRASES)
+        for name in self.layout_names():  # Overlay layouts: "hauling layout"
+            app_phrases[f"{APP}layout:{name}"] = [f"{name} layout"]
+        for app_id, words in app_phrases.items():
             if app_id == "app:abort":
                 words = self.abort_phrases
             elif app_id == "app:confirm":
                 words = [self.confirm_phrase]
+            elif app_id in self.note_phrases:
+                words = self.note_phrases[app_id]
             if self._app_phrase_on(app_id):
                 free = [w for w in words if normalize(w, ()) not in taken]
                 if free:
@@ -471,7 +535,15 @@ class VoicePipeline:
             return False  # the phrase goes in the same breath: "Eject, confirm"
         if app_id == "app:abort":
             return self.voice_abort
+        if app_id == "app:prices":
+            return self.prices_on
+        if app_id in FEATURE_PHRASES:
+            return True
         return self.voice_control
+
+    def layout_names(self) -> list[str]:
+        """Set by the service: the names of the saved overlay layouts."""
+        return []
 
     def release_held(self) -> bool:
         """Let go of every sticky hold. Returns True if anything was held."""
@@ -636,7 +708,12 @@ class VoicePipeline:
         Open Mic clips are silent unless they run a command: no sound, no state change and
         nothing listed (unless open_mic_history is on) for anything else.
         """
-        transcript = self.engine.transcribe(audio)
+        # Typing in a note: push-to-talk dictates. Decode without the command hints.
+        into_note = not open_mic and self.dictating()
+        if into_note:
+            transcript = self.engine.transcribe(audio, hints=False)
+        else:
+            transcript = self.engine.transcribe(audio)
         text = transcript.text
         # With a wake phrase, Open Mic only acts on what's addressed to it, so it can use
         # the normal sensitivity instead of Open Mic's extra-close matching.
@@ -662,6 +739,17 @@ class VoicePipeline:
         recognized_ms = (time.perf_counter() - t_release) * 1000
         info = {"transcript": transcript, "recognized_ms": recognized_ms}
         quiet = open_mic and not addressed and not self.open_mic_history
+        if not open_mic or addressed:
+            said = self._dictation(text, match, into_note)
+            if said is not None:
+                if addressed:
+                    self._sleep()
+                return self._dictate(said, into_note, match, transcript, recognized_ms)
+            words = self._price_words(text, match)
+            if words is not None:
+                if addressed:
+                    self._sleep()
+                return self._price(words, match, transcript, recognized_ms)
         pending, self.pending = self.pending, None
         if match.accepted and (match.command_id or "").startswith(APP):
             if addressed:
@@ -841,7 +929,9 @@ class VoicePipeline:
         """One of the built-in phrases that works on Void Command itself."""
         app_id = match.command_id
         info = {"transcript": transcript, "recognized_ms": recognized_ms}
-        label = f"Void Command: {APP_LABELS.get(app_id, app_id)}"
+        layout = app_id.removeprefix(f"{APP}layout:") if app_id.startswith(f"{APP}layout:") else ""
+        what = f"Use the {layout} overlay layout" if layout else APP_LABELS.get(app_id, app_id)
+        label = f"Void Command: {what}"
         self.last_transcript = transcript
         d = Decision(EXECUTE, match)
         if app_id == "app:confirm":
@@ -900,6 +990,66 @@ class VoicePipeline:
         if not (app_id == "app:repeat" and ok):
             self.on_state(IDLE)
         return d
+
+    # -- dictation into notes --
+    def _dictation(self, text: str, match, into_note: bool) -> str | None:
+        """The words to put in a note, or None if this is a command as usual."""
+        if not text.strip():
+            return None
+        exact = match.accepted and match.score >= EXACT_SCORE
+        if into_note:
+            # Only a Void Command phrase said on its own ("edit notes") still runs.
+            if exact and (match.command_id or "").startswith(APP):
+                return None
+            return text.strip()
+        words = strip_dictate_phrase(text, self.dictate_phrases)
+        if words is None or (exact and not (match.command_id or "").startswith(APP)):
+            return None  # one of the player's own commands, said in full, wins
+        return words
+
+    def _dictate(self, words, into_note, match, transcript, recognized_ms) -> Decision:
+        self.last_transcript = transcript
+        self.on_dictate(words, into_note)
+        self.feedback.acknowledge(None)
+        where = "at the cursor" if into_note else "as a new line"
+        self._log_app(
+            match,
+            "Void Command: Write in a note",
+            f"added {where}",
+            transcript=transcript,
+            recognized_ms=recognized_ms,
+        )
+        self.on_state(IDLE)
+        return Decision(EXECUTE, match, note="dictation")
+
+    # -- price lookups --
+    def _price_words(self, text: str, match) -> str | None:
+        """What to look up, for "price check quantainium"; None if it's a command."""
+        if not self.prices_on or not text.strip():
+            return None
+        words = strip_dictate_phrase(text, self.price_phrases)
+        exact = match.accepted and match.score >= EXACT_SCORE
+        if words is None or (exact and not (match.command_id or "").startswith(APP)):
+            return None  # one of the player's own commands, said in full, wins
+        words = words.rstrip(" .?!")
+        first, _, rest = words.partition(" ")
+        if rest and first.lower() in ("a", "an", "the", "some"):  # "price of a P8-SC"
+            words = rest
+        return words
+
+    def _price(self, words, match, transcript, recognized_ms) -> Decision:
+        self.last_transcript = transcript
+        self.on_price(words)
+        self.feedback.acknowledge(None)
+        self._log_app(
+            match,
+            "Void Command: Price check",
+            f"looked up {words}",
+            transcript=transcript,
+            recognized_ms=recognized_ms,
+        )
+        self.on_state(IDLE)
+        return Decision(EXECUTE, match, note="price check")
 
     def _log_app(self, match, label: str, outcome: str, *, ok: bool = True, **info) -> None:
         t = info.get("transcript")

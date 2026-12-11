@@ -18,7 +18,13 @@ const os = require("node:os");
 const path = require("node:path");
 
 const PLUGIN = "io.github.existent-0.voidcommand";
-const KINDS = { [`${PLUGIN}.keybind`]: "keybind", [`${PLUGIN}.sequence`]: "sequence" };
+const KINDS = {
+  [`${PLUGIN}.keybind`]: "keybind",
+  [`${PLUGIN}.sequence`]: "sequence",
+  [`${PLUGIN}.app`]: "app",
+};
+// Where each kind's list sits in the catalog.
+const LISTS = { keybind: "keybinds", sequence: "sequences", app: "controls" };
 const LINK_FILE = path.join(
   process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"),
   "VoidCommand",
@@ -258,6 +264,7 @@ class Link {
         this.catalog = {
           keybinds: reply.keybinds,
           sequences: reply.sequences,
+          controls: reply.controls || { items: {}, groups: [] }, // older Void Command: none
           view: reply.view,
           textSize: reply.textSize || 100,
           art: reply.art || "",
@@ -295,7 +302,7 @@ class Link {
   }
 
   item(kind, id) {
-    const list = this.catalog && this.catalog[kind === "keybind" ? "keybinds" : "sequences"];
+    const list = this.catalog && this.catalog[LISTS[kind]];
     return (list && list.items[id]) || null;
   }
 
@@ -485,7 +492,7 @@ class Plugin {
     const ready = this.link.status === "ready";
     const usable = ready && item && (key.kind !== "sequence" || item.on !== false);
     const showName = s.showName !== false;
-    const drawn = key.kind === "sequence" ? showName : item ? item.art : s.art;
+    const drawn = key.kind !== "keybind" ? showName : item ? item.art : s.art;
     let url = null;
     if (s.id && drawn) {
       const dim = !(ready && item);

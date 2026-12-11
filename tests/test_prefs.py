@@ -173,7 +173,13 @@ def test_settings_pages_hold_the_right_settings(service, qapp):  # noqa: F811
         "Confirmation phrase",
         "Hold time",
     } <= names("Commands")
-    assert groups("Overlays") == {"Command Overlay", "Overlay Preferences"}
+    assert groups("Overlays") == {
+        "Command Overlay",
+        "Overlay Preferences",
+        "Note Phrases",
+        "Contract Board",
+        "Price Check",
+    }
     # Both overlays are arranged from rows side by side.
     assert {"Arrange Command Overlay", "Arrange Custom Messages"} <= {
         b.accessibleName() for r, _w in d._rows["Overlays"] for b in r.findChildren(QPushButton)

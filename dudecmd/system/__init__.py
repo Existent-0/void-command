@@ -65,6 +65,10 @@ gremlin_folder = _impl.gremlin_folder  # () -> Path of Gremlin's settings and lo
 keyboard_has_altgr = _impl.keyboard_has_altgr  # () -> Right Alt is AltGr on this layout
 make_sender = _impl.make_sender  # (only_when_game_focused) -> (sender, guard, timer)
 input_hooks = _impl.input_hooks  # (callback(HookEvent)) -> object with start()/stop()
+active_window = _impl.active_window  # () -> handle of the window in front (0: unknown)
+focus_window = _impl.focus_window  # (handle) -> True if it's in front again
+open_emoji_picker = _impl.open_emoji_picker  # the system's emoji picker, into our window
+own_window_in_front = _impl.own_window_in_front  # one of Void Command's windows is active
 cursor_position = _impl.cursor_position  # () -> (x, y) screen pixels, or None
 char_key = _impl.char_key  # (character) -> (key token, with Shift), or None
 

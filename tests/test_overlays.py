@@ -110,7 +110,7 @@ def test_settings_keeps_hide_overlay_keys_apart_from_the_others(service, qapp): 
     assert d.result_config()["behavior"]["hide_overlay_hotkeys"] == ["f8"]
     d.mute_keys.add_text("f8")
     page, why = d._hotkey_clash()
-    assert page == "General" and "Hide overlays key" in why
+    assert page == "Hotkeys" and "Hide overlays key" in why
 
 
 def test_layouts_keep_places_and_switch_back(service, qapp, tmp_path):  # noqa: F811

@@ -160,8 +160,8 @@ def test_settings_pages_hold_the_right_settings(service, qapp):  # noqa: F811
 
     assert {"Push-to-Talk", "Open Mic", "Recognition", "Abort"} <= groups("Voice")
     assert {"Microphone", "Audio Output", "Reply voice", "Miss volume"} <= names("Sound")
-    assert {"Mute keys", "Game folders"} <= names("General")
-    assert "Abort hotkey" in names("Voice") and "Abort hotkey" in names("General")
+    assert "Game folders" in names("General") and "Mute keys" in names("Hotkeys")
+    assert "Abort hotkey" in names("Voice") and "Abort hotkey" in names("Hotkeys")
     assert "Keep running in system tray when closed" in names("General")
     assert "Automatic updates" in names("General")
     assert "Arrange overlay key" not in names("Overlays")  # taken out
@@ -370,14 +370,14 @@ def test_abort_hotkey_warns_about_overlaps_straight_away(qapp, service):  # noqa
 
 
 def test_voice_page_links_to_the_abort_hotkey(qapp, service):  # noqa: F811
-    from dudecmd.ui.settings import PAGES, SettingsDialog
+    from dudecmd.ui.settings import SettingsDialog
     from dudecmd.ui.widgets.settings_rows import LinkButton
 
     d = SettingsDialog(service, None, "Voice")
     d.ensure_all()
     row = next(r for r, _w in d._rows["Voice"] if r.name == "Abort hotkey")
     row.findChild(LinkButton).click()
-    assert PAGES[d.nav.currentRow()] == "General" or d.nav.currentRow() == d.pages["General"]
+    assert d.nav.currentRow() == d.pages["Hotkeys"]
 
 
 def test_keybind_backups_page_lists_and_restores(service, qapp, tmp_path, monkeypatch):  # noqa: F811

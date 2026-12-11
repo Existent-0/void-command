@@ -200,7 +200,7 @@ If a tip doesn't apply to you, click the **✕** in its corner to hide it. Hidde
 
 Notes sit over the game, for routes, prices, checklists, anything you want to see while you play. Make one with **New Note** in the tray menu's **Notes**, or in **Settings › Overlays › Notes**.
 
-A note has two states. **Closed**, clicks go straight through it to the game and it never takes focus. **Open**, you can click and type in it, move it by its top bar, and resize it by its edges. Open notes with an **Overlay Focus** key (set one in **Settings › General**) or by saying "edit notes". Press Esc, the key again, or leave it alone for 20 seconds, and it closes and the game gets your keys back. Push-to-talk still works while you type.
+A note has two states. **Closed**, clicks go straight through it to the game and it never takes focus. **Open**, you can click and type in it, move it by its top bar, and resize it by its edges. Open notes with an **Overlay Focus** key (set one in **Settings › Hotkeys**) or by saying "edit notes". Press Esc, the key again, or leave it alone for 20 seconds, and it closes and the game gets your keys back. Push-to-talk still works while you type.
 
 - **Pin** keeps a note showing while it's closed. Unpinned notes only show while open.
 - The bar has **Heading**, **Bold**, **Italic**, **Bullets**, **Numbers** and **Check boxes**, with the shortcuts in their tooltips. Typing Markdown, like `- ` or `[ ] `, works too.
@@ -216,7 +216,7 @@ A note has two states. **Closed**, clicks go straight through it to the game and
 
 The Contract Board lists the hauling contracts you've accepted, so you can see where to go and what to load without opening your mobiGlas. Void Command reads them from the game's log file as you play: accept a contract and it's on the board, finish it and it leaves. Nothing is sent anywhere, and nothing on your screen is read.
 
-Open it with a **Contract Board** key (set one in **Settings › General**), by saying "show contracts", from the tray menu, or with an **Overlay Focus** key. Esc, the key again, "hide contracts", or 20 seconds without using it closes it.
+Open it with a **Contract Board** key (set one in **Settings › Hotkeys**), by saying "show contracts", from the tray menu, or with an **Overlay Focus** key. Esc, the key again, "hide contracts", or 20 seconds without using it closes it.
 
 - **By Stop** lists each place with what to pick up and drop off there, pickups before the drops they feed. Drag a stop by its grip to change the order, or click the grip for **Move to Top**, **Move Up** and **Move Down**. Your order is kept.
 - **By Contract** lists each contract with its legs. **Hide** takes a contract off the board for now; **Remove** takes it off for good. Neither changes anything in the game.
@@ -240,7 +240,7 @@ Contracts held from an earlier session come back when you log in, because the ga
 
 UEX Lookup shows what commodities, items and ships sell for, and where, from UEX (uexcorp.space). UEX is a community site: players report the prices by hand, so a price can be days old or wrong. Check the terminal before a big trade. Turn it on in **Settings › Overlays › UEX Lookup**.
 
-Open it with a **UEX Lookup** key (set one in **Settings › General**), by saying "UEX lookup" or "price check", from the tray menu, or with a macro pad button. Type a name and press Enter, or pick it from the list. Esc, the key again, or the close button closes it. With nothing typed, it lists what you looked up last.
+Open it with a **UEX Lookup** key (set one in **Settings › Hotkeys**), by saying "UEX lookup" or "price check", from the tray menu, or with a macro pad button. Type a name and press Enter, or pick it from the list. Esc, the key again, or the close button closes it. With nothing typed, it lists what you looked up last.
 
 Or ask for a price out loud: "price check quantainium", "price of a P8-SC", "going rate for laranite". A small card shows the best place to sell, the cheapest place to buy, and what players ask, then hides after 15 seconds. You can't click it, so it never takes you out of the game; move it with **Arrange All**. When the name could be more than one thing, the card names the choices. Turn off **Quick card** to have UEX Lookup open on the answer instead. Change the phrases on the same Settings page.
 
@@ -299,7 +299,7 @@ Here you choose how you talk to Void Command and how closely it listens. Under *
 - **Match strictness:** how close a match needs to be. **Strict** asks you to repeat yourself more often but almost never runs the wrong command. **Loose**, the default, forgives small slips, with a slightly higher chance of picking the wrong command.
 - **Filler words** are skipped, so "uh, landing gear please" still works.
 
-**Abort:** the **Abort Hotkey** is set under General; the link takes you there. As a backup, **Voice abort** lets you say “cancel”, “abort”, or “abort sequence” to do the same. Under **Abort phrases** you can swap these for your own, like “belay that” or “scrub”. It works with all three ways of talking and is on to start with. If one of your own commands or sequences uses the same phrase, yours runs instead.
+**Abort:** the **Abort Hotkey** is set on the Hotkeys page; the link takes you there. As a backup, **Voice abort** lets you say “cancel”, “abort”, or “abort sequence” to do the same. Under **Abort phrases** you can swap these for your own, like “belay that” or “scrub”. It works with all three ways of talking and is on to start with. If one of your own commands or sequences uses the same phrase, yours runs instead.
 
 ### Sound
 

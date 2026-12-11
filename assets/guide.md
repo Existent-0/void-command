@@ -70,6 +70,14 @@ On the review page, **Apply** asks how to add them, as with Suggest a Keybind: c
 
 With sticks (HOTAS, HOSAS, HOSAM or HOTAM), the builder first asks you to press a button on each one ("Squeeze the trigger on your left stick"), so it knows which is which. Then, for Ship Flight, Combat and the other seat parts, you press the button or hat you want for each action. If something else in the same part already has it, you see it at once and can **Swap**. Buttons the game shares across different modes, like mining and emotes, stay as they are. Your keyboard keys for those parts don't change. Stick axes come in a later update, and so do gamepads.
 
+### Stick Setup Guide
+
+Star Citizen can't use a stick button as a modifier, so a stick only does as much as it has buttons. Three free Windows tools fix that: **Joystick Gremlin** reads your real sticks and, while you hold one button, gives every other button a second job; **vJoy** makes the virtual sticks Gremlin sends to; **HidHide** hides your real sticks from the game, so it never gets the same press twice.
+
+Open it from the menu (**Stick Setup Guide**), or with **Show Me How** when you pick sticks in the Keybind Builder. One step per page: what to do, how to tell it worked, and the most common mistake. Where Void Command can see the result (vJoy devices with axes, Gremlin running, your sticks hidden, a press coming through vJoy) it checks before you go on. Windows only.
+
+The Diagnostics page checks the setup too, and says what's wrong in plain words: real sticks and vJoy both visible, vJoy without Gremlin running, a vJoy device with no axes, or a game started before Gremlin.
+
 ### The Command Editor
 
 Select an action and the editor on the right shows everything about it.

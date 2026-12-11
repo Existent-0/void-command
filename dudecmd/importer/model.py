@@ -79,6 +79,7 @@ class Action:
     status: str = STATUS_UNBOUND
     is_toggle: bool = False
     is_new: bool = False
+    option_group: str = ""  # where its invert and curve live (<options>), axes only
 
     def to_json(self) -> dict:
         d = asdict(self)

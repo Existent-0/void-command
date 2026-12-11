@@ -32,6 +32,7 @@ class ProfileAction:
     # Bind activation mode per device slot when set on a child element, e.g.
     # <keyboard activationMode="double_tap" input="q"/>.
     device_modes: dict[str, str] = field(default_factory=dict)
+    option_group: str = ""
 
 
 @dataclass
@@ -140,6 +141,7 @@ def parse_profile(root: ET.Element) -> Profile:
                 label_key=a.get("UILabel", ""),
                 description_key=a.get("UIDescription", ""),
                 activation_mode=mode,
+                option_group=a.get("optionGroup", ""),
             )
             for device in DEVICES:
                 # Form 1: attribute, keyboard="lalt+n"

@@ -14,6 +14,8 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from dudecmd.binds.axes import AxisIntent
+
 HERE = Path(__file__).parent
 
 
@@ -38,6 +40,7 @@ class Situation:
     choices: tuple[Choice, ...] = ()
     movement: tuple[str, ...] = ()  # essentials a stick does with axes (B4)
     sticks: bool = False  # a stick setup covers it; otherwise keyboard and mouse
+    axes: tuple = ()  # AxisIntent: what a stick setup asks the player to move (B4)
 
     @property
     def button_essentials(self) -> tuple[str, ...]:
@@ -76,6 +79,7 @@ class Situations:
                 tuple(c for c in choices if c.situation == d["id"]),
                 tuple(e.get("movement", {}).get(d["id"], [])),
                 d["id"] in e.get("sticks", []),
+                tuple(AxisIntent(**x) for x in e.get("axes", {}).get(d["id"], [])),
             )
             for d in s["situations"]
         ]
@@ -117,6 +121,13 @@ class Situations:
             for aid in list(s.essentials) + [a for c in s.choices for a in (c.toggle, c.on, c.off)]:
                 if aid.split("/")[0] not in seen:
                     out.append(f"{s.id}: {aid} is in no situation's maps")
+            for x in s.axes:
+                if x.relative and x.relative.split("/")[0] != x.action.split("/")[0]:
+                    out.append(f"{s.id}: axis {x.action} and its relative are in two maps")
+                if x.action.split("/")[0] not in seen:
+                    out.append(f"{s.id}: axis {x.action} is in no situation's maps")
+                if not s.sticks:
+                    out.append(f"{s.id}: has axes but isn't a stick situation")
             for aid in s.movement:
                 if aid not in s.essentials:
                     out.append(f"{s.id}: movement {aid} isn't one of its essentials")

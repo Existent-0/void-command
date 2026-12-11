@@ -72,6 +72,7 @@ class _QuietHub:
         self.table = DeviceTable()
         self.listeners = []
         self.input_listeners = []
+        self.axis_listeners = []
 
     def ensure_started(self):
         pass
@@ -85,6 +86,13 @@ class _QuietHub:
 
     def add_input_listener(self, fn):
         self.input_listeners.append(fn)
+
+    def add_axis_listener(self, fn):
+        self.axis_listeners.append(fn)
+
+    def remove_axis_listener(self, fn):
+        if fn in self.axis_listeners:
+            self.axis_listeners.remove(fn)
 
     def remove_input_listener(self, fn):
         if fn in self.input_listeners:

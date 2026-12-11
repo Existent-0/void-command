@@ -68,7 +68,9 @@ Pick the parts of the game you want (Ship Flight, On Foot, and so on). Each one 
 
 On the review page, **Apply** asks how to add them, as with Suggest a Keybind: change your keybinds (with a backup) or save a layout file. Then it offers a voice command for each new keybind, named after it ("wave", "salute"); once bound, they're on the Macro Pad's list too. Your answers are kept, so closing the builder and opening it again picks up where you were.
 
-With sticks (HOTAS, HOSAS, HOSAM or HOTAM), the builder first asks you to press a button on each one ("Squeeze the trigger on your left stick"), so it knows which is which. Then, for Ship Flight, Combat and the other seat parts, you press the button or hat you want for each action. If something else in the same part already has it, you see it at once and can **Swap**. Buttons the game shares across different modes, like mining and emotes, stay as they are. Your keyboard keys for those parts don't change. Stick axes come in a later update, and so do gamepads.
+With sticks (HOTAS, HOSAS, HOSAM or HOTAM), the builder first asks you to press a button on each one ("Squeeze the trigger on your left stick"), so it knows which is which. Then, for Ship Flight, Combat and the other seat parts, you press the button or hat you want for each action. If something else in the same part already has it, you see it at once and can **Swap**. Buttons the game shares across different modes, like mining and emotes, stay as they are. Your keyboard keys for those parts don't change.
+
+Axes work the same way: for Pitch, move the axis you want the way that should raise the nose. Pull back or push forward, whichever feels right; Void Command sees which way you went and tells the game whether to read that axis the other way round. A bar shows the axis it hears. For the speed and acceleration limits, say whether your axis stays where you leave it (a throttle lever) or springs back to the middle. Gamepads come in a later update.
 
 ### Stick Setup Guide
 

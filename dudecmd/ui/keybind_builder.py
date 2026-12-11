@@ -8,12 +8,14 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
+    QComboBox,
     QDialog,
     QFrame,
     QGridLayout,
     QHBoxLayout,
     QLabel,
     QMenu,
+    QProgressBar,
     QPushButton,
     QVBoxLayout,
     QWidget,
@@ -659,8 +661,7 @@ class StickEssentialsPage(_Listening):
             if self.sit.movement:
                 self.rows.addWidget(
                     label(
-                        "Moving, turning and strafing go on your sticks' axes. Setting those "
-                        "up comes in a later update; the game's own stay as they are.",
+                        "Moving, turning and strafing go on your sticks' axes, on the next page.",
                         "muted",
                         wrap=True,
                     )
@@ -784,6 +785,249 @@ class StickEssentialsPage(_Listening):
             self.listener.start()
         else:
             self.listener.stop()
+        for x in self.widgets:
+            self._show(x)
+        self.changed.emit()
+
+
+class StickAxesPage(_Listening):
+    """B4: each axis by moving it the way that should make it go up, right or forward.
+    The axis that moves is the answer, and the way it moved says whether the game should
+    read it inverted, so both habits (pull back or push forward for nose up) just work."""
+
+    optional = True
+    HOW = ("Stays where you leave it", "Springs back to the middle")
+
+    def __init__(self, wiz: KeybindBuilder, sit: Situation) -> None:
+        super().__init__(
+            wiz,
+            f"{sit.name}: Axes",
+            "Move each one the way that feels right to you. Void Command works out whether "
+            "the game should read it the other way round.",
+        )
+        from dudecmd.binds.axes import AxisWatch
+
+        self.sit = sit
+        self.watch = AxisWatch()
+        self.active: str | None = None
+        self.rows = scroll_body(self)
+        self.widgets: dict[str, tuple] = {}
+        self.built = False
+        self.listener.moved.connect(self._moved)
+        self.meter_text = label("", "muted")
+        self.meter = QProgressBar()
+        self.meter.setRange(0, 100)
+        self.meter.setTextVisible(False)
+        self.meter.setFixedHeight(6)
+        self.meter.setAccessibleName("How far the axis has moved")
+
+    def _sticks(self) -> list[int]:
+        return sorted(set(self.wiz.answers.sticks.values()))
+
+    def _target(self, aid: str) -> str:
+        """The action the row binds: the relative one when the player picked a spring."""
+        x = self.widgets[aid][4]
+        spring = (self.wiz.answers.picks.get(aid) or {}).get("relative")
+        return x.relative if x.relative and spring else aid
+
+    def _answer(self, aid: str):
+        return self.wiz.answers.axis(self._target(aid))
+
+    def entering(self) -> None:
+        if not self.built:
+            self.built = True
+            heard = QHBoxLayout()
+            heard.addWidget(self.meter_text)
+            heard.addWidget(self.meter, 1)
+            self.rows.addLayout(heard)
+            for x in self.sit.axes:
+                a = self.wiz.session.action(x.action)
+                if a is not None:
+                    self.rows.addWidget(self._row(x, a))
+            self.rows.addWidget(
+                label(
+                    "Axes are named the way most sticks and vJoy number them. If one comes "
+                    "out wrong in game, move it again here.",
+                    "muted",
+                    wrap=True,
+                )
+            )
+            self.rows.addStretch(1)
+        listen = self.can_listen()
+        for w in self.widgets.values():
+            w[2].setVisible(listen)
+            if w[5] is not None:
+                w[5].setVisible(not listen)
+        if listen:
+            first = next((x for x in self.widgets if not self._answer(x)), None)
+            if first:
+                self._listen(first)
+        self._meter(None, 0.0)
+        for aid in self.widgets:
+            self._show(aid)
+
+    def _row(self, x, a) -> QFrame:
+        from dudecmd.binds.axes import AXIS_NAMES
+
+        box = QFrame()
+        box.setObjectName("builderRow")
+        h = QHBoxLayout(box)
+        h.setContentsMargins(12, 7, 8, 7)
+        h.setSpacing(10)
+        names = QVBoxLayout()
+        names.setSpacing(0)
+        names.addWidget(label(x.name, "cardTitle"))
+        status = label("", "muted", wrap=True)
+        names.addWidget(status)
+        h.addLayout(names, 1)
+        if x.relative:
+            how = QComboBox()
+            how.addItems(self.HOW)
+            how.setAccessibleName(f"How the axis for {x.name} behaves")
+            how.setToolTip(
+                "Stays where you leave it: a throttle lever. Springs back to the middle: "
+                "a stick, where pushing changes it and letting go holds it."
+            )
+            spring = bool((self.wiz.answers.picks.get(a.id) or {}).get("relative"))
+            how.setCurrentIndex(1 if spring else 0)
+            how.currentIndexChanged.connect(lambda i, aid=a.id: self._how(aid, i))
+            h.addWidget(how)
+        chip = tag("", "keyChip")
+        h.addWidget(chip)
+        move = QPushButton("Move")
+        move.setAccessibleName(f"Move the axis you want for {x.name}")
+        move.clicked.connect(lambda _=False, aid=a.id: self._listen(aid))
+        h.addWidget(move)
+        pick = None
+        if self.listener.error():  # Void Command can't read sticks here: a list instead
+            pick = QComboBox()
+            pick.setAccessibleName(f"Axis for {x.name}")
+            pick.addItem("Not on a stick", None)
+            for inst in self._sticks():
+                for t in AXIS_NAMES:
+                    for inv in (False, True):
+                        pick.addItem(B.axis_text(inst, t, inv), (inst, t, inv))
+            pick.currentIndexChanged.connect(lambda _i, aid=a.id: self._picked(aid))
+            h.addWidget(pick)
+        self.widgets[a.id] = (status, chip, move, a, x, pick)
+        return box
+
+    def _now(self, aid: str) -> str:
+        got = self._answer(aid)
+        if got:
+            return B.axis_text(*got)
+        a = self.wiz.session.action(self._target(aid))
+        return ", ".join(
+            B.axis_text(b.instance, b.input)
+            for i in self._sticks()
+            for b in B.stick_binds(a, i)
+            if b.input in B.AXIS_WORDS
+        )
+
+    def _show(self, aid: str, note: str = "") -> None:
+        from dudecmd.binds.axes import move_words
+
+        status, chip, move, a, x, _pick = self.widgets[aid]
+        text = self._now(aid)
+        chip.setText(text or "Not on a stick")
+        chip.setProperty("none", not text)
+        chip.style().unpolish(chip)
+        chip.style().polish(chip)
+        got = self._answer(aid)
+        if note:
+            msg, name = note, "warnText"
+        elif self.active == aid:
+            msg, name = f"Move the axis you want, the way that should {x.toward}.", "accentText"
+        elif got:
+            words = move_words(got[1], got[2])
+            msg = f"✓ {words.capitalize() if words else 'Moved'} to {x.toward}"
+            name = "okText"
+        else:
+            msg, name = "", "muted"
+        status.setText(msg)
+        status.setVisible(bool(msg))
+        _restyle(status, name)
+        move.setText("Listening" if self.active == aid else "Move")
+
+    def _meter(self, stick, off: float) -> None:
+        from dudecmd.binds.axes import MOVED
+
+        on = self.active is not None and self.listener.axes_on
+        self.meter_text.setVisible(on)
+        self.meter.setVisible(on)
+        if stick is None:
+            self.meter_text.setText("Listening for an axis")
+            self.meter.setValue(0)
+        else:
+            self.meter_text.setText(f"Hearing {stick}")
+            self.meter.setValue(min(100, int(abs(off) / MOVED * 100)))
+
+    def _listen(self, aid: str) -> None:
+        was, self.active = self.active, aid
+        self.listener.start_axes()
+        if was and was in self.widgets:
+            self._show(was)
+        self._show(aid)
+        self._meter(None, 0.0)
+
+    def left(self) -> None:
+        super().left()
+        self.listener.stop_axes()
+        was, self.active = self.active, None
+        self._meter(None, 0.0)
+        if was in self.widgets:
+            self._show(was)
+
+    def _heard(self, stick, token: str) -> None:
+        pass  # buttons don't answer here
+
+    def _how(self, aid: str, index: int) -> None:
+        """Lever or spring: the same axis moves to the matching action."""
+        got = self._answer(aid)
+        self.wiz.answers.clear_axis(self._target(aid))
+        self.wiz.answers.picks.setdefault(aid, {})["relative"] = index == 1
+        if got:
+            self.wiz.answers.set_axis(self._target(aid), *got)
+        self._show(aid)
+        self.changed.emit()
+
+    def _picked(self, aid: str) -> None:
+        value = self.widgets[aid][5].currentData()
+        if value is None:
+            self.wiz.answers.clear_axis(self._target(aid))
+        else:
+            self.wiz.answers.set_axis(self._target(aid), *value)
+        self._show(aid)
+        self.changed.emit()
+
+    def _moved(self, stick, axis: int, value: float) -> None:
+        from dudecmd.binds.axes import axis_token
+
+        aid = self.active
+        if aid is None:
+            return
+        key = (stick.guid, stick.occurrence, stick.name, axis)
+        got = self.watch.feed(key, value)
+        inst = self.instance_of(stick)
+        if got is None:
+            if key not in self.watch.held and axis_token(axis):
+                where = f"Stick {inst}" if inst else stick.name
+                off = value - self.watch.rest.get(key, value)
+                self._meter(f"{where}, {B.AXIS_WORDS[axis_token(axis)]}", off)
+            return
+        if inst is None or inst not in self._sticks():
+            self._show(aid, "That's not one of the sticks you picked. Use one of those.")
+            return
+        for other, w in self.widgets.items():
+            o = self._answer(other)
+            if other != aid and o and (o[0], o[1]) == (inst, got.token):
+                self._show(aid, f"That axis is {w[4].name} already. Move another one.")
+                return
+        self.wiz.answers.set_axis(self._target(aid), inst, got.token, got.invert)
+        self.active = next((x for x in self.widgets if not self._answer(x)), None)
+        if self.active is None:
+            self.listener.stop_axes()
+        self._meter(None, 0.0)
         for x in self.widgets:
             self._show(x)
         self.changed.emit()
@@ -1409,6 +1653,8 @@ class KeybindBuilder(BuilderShell):
                 else:
                     k, kind = f"essentials:{s.id}", EssentialsPage
                 pages.append(old.get(k) or kind(self, s))
+                if a.uses_sticks and s.sticks and s.axes:
+                    pages.append(old.get(f"axes:{s.id}") or StickAxesPage(self, s))
             choices = B.choices_for(self.data, a)
             if choices:
                 pages.append(ChoicesPage(self, choices))
@@ -1476,7 +1722,7 @@ class KeybindBuilder(BuilderShell):
         return list(page.planned) if isinstance(page, ReviewPage) else []
 
     def changes(self):
-        return [p.change() for p in self.planned()]
+        return [c for p in self.planned() for c in p.changes()]
 
     def finish(self) -> None:
         self.answers.to_config(self.config)
@@ -1488,6 +1734,8 @@ def _key(page: BuilderPage) -> str:
         return f"essentials:{page.sit.id}"
     if isinstance(page, StickEssentialsPage):
         return f"sticks:{page.sit.id}"
+    if isinstance(page, StickAxesPage):
+        return f"axes:{page.sit.id}"
     return type(page).__name__
 
 

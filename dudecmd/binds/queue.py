@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from dudecmd.binds.writer import Change
+from dudecmd.binds.writer import Change, change_from_json, slot
 
 QUIET_S = 3.0
 
@@ -23,7 +23,7 @@ class PendingQueue:
     @classmethod
     def from_config(cls, config: dict) -> PendingQueue:
         p = config.get("pending_binds") or {}
-        return cls([Change.from_json(c) for c in p.get("changes", [])], p.get("summary", ""))
+        return cls([change_from_json(c) for c in p.get("changes", [])], p.get("summary", ""))
 
     def to_config(self, config: dict) -> None:
         if self.changes:
@@ -36,10 +36,8 @@ class PendingQueue:
 
     def add(self, changes: list[Change], summary: str) -> None:
         """Later changes to the same slot replace earlier ones."""
-        slots = {(c.action_map, c.action, c.device, c.instance) for c in changes}
-        self.changes = [
-            c for c in self.changes if (c.action_map, c.action, c.device, c.instance) not in slots
-        ] + list(changes)
+        slots = {slot(c) for c in changes}
+        self.changes = [c for c in self.changes if slot(c) not in slots] + list(changes)
         self.summary = summary if not self.summary else f"{self.summary}; {summary}"
 
     def clear(self) -> None:

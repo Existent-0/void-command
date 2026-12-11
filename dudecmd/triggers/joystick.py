@@ -158,6 +158,7 @@ class DeviceTable:
 Listener = Callable[[JoyButton, bool], None]
 # (guid, occurrence, name), the input as Star Citizen writes it ("button5", "hat1_up"), down
 InputListener = Callable[[tuple[str, int, str], str, bool], None]
+AxisListener = Callable[[tuple[str, int, str], int, float], None]  # device, axis, -1..1
 
 HAT_BITS = ((1, "up"), (2, "right"), (4, "down"), (8, "left"))
 
@@ -191,6 +192,7 @@ class JoystickHub:
     def __init__(self) -> None:
         self.listeners: list[Listener] = []
         self.input_listeners: list[InputListener] = []
+        self.axis_listeners: list[AxisListener] = []
         self.table = DeviceTable()
         self.error: str | None = None
         self._lock = threading.Lock()
@@ -225,6 +227,32 @@ class JoystickHub:
         with self._lock:
             if fn in self.input_listeners:
                 self.input_listeners.remove(fn)
+
+    def add_axis_listener(self, fn: AxisListener) -> None:
+        """Axis motion, only while someone asks (the Keybind Builder's axis page)."""
+        with self._lock:
+            if fn not in self.axis_listeners:
+                self.axis_listeners.append(fn)
+            start = self._thread is None or not self._thread.is_alive()
+        if start:
+            self._start()
+
+    def remove_axis_listener(self, fn: AxisListener) -> None:
+        with self._lock:
+            if fn in self.axis_listeners:
+                self.axis_listeners.remove(fn)
+
+    def _emit_axis(self, iid: int, axis: int, raw: int) -> None:
+        info = self.table.devices.get(iid)
+        if info is None:
+            return
+        dev = (info[0], self.table.occurrence(iid), info[1])
+        value = max(-1.0, raw / 32767)
+        for fn in list(self.axis_listeners):
+            try:
+                fn(dev, axis, value)
+            except Exception:
+                log.exception("joystick axis listener failed")
 
     def _emit_input(self, iid: int, token: str, down: bool) -> None:
         info = self.table.devices.get(iid)
@@ -328,6 +356,10 @@ class JoystickHub:
                         if self.input_listeners:
                             for token, down in hat_changes(old, event.jhat.value, key[1]):
                                 self._emit_input(key[0], token, down)
+                    elif t == sdl2.SDL_JOYAXISMOTION:
+                        if self.axis_listeners:
+                            ax = event.jaxis
+                            self._emit_axis(ax.which, ax.axis, ax.value)
                     elif t == sdl2.SDL_JOYDEVICEADDED:
                         open_device(event.jdevice.which)  # a device index here
                     elif t == sdl2.SDL_JOYDEVICEREMOVED:
@@ -336,7 +368,7 @@ class JoystickHub:
                         if j is not None:
                             sdl2.SDL_JoystickClose(j)
                         self.table.remove(iid)
-                busy = self.listeners or self.input_listeners
+                busy = self.listeners or self.input_listeners or self.axis_listeners
                 self._stop.wait(POLL_S if busy else IDLE_S)
         finally:
             for j in handles.values():

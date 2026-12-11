@@ -75,6 +75,58 @@ class Change:
         )
 
 
+@dataclass(frozen=True)
+class OptionChange:
+    """Set an axis's invert or curve, as the game keeps them:
+    <options type="joystick" instance="2"><flight_move_pitch invert="1"/></options>.
+    `group` is the action's optionGroup. None leaves that attribute as it is."""
+
+    device: str
+    instance: int
+    group: str
+    invert: bool | None = None
+    exponent: float | None = None
+    action: str = ""  # the action it's for, to name it in messages
+
+    def attrs(self) -> dict[str, str]:
+        out = {}
+        if self.invert is not None:
+            out["invert"] = "1" if self.invert else "0"
+        if self.exponent is not None:
+            out["exponent"] = f"{self.exponent:g}"
+        return out
+
+    def to_json(self) -> dict:
+        return {
+            "option": self.group,
+            "device": self.device,
+            "instance": self.instance,
+            "invert": self.invert,
+            "exponent": self.exponent,
+            "action": self.action,
+        }
+
+
+def slot(c: Change | OptionChange) -> tuple:
+    """What a change sets: a later change to the same slot replaces it."""
+    if isinstance(c, OptionChange):
+        return ("<options>", c.group, c.device, c.instance)
+    return (c.action_map, c.action, c.device, c.instance)
+
+
+def change_from_json(d: dict) -> Change | OptionChange:
+    if "option" in d:
+        return OptionChange(
+            d.get("device", "joystick"),
+            int(d.get("instance", 1)),
+            d["option"],
+            d.get("invert"),
+            d.get("exponent"),
+            d.get("action", ""),
+        )
+    return Change.from_json(d)
+
+
 # -- finding things in the text --
 def _attr(name: str, value: str) -> str:
     return rf'\b{name}\s*=\s*["\']{re.escape(html.escape(value, quote=True))}["\']'
@@ -136,12 +188,82 @@ def _expand(text: str, start: int, open_end: int, tag: str) -> tuple[str, int]:
     return new, start + len(opened) + 1 + len(indent)
 
 
-def apply_text(text: str, change: Change) -> str:
+def apply_text(text: str, change: Change | OptionChange) -> str:
     """The file's text with one change made, everything else untouched. New lines use
     the file's own line ending."""
+    how = _apply_option if isinstance(change, OptionChange) else _apply_lf
     if "\r\n" in text:
-        return _apply_lf(text.replace("\r\n", "\n"), change).replace("\n", "\r\n")
-    return _apply_lf(text, change)
+        return how(text.replace("\r\n", "\n"), change).replace("\n", "\r\n")
+    return how(text, change)
+
+
+def _tag_attrs(tag: str) -> dict[str, str]:
+    return {k: html.unescape(v) for k, _q, v in re.findall(r'([\w:.-]+)\s*=\s*(["\'])(.*?)\2', tag)}
+
+
+def _set_attrs(tag: str, attrs: dict[str, str]) -> str:
+    """The open tag with these attributes set (replaced where it has them)."""
+    end = "/>" if tag.endswith("/>") else ">"
+    body = tag[: -len(end)].rstrip()
+    for k, v in attrs.items():
+        val = html.escape(v, quote=True)
+        pat = re.compile(rf'(\s{re.escape(k)}\s*=\s*)(["\']).*?\2', re.DOTALL)
+        if pat.search(body):
+            body = pat.sub(lambda m, val=val: f'{m.group(1)}"{val}"', body, count=1)
+        else:
+            body += f' {k}="{val}"'
+    return body + end
+
+
+def _options_el(text: str, device: str, instance: int, start: int, end: int):
+    for m in re.compile(r"<options\b[^>]*?/?>", re.DOTALL).finditer(text, start, end):
+        a = _tag_attrs(m.group(0))
+        if a.get("type") == device and a.get("instance", "1") == str(instance):
+            return m
+    return None
+
+
+def _apply_option(text: str, change: OptionChange) -> str:
+    step = _step(text)
+    p_start, p_end = _profile_span(text)
+    m = _options_el(text, change.device, change.instance, p_start, p_end)
+    if m is None:  # the game writes one per device; make it, next to the others
+        others = list(re.finditer(r"</options>|<options\b[^>]*?/>", text[:p_end]))
+        others = [o for o in others if o.start() >= p_start]
+        if others:
+            at = text.find("\n", others[-1].end()) + 1
+        else:
+            first = re.compile(r"<actionmap\b").search(text, p_start, p_end)
+            at = text.rfind("\n", 0, first.start() if first else p_end) + 1
+        indent = _line_indent(text, others[-1].start()) if others else (
+            _line_indent(text, p_end) + step
+        )  # fmt: skip
+        dev = html.escape(change.device, quote=True)
+        block = f'{indent}<options type="{dev}" instance="{change.instance}">\n{indent}</options>\n'
+        text = text[:at] + block + text[at:]
+        p_start, p_end = _profile_span(text)
+        m = _options_el(text, change.device, change.instance, p_start, p_end)
+    text, close = _expand(text, m.start(), m.end(), "options")
+    g = re.compile(rf"<{re.escape(change.group)}\b[^>]*?/?>", re.DOTALL).search(
+        text, m.end(), close
+    )
+    if g is not None:
+        return text[: g.start()] + _set_attrs(g.group(0), change.attrs()) + text[g.end() :]
+    indent = _line_indent(text, m.start()) + step
+    tag = _set_attrs(f"<{change.group}/>", change.attrs())
+    line_start = text.rfind("\n", 0, close) + 1
+    return text[:line_start] + indent + tag + "\n" + text[line_start:]
+
+
+def read_options(text: str) -> dict[tuple[str, str, str], dict[str, str]]:
+    """(device, instance, group) -> its attributes, from <options> in the file."""
+    root = ET.fromstring(text)
+    profile = root.find("ActionProfiles")
+    out = {}
+    for o in (profile if profile is not None else root).findall("options"):
+        for g in o:
+            out[(o.get("type", ""), o.get("instance", "1"), g.tag)] = dict(g.attrib)
+    return out
 
 
 def _apply_lf(text: str, change: Change) -> str:
@@ -208,8 +330,36 @@ def _parse(text: str) -> UserActionMaps:
         raise WriteError(f"actionmaps.xml couldn't be read ({exc}). Nothing was changed.") from exc
 
 
-def check(before: str, after: str, changes: list[Change]) -> list[str]:
+def check_options(before: str, after: str, changes: list[OptionChange]) -> list[str]:
+    old, new = read_options(before), read_options(after)
+    want = {k: dict(v) for k, v in old.items()}
+    for c in changes:
+        want.setdefault((c.device, str(c.instance), c.group), {}).update(c.attrs())
+    problems = []
+    for c in changes:
+        got = new.get((c.device, str(c.instance), c.group), {})
+        if any(got.get(k) != v for k, v in c.attrs().items()):
+            problems.append(f"{c.action or c.group} didn't keep its axis setting.")
+    for key, attrs in new.items():
+        if want.get(key, {}) != attrs:
+            problems.append(f"{key[2]} changed without being asked to.")
+    for key in want:
+        if key not in new:
+            problems.append(f"{key[2]} went missing.")
+    return problems
+
+
+def check(before: str, after: str, changes: list[Change | OptionChange]) -> list[str]:
     """Problems, in plain words: each change reads back exactly, and nothing else moved."""
+    options = [c for c in changes if isinstance(c, OptionChange)]
+    changes = [c for c in changes if not isinstance(c, OptionChange)]
+    if options or before != after:
+        try:
+            opt_problems = check_options(before, after, options)
+        except ET.ParseError as exc:
+            raise WriteError(f"actionmaps.xml couldn't be read ({exc}).") from exc
+    else:
+        opt_problems = []
     old, new = _rebinds(_parse(before)), _rebinds(_parse(after))
     expected = dict(old)
     for c in changes:
@@ -236,7 +386,7 @@ def check(before: str, after: str, changes: list[Change]) -> list[str]:
     for key in new:
         if key not in expected:
             problems.append(f"{key[1]} got a keybind it wasn't meant to.")
-    return problems
+    return problems + opt_problems
 
 
 # -- writing --

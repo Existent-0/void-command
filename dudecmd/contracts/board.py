@@ -14,7 +14,6 @@ from dudecmd.contracts.gamedata import GameData, find, read_objective
 from dudecmd.contracts.model import Contract, ContractStore
 
 OUTCOMES = (("abandon", "abandoned"), ("fail", "failed"))
-DEFAULT_BOXES = (8, 4, 2, 1)  # SCU box sizes, largest first (Jakob's Pyro breakdown)
 
 
 def _status(outcome: str) -> str:
@@ -211,22 +210,6 @@ def one_place(contract: Contract) -> str:
     if len(contract.legs) < 2 or len(tos) != 1 or "" in tos:
         return ""
     return f"{len(contract.legs)} pickups → {tos.pop()}"
-
-
-def boxes(scu: int, sizes=DEFAULT_BOXES) -> list[tuple[int, int]]:
-    """SCU split into the largest boxes first: 20 -> [(8, 2), (4, 1)]."""
-    out = []
-    for size in sorted({s for s in sizes if s > 0}, reverse=True):
-        n, scu = divmod(scu, size)
-        if n:
-            out.append((size, n))
-    return out
-
-
-def boxes_label(scu: int | None, sizes=DEFAULT_BOXES) -> str:
-    if not scu:
-        return ""
-    return " + ".join(f"{n} × {size}" for size, n in boxes(scu, sizes))
 
 
 def move_stop(order: list[str], stops: list[Stop], place: str, to: int) -> list[str]:

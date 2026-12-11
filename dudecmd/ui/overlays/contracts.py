@@ -30,7 +30,6 @@ from PySide6.QtWidgets import (
 )
 
 from dudecmd.contracts.board import (
-    boxes_label,
     by_cargo,
     by_stop,
     move_stop,
@@ -218,15 +217,6 @@ class ContractBoard(PanelOverlay):
         self.footer.setText("  ·  ".join(parts))
         self.footer.setVisible(bool(parts))
 
-    def _boxes(self, scu) -> str:
-        cfg = contracts_cfg(self.service.config)
-        if not cfg.get("show_boxes"):
-            return ""
-        text = boxes_label(scu, cfg.get("box_sizes") or (8, 4, 2, 1))
-        if not text:
-            return ""
-        return "  " + _muted("(" + text.replace(" ", "\u00a0") + ")")  # one line
-
     # By Stop
     def _stop_row(self, stop) -> QWidget:
         row = QFrame()
@@ -272,7 +262,7 @@ class ContractBoard(PanelOverlay):
         sure = leg.sureness if leg else (lambda _f: "sure")
         scu = _field(step.scu, sure("scu"), f"scu:{step.leg_id}")
         cargo = _field(step.cargo, sure("cargo"), f"cargo:{step.leg_id}")
-        text = f"{WHAT[step.what]} {scu} SCU {cargo}{self._boxes(step.scu)}"
+        text = f"{WHAT[step.what]} {scu} SCU {cargo}"
         text += f"  {_muted('(' + step.contract + ')')}"
         if step.done:
             text = f"<s>{text}</s>"
@@ -323,7 +313,7 @@ class ContractBoard(PanelOverlay):
                 else ""
             )
             to = _field(lg.dropoff, lg.sureness("dropoff"), f"dropoff:{lg.id}")
-            text = f"{scu} SCU {cargo}{self._boxes(lg.scu)}  ·  {frm}{to}"
+            text = f"{scu} SCU {cargo}  ·  {frm}{to}"
             line = QLabel(f"<s>{text}</s>" if lg.done else text)
             line.setTextFormat(Qt.TextFormat.RichText)
             line.setWordWrap(True)
@@ -338,10 +328,7 @@ class ContractBoard(PanelOverlay):
         if line.froms:
             where += ", ".join(line.froms) + " → "
         where += ", ".join(line.tos) or "?"
-        w = QLabel(
-            f"<b>{escape(line.cargo or '?')}</b>  {line.scu or '?'} SCU{self._boxes(line.scu)}"
-            f"  ·  {escape(where)}"
-        )
+        w = QLabel(f"<b>{escape(line.cargo or '?')}</b>  {line.scu or '?'} SCU  ·  {escape(where)}")
         w.setTextFormat(Qt.TextFormat.RichText)
         w.setWordWrap(True)
         return w

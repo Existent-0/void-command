@@ -216,7 +216,7 @@ RESET = {
             )
         ),
     ],
-    "Contract Board": [("contracts", k) for k in ("strip_on", "show_boxes", "box_sizes")],
+    "Contract Board": [("contracts", "strip_on")],
     "UEX Lookup": [("prices", "phrases"), ("prices", "card")],
     "Notes": [
         ("notes", k) for k in ("show_phrases", "hide_phrases", "edit_phrases", "dictate_phrases")
@@ -251,16 +251,6 @@ FIELD_W = 200  # text boxes and drop-downs on the right of a row
 NUMBER_W = 130  # number boxes
 CHIPS_W = 320  # chip lists (wake phrases, filler words), wide enough for a few per line
 SLIDER_W = 180
-
-
-def parse_box_sizes(text: str) -> list[int]:
-    """ "8, 4, 2, 1" -> [8, 4, 2, 1]: whole SCU sizes, largest first, no repeats."""
-    sizes = set()
-    for part in text.replace(";", ",").split(","):
-        part = part.strip()
-        if part.isdigit() and 0 < int(part) <= 1000:
-            sizes.add(int(part))
-    return sorted(sizes, reverse=True)
 
 
 def page(title: str, subtitle: str = "", back: tuple[str, object] | None = None):
@@ -1966,15 +1956,22 @@ class SettingsDialog(QDialog):
             opens=lambda: self.open_sub("Contract Board"),
             keywords="contract board strip hauling cargo boxes scu game log",
         )
+        self.notes_on = Switch("Notes", bool((self.cfg.get("notes") or {}).get("enabled", True)))
         g.row(
             "Notes",
             "Notes and checklists over the game.",
+            self.notes_on,
             opens=lambda: self.open_sub("Notes"),
             keywords="notes notepad checklist pin new note",
+        )
+        self.msg_on = Switch(
+            "Custom Messages",
+            bool((self.cfg.get("message_overlay") or {}).get("enabled", True)),
         )
         g.row(
             "Custom Messages",
             "What your Sequences' message steps show.",
+            self.msg_on,
             opens=lambda: self.open_sub("Custom Messages"),
             keywords="message overlay sequence move resize",
         )
@@ -2118,25 +2115,6 @@ class SettingsDialog(QDialog):
             self.strip_on,
             keywords="strip next stop",
         )
-        self.boxes_on = Switch("Box breakdown", bool(k.get("show_boxes")))
-        cg.row(
-            "Box breakdown",
-            "Shows each amount as cargo boxes, largest first: 20 SCU is "
-            "2\u00a0×\u00a08 + 1\u00a0×\u00a04.",
-            self.boxes_on,
-            keywords="boxes scu breakdown",
-        )
-        self.box_sizes = QLineEdit(", ".join(str(n) for n in k.get("box_sizes") or [8, 4, 2, 1]))
-        self.box_sizes.setAccessibleName("Box sizes")
-        self.box_sizes.setPlaceholderText("8, 4, 2, 1")
-        cg.row(
-            "Box sizes",
-            "In SCU, the sizes your ship takes, separated by commas.",
-            _width(self.box_sizes, NUMBER_W * 2),
-            keywords="box sizes scu",
-        )
-        self.boxes_on.toggled.connect(self.box_sizes.setEnabled)
-        self.box_sizes.setEnabled(self.boxes_on.isChecked())
         open_board = QPushButton("Open the Contract Board")
         open_board.clicked.connect(self._open_board)
         cg.row("Contract Board", "", open_board, keywords="open board")
@@ -2887,14 +2865,15 @@ class SettingsDialog(QDialog):
         k = c.setdefault("contracts", {})
         k["enabled"] = self.contracts_on.isChecked()
         k["strip_on"] = self.strip_on.isChecked()
-        k["show_boxes"] = self.boxes_on.isChecked()
-        k["box_sizes"] = parse_box_sizes(self.box_sizes.text()) or [8, 4, 2, 1]
+        k.pop("show_boxes", None)
+        k.pop("box_sizes", None)
         c["behavior"]["price_check_hotkeys"] = self.price_keys.texts()
         pr = c.setdefault("prices", {})
         pr["enabled"] = self.prices_on.isChecked()
         pr["phrases"] = clean_wake_phrases(self.price_phrases.values())
         pr["card"] = self.price_card_on.isChecked()
-        c.setdefault("notes", {})
+        c.setdefault("notes", {})["enabled"] = self.notes_on.isChecked()
+        c.setdefault("message_overlay", {})["enabled"] = self.msg_on.isChecked()
         for key, field in self.note_phrase_fields.items():
             c["notes"][f"{key}_phrases"] = clean_wake_phrases(field.values())
         c["behavior"].pop("mute_hotkey", None)

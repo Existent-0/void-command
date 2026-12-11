@@ -54,9 +54,9 @@ Star Citizen lets you add modifier keys to a bind, and each extra layer is a who
 
 Left and right modifiers count as different keys, so a single letter can carry a dozen binds or more. Combos you'd never press by hand are ideal for voice, because Void Command does the pressing and you never have to remember them. Keep your stick binds as they are, add a combo keybind to the same action in Star Citizen, and press **Refresh Binds**.
 
-### Keybind Builder
+### Keybind Builder (Beta)
 
-Open it from the menu: **Keybind Builder**. It asks one question per page, and nothing changes until the last page, where you see every change first.
+It's new and still being tested, so it's marked Beta. Open it from the menu: **Keybind Builder (Beta)**. It asks one question per page, and nothing changes until the last page, where you see every change first.
 
 The first page asks what you'd like to do. **Start Over** has one choice:
 
@@ -245,8 +245,6 @@ On Red Wind hauling in Pyro, the game sometimes shows the pickup's station again
 Contracts held from an earlier session come back when you log in, because the game names them again. One you dropped while Void Command wasn't running leaves the board about a minute after you log in.
 
 **Next stop.** Say "next stop" to see your next stop on the Command Overlay, like *Next: Brookfield: pick up 12 SCU Waste*. Turn on **Contract strip** in **Settings › Overlays › Contracts** to keep it on screen in a thin line; move it with **Arrange All**.
-
-**Box breakdown**, on the same page, shows each amount as cargo boxes, largest first: 20 SCU is *2 × 8 + 1 × 4*. Set **Box sizes** to the boxes your ship takes.
 
 
 ## UEX Lookup

@@ -313,7 +313,7 @@ class MainWindow(QMainWindow):
         bridge.caption.connect(self.overlay.show_caption)
         bridge.prompt.connect(self._prompt)
         bridge.app.connect(self.app_command)
-        bridge.dictate.connect(lambda said: self.notes.dictate(*said))
+        bridge.dictate.connect(self._dictate)
         bridge.price.connect(self.price_lookup)
         self.overlay.arranged.connect(lambda: self._message("Overlay position saved."))
 
@@ -418,7 +418,7 @@ class MainWindow(QMainWindow):
         menu.addSeparator()
         menu.addAction(self._shortcut("Quick Search…", self.quick_search, "Ctrl+K"))
         menu.addAction(self._shortcut("Macro Pad…", lambda: self.open_settings("Macro Pad")))
-        menu.addAction(self._shortcut("Keybind Builder…", self.keybind_builder))
+        menu.addAction(self._shortcut("Keybind Builder (Beta)…", self.keybind_builder))
         from dudecmd import system
 
         if system.IS_WINDOWS:
@@ -956,6 +956,7 @@ class MainWindow(QMainWindow):
             "mode": talk_mode(self.service.config),
             "look": copy.deepcopy(self.service.config.get("access")),
             "reading": self._log_readers(),
+            "notes": self.notes.on,
         }
 
     def _settings_saved(self) -> None:
@@ -985,8 +986,12 @@ class MainWindow(QMainWindow):
         self.overlay.settings_changed()
         if self._log_readers() != old["reading"]:
             self._watch_log()  # the game log switch: start or stop reading
-        self._contracts_changed()  # the strip, box breakdown
+        self._contracts_changed()  # the strip
         self.price_card.show_pinned()  # UEX Lookup turned off: the pin goes too
+        if self.notes.on != old.get("notes", self.notes.on):
+            self.notes.set_enabled(self.notes.on)
+        if not (self.service.config.get("message_overlay") or {}).get("enabled", True):
+            self.message_overlay.hide()
         s = self.service.config.get("screen", {})
         if not (s.get("enabled") and s.get("scan")) and not self.scan_overlay.arranging:
             self.scan_overlay.clear()  # turned off: take any results down too
@@ -1074,12 +1079,25 @@ class MainWindow(QMainWindow):
         box.editing_changed.connect(back)
         QTimer.singleShot(150, box.start_editing)
 
+    def _dictate(self, said) -> None:
+        if self._notes_ready():
+            self.notes.dictate(*said)
+
+    def _notes_ready(self) -> bool:
+        if self.notes.on:
+            return True
+        self._message("Notes are off. Turn them on in Settings › Overlays.")
+        return False
+
     def _seq_message(self, payload) -> None:
         """A sequence's message step ran: show it on the overlay the step picked."""
         from dudecmd.store.commands import OWN_OVERLAY
 
         step, name = payload
-        box = self.message_overlay if step.overlay == OWN_OVERLAY else self.overlay
+        own = step.overlay == OWN_OVERLAY
+        if own and not (self.service.config.get("message_overlay") or {}).get("enabled", True):
+            return  # Custom Messages is switched off
+        box = self.message_overlay if own else self.overlay
         box.show_message(step.message, step.icon, step.color, name)
 
     def _scan(self, scan) -> None:
@@ -1126,6 +1144,8 @@ class MainWindow(QMainWindow):
                     self.prices.start_editing()
                 else:
                     self.prices.toggle_editing()
+        elif name in ("edit_notes", "show_notes") and not self._notes_ready():
+            pass
         elif name == "edit_notes":
             self.notes.edit_all()
         elif name == "show_notes":

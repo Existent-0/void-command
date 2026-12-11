@@ -146,16 +146,11 @@ def test_the_empty_board_says_why(service, qapp, tmp_path):  # noqa: F811
     assert "No contracts yet" in _texts(board)
 
 
-def test_box_breakdown_when_turned_on(service, qapp, tmp_path):  # noqa: F811
-    from dudecmd.ui.settings import parse_box_sizes
-
+def test_amounts_are_the_total_only(service, qapp, tmp_path):  # noqa: F811
+    """The log says how much, not which boxes, so no box breakdown is guessed."""
+    service.config.setdefault("contracts", {})["show_boxes"] = True  # an old setting
     board, _ = _board(service, tmp_path)
-    assert "× 8" not in _texts(board)
-    service.config.setdefault("contracts", {})["show_boxes"] = True
-    service.config["contracts"]["box_sizes"] = [8, 4, 2, 1]
-    board.refresh()
-    assert "1 × 8 + 1 × 4".replace(" ", "\u00a0") in _texts(board)  # kept on one line
-    assert parse_box_sizes("8, 4; 2, x, 4, 0") == [8, 4, 2]
+    assert "× 8" not in _texts(board) and "12 SCU" in _texts(board)
 
 
 def test_the_strip_shows_the_next_stop_only_when_on(service, qapp, tmp_path):  # noqa: F811

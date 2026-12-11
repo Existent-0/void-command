@@ -1,13 +1,13 @@
 """First-run wizard: game folder, microphone, push-to-talk, recognition, voice, and how to
 set up the first command set. Runs with the service already started, so the mic test
-and speed test use the real pipeline."""
+and speed test use the real pipeline. Built on the Builder shell (DESIGN.md §11), like the
+Keybind Builder: settings apply as you go, so closing it early loses nothing."""
 
 from __future__ import annotations
 
 import copy
 from pathlib import Path
 
-from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -15,9 +15,6 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QProgressBar,
     QPushButton,
-    QVBoxLayout,
-    QWizard,
-    QWizardPage,
 )
 
 from dudecmd import system
@@ -25,6 +22,7 @@ from dudecmd.importer.channel import LIVE_HINT, validate_channel
 from dudecmd.service import VoiceService
 from dudecmd.ui.sets import ModePicker
 from dudecmd.ui.settings import DEFAULT, TIER_TEXT
+from dudecmd.ui.widgets.builder import BuilderPage, BuilderShell
 from dudecmd.ui.widgets.common import PALETTE, LevelMeter, QtCall, label, row, run_in_thread
 from dudecmd.ui.widgets.triggers import TriggerList
 
@@ -41,21 +39,12 @@ def find_game_folders() -> list[str]:
     return found
 
 
-class _Page(QWizardPage):
+class _Page(BuilderPage):
     def __init__(self, wiz: SetupWizard, title: str, subtitle: str) -> None:
-        super().__init__()
+        super().__init__(title, subtitle)
         self.wiz = wiz
         self.service = wiz.service
-        self.lay = QVBoxLayout(self)
-        self.lay.setContentsMargins(8, 4, 8, 0)
-        self.lay.setSpacing(10)
-        # The app's own heading style, not Qt's wizard header.
-        self.step = label("", "statCaption")
-        self.heading = label(title, "title")
-        self.lay.addWidget(self.step)
-        self.lay.addWidget(self.heading)
-        self.lay.addWidget(label(subtitle, "subtitle", wrap=True))
-        self.lay.addSpacing(6)
+        self.lay = self.body
 
 
 class GamePage(_Page):
@@ -138,11 +127,11 @@ class GamePage(_Page):
                 text += f"\n\u26a0 {w}"
             self.status.setText(text)
             self.done = True
-            self.completeChanged.emit()
+            self.changed.emit()
 
         run_in_thread(lambda: self.service.import_index(folder), done)
 
-    def isComplete(self) -> bool:
+    def complete(self) -> bool:
         return self.done
 
 
@@ -223,9 +212,9 @@ class PttPage(_Page):
     def _update(self) -> None:
         self.wiz.cfg["push_to_talk"]["triggers"] = self.triggers.texts()
         self.wiz.apply()
-        self.completeChanged.emit()
+        self.changed.emit()
 
-    def isComplete(self) -> bool:
+    def complete(self) -> bool:
         return bool(self.triggers.texts())
 
 
@@ -362,60 +351,28 @@ class SetPage(_Page):
         self.lay.addStretch(1)
 
 
-class SetupWizard(QWizard):
+class SetupWizard(BuilderShell):
     def __init__(self, service: VoiceService, theme=None, parent=None) -> None:
-        super().__init__(parent)
+        super().__init__("Set Up Void Command", parent)
         self.service = service
         self.cfg = copy.deepcopy(service.config)
-        self.setWindowTitle("Set Up Void Command")
-        self.setWizardStyle(QWizard.WizardStyle.ClassicStyle)
         self.resize(760, 620)
-        header = theme.image("header") if theme else None
-        if header:
-            self.setPixmap(QWizard.WizardPixmap.BannerPixmap, QPixmap(str(header)))
         self.set_page = SetPage(self)
-        for p in (
-            GamePage(self),
-            MicPage(self),
-            PttPage(self),
-            RecognitionPage(self),
-            VoicePage(self),
-            self.set_page,
-        ):
-            self.addPage(p)
-        pages = [self.page(i) for i in self.pageIds()]
-        for i, p in enumerate(pages, 1):
-            p.step.setText(f"Step {i} of {len(pages)}")
-        self.setOption(QWizard.WizardOption.NoBackButtonOnStartPage, True)
-        for button, text in (
-            (QWizard.WizardButton.BackButton, "Back"),
-            (QWizard.WizardButton.NextButton, "Next"),
-            (QWizard.WizardButton.FinishButton, "Start"),
-            (QWizard.WizardButton.CancelButton, "Cancel"),
-        ):
-            self.setButtonText(button, text)
-        for button in (QWizard.WizardButton.NextButton, QWizard.WizardButton.FinishButton):
-            self.button(button).setObjectName("primary")
-        # Classic style draws rules above and below the page: the cards are enough.
-        from PySide6.QtWidgets import QFrame, QWidget
+        self.set_page.apply_text = "Start"
+        self.set_pages(
+            [
+                GamePage(self),
+                MicPage(self),
+                PttPage(self),
+                RecognitionPage(self),
+                VoicePage(self),
+                self.set_page,
+            ]
+        )
+        self.go(0)
 
-        def in_page(w) -> bool:
-            while w is not None:
-                if isinstance(w, _Page):
-                    return True
-                w = w.parent()
-            return False
-
-        for f in self.findChildren(QWidget):
-            if in_page(f):
-                continue
-            ruler = "Ruler" in f.metaObject().className() or f.maximumHeight() <= 3
-            if ruler or (isinstance(f, QFrame) and f.frameShape() == QFrame.Shape.HLine):
-                f.hide()
-        for button in (QWizard.WizardButton.NextButton, QWizard.WizardButton.FinishButton):
-            b = self.button(button)
-            b.style().unpolish(b)
-            b.style().polish(b)
+    def has_answers(self) -> bool:
+        return False  # every page applies as it goes: closing early loses nothing
 
     def apply(self) -> None:
         """Push the wizard's settings to the running service right away."""

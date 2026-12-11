@@ -1,9 +1,10 @@
 """A short guided tour of the main window and the Settings pages that matter most.
 
 The window is dimmed except for one part at a time, with a card beside it saying what it
-is for. Back, Next and Skip move through it; Esc closes it. It runs once on first start
-and any time from Take the Tour in the logo menu. For the Settings stops it opens the Settings
-window itself and moves onto it, then closes it again (nothing is changed).
+is for. Back, Next and Skip move through it; Esc closes it. Getting Started runs once on
+first start, and every tour any time from Tours in the logo menu (TOURS). For the Settings
+stops it opens the Settings window itself and moves onto it, then closes it again
+(nothing is changed).
 """
 
 from __future__ import annotations
@@ -36,122 +37,216 @@ class Stop:
     pad: int = 4  # room around what it lights up; less hugs a button with its own margin
 
 
-STOPS = (
-    Stop(
-        "Welcome to Void Command",
-        "Hold your push-to-talk key, say a phrase, and Void Command presses the matching "
-        "Star Citizen keybind for you. This tour shows you around in about a minute.",
-        None,
-        "commands",
+@dataclass(frozen=True)
+class TourInfo:
+    title: str
+    about: str  # one line for the menu's tooltip
+    stops: tuple[Stop, ...]
+
+
+# Teach a little first (Jakob, 2026-12-11): a short tour of the basics runs once, and the
+# rest are short tours of their own in the logo menu, taken whenever the player likes.
+# Setup already asked about the microphone and voice, so Getting Started doesn't again.
+TOURS = {
+    "start": TourInfo(
+        "Getting Started",
+        "The basics: give an action a phrase, test it, and see what Void Command heard.",
+        (
+            Stop(
+                "Welcome to Void Command",
+                "Say a phrase and Void Command presses the matching Star Citizen keybind for you. "
+                "This tour shows the basics in about a minute. Shorter tours for the rest are in "
+                "the menu whenever you want them.",
+                None,
+                "commands",
+            ),
+            Stop(
+                "Your Actions",
+                "Pick an action to give it commands. Ready ones work by voice straight away. "
+                "Unbound and Needs Key ones start working once they have a keyboard bind, and Void "
+                "Command can suggest one that's free. The filters narrow the list, and you can "
+                "drag them into your own order.",
+                ("commands_tab.actions",),
+                "commands",
+            ),
+            Stop(
+                "Command Editor",
+                "Type the phrases you want to say for the selected action. Two or three words work "
+                "best. Hold to Test checks a phrase is understood without pressing anything in "
+                "the game.",
+                ("commands_tab.dock",),
+                "commands",
+            ),
+            Stop(
+                "Diagnostics",
+                "Practice your phrases and see what was heard and how fast it reached the "
+                "game. When a phrase keeps missing, the Phrase Coach suggests a fix. Test Mode "
+                "keeps keys away from the game while you try things.",
+                ("nav_buttons.Diagnostics",),
+                "diagnostics",
+            ),
+            Stop(
+                "Status",
+                "What Void Command is doing right now, and the last thing it heard. Glance "
+                "here when a command didn't do what you expected.",
+                ("live",),
+                "commands",
+            ),
+            Stop(
+                "Refresh, Mute, and Settings",
+                "Refresh Binds reads your Star Citizen keybinds again (it usually notices on its "
+                "own). Mute switches voice commands off until you press it again. Settings has "
+                "everything else.",
+                ("reload_btn", "settings_btn"),
+                "commands",
+            ),
+            Stop(
+                "Everything Starts On",
+                "UEX prices, mining scans, the Contract Board and notes are all on. Don't "
+                "need one? Switch it off here now, or any time later.",
+                None,
+                settings="Overlays",
+            ),
+            Stop(
+                "The Menu",
+                "Click the logo to open, save, and share command sets. Tours has short tours of "
+                "overlays, keybinds and Sequences for when you're ready. Quick Search (Ctrl+K) "
+                "jumps to anything, and the User Guide (F1) explains every feature. Enjoy the "
+                "flight!",
+                ("file_btn",),
+                pad=-1,  # the logo button has room around the tile already
+            ),
+        ),
     ),
-    Stop(
-        "Categories",
-        "Every action from your keybinds in groups. Categorized View sorts them by "
-        "what they're for; In-Game View matches the game's keybind menu. The numbers show "
-        "how many in each group already have commands.",
-        ("commands_tab.cat_dock",),
-        "commands",
+    "overlays": TourInfo(
+        "Overlays: UEX, Mining and Contracts",
+        "Prices, mining scans, your contracts and notes, over the game.",
+        (
+            Stop(
+                "Your Overlays",
+                "Boxes over the game. They all start on: turn off what you don't use. Each one "
+                "opens to its own page, and Arrange All lays them out over your game.",
+                None,
+                settings="Overlays",
+            ),
+            Stop(
+                "UEX Lookup",
+                "Prices, and where to buy and sell, from UEX. Press its key or say “price check "
+                "laranite” in game. Players report UEX's prices by hand, so they can be days old: "
+                "check the terminal before a big trade.",
+                None,
+                settings="UEX Lookup",
+            ),
+            Stop(
+                "Mining Signatures",
+                "Scan a rock and a small box says which ore it is, and how many rocks. Nothing to "
+                "set up: Void Command reads the scan value off your screen.",
+                None,
+                settings="Overlays",
+            ),
+            Stop(
+                "Contract Board",
+                "Accept a hauling contract and it shows up here, by stop, by contract or by cargo, "
+                "with a strip showing your next stop. Void Command reads it from the game's log.",
+                None,
+                settings="Contract Board",
+            ),
+            Stop(
+                "Notes",
+                "Checklists and routes over the game. Pin one to keep it up while you play, or say "
+                "“note” and the words to add a line.",
+                None,
+                settings="Notes",
+            ),
+        ),
     ),
-    Stop(
-        "Search and Mapping",
-        "Find any action or command by typing. The drop-down picks what's listed: only "
-        "the actions you've given commands, everything you have a keybind for, or every "
-        "action in the game. Your commands are kept whichever you pick.",
-        ("commands_tab.search", "commands_tab.add_btn"),
-        "commands",
+    "keybinds": TourInfo(
+        "Keybinds and Sticks",
+        "Find any action, build or fix keybinds, and set your hotkeys.",
+        (
+            Stop(
+                "Categories",
+                "Every action from your keybinds in groups. Categorized View sorts them by "
+                "what they're for; In-Game View matches the game's keybind menu. The numbers show "
+                "how many in each group already have commands.",
+                ("commands_tab.cat_dock",),
+                "commands",
+            ),
+            Stop(
+                "Search and Mapping",
+                "Find any action or command by typing. The drop-down picks what's listed: only "
+                "the actions you've given commands, everything you have a keybind for, or every "
+                "action in the game. Your commands are kept whichever you pick.",
+                ("commands_tab.search", "commands_tab.add_btn"),
+                "commands",
+            ),
+            Stop(
+                "Build and Fix Keybinds",
+                "The Keybind Builder in this menu fills gaps, binds whole groups like emotes, or "
+                "starts you fresh, and shows every change before it makes it. Stick players: the "
+                "Stick Setup Guide is here too.",
+                ("file_btn",),
+                pad=-1,
+            ),
+            Stop(
+                "Hotkeys",
+                "Keys that work anywhere, even in the game: abort a Sequence, mute, hide the "
+                "overlays, open UEX Lookup or the Contract Board.",
+                None,
+                settings="Hotkeys",
+            ),
+        ),
     ),
-    Stop(
-        "Your Actions",
-        "Pick an action to give it commands. Ready ones work by voice straight away. "
-        "Unbound and Needs Key ones start working once they have a keyboard bind, and Void "
-        "Command can suggest one that's free. The filters narrow the list, and you can "
-        "drag them into your own order.",
-        ("commands_tab.actions",),
-        "commands",
+    "sequences": TourInfo(
+        "Sequences and the Macro Pad",
+        "Several actions from one phrase, and buttons on a Stream Deck.",
+        (
+            Stop(
+                "Sequences",
+                "One phrase, several actions in a row: “combat ready” could raise shields, power "
+                "weapons, and arm missiles. Record one from your keyboard, or share them with "
+                "friends using Import and Export.",
+                ("nav_buttons.Sequences",),
+                "sequences",
+            ),
+            Stop(
+                "Macro Pad",
+                "Got an Elgato Stream Deck or a VSD Stream Dock? Install the plug-in here to put "
+                "your keybinds, Sequences and the Contract Board on its buttons.",
+                None,
+                settings="Macro Pad",
+            ),
+        ),
     ),
-    Stop(
-        "Command Editor",
-        "Type the phrases you want to say for the selected action. Two or three words work "
-        "best. Hold to Test checks a phrase is understood without pressing anything in "
-        "the game.",
-        ("commands_tab.dock",),
-        "commands",
+    "yours": TourInfo(
+        "Make It Yours",
+        "How you talk, how it sounds, and accessibility.",
+        (
+            Stop(
+                "Voice",
+                "How you talk to it: Push-to-Talk, Open Mic, or a wake phrase. You picked one in "
+                "setup; change it here any time.",
+                None,
+                settings="Voice",
+            ),
+            Stop(
+                "Sound",
+                "Your microphone and speakers, and the voice that answers you: how loud it is and "
+                "when it speaks.",
+                None,
+                settings="Sound",
+            ),
+            Stop(
+                "Accessibility",
+                "Bigger text, high contrast, captions, and more patient listening if talking is "
+                "hard. You can even run the app by voice.",
+                None,
+                settings="Accessibility",
+            ),
+        ),
     ),
-    Stop(
-        "Sequences",
-        "One phrase, several actions in a row: “combat ready” could raise shields, power "
-        "weapons, and arm missiles. Record one from your keyboard, or share them with "
-        "friends using Import and Export.",
-        ("nav_buttons.Sequences",),
-        "sequences",
-    ),
-    Stop(
-        "Diagnostics",
-        "Practice your phrases and see what was heard and how fast it reached the game. "
-        "When a phrase keeps missing, the Phrase Coach suggests a fix. Test Mode keeps keys "
-        "away from the game while you try things.",
-        ("nav_buttons.Diagnostics",),
-        "diagnostics",
-    ),
-    Stop(
-        "Status",
-        "What Void Command is doing right now, and the last thing it heard. Glance here when "
-        "a command didn't do what you expected.",
-        ("live",),
-        "commands",
-    ),
-    Stop(
-        "Refresh, Mute, and Settings",
-        "Refresh Binds reads your Star Citizen keybinds again (it usually notices on its "
-        "own). Mute switches voice commands off until you press it again. Settings has "
-        "everything else.",
-        ("reload_btn", "settings_btn"),
-        "commands",
-    ),
-    Stop(
-        "Voice",
-        "How you talk to it. Push-to-Talk listens while you hold a key (Caps Lock to start "
-        "with), Open Mic listens all the time, and Voice Activated waits for a wake phrase.",
-        None,
-        settings="Voice",
-    ),
-    Stop(
-        "Sound",
-        "Your microphone and speakers, and the voice that answers you: how loud it is and "
-        "when it speaks.",
-        None,
-        settings="Sound",
-    ),
-    Stop(
-        "Overlays",
-        "Boxes over the game: what you said, mining scans, UEX prices, your contracts and "
-        "notes. They all start on. Turn off what you don't use, and place the rest here.",
-        None,
-        settings="Overlays",
-    ),
-    Stop(
-        "Macro Pad",
-        "Got an Elgato Stream Deck or a VSD Stream Dock? Install the plug-in here to put "
-        "your keybinds, Sequences and the Contract Board on its buttons.",
-        None,
-        settings="Macro Pad",
-    ),
-    Stop(
-        "Accessibility",
-        "Bigger text, high contrast, captions, and more patient listening if talking is "
-        "hard. You can even run the app by voice.",
-        None,
-        settings="Accessibility",
-    ),
-    Stop(
-        "The Menu",
-        "Click the logo to open, save, and share command sets. Quick Search (Ctrl+K) jumps to "
-        "anything, and the User Guide (F1) explains every feature. That's the tour. "
-        "Enjoy the flight!",
-        ("file_btn",),
-        pad=-1,  # the logo button has room around the tile already
-    ),
-)
+}
+STOPS = TOURS["start"].stops  # the tour that runs once, on first start
 
 
 def _resolve(window, path: str) -> QWidget | None:
@@ -167,9 +262,11 @@ def _resolve(window, path: str) -> QWidget | None:
 
 
 class Tour(QWidget):
-    def __init__(self, window) -> None:
+    def __init__(self, window, key: str = "start") -> None:
         super().__init__(window)
         self.window_ = window
+        self.key = key
+        self.stops = TOURS[key].stops
         self.index = 0
         self.hole = QRect()
         self.holes: list[QRect] = []
@@ -228,11 +325,11 @@ class Tour(QWidget):
             self.go(self.index - 1)
 
     def go(self, i: int) -> None:
-        if i >= len(STOPS):
+        if i >= len(self.stops):
             self.finish()
             return
         self.index = max(0, i)
-        stop = STOPS[self.index]
+        stop = self.stops[self.index]
         self._settings(stop.settings)
         pages = {
             "commands": self.window_.commands_tab,
@@ -244,11 +341,11 @@ class Tour(QWidget):
             if stop.page == "commands" and stop.target:
                 self.window_.commands_tab.dock.set_shown(True)
                 self.window_.commands_tab.cat_dock.set_shown(True)
-        self.count.setText(f"Step {self.index + 1} of {len(STOPS)}")
+        self.count.setText(f"Step {self.index + 1} of {len(self.stops)}")
         self.title.setText(stop.title)
         self.text.setText(stop.text)
         self.back.setVisible(self.index > 0)
-        self.next.setText("Finish" if self.index == len(STOPS) - 1 else "Next")
+        self.next.setText("Finish" if self.index == len(self.stops) - 1 else "Next")
         self._place()
 
     def _move_to(self, host: QWidget) -> None:
@@ -279,7 +376,15 @@ class Tour(QWidget):
             self.dialog = SettingsDialog(self.window_.service, self.window_, page)
             self.dialog.finished.connect(self._dialog_closed)
             self.dialog.show()
-        self.dialog.nav.setCurrentRow(self.dialog.pages[page])
+        from dudecmd.ui.settings import SUB_PAGES
+
+        if page in SUB_PAGES:  # a page inside a page, like UEX Lookup
+            self.dialog.open_sub(page)
+        else:
+            self.dialog.nav.setCurrentRow(self.dialog.pages[page])
+            # Same row as the sub-page before it: the row doesn't change, so leave the
+            # sub-page by hand.
+            self.dialog.stack.setCurrentIndex(self.dialog.pages[page])
         self._move_to(self.dialog)
 
     def _dialog_closed(self, *_args) -> None:
@@ -312,7 +417,7 @@ class Tour(QWidget):
         return box.adjusted(-stop.pad, -stop.pad, stop.pad, stop.pad).intersected(inside)
 
     def _place(self) -> None:
-        stop = STOPS[self.index]
+        stop = self.stops[self.index]
         self.holes: list[QRect] = []
         self.hole = QRect()
         if stop.settings and self.dialog is not None:
@@ -375,6 +480,9 @@ class Tour(QWidget):
         cfg = getattr(self.window_.service, "config", None)
         if cfg is not None:
             cfg["ui"]["toured"] = True
+            done = cfg["ui"].setdefault("tours_done", [])
+            if self.key not in done:
+                done.append(self.key)
         if self.dialog is not None:
             self._settings(None)
         self.host.removeEventFilter(self)

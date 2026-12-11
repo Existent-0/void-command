@@ -2,7 +2,7 @@
 
 Void Command lets you control Star Citizen with your voice. You hold a push-to-talk key, say a short phrase, and it presses the matching keybind in the game for you. Everything runs on your own PC, so it works offline.
 
-This guide walks through each part of the app. Press **F1** any time to open it again, or choose **Take the Tour** from the menu under the logo for a quick look around the main window and the Settings pages you'll use most.
+This guide walks through each part of the app. Press **F1** any time to open it again, or choose **Tours** from the menu under the logo. Getting Started covers the basics in about a minute; the others show overlays, keybinds and sticks, Sequences and the macro pad, and how to make the app yours.
 
 ## Getting Started
 

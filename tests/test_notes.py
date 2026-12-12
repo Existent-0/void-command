@@ -65,6 +65,7 @@ def test_pin_close_and_esc(service, qapp, tmp_path, focus_calls):  # noqa: F811
     """Pinned (the start): Esc leaves it on screen. Not pinned: Esc puts it away. ✕
     puts any note away. Pin and Close each say so over the game."""
     box = _box(service, tmp_path)
+    box.text.setPlainText("Lorville, then Everus")  # a blank note would close anyway
     said = []
     box.say.connect(said.append)
     assert box.note.pin and box.pin.isChecked()
@@ -209,6 +210,7 @@ def test_hide_all_and_layouts_include_notes(service, qapp, tmp_path, focus_calls
     m = OverlayManager(service)
     notes = Notes(service, m, tmp_path)
     box = notes.new_note("Route")
+    box.text.setPlainText("Lorville, then Everus")  # a blank note would close
     box.stop_editing()
     assert box.isVisible()
     m.set_hidden(True)
@@ -673,3 +675,18 @@ def test_a_click_anywhere_else_puts_the_note_back_to_view(  # noqa: F811
     monkeypatch.setattr(system, "own_window_in_front", lambda: False)
     later[0]()
     assert not box.editing and focus_calls == []  # focus stays where they clicked
+
+
+def test_a_blank_note_closes_when_editing_ends(service, qapp, tmp_path, focus_calls):  # noqa: F811
+    """Nothing in it when you go back to the game: it closes, even pinned. It isn't
+    deleted, and one with words in it stays up."""
+    box = _box(service, tmp_path)
+    box.start_editing()
+    box.text.setPlainText("   ")
+    box.stop_editing()
+    assert not box.isVisible() and not box.note.shown
+    assert (tmp_path / f"{box.note.id}.json").exists()
+    box.start_editing()
+    box.text.setPlainText("Buy fuel")
+    box.stop_editing()
+    assert box.isVisible() and box.note.shown

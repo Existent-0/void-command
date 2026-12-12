@@ -454,6 +454,8 @@ class NoteOverlay(PanelOverlay):
         self.text.setReadOnly(True)
         if not self.note.pin:  # not pinned: done with it, so it goes
             self.note.shown = False
+        if not self.text.toPlainText().strip():  # nothing in it: nothing to keep up
+            self.note.shown = False
         self.save()
 
     # -- the bar --

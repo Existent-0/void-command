@@ -518,4 +518,3 @@ def test_big_roc_clusters_are_recognised():
     assert [m.text for m in signatures.identify(96_000)] == ["ROC Mineable × 24"]
     assert signatures.numbers_in("96,000") == [96_000]
     assert signatures.identify(100_000) == []
-

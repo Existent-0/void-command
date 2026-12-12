@@ -23,3 +23,4 @@ Every line here still needs Jakob's copy approval (spec 0A).
 - A bin button on each note, beside the emoji button, deletes it after you confirm.
 - A click anywhere that isn't the note puts it back to view, so it's never left half open.
 - Mining Signatures recognises big ROC gem clusters, up to 24 deposits (96,000). Before, anything over 7 (28,000) showed nothing.
+- A blank note closes by itself when you go back to the game.

@@ -181,17 +181,30 @@ def test_settings_pages_hold_the_right_settings(service, qapp):  # noqa: F811
         "Note Phrases",
         "Contract Board",
         "UEX Lookup",
-    } | {"Look"}  # Mining Signatures' and Custom Messages' own pages
+    }
+
     rows = [r for r, _w in d._rows["Overlays"] if r.group.title == "Your Overlays"]
-    assert rows[0].name == "All overlays"  # Arrange All first, then the overlays
-    assert not [b for r in rows[1:-1] for b in r.findChildren(QPushButton) if b.text()]
-    assert {"Command Overlay", "Mining Signatures", "UEX Lookup", "Contract Board"} <= {
-        r.name for r, _w in d._rows["Overlays"] if r.group.title == "Your Overlays"
-    }
-    # Each overlay is arranged from its own page.
-    assert {"Arrange Command Overlay", "Arrange Custom Messages", "Arrange Mining Signatures"} <= {
-        b.accessibleName() for r, _w in d._rows["Overlays"] for b in r.findChildren(QPushButton)
-    }
+    names_ = [r.name for r in rows]
+    # Every overlay, then Arrange All at the bottom of the list (Layouts under it).
+    assert names_.index("All overlays") > max(
+        names_.index(n) for n in ("Command Overlay", "Mining Signatures", "Custom Messages")
+    )
+    # Each overlay's Arrange button sits just left of its switch.
+    for r in rows:
+        if r.name in ("All overlays", "Layouts"):
+            continue
+        line = r.layout().itemAt(0).layout()  # name and hint, then the controls
+        arrange = next(b for b in r.findChildren(QPushButton) if b.text() == "Arrange")
+        switch = next(c for c in r.findChildren(Switch))
+        assert arrange.accessibleName() == f"Arrange {r.name}"
+        assert line.indexOf(switch) == line.indexOf(arrange) + 1
+    # Mining Signatures and Custom Messages had only Arrange on a page: now they have none.
+    assert not any(
+        getattr(r, "_opens", None)
+        for r in rows
+        if r.name in ("Mining Signatures", "Custom Messages")
+    )
+    assert {"Command Overlay", "Mining Signatures", "UEX Lookup", "Contract Board"} <= set(names_)
     assert "Confirm risky commands" not in names("Accessibility")
     # Push-to-talk keys are only on the Voice page now.
     assert "Push-to-talk keys" in names("Voice") and "Push-to-talk keys" not in names("General")

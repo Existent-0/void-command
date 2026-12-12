@@ -42,11 +42,13 @@ from dudecmd.store.commands import (
     MAX_RUNTIME_MS,
     MESSAGE_STEP,
     MOUSE_STEPS,
+    RUNTIME_LIMIT,
     TEXT_STEPS,
     TYPE_STEP,
     WAIT_STEP,
     Sequence,
     SequenceStep,
+    duration_text,
 )
 
 TOO_LONG = "too_long"
@@ -232,7 +234,7 @@ def run_sequence(
     if sp.too_long:
         result.status = TOO_LONG
         result.reason = (
-            f"Sequence takes {sp.total_ms / 1000:.1f} s; the limit is {MAX_RUNTIME_MS // 1000} s."
+            f"Sequence takes {duration_text(sp.total_ms)}; the limit is {RUNTIME_LIMIT}."
         )
         return result
     deadline = clock() + MAX_RUNTIME_MS / 1000 + 1.0  # planned time plus slack
@@ -321,7 +323,7 @@ def _run_steps(
         if clock() > deadline:
             result.status, result.reason = (
                 ABORTED,
-                f"Stopped at the {MAX_RUNTIME_MS // 1000} s limit.",
+                f"Stopped at the {RUNTIME_LIMIT} limit.",
             )
             break
         if on_step is not None:

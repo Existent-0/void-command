@@ -145,7 +145,7 @@ def test_disabled_steps_do_not_run(index):  # noqa: F811
 
 
 def test_too_long_sequences_never_start(index):  # noqa: F811
-    seq = Sequence("s_01", "x", steps=[act(GEAR)] + [SequenceStep(WAIT_STEP, wait_ms=30_000)] * 7)
+    seq = Sequence("s_01", "x", steps=[act(GEAR)] + [SequenceStep(WAIT_STEP, wait_ms=300_000)] * 4)
     sp = plan_sequence(seq, actions(index), index.activation_modes)
     assert sp.too_long
     sender = RecordingSender()
@@ -1270,3 +1270,12 @@ def _choice(trigger: str) -> str:
 
     *mods, token = trigger.split("+")
     return key_choice(token, mods)
+
+
+def test_a_sequence_can_run_for_15_minutes():
+    from dudecmd.store.commands import RUNTIME_LIMIT, duration_text
+
+    assert MAX_RUNTIME_MS == 15 * 60_000 and RUNTIME_LIMIT == "15 minutes"
+    assert duration_text(12_450) == "12.4 s" or duration_text(12_450) == "12.5 s"
+    assert duration_text(250_000) == "4 min 10 s"
+    assert duration_text(60_000) == "1 minute"

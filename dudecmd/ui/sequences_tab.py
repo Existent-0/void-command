@@ -76,6 +76,7 @@ from dudecmd.store.commands import (
     MIN_MOUSE_GAP_MS,
     MOUSE_STEPS,
     OWN_OVERLAY,
+    RUNTIME_LIMIT,
     SLIDE_STEP,
     TEXT_STEPS,
     TYPE_STEP,
@@ -84,6 +85,7 @@ from dudecmd.store.commands import (
     Sequence,
     SequenceStep,
     clean_caption,
+    duration_text,
 )
 from dudecmd.ui.commands_tab import ActionPicker
 from dudecmd.ui.message_dialog import MESSAGE_COLORS, MessageDialog, swatch
@@ -962,13 +964,13 @@ class SequenceEditor(FitScroll):
     def _show_total(self) -> None:
         sp = self._plan()
         n = self.seq.action_count
-        text = f"Runs in about {sp.total_ms / 1000:.1f} s · {n} of {MAX_ACTIONS} actions"
+        text = f"Runs in about {duration_text(sp.total_ms)} · {n} of {MAX_ACTIONS} actions"
         if self.seq.mouse_count:
             m = self.seq.mouse_count
             text += f" · {m} mouse step{'' if m == 1 else 's'}"
         color = PALETTE["muted"]
         if sp.too_long:
-            text += f" · over the {MAX_RUNTIME_MS // 1000} s limit, it won't run"
+            text += f" · over the {RUNTIME_LIMIT} limit, it won't run"
             color = PALETTE["error"]
         elif self._needs_ocr():
             text += " · needs optical character recognition to run"

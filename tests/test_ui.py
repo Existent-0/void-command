@@ -1831,3 +1831,26 @@ def test_setup_asks_how_you_talk_and_only_push_to_talk_needs_a_key(service, qapp
     assert talk.complete() and talk_mode(service.config) == "voice"
     assert service.config["push_to_talk"]["wake_phrases"] == ["computer"]
     wiz.reject()
+
+
+def test_an_overlays_arrange_button_arranges_just_that_one(service, qapp, monkeypatch):
+    """Settings › Overlays: Contract Board's Arrange shows only the board to move, and
+    Settings comes back on the Overlays page when it's done."""
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.main_window import MainWindow
+
+    w = MainWindow(service, Bridge(service), None)
+    opened = []
+    monkeypatch.setattr(w, "open_settings", lambda page, draft=None: opened.append(page))
+    w._arrange_then_settings("only:Contract Board", {})
+    _wait(qapp, 300)
+    m = w.overlays
+    assert m.arranging_all and w.board.arranging
+    assert not w.prices.arranging and not w.overlay.arranging
+    m.end_arrange_all()
+    _wait(qapp, 50)
+    assert opened == ["Overlays"] and not w.board.arranging
+    w._arrange_then_settings("only:Notes", {})  # no notes yet: straight back
+    _wait(qapp, 300)
+    assert opened == ["Overlays", "Overlays"] and not m.arranging_all
+    w.close()

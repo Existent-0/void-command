@@ -1189,9 +1189,9 @@ class VoicePipeline:
 
         sp = plan_sequence(seq, self.actions, self.index.activation_modes, self.timing)
         if sp.too_long:
-            from dudecmd.store.commands import MAX_RUNTIME_MS
+            from dudecmd.store.commands import RUNTIME_LIMIT, duration_text
 
-            return f"It takes {sp.total_ms / 1000:.1f} s; the limit is {MAX_RUNTIME_MS // 1000} s."
+            return f"It takes {duration_text(sp.total_ms)}; the limit is {RUNTIME_LIMIT}."
         if sp.runnable_actions == 0:
             return "No step can be pressed (no keyboard or mouse binds)."
         match = MatchResult(source, "", True, seq.id, None, 100.0)

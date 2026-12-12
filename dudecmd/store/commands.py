@@ -124,9 +124,24 @@ MESSAGE_ICONS = {
 }
 MAX_STEPS = 50  # waits included
 MAX_ACTIONS = 50  # action steps per sequence
-MAX_RUNTIME_MS = 90_000
+MAX_RUNTIME_MS = 15 * 60_000  # a whole Sequence, waits included
 MAX_HOLD_MS = 30_000  # one step can hold its key this long, e.g. moving forward
 DEFAULT_DELAY_MS = 150
+
+
+def duration_text(ms: float) -> str:
+    """How long something takes, for people: "12.5 s", "4 min 10 s", "15 minutes"."""
+    s = ms / 1000
+    if s < 60:
+        return f"{s:.1f} s"
+    whole = round(s)
+    minutes, secs = divmod(whole, 60)
+    if secs == 0:
+        return f"{minutes} minute{'' if minutes == 1 else 's'}"
+    return f"{minutes} min {secs} s"
+
+
+RUNTIME_LIMIT = duration_text(MAX_RUNTIME_MS)  # "15 minutes"
 
 
 def _ms(v, default: int = 0) -> int:

@@ -166,7 +166,7 @@ To try a sequence out, say its command in the game, or on the Diagnostics page w
 
 The Sequence Commands and Steps boxes (and the Commands box in the Command Editor) have a small handle underneath. Drag it to make the box taller or shorter, and double-click it to go back to the usual size.
 
-A sequence runs once each time you say it. It can hold up to 50 steps and take up to 90 seconds. Press your **Abort** key, or say "abort", to stop one part way through. Sequences and commands can run at the same time (see **Allow concurrent commands** in **Settings › Commands**).
+A sequence runs once each time you say it. It can hold up to 50 steps and take up to 15 minutes, waits included. Press your **Abort** key, or say "abort", to stop one part way through. Sequences and commands can run at the same time (see **Allow concurrent commands** in **Settings › Commands**).
 
 ### Sharing Sequences
 

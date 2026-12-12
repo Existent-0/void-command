@@ -1,11 +1,11 @@
-# Changelog Draft for 0.15.0
+# Changelog Draft for 0.15.2
 
 Lines for `CHANGELOG.md`, written as each piece lands. They move into the real changelog when
-the version is bumped for release (not before, so What's New and its tests stay on 0.14.2).
+the version is bumped for release (not before, so What's New and its tests stay on 0.15.1).
 Every line here still needs Jakob's copy approval (spec 0A).
 
-### Highlights
+### Improvements
 
-- **A smoother black hole.** The logo breathes at the screen's own frame rate instead of
-  about 21 frames a second, takes 13.5 seconds a breath, holds at its fullest, and settles
-  back gently when you move away. It keeps breathing while its menu is open.
+- Every overlay in Settings › Overlays has its own Arrange button, beside its switch. Arrange All is at the bottom of the list.
+- Mining Signatures and Custom Messages no longer open a page that only held an Arrange button.
+- A Sequence can run for up to 15 minutes, waits included, instead of 90 seconds.

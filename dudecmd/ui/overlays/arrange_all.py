@@ -6,6 +6,9 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton
 
+MANY = "Drag the overlays where you want them. Edges snap to each other."
+ONE = "Drag the overlay where you want it. Edges snap to the others and the screen."
+
 
 class ArrangeAllBar(QFrame):
     done = Signal()
@@ -23,11 +26,15 @@ class ArrangeAllBar(QFrame):
         lay = QHBoxLayout(self)
         lay.setContentsMargins(14, 8, 8, 8)
         lay.setSpacing(12)
-        lay.addWidget(QLabel("Drag the overlays where you want them. Edges snap to each other."))
+        self.text = QLabel(MANY)
+        lay.addWidget(self.text)
         ok = QPushButton("Done")
         ok.setObjectName("primary")
         ok.clicked.connect(self.done)
         lay.addWidget(ok)
+
+    def say(self, count: int) -> None:
+        self.text.setText(MANY if count > 1 else ONE)
 
     def place(self) -> None:
         """Bottom center of the main screen, out of the way of the overlays' usual spot."""

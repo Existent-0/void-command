@@ -54,6 +54,24 @@ def test_arrange_all_shows_everything_and_saves_every_position(service, qapp):  
     assert all("geometry" in service.config[k] for k in ("message_overlay", "scan_overlay"))
 
 
+def test_one_overlay_can_be_arranged_on_its_own(service, qapp):  # noqa: F811
+    """An overlay's Arrange button in Settings: just that one, with the same bar."""
+    from dudecmd.ui.overlays.arrange_all import ONE
+
+    m, (a, b, c) = _manager(service)
+    saved = []
+    m.arranged.connect(lambda: saved.append(1))
+    m.arrange_all([b])
+    assert b.arranging and not a.arranging and not c.arranging
+    assert m.bar.text.text() == ONE
+    b.setGeometry(QRect(300, 300, 400, 120))
+    m.end_arrange_all()
+    assert saved == [1] and not b.arranging
+    assert service.config["message_overlay"]["geometry"] == [300, 300, 400, 120]
+    m.arrange_all([])  # nothing to arrange (no notes yet): straight back to Settings
+    assert saved == [1, 1] and not m.arranging_all
+
+
 def test_edges_snap_to_other_overlays(service, qapp):  # noqa: F811
     m, (a, b, c) = _manager(service)
     m.arrange_all()

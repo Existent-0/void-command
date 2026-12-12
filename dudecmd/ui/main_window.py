@@ -1053,6 +1053,16 @@ class MainWindow(QMainWindow):
             return
         if key == "all":
             box, start = self.overlays, self.overlays.arrange_all
+        elif key.startswith("only:"):  # UEX Lookup, the Contract Board, or the notes
+            name = key.removeprefix("only:")
+            if name == "Notes":
+                only = list(self.notes.boxes)
+            else:
+                only = [e.window for e in self.overlays.entries if e.name == name and e.arranged]
+            box = self.overlays
+
+            def start() -> None:
+                self.overlays.arrange_all(only)
         else:
             box = {
                 "message_overlay": self.message_overlay,

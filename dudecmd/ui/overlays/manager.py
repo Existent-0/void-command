@@ -36,6 +36,7 @@ class OverlayManager(QObject):
         self.hidden = False
         self._were_showing: list[object] = []
         self.arranging_all = False
+        self._arranging: list = []  # the overlays being arranged: every one, or a few
         self.bar = None
         self.away = False  # Star Citizen isn't in front: pinned overlays are put away
         self._game = QTimer(self)
@@ -173,19 +174,27 @@ class OverlayManager(QObject):
         return True
 
     # -- O2: Arrange All --
-    def arrange_all(self) -> None:
+    def arrange_all(self, only: list | None = None) -> None:
+        """only: just these (one overlay's Arrange button in Settings), with the same
+        bar and snapping as Arrange All."""
         if self.arranging_all:
             return
+        boxes = self.arrangeable() if only is None else [w for w in only if w in self.windows()]
+        if not boxes:
+            self.arranged.emit()
+            return
         self.arranging_all = True
+        self._arranging = boxes
         for w in self._riders():
             w.hide()  # placed with the overlay it belongs to
-        for w in self.arrangeable():
+        for w in boxes:
             w.arrange(bar=False)
         from dudecmd.ui.overlays.arrange_all import ArrangeAllBar
 
         if self.bar is None:
             self.bar = ArrangeAllBar(self)
             self.bar.done.connect(self.end_arrange_all)
+        self.bar.say(len(boxes))
         self.bar.place()
         self.bar.show()
         self.bar.raise_()
@@ -198,7 +207,8 @@ class OverlayManager(QObject):
         self.arranging_all = False
         if self.bar is not None:
             self.bar.hide()
-        for w in self.arrangeable():
+        boxes, self._arranging = self._arranging, []
+        for w in boxes:
             w.end_arrange(quiet=True)
         for w in self._riders():
             w.show_when_closed()

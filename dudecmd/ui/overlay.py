@@ -37,6 +37,7 @@ from PySide6.QtGui import (
     QCursor,
     QFont,
     QFontMetrics,
+    QFontMetricsF,
     QGuiApplication,
     QPainter,
     QPainterPath,
@@ -739,7 +740,7 @@ class Overlay(QWidget):
     def _scan_height(self, width: int) -> int:
         """How tall Mining Signatures has to be at this width to show everything."""
         hint = 22 if self.arranging else 0
-        return int(self._strip(width - STRIP_PAD).height + hint)
+        return math.ceil(self._strip(width - STRIP_PAD).height + hint)
 
     def fit_scans(self) -> None:
         """Fit Mining Signatures to what it shows. The saved width is the most it takes:
@@ -759,7 +760,7 @@ class Overlay(QWidget):
         # A few px spare: rounding on a scaled screen never costs the name its letters.
         w = min(g.width(), int(math.ceil(strip.width + STRIP_PAD)) + STRIP_SPARE)
         x = g.right() - w + 1 if _on_right(g) else g.left()
-        target = QRect(x, g.top(), w, int(strip.height))
+        target = QRect(x, g.top(), w, math.ceil(strip.height))
         if target != self.geometry():
             self.setGeometry(target)
 
@@ -1193,7 +1194,9 @@ class _Strip:
         self, scan, title_font: str, head: int, body: int, max_width: float, device=None
     ) -> None:
         """head: the ores' size in points; body: the signature line and rarity tags.
-        device: the window it's drawn on, so it's measured at that screen's scale."""
+        device: the window it's drawn on, so it's measured at that screen's scale.
+        Widths are in fractions of a pixel: on a scaled screen a name's true width is a
+        hair over its rounded one, and a name given only the rounded room was cut to "I…"."""
         self.name = QFont(title_font, max(8, head))
         self.name.setWeight(QFont.Weight.DemiBold)
         self.small = QFont(title_font, max(7, body))
@@ -1201,11 +1204,11 @@ class _Strip:
         self.small.setLetterSpacing(QFont.SpacingType.PercentageSpacing, 110)
         if device is not None:
             self.fm, self.fm_small = (
-                QFontMetrics(self.name, device),
-                QFontMetrics(self.small, device),
+                QFontMetricsF(self.name, device),
+                QFontMetricsF(self.small, device),
             )
         else:
-            self.fm, self.fm_small = QFontMetrics(self.name), QFontMetrics(self.small)
+            self.fm, self.fm_small = QFontMetricsF(self.name), QFontMetricsF(self.small)
         self.squeezed = False  # a piece didn't fit and its name is cut short
         self.value = scan.value_text if scan else ""
         self.label = "SIGNATURE  "
@@ -1242,7 +1245,8 @@ class _Strip:
         return self.fm_small.horizontalAdvance(m.rarity.upper()) + 14 if m.rarity else 0.0
 
     def _piece_width(self, m) -> float:
-        w = self.fm.horizontalAdvance(m.name + self._count(m))
+        # Name and count apart, as they're drawn.
+        w = self.fm.horizontalAdvance(m.name) + self.fm.horizontalAdvance(self._count(m))
         pill = self._pill_w(m)
         return w + (10 + pill if pill else 0)
 
@@ -1261,8 +1265,10 @@ class _Strip:
                     x += self.sep_w
                 count = self._count(m)
                 pill = self._pill_w(m)
-                room = w - self.fm.horizontalAdvance(count) - (10 + pill if pill else 0)
-                name = self.fm.elidedText(m.name, Qt.TextElideMode.ElideRight, int(room))
+                name = m.name
+                if w < self._piece_width(m):  # only a piece too wide for the box is cut
+                    room = w - self.fm.horizontalAdvance(count) - (10 + pill if pill else 0)
+                    name = self.fm.elidedText(m.name, Qt.TextElideMode.ElideRight, room)
                 name_w = self.fm.horizontalAdvance(name)
                 p.setFont(self.name)
                 p.setPen(color)

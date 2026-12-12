@@ -8,10 +8,15 @@ text (numbers, not sentences), reads them as numbers, and passes the mining scan
 Where it looks: the game shows the scan value in the middle of the top half of the
 screen, in yellow. The reader searches that part of the window (SEARCH_AREA). Once it
 finds a value it locks on to a small box around it and reads just that; if the box has
-nothing in it, the next pass searches the whole area again, so a scan somewhere new is
-still found. After a while with no scan at all it lets go of the lock.
+nothing in it, it searches the whole area in the same pass, so a value that moved is
+found again at once. After a while with no scan at all it lets go of the lock.
 
-It reads once a second either way, and passes the value on every time it sees it, then
+Flying fast, the value moves across the screen between passes. So while locked it reads
+about three times a second (a small box is quick to read), and the box leads the way the
+value has been moving and grows with its speed. A value it's already showing counts even
+from a less sure read: blurred, it's still very unlikely to land on the same number.
+
+Searching, it reads once a second. It passes the value on every time it sees it, then
 says once when it's gone (`on_gone`): Mining Signatures stays up while the scan does, and
 fades 2 seconds after it goes.
 
@@ -34,7 +39,11 @@ log = logging.getLogger(__name__)
 # (left, top, width, height) as fractions of the game window: the middle third across, the
 # top half down, and a little past it in case the value sits on the line.
 SEARCH_AREA = (0.30, 0.02, 0.40, 0.58)
-PASS_EVERY_S = 1.0  # one pass a second, start to start, searching or locked on
+PASS_EVERY_S = 1.0  # searching: one pass a second, start to start
+LOCKED_EVERY_S = 0.33  # locked on: about three a second, never more than half its time
+SURE_KNOWN = 0.4  # a read this sure counts when it's the value already showing
+TRACK_S = 2.0  # how the value moved counts for this long after the last read
+LEAD = 1.5  # the box leads this many passes' worth of the value's movement
 LET_GO_S = 30.0  # no scan in this long: drop the lock
 # The HUD flickers and the ship moves: one pass can miss a scan that's still there.
 GONE_AFTER_S = 4.0  # no read in this long: the scan has really gone
@@ -73,6 +82,8 @@ class ScreenReader:
         self._shown = None  # the scan it last passed on
         self._new: tuple[int, int] = (0, 0)  # (a different value, times read in a row)
         self._search_next = False  # a locked pass found nothing: search the next one
+        self._track: tuple[float, float, float] | None = None  # (x, y, when) last read, px
+        self._velocity = (0.0, 0.0)  # how the value moves on screen, px a second
         self.passes = 0
         self.last_pass_ms = 0.0
 
@@ -108,7 +119,13 @@ class ScreenReader:
             except Exception:  # never take the app down over one bad picture
                 log.exception("Screen reading pass failed")
                 read = False
-            rest = PASS_EVERY_S - (time.monotonic() - start) if read else IDLE_CHECK_S
+            took = time.monotonic() - start
+            if not read:
+                rest = IDLE_CHECK_S
+            elif self.lock is not None:
+                rest = max(LOCKED_EVERY_S - took, took)  # busy half the time at most
+            else:
+                rest = PASS_EVERY_S - took
             self._stop.wait(max(0.05, rest))
 
     def read_once(self) -> bool:
@@ -122,22 +139,44 @@ class ScreenReader:
         image, _origin, size = grabbed
         t = time.perf_counter()
         found = self.scan_in(image)
+        if found is None and locked:  # it moved out of the box: look for it now
+            again = system.grab_game_window(tuple(self.hide()), SEARCH_AREA)
+            if again is not None:
+                image, _origin, size = again
+                area = SEARCH_AREA
+                found = self.scan_in(image)
         self.last_pass_ms = (time.perf_counter() - t) * 1000
         self.passes += 1
         now = time.monotonic()
         if found is None:
             if self.lock is not None and now - self._seen > LET_GO_S:
                 self.lock = None
-            # Locked and nothing there: look over the whole area next time, then back.
-            self._search_next = self.lock is not None and locked
+            self._search_next = False  # it searched already, in this pass
             self._gone(now)
             return True
         scan, box = found
-        self.lock = _lock_around(box, area, size)
+        self.lock = _lock_around(box, area, size, self._lead(box, area, size, now))
         self._seen, self._search_next = now, False
         self.on_scan(self._steady(scan))  # every time: it keeps Mining Signatures up
         self._showing = True
         return True
+
+    def _lead(self, box, area, size, now: float) -> tuple[float, float]:
+        """How far (px) the value will likely move by the next pass, from how it moved
+        since the last read."""
+        full_w, full_h = size
+        x = box[0] + box[2] / 2 + area[0] * full_w
+        y = box[1] + box[3] / 2 + area[1] * full_h
+        last, self._track = self._track, (x, y, now)
+        if last is None or now - last[2] > TRACK_S or now <= last[2]:
+            self._velocity = (0.0, 0.0)
+            return (0.0, 0.0)
+        dt = now - last[2]
+        vx, vy = (x - last[0]) / dt, (y - last[1]) / dt
+        ox, oy = self._velocity
+        self._velocity = (0.5 * (vx + ox), 0.5 * (vy + oy))  # smoothed: one jump isn't a trend
+        step = LEAD * LOCKED_EVERY_S
+        return (self._velocity[0] * step, self._velocity[1] * step)
 
     def _steady(self, scan):
         """The scan to show: a value that differs from the one up only takes over once
@@ -176,10 +215,13 @@ class ScreenReader:
         crops = [image[y : y + h, x : x + w] for x, y, w, h in boxes]
         lines = self._engine.read_lines(crops, NUMBERS)
         best = None
+        known = self._shown.value if self._showing and self._shown is not None else None
         for box, crop, line in zip(boxes, crops, lines, strict=False):
-            if line.score < SURE:
+            if line.score < SURE_KNOWN:
                 continue
             for value in signatures.numbers_in(line.text):
+                if line.score < SURE and value != known:
+                    continue  # unsure, and not the value already up
                 if not signatures.identify(value):
                     continue
                 rank = (_yellow(crop), box[3], line.score)
@@ -203,15 +245,18 @@ def _yellow(crop) -> bool:
     return bool(min(r, g) - b > 40 and r > 120 and g > 100)
 
 
-def _lock_around(box, area, size) -> tuple[float, float, float, float]:
-    """A box around where the value was, as fractions of the window."""
+def _lock_around(box, area, size, lead=(0.0, 0.0)) -> tuple[float, float, float, float]:
+    """A box around where the value was, as fractions of the window. Moving, it's moved
+    on by `lead` (px) and grown by as much, so the value is still inside next pass."""
     full_w, full_h = size
     x, y, w, h = box
     # Where the grabbed area started in the window, the same way the grab worked it out.
     x += max(0, min(full_w - 1, round(area[0] * full_w)))
     y += max(0, min(full_h - 1, round(area[1] * full_h)))
-    pad_x = max(LOCK_MIN_PX[0], LOCK_PAD[0] * w)
-    pad_y = max(LOCK_MIN_PX[1], LOCK_PAD[1] * h)
+    dx, dy = lead
+    x, y = x + dx, y + dy
+    pad_x = max(LOCK_MIN_PX[0], LOCK_PAD[0] * w) + abs(dx)
+    pad_y = max(LOCK_MIN_PX[1], LOCK_PAD[1] * h) + abs(dy)
     left, top = max(0.0, x - pad_x), max(0.0, y - pad_y)
     right, bottom = min(full_w, x + w + pad_x), min(full_h, y + h + pad_y)
     return (left / full_w, top / full_h, (right - left) / full_w, (bottom - top) / full_h)

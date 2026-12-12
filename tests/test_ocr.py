@@ -331,10 +331,10 @@ def test_the_reader_searches_the_top_middle_then_locks_on(monkeypatch):
     first = r.lock
     r.read_once()
     assert areas[1] == first
-    fake.texts = [("", 0.0)]  # the scan's gone: search the whole area, then back to the lock
+    held = r.lock
+    fake.texts = [("", 0.0)]  # not in the box: the same pass searches the whole area
     r.read_once()
-    r.read_once()
-    assert areas[3] == reader.SEARCH_AREA
+    assert areas[2:4] == [held, reader.SEARCH_AREA]
     r.read_once()
     assert areas[4] == r.lock
     r._seen = 0.0  # nothing for a long while: let go
@@ -545,3 +545,69 @@ def test_big_roc_clusters_are_recognised():
     assert [m.text for m in signatures.identify(96_000)] == ["ROC Mineable × 24"]
     assert signatures.numbers_in("96,000") == [96_000]
     assert signatures.identify(100_000) == []
+
+
+def _moving_reader(monkeypatch, at):
+    """A reader whose one value sits at at[0] (x, y in the grabbed picture)."""
+    from dudecmd import system
+    from dudecmd.ocr import reader
+
+    areas = []
+    picture = np.zeros((300, 600, 3), np.uint8)
+
+    def grab(hide=(), area=None):
+        areas.append(area)
+        return picture, (0, 0), (3440, 1440)
+
+    monkeypatch.setattr(system, "grab_game_window", grab)
+
+    class Moving(FakeEngine):
+        def find(self, image, side=1920):
+            self.finds += 1
+            return [(at[0][0], at[0][1], 80, 24)]
+
+    fake = Moving([], [("6,340", 0.95)])
+    got = []
+    return reader.ScreenReader(got.append, engine=fake), fake, areas, got
+
+
+def test_the_lock_leads_a_value_that_moves(monkeypatch):
+    """Flying fast, the value slides across the screen: the box moves ahead of it and
+    grows with the speed, so the next pass still has it."""
+    from dudecmd.ocr import reader
+
+    at = [(500, 300)]
+    r, fake, areas, got = _moving_reader(monkeypatch, at)
+    clock = [100.0]
+    monkeypatch.setattr(reader.time, "monotonic", lambda: clock[0])
+    r.read_once()
+    still = r.lock
+    clock[0] += 0.33
+    at[0] = (400, 300)  # in the lock's picture: well right of where it was
+    r.read_once()
+    moved = r.lock
+    assert moved[0] > still[0]  # led to the right
+    assert moved[2] > still[2]  # and wider, for the speed
+    assert r._velocity[0] > 0
+
+
+def test_a_less_sure_read_of_the_value_showing_still_counts(monkeypatch):
+    """Blurred, the read is less sure. If it's the very number already up, it counts; a
+    different number needs a sure read."""
+    from dudecmd.ocr import reader
+
+    at = [(500, 300)]
+    r, fake, areas, got = _moving_reader(monkeypatch, at)
+    r.read_once()
+    fake.texts = [("6,340", reader.SURE_KNOWN + 0.05)]
+    r.read_once()
+    assert [s.value for s in got] == [6340, 6340]
+    fake.texts = [("7,080", reader.SURE_KNOWN + 0.05)]  # unsure, and a new number
+    r.read_once()
+    assert len(got) == 2
+
+
+def test_the_reader_reads_faster_while_locked(monkeypatch):
+    from dudecmd.ocr import reader
+
+    assert reader.LOCKED_EVERY_S < reader.PASS_EVERY_S / 2

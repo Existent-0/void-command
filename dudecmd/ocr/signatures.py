@@ -52,7 +52,9 @@ ORES: list[tuple[str, int, str]] = [
 # (name, one deposit's signature, the most a scan shows).
 DEPOSITS: list[tuple[str, int, int]] = [
     ("Debris", 2000, 15),  # first where a value could be more than one
-    ("ROC Mineable", 4000, 7),
+    # ROC gem clusters spawn big: players see 18 (72,000). 24 (96,000) is the most a
+    # five-digit read can hold, and a misread almost never lands on a multiple of 4,000.
+    ("ROC Mineable", 4000, 24),
     ("FPS Mineable", 3000, 10),
 ]
 

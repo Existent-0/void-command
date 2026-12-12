@@ -507,3 +507,15 @@ def test_settings_has_no_ocr_switch_and_lists_mining_signatures(qapp, tmp_path, 
     d.scr_scan.setChecked(False)
     assert d.result_config()["screen"] == {"enabled": True, "scan": False}
     d.reject()
+
+
+def test_big_roc_clusters_are_recognised():
+    """A ROC gem cluster can be 18 deposits or more: 72,000 is ROC Mineable × 18. Above
+    Debris and FPS Mineable's most, ROC is the only thing it can be."""
+    from dudecmd.ocr import signatures
+
+    assert [m.text for m in signatures.identify(72_000)] == ["ROC Mineable × 18"]
+    assert [m.text for m in signatures.identify(96_000)] == ["ROC Mineable × 24"]
+    assert signatures.numbers_in("96,000") == [96_000]
+    assert signatures.identify(100_000) == []
+

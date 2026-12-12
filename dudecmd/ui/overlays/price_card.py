@@ -4,7 +4,7 @@ opens small, with the three numbers that matter, then hides itself.
 It isn't an overlay of its own: it sits in UEX Lookup's spot, at UEX Lookup's width, and
 has no box in Arrange All. The UEX Lookup key opens the full size on the same item;
 closing that brings the small size back while its lookup is still up. Passive like the
-Contract Strip: it never takes the mouse or the keyboard, so it never pulls you out of
+pinned board: it never takes the mouse or the keyboard, so it never pulls you out of
 the game.
 """
 

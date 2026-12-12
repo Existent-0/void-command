@@ -136,3 +136,11 @@ Deck app (reinstall the plug-in from Settings › Macro Pad).
   Board's small size, like UEX Lookup: closing the board shrinks it to one line with
   the next stop, in the board's spot and width, labeled Contract Board. One box in
   Arrange All. Settings calls the switch "Next stop when closed".
+- The strip is gone. The Contract Board has a pin instead (by its close button, and
+  "Pinned" in Settings): pinned, the whole board stays on screen while you play,
+  click-through like a pinned note. Hide All brings it back.
+- Stream Deck: the Overlays button's box couldn't be clicked. That button is newer
+  than the last release, so an older Void Command sends no Overlays list. The panel
+  now says "This Void Command doesn't have overlay buttons yet. Update Void Command,
+  then open it once." instead of a dead box.
+- Settings' sidebar is wider again (210 px at least).

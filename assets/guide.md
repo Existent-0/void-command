@@ -244,7 +244,7 @@ On Red Wind hauling in Pyro, the game sometimes shows the pickup's station again
 
 Contracts held from an earlier session come back when you log in, because the game names them again. One you dropped while Void Command wasn't running leaves the board about a minute after you log in.
 
-**Next stop.** Say "next stop" to see your next stop on the Command Overlay, like *Next: Brookfield: pick up 12 SCU Waste*. When you close the board, it shrinks to one line in the same spot with your next stop, and opens full size again with your Contract Board key. It's one box in **Arrange All**. Turn off **Next stop when closed** in **Settings › Overlays › Contract Board** to have it go away instead.
+**Next stop.** Say "next stop" to see your next stop on the Command Overlay, like *Next: Brookfield: pick up 12 SCU Waste*. **Pin** the board (the pin by its close button, or **Pinned** in **Settings › Overlays › Contract Board**) to keep it on screen while you play, with every stop. A pinned board can't be clicked until you open it, so it never takes you out of the game. Unpinned, it hides when you close it.
 
 
 ## UEX Lookup

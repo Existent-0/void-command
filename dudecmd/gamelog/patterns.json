@@ -27,6 +27,11 @@
       "regex": "Added notification \"New Objective: (?P<text>.+?):? \"(?:(?=.*MissionId: \\[(?P<mission_id>[0-9A-Fa-f-]+)\\]))?"
     },
     {
+      "name": "contract_template",
+      "why": "The game's own name for the contract, on its map marker: hauling ones name the cargo (HaulCargo_AToB_Processed_Stims_...), a guess when no objective says it.",
+      "regex": "<CLocalMissionPhaseMarker::CreateMarker> Creating objective marker: missionId \\[(?P<mission_id>[0-9A-Fa-f-]+)\\].*?contract \\[(?P<template>[^\\]]+)\\]"
+    },
+    {
       "name": "contract_complete",
       "regex": "Added notification \"Contract Complete: (?P<title>.+?):? \"(?:(?=.*MissionId: \\[(?P<mission_id>[0-9A-Fa-f-]+)\\]))?"
     },

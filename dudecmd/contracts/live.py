@@ -33,6 +33,9 @@ from dudecmd.gamelog.places import system_of
 log = logging.getLogger(__name__)
 LOG_NAME = "Game.log"
 SETTLE_S = 60  # after the login burst, held contracts not in it are gone
+# Holding nothing, the game announces nothing at login. Across 59 logins the burst came
+# within 58 s of the first thing the log said in game, so this long with none: all gone.
+NO_BURST_S = 120
 
 
 def game_data_for(channel: str | Path | None, cache_root: Path | None = None) -> GameData:
@@ -92,16 +95,22 @@ class LogWatch:
         self.login_at: datetime | None = None  # the burst, in log time
         self.login_seen = 0.0  # ... and when we read it
         self.latest: datetime | None = None
+        self.in_game: datetime | None = None  # the first event this session, in log time
+        self.in_game_seen = 0.0
         self.settled = False
 
     def _settle(self, caught_up: bool = False) -> None:
         """Past the login burst: move held contracts it didn't name to the history."""
-        if self.settled or self.login_at is None or not self.contracts:
+        if self.settled or not self.contracts:
             return
-        by_log = self.latest is not None and self.latest - self.login_at >= timedelta(
-            seconds=SETTLE_S
-        )
-        by_clock = caught_up and time.monotonic() - self.login_seen >= SETTLE_S
+        if self.login_at is not None:
+            since, seen, wait = self.login_at, self.login_seen, SETTLE_S
+        elif self.in_game is not None:  # in game, no burst: the game holds none of them
+            since, seen, wait = self.in_game, self.in_game_seen, NO_BURST_S
+        else:
+            return
+        by_log = self.latest is not None and self.latest - since >= timedelta(seconds=wait)
+        by_clock = caught_up and time.monotonic() - seen >= wait
         if not (by_log or by_clock):
             return
         self.settled = True
@@ -126,6 +135,8 @@ class LogWatch:
                 self.mentioned.add(event.mission_id)
             if event.time is not None:
                 self.latest = event.time
+                if self.in_game is None:
+                    self.in_game, self.in_game_seen = event.time, time.monotonic()
             if event.kind == "contract_accepted" and self.login_at is None and event.time:
                 self.login_at, self.login_seen = event.time, time.monotonic()
             if event.kind == "location":

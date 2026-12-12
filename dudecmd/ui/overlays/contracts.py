@@ -22,7 +22,6 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QFrame,
     QHBoxLayout,
-    QInputDialog,
     QLabel,
     QMenu,
     QPushButton,
@@ -55,42 +54,30 @@ def _muted(text: str) -> str:
     return f'<span style="color:{PALETTE["muted"]}">{escape(text)}</span>'
 
 
-def _link(text: str, link: str, color: str = "accent_light") -> str:
-    return f'<a href="{link}" style="color:{PALETTE[color]}">{escape(text)}</a>'
-
-
-def _field(value, sure: str, link: str, missing: str = "not logged") -> str:
+def _field(value, sure: str) -> str:
     """A field as it should read: sure plainly, a guess muted with "~", and one the game
-    didn't log says so, as a link to fill it in. Nothing unsure looks sure."""
+    didn't log says so. Nothing unsure looks sure."""
     if sure == "unknown" or value in (None, ""):
-        return _link(missing, link)
-    text = escape(str(value))
+        return _muted("not logged")
     if sure == "guess":
-        return _link(f"~{text}", link, "muted")
-    return text
+        return _muted(f"~{value}")
+    return escape(str(value))
 
 
-def _amount(leg, link_ok: bool = True) -> str:
-    """ "7 SCU Waste", or what the game didn't log, plainly: "Not logged: cargo, SCU"."""
+def _amount(leg) -> str:
+    """ "7 SCU Waste", "~Stims · SCU not logged", or "Cargo and SCU not logged"."""
     if leg is None:
         return ""
-    gaps = [f for f in ("scu", "cargo") if leg.sureness(f) == "unknown" or not getattr(leg, f)]
+    gaps = [f for f in ("cargo", "scu") if leg.sureness(f) == "unknown" or not getattr(leg, f)]
     if not gaps:
-        scu = _field(leg.scu, leg.sureness("scu"), f"scu:{leg.id}")
-        cargo = _field(leg.cargo, leg.sureness("cargo"), f"cargo:{leg.id}")
-        return f"{scu} SCU {cargo}"
-    words = {"scu": "SCU", "cargo": "cargo"}
-    links = [
-        _link(words[f], f"{f}:{leg.id}") if link_ok else escape(words[f])
-        for f in ("cargo", "scu")
-        if f in gaps
-    ]
-    known = ""
-    if "scu" not in gaps:
-        known = f"{_field(leg.scu, leg.sureness('scu'), f'scu:{leg.id}')} SCU · "
-    elif "cargo" not in gaps:
-        known = f"{_field(leg.cargo, leg.sureness('cargo'), f'cargo:{leg.id}')} · "
-    return f"{known}{_muted('Not logged:')} {', '.join(links)}"
+        return (
+            f"{_field(leg.scu, leg.sureness('scu'))} SCU {_field(leg.cargo, leg.sureness('cargo'))}"
+        )
+    if len(gaps) == 2:
+        return _muted("Cargo and SCU not logged")
+    if gaps == ["scu"]:
+        return f"{_field(leg.cargo, leg.sureness('cargo'))} {_muted('· SCU not logged')}"
+    return f"{_field(leg.scu, leg.sureness('scu'))} SCU {_muted('· cargo not logged')}"
 
 
 def _section(what: str) -> QLabel:
@@ -179,6 +166,7 @@ class ContractBoard(PanelOverlay):
         self.footer = QLabel()
         self.footer.setObjectName("muted")
         self.footer.setTextFormat(Qt.TextFormat.RichText)
+        self.footer.setWordWrap(True)
         self.footer.linkActivated.connect(self._footer_link)
         lay.addWidget(self.footer)
 
@@ -304,21 +292,20 @@ class ContractBoard(PanelOverlay):
         if contracts:
             n = len(contracts)
             parts.append(f"{n} contract{'s' if n != 1 else ''}")
-        unsure = any(
-            lg.sureness(f) != "sure"
-            for c in contracts
-            for lg in c.legs
-            for f in ("scu", "cargo", "pickup", "dropoff")
-        )
-        if unsure:  # the log didn't say everything: tell them the ? and ~ can be fixed
-            parts.append("Click “not logged” or a ~ to fill it in")
+        no_scu = any(lg.scu is None for c in contracts for lg in c.legs if not lg.done)
+        tip = ""
+        if no_scu and self.cfg.get("scu_tip", True):  # the one thing that often helps
+            tip = (
+                "<br>Missing SCU? Track the contract in mobiGlas, and the game usually "
+                f'logs it. <a href="tip" style="color:{PALETTE["accent_light"]}">Hide Tip</a>'
+            )
         if hidden:
             parts.append(
                 f'{len(hidden)} hidden · <a href="unhide" '
                 f'style="color:{PALETTE["accent_light"]}">Show Them</a>'
             )
-        self.footer.setText("  ·  ".join(parts))
-        self.footer.setVisible(bool(parts))
+        self.footer.setText("  ·  ".join(parts) + tip)
+        self.footer.setVisible(bool(parts or tip))
 
     # By Stop
     def _stop_row(self, stop) -> QWidget:
@@ -340,13 +327,7 @@ class ContractBoard(PanelOverlay):
         name = QLabel()
         name.setObjectName("boardPlace")
         name.setTextFormat(Qt.TextFormat.RichText)
-        first = stop.steps[0]
-        name.setText(
-            f"<b>{escape(stop.place)}</b>"
-            if stop.place
-            else _field("", "unknown", f"dropoff:{first.leg_id}")
-        )
-        name.linkActivated.connect(self._fill)
+        name.setText(f"<b>{escape(stop.place)}</b>" if stop.place else _muted("Place not logged"))
         head.addWidget(name, 1)
         v.addLayout(head)
         for what in ("pickup", "dropoff"):
@@ -376,13 +357,12 @@ class ContractBoard(PanelOverlay):
                 other = f"from {leg.pickup}"
         c = self.store.active.get(step.leg_id.rsplit(":", 1)[0])
         name = short_name(c, self._contracts) if c is not None else step.contract
-        text += "  " + _muted(" · ".join(x for x in (other, name) if x))
+        text += " " + _muted("· " + " · ".join(x for x in (other, name) if x))
         if step.done:
             text = f"<s>{text}</s>"
         line = QLabel(text)
         line.setTextFormat(Qt.TextFormat.RichText)
         line.setWordWrap(True)
-        line.linkActivated.connect(self._fill)
         h.addWidget(line, 1)
         return h
 
@@ -424,7 +404,6 @@ class ContractBoard(PanelOverlay):
             w = QLabel(f"<s>{text}</s>" if line.done else text)
             w.setTextFormat(Qt.TextFormat.RichText)
             w.setWordWrap(True)
-            w.linkActivated.connect(self._fill)
             h.addWidget(w, 1)
             v.addLayout(h)
         return row
@@ -486,17 +465,12 @@ class ContractBoard(PanelOverlay):
             tick.setAccessibleName(f"{lg.cargo} done")
             tick.toggled.connect(lambda on, lid=lg.id: self.cross_off(lid, on))
             h.addWidget(tick)
-            frm = (
-                _field(lg.pickup, lg.sureness("pickup"), f"pickup:{lg.id}") + " → "
-                if lg.pickup
-                else ""
-            )
-            to = _field(lg.dropoff, lg.sureness("dropoff"), f"dropoff:{lg.id}")
+            frm = _field(lg.pickup, lg.sureness("pickup")) + " → " if lg.pickup else ""
+            to = _field(lg.dropoff, lg.sureness("dropoff"))
             text = f"{_amount(lg)}  ·  {frm}{to}"
             line = QLabel(f"<s>{text}</s>" if lg.done else text)
             line.setTextFormat(Qt.TextFormat.RichText)
             line.setWordWrap(True)
-            line.linkActivated.connect(self._fill)
             h.addWidget(line, 1)
             v.addLayout(h)
         return row
@@ -568,35 +542,13 @@ class ContractBoard(PanelOverlay):
         return ok
 
     def _footer_link(self, link: str) -> None:
+        if link == "tip":
+            self.cfg["scu_tip"] = False
+            self._save_config()
+            self.refresh()
         if link == "unhide":
             for c in self.store.active.values():
                 c.hidden = False
-            self._save()
-            self.refresh()
-
-    def _fill(self, link: str) -> None:
-        """Fill in a field that isn't sure. What the player sets counts as sure."""
-        name, leg_id = link.split(":", 1)
-        leg = self._leg(leg_id)
-        if leg is None:
-            return
-        title = {"scu": "SCU", "cargo": "Cargo", "pickup": "Pick Up At", "dropoff": "Drop Off At"}
-        if name == "scu":
-            value, ok = QInputDialog.getInt(self, "SCU", "How many SCU?", leg.scu or 1, 1, 100000)
-        else:
-            game = self.game()
-            names = sorted(game.cargo if name == "cargo" else game.places)
-            current = str(getattr(leg, name) or "")
-            if current and current not in names:
-                names.insert(0, current)
-            at = names.index(current) if current in names else 0
-            value, ok = QInputDialog.getItem(
-                self, title[name], f"{title[name]}:", names or [current], at, True
-            )
-            value = " ".join(str(value).split())
-        self._active()
-        if ok and value:
-            leg.put(name, value, "sure", "hand")
             self._save()
             self.refresh()
 

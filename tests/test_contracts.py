@@ -432,3 +432,65 @@ def test_a_saved_title_echo_is_dropped(tmp_path):
     extra.put("dropoff", "Port Tressler")
     c = from_log(store, _logged(title, ["Deliver 0/7 SCU of Waste to Port Tressler"]), g)
     assert [(lg.cargo, lg.dropoff) for lg in c.legs] == [("Waste", "Port Tressler")]
+
+
+def test_holding_nothing_at_login_clears_the_board(tmp_path, monkeypatch):
+    """Holding no contracts, the game announces none at login. Two minutes in game with
+    no announce, the old ones are gone; before then, nothing is decided."""
+    from dudecmd.contracts import live
+
+    now = [1000.0]
+    monkeypatch.setattr(live.time, "monotonic", lambda: now[0])
+    store = ContractStore(tmp_path / "contracts.json")
+    old = "11111111-aaaa-4bbb-8ccc-000000000001"
+    store.active[old] = Contract(old, title="Old")
+    channel = tmp_path / "LIVE"
+    channel.mkdir()
+    (channel / "Game.log").write_text(
+        "<2026-12-12T07:05:15.640Z> [Notice] <SHUDEvent_OnNotification> Added notification "
+        '"Entered Monitored Space: " [0] to queue. New queue size: 1, MissionId: '
+        "[00000000-0000-0000-0000-000000000000], ObjectiveId: []\n",
+        "utf-8",
+    )
+    w = live.LogWatch(channel, store, game())
+    w.poll()
+    w.poll()
+    assert store.active  # just in game: the burst may still come
+    now[0] += live.NO_BURST_S
+    w.poll()
+    assert not store.active and store.history[0].status == "gone"
+
+
+def test_the_contract_name_gives_a_cargo_guess(tmp_path):
+    """The game's own name for a hauling contract names its cargo: a guess for a stop
+    the log said nothing about. A mixed load, or a name with no cargo, gives none. The
+    objective, when it comes, still lands on that same stop."""
+    from dudecmd.contracts.board import template_cargo
+    from dudecmd.gamelog import ContractTracker, Parser
+
+    cargo = {"Stims", "Waste", "Carbon", "Quantum Fuel"}
+    assert template_cargo("HaulCargo_AToB_Processed_Stims_Stanton1_SmallGrade2", cargo) == "Stims"
+    assert template_cargo("HaulCargo_AToB_Waste_Waste_Stanton1_SmallGrade", cargo) == "Waste"
+    mixed = "HaulCargo_AToB_Processed_Mixed_QTFuelHydroFuelShipAmmo_Stanton1_SmallGrade"
+    assert template_cargo(mixed, cargo) == ""
+    assert template_cargo("HH_Pyro_RegionC_LRT_Criminals_KillShip", cargo) == ""
+    mid = "2ba5510f-1111-4222-8333-444455556666"
+    lines = [
+        f"<2026-12-12T06:30:08.700Z> [Notice] <CLocalMissionPhaseMarker::CreateMarker> "
+        f"Creating objective marker: missionId [{mid}], generator name [HaulCargo], contract "
+        "[HaulCargo_AToB_Processed_Stims_Stanton1_SmallGrade2], contractDefinitionId[x]\n",
+        _accepted(
+            "2026-12-12T06:30:08.754Z", mid, "Junior | Small Haul | Everus Harbor > Port Tressler"
+        ),
+    ]
+    parser, tracker = Parser(), ContractTracker()
+    for e in parser.feed_all(lines):
+        tracker.feed(e)
+    logged = tracker.contracts[mid]
+    assert logged.template.endswith("Stims_Stanton1_SmallGrade2")
+    store = ContractStore(tmp_path / "contracts.json")
+    g = game()
+    g.cargo |= {"Stims"}
+    c = from_log(store, logged, g)
+    lg = c.legs[0]
+    assert (lg.cargo, lg.sureness("cargo"), lg.scu) == ("Stims", "guess", None)

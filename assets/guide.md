@@ -231,7 +231,7 @@ If Windows keeps your keyboard with the game, which it sometimes does when a not
 
 ## Contract Board
 
-The Contract Board lists the contracts you've accepted, so you can see where to go and what to load without opening your mobiGlas. Contracts with nothing to haul, like bounties, are listed under **Other Contracts** at the bottom of every view. Void Command reads them from the game's log file as you play: accept a contract and it's on the board, finish it and it leaves. Nothing is sent anywhere, and nothing on your screen is read.
+The Contract Board lists the contracts you've accepted, so you can see where to go and what to load without opening your mobiGlas. Contracts with nothing to haul, like bounties, are listed under **Other Contracts** at the bottom of every view. Contracts you no longer hold leave the board once you're back in game, even when you hold none at all. Void Command reads them from the game's log file as you play: accept a contract and it's on the board, finish it and it leaves. Nothing is sent anywhere, and nothing on your screen is read.
 
 Open it with a **Contract Board** key (set one in **Settings › Hotkeys**), by saying "show contracts", from the tray menu, or with an **Overlay Focus** key. Esc, the key again, or "hide contracts" closes it.
 
@@ -241,11 +241,11 @@ Open it with a **Contract Board** key (set one in **Settings › Hotkeys**), by 
 - **Cargo** adds up each cargo across your contracts, with where it goes.
 - Tick a leg's box to cross it off. Finished stops move to the bottom.
 
-When the log doesn't say something for sure, the board shows it as a guess, like *~Agricium*, or says **Not logged**. Click it to fill it in. What you set stays, even when the log says otherwise later.
+When the log doesn't say something for sure, the board shows it as a guess, like *~Stims*, or says **not logged**. The cargo guess comes from the game's own name for the contract, which usually names the cargo; the log replaces it when it says more.
 
-**Track a contract when you accept it.** The game only writes a contract's cargo and amounts to its log while the contract is tracked. Untracked and shared contracts still show, with the route their title names, and you can fill in the rest.
+**Track a contract when you accept it.** The game only writes a contract's cargo and amounts to its log while the contract is tracked. Untracked and shared contracts still show, with the route their title names.
 
-On Red Wind hauling in Pyro, the game sometimes shows the pickup's station again as the destination, or a placeholder. Those runs really go to Nyx Gateway, so the board shows *~Nyx Gateway* instead. Click it to change it if it's wrong.
+On Red Wind hauling in Pyro, the game sometimes shows the pickup's station again as the destination, or a placeholder. Those runs really go to Nyx Gateway, so the board shows *~Nyx Gateway* instead.
 
 Contracts held from an earlier session come back when you log in, because the game names them again. One you dropped while Void Command wasn't running leaves the board about a minute after you log in.
 

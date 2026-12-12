@@ -32,11 +32,13 @@ def from_log(store: ContractStore, logged, game: GameData) -> Contract | None:
     c.title = c.title or logged.title
     c.shared = c.shared or logged.shared
     c.tags = c.tags or list(logged.tags)
+    c.template = c.template or getattr(logged, "template", "")
     for text in logged.objectives:
         if not _objective(c, text, game) and text not in c.objectives:
             c.objectives.append(text)  # not hauling: shown as it is
     _title_route(c, game)
     _drop_title_echoes(c)
+    _template_cargo(c, game)
     nyx_gateway(c, game)
     if logged.outcome is not None and c.status == "active":
         when = logged.ended.isoformat() if logged.ended else ""
@@ -51,10 +53,39 @@ _PLACEHOLDER = re.compile(
 )
 
 
+def template_cargo(template: str, cargo) -> str:
+    """The one cargo a hauling contract's own name gives away: "Stims" from
+    HaulCargo_AToB_Processed_Stims_Stanton1_SmallGrade2. "" for a mixed load, or a name
+    with no cargo the game knows, word for word."""
+    if "haul" not in template.lower():
+        return ""
+    words = template.split("_")
+    if any(w.lower() == "mixed" for w in words):
+        return ""
+    known = {_flat(n): n for n in sorted(cargo)}
+    found = {known[_flat(w)] for w in words if _flat(w) in known}
+    return found.pop() if len(found) == 1 else ""
+
+
+def _flat(text: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", text.lower())
+
+
+def _template_cargo(c: Contract, game: GameData) -> None:
+    """Stops whose cargo the log never said get the contract name's cargo, as a guess."""
+    name = template_cargo(c.template, game.cargo)
+    if not name:
+        return
+    for lg in c.legs:
+        if lg.sureness("cargo") == "unknown":
+            lg.put("cargo", name, "guess", "title")
+
+
 def _title_only(leg) -> bool:
-    """A stop that only has what the title said: no cargo, nothing from the log."""
+    """A stop that only has what the title said (and the contract name's cargo guess):
+    nothing from the log."""
     return (
-        not leg.cargo
+        (not leg.cargo or leg.source.get("cargo") == "title")
         and leg.scu is None
         and all(src == "title" for src in (leg.source or {}).values())
     )

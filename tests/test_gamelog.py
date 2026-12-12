@@ -14,6 +14,8 @@ HAULING = (SAMPLES / "hauling.log").read_text(encoding="utf-8").splitlines()
 C1 = "11111111-aaaa-4bbb-8ccc-000000000001"
 C2 = "22222222-aaaa-4bbb-8ccc-000000000002"
 
+ACCEPT = next(line for line in HAULING if "Contract Accepted" in line)
+
 
 def _run(lines):
     parser, tracker = Parser(), ContractTracker()
@@ -73,7 +75,7 @@ def test_a_share_is_matched_by_its_real_id():
 
 def test_mission_ended_gives_the_outcome():
     _, tracker = _run(
-        [HAULING[3], f"<MissionEnded> mission_id {C1} - mission_state MISSION_STATE_FAILED"]
+        [ACCEPT, f"<MissionEnded> mission_id {C1} - mission_state MISSION_STATE_FAILED"]
     )
     assert tracker.contracts[C1].outcome == "Fail"
 
@@ -98,8 +100,8 @@ def test_objectives_and_outcomes():
 
 
 def test_a_re_announce_after_login_keeps_the_earliest_time():
-    later = HAULING[3].replace("20:01:10.004", "21:00:00.000")
-    _, tracker = _run([later, HAULING[3]])
+    later = ACCEPT.replace("20:01:10.004", "21:00:00.000")
+    _, tracker = _run([later, ACCEPT])
     assert tracker.contracts[C1].accepted.hour == 20
 
 

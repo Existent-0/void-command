@@ -41,6 +41,7 @@ class Contract:
     shared: bool = False
     tags: list[str] = field(default_factory=list)
     objectives: list[str] = field(default_factory=list)
+    template: str = ""  # the game's own name for it, from its map marker
     ended: datetime | None = None
     outcome: str | None = None  # Complete, Abandon, Fail... as the game says it
 
@@ -55,6 +56,7 @@ class ContractTracker:
         self._shares: list[tuple[str, datetime | None]] = []  # (title, when)
         self._pushed: dict[str, datetime | None] = {}  # mission id -> when the share came
         self._last_accepted: str | None = None
+        self._templates: dict[str, str] = {}  # mission id -> name, seen before the accept
 
     def open_contracts(self) -> list[Contract]:
         return [c for c in self.contracts.values() if c.open]
@@ -82,6 +84,7 @@ class ContractTracker:
             return known
         shared = self._pushed.pop(mid, False) is not False or self._take_share(title, e.time)
         contract = Contract(mid, title, e.time, shared=shared, tags=tags)
+        contract.template = self._templates.pop(mid, "")
         self.contracts[mid] = contract
         self._last_accepted = mid
         return contract
@@ -93,6 +96,20 @@ class ContractTracker:
         mid = e.mission_id
         if mid and mid not in self.contracts:  # held already: the player is sharing it out
             self._pushed[mid] = e.time
+
+    def _on_contract_template(self, e: Event) -> Contract | None:
+        """The marker comes just before the accept, and again for each objective."""
+        mid, name = e.mission_id, e.fields.get("template", "")
+        if not mid or not name:
+            return None
+        contract = self.contracts.get(mid)
+        if contract is None:
+            self._templates[mid] = name
+            return None
+        if contract.template:
+            return None
+        contract.template = name
+        return contract
 
     def _on_new_objective(self, e: Event) -> Contract | None:
         contract = self.contracts.get(e.mission_id or self._last_accepted or "")

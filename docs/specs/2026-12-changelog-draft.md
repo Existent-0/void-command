@@ -31,4 +31,7 @@ Every line here still needs Jakob's copy approval (spec 0A).
 - Contract Board: under each place in Stops, a PICK UP and a DROP OFF section, and each line says where the cargo goes to or comes from. Two contracts with the same title show when each was accepted.
 - Contract Board: a Routes view, From → To, with the same cargo on the same route on one line.
 - Contract Board: every contract you hold shows, not only hauling: bounties and the rest are listed under Other Contracts, with what the game said to do.
-- Contract Board: a cargo or SCU the game didn't log says "Not logged" instead of "?", and is still a link to fill it in.
+- Contract Board: a cargo or SCU the game didn't log says "not logged" instead of "?". The click-to-fill boxes are gone; a tip says tracking the contract usually gets its SCU logged.
+- Contract Board: a cargo guess from the game's own name for the contract (~Stims), when the log doesn't say it.
+- Contract Board: contracts you no longer hold leave once you're back in game, even when you hold none (they used to stay until the game announced another contract).
+- Overlays: a normal arrow cursor inside; the move cursor only on the title, resize arrows on the edges.

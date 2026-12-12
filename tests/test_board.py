@@ -105,9 +105,9 @@ def test_stops_move_and_keep_their_order(service, qapp, tmp_path, focus_calls): 
     board.stop_editing()
 
 
-def test_unsure_fields_show_and_can_be_filled_in(service, qapp, tmp_path, focus_calls, monkeypatch):  # noqa: F811
-    from PySide6.QtWidgets import QInputDialog
-
+def test_unsure_fields_say_so_in_plain_text(service, qapp, tmp_path, focus_calls):  # noqa: F811
+    """A guess is muted with "~"; an SCU the game didn't log says so. Nothing opens a box:
+    a tip says what helps, and Hide Tip keeps it hidden."""
     store = ContractStore(tmp_path / "contracts.json")
     c = Contract("x", title="Red Wind")
     lg = c.add_leg()
@@ -117,19 +117,11 @@ def test_unsure_fields_show_and_can_be_filled_in(service, qapp, tmp_path, focus_
     board, _ = _board(service, tmp_path, store)
     board.start_editing()
     text = _texts(board)
-    # A guess, and an SCU the game didn't log, said in words with a link to fill it in.
-    assert "~Agricum" in text and "Not logged:" in text and ">SCU</a>" in text
-    monkeypatch.setattr(QInputDialog, "getItem", lambda *a, **k: ("Agricium", True))
-    monkeypatch.setattr(QInputDialog, "getInt", lambda *a, **k: (24, True))
-    board._fill(f"cargo:{lg.id}")
-    board._fill(f"scu:{lg.id}")
-    assert (lg.cargo, lg.scu, lg.source["cargo"], lg.sureness("cargo")) == (
-        "Agricium",
-        24,
-        "hand",
-        "sure",
-    )
-    assert "~" not in _texts(board)
+    assert "~Agricum" in text and "SCU not logged" in text and "<a " not in text
+    assert "Track the contract in mobiGlas" in board.footer.text()
+    board._footer_link("tip")
+    assert "Track the contract" not in board.footer.text()
+    assert service.config["contracts"]["board"]["scu_tip"] is False
     board.stop_editing()
 
 
@@ -319,3 +311,27 @@ def test_same_titled_contracts_say_when_they_were_accepted():
     assert short_name(c, [a, b, c]) == "Extra Small Haul"
     assert short_name(a, [a, b, c]).startswith("Small Haul · ")
     assert short_name(a, [a, b, c]) != short_name(b, [a, b, c])
+
+
+def test_the_cursor_is_a_plain_arrow_inside_the_board(service, qapp, tmp_path, focus_calls):  # noqa: F811
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+
+    board, _ = _board(service, tmp_path)
+    board.start_editing()
+    board.resize(400, 300)
+    for x, y, shape in (
+        (200, 150, Qt.CursorShape.ArrowCursor),
+        (2, 150, Qt.CursorShape.SizeHorCursor),
+    ):
+        ev = QMouseEvent(
+            QMouseEvent.Type.MouseMove,
+            QPointF(x, y),
+            QPointF(x, y),
+            Qt.MouseButton.NoButton,
+            Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        board.mouseMoveEvent(ev)
+        assert board.cursor().shape() == shape
+    board.stop_editing()

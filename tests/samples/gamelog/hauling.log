@@ -1,6 +1,7 @@
 <2026-12-01T20:00:01.000Z> BackupNameAttachment=" Build(13220821) 01 Dec 26 (20 00 01)"  -- used by backup system
 <2026-12-01T20:00:01.001Z> Log started on Tue Dec  1 20:00:01 2026
 <2026-12-01T20:00:02.512Z> [Notice] <Join PU> address[0.0.0.0] port[64300] shard[pub_euw1b_0000000_000] [Team_Network][Network][Other]
+<2026-12-01T20:01:10.001Z> [Notice] <CLocalMissionPhaseMarker::CreateMarker> Creating objective marker: missionId [11111111-aaaa-4bbb-8ccc-000000000001], generator name [HaulCargo], contract [HaulCargo_AToB_Waste_Waste_Stanton1_SmallGrade], contractDefinitionId[22f6dfbf-b51c-40e1-9759-6472d4cf3457], objectiveId [cfc81210-78ea-d34f-88bf-50186aff2505], markerEntityId [107] [Team_MissionFeatures][Missions]
 <2026-12-01T20:01:10.004Z> [Notice] <SHUDEvent_OnNotification> Added notification "Contract Accepted:  Haul Cargo for Covalex <EM4>[300 Rep]</EM4>: " [3] to queue. New queue size: 1, MissionId: [11111111-aaaa-4bbb-8ccc-000000000001], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]
 <2026-12-01T20:01:10.004Z>    "Contract Accepted:  Haul Cargo for Covalex <EM4>[300 Rep]</EM4>: " [3]
 <2026-12-01T20:01:10.020Z> [Notice] <SHUDEvent_OnNotification> Added notification "Contract Accepted:  Haul Cargo for Covalex <EM4>[300 Rep]</EM4>: " [3] to queue. New queue size: 1, MissionId: [11111111-AAAA-4BBB-8CCC-000000000001], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]

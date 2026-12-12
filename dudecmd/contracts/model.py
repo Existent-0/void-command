@@ -69,6 +69,7 @@ class Contract:
     legs: list[Leg] = field(default_factory=list)
     # What the game said to do, for contracts that aren't hauling (bounties, salvage...).
     objectives: list[str] = field(default_factory=list)
+    template: str = ""  # the game's own name for the contract, like HaulCargo_AToB_..._Stims
 
     def leg(self, **match) -> Leg | None:
         return next(

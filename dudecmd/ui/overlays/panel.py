@@ -95,9 +95,10 @@ class PanelOverlay(QWidget):
         self._armed = False  # the button was up since it opened: the next press counts
 
     def drag_by(self, *widgets: QWidget) -> None:
-        """These widgets' empty space moves the panel."""
+        """These widgets' empty space moves the panel, and shows the move cursor."""
         for w in widgets:
             w.installEventFilter(self)
+            w.setCursor(Qt.CursorShape.SizeAllCursor)
 
     # -- the overlay manager's side --
     @property
@@ -494,7 +495,9 @@ class PanelOverlay(QWidget):
         if self._drag is None:
             from dudecmd.ui.overlay import Overlay
 
-            self.setCursor(Overlay.CURSORS[self._edge(event.position().toPoint())])
+            # The edges resize; inside, a plain arrow, which every widget in it inherits.
+            edge = self._edge(event.position().toPoint())
+            self.setCursor(Overlay.CURSORS[edge] if edge else Qt.CursorShape.ArrowCursor)
             return
         self._move_drag()
 

@@ -24,8 +24,9 @@ CHOICES = 3
 
 
 class PriceCard(PanelOverlay):
-    MIN_W, MIN_H = 380, 130
-    DEFAULT = QRect(80, 520, 520, 170)
+    MIN_W, MIN_H = 380, 150
+    DEFAULT = QRect(80, 520, 520, 176)
+    FOOT_GAP = 6  # on top of the layout's spacing, so the footer doesn't touch the tiles
 
     def __init__(self, service, data: PriceData, parent=None) -> None:
         super().__init__(service, "price_card", "Price Card", parent)
@@ -58,6 +59,7 @@ class PriceCard(PanelOverlay):
         self.note = label("", "muted", wrap=True)
         lay.addWidget(self.note)
         self.foot = Elided("", "priceFoot")
+        lay.addSpacing(self.FOOT_GAP)
         lay.addWidget(self.foot)
         lay.addStretch(1)
         self._set_interactive(False)
@@ -185,12 +187,21 @@ class PriceCard(PanelOverlay):
             if self.showing_pin:
                 text = "Pinned · " + text
             self.foot.setText(text + (", offline" if shops.error else ""))
+        self._room()
 
     # -- showing and hiding --
     def _head(self, name: str, group: str) -> None:
         self.name.setText(name)
         self.kind.setText(group)
         self.foot.setText("Pinned" if self.showing_pin else "From UEX")
+
+    def _room(self) -> None:
+        """Tall enough for what it shows: a shorter saved size, or tiles arriving after
+        "Looking it up", never squeeze the tiles into the footer."""
+        self.layout().activate()
+        need = self.layout().minimumSize().height()
+        if self.height() < need:
+            self.resize(self.width(), need)
 
     def _tiles_visible(self, on: bool) -> None:
         for t in self.tiles:
@@ -202,6 +213,7 @@ class PriceCard(PanelOverlay):
             return
         if not self.isVisible():
             self.setGeometry(self.saved_geometry())
+        self._room()
         self.show()
         self.raise_()
         if timed:
@@ -235,6 +247,7 @@ class PriceCard(PanelOverlay):
             ):
                 t.heading.setText(h)
                 t.show_value(v, "/ SCU" if v != "–" else "", s)
+            self._room()
         elif not self.arranging:
             self.words = ""
             self._hide.stop()

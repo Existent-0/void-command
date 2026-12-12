@@ -530,6 +530,10 @@ class Overlay(QWidget):
     def show_entry(self, e) -> None:
         if self.messages_only or not self.enabled or self.arranging:
             return
+        if _from_macro_pad(e) and not (self.service.config.get("streamdeck") or {}).get(
+            "on_overlay", False
+        ):
+            return  # Settings › Macro Pad: presses stay off the overlay
         what = describe(e)
         if what is None:
             if self.status in ("listening", "working"):
@@ -1300,6 +1304,12 @@ class _Strip:
         p.drawText(QRectF(left, y, label_w + 2, self.sig_h), middle, self.label)
         p.setPen(muted)
         p.drawText(QRectF(left + label_w, y, self.width, self.sig_h), middle, self.value)
+
+
+def _from_macro_pad(e) -> bool:
+    from dudecmd.streamdeck.link import SOURCE
+
+    return (getattr(e, "transcript", "") or "").strip() == SOURCE
 
 
 def _rarity_color(rarity: str) -> str:

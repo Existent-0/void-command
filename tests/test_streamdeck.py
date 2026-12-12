@@ -270,7 +270,11 @@ def test_settings_page_installs_and_turns_buttons_on(service, qapp, tmp_path, mo
     service.streamdeck.seen()
     d._sd_refresh()
     assert d.sd_status.text() == "Connected"
-    assert d.result_config()["streamdeck"] == {"enabled": True, "text_size": 100}
+    assert d.result_config()["streamdeck"] == {
+        "enabled": True,
+        "text_size": 100,
+        "on_overlay": False,
+    }
     d.sd_enabled.setChecked(False)
     d.accept()
     assert service.streamdeck is None
@@ -280,7 +284,7 @@ def test_settings_page_installs_and_turns_buttons_on(service, qapp, tmp_path, mo
 def test_stream_deck_is_off_until_turned_on():
     from dudecmd.store.config import DEFAULTS
 
-    assert DEFAULTS["streamdeck"] == {"enabled": False, "text_size": 100}
+    assert DEFAULTS["streamdeck"] == {"enabled": False, "text_size": 100, "on_overlay": False}
 
 
 def test_the_plug_in_file_goes_in_its_own_folder_beside_the_app(tmp_path, monkeypatch):
@@ -933,3 +937,28 @@ def test_the_plug_in_keeps_every_list_void_command_sends(service):
     assert {"keybinds", "sequences", "controls", "overlays"} <= set(json.loads(keys)), out.stderr
     assert json.loads(overlays) == data["overlays"]
     assert "prices" in json.loads(overlays)["items"]
+
+
+def test_macro_pad_presses_stay_off_the_overlay_unless_asked(service, qapp):  # noqa: F811
+    """Settings › Macro Pad › Show presses on the Command Overlay, off at first."""
+    from test_extras import _entry
+
+    from dudecmd.streamdeck.link import SOURCE
+    from dudecmd.ui.overlay import Overlay
+
+    service.config["overlay"]["enabled"] = True
+    assert service.config["streamdeck"]["on_overlay"] is False
+    ov = Overlay(service)
+    press = _entry(SOURCE, "Landing gear", 100.0)
+    press.ok, press.command = True, "Landing gear"
+    ov.show_entry(press)
+    assert ov.status == "idle" and not ov.isVisible()
+    voice = _entry("landing gear", "Landing gear", 95.0)
+    voice.ok, voice.command = True, "Landing gear"
+    ov.show_entry(voice)  # a voice command still shows
+    assert ov.status == "ok"
+    ov._hide_now()
+    service.config["streamdeck"]["on_overlay"] = True
+    ov.show_entry(press)
+    assert ov.status == "ok" and ov.heard == SOURCE
+    ov._hide_now()

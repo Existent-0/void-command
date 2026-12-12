@@ -219,7 +219,7 @@ RESET = {
     "Notes": [
         ("notes", k) for k in ("show_phrases", "hide_phrases", "edit_phrases", "dictate_phrases")
     ],
-    "Macro Pad": [("streamdeck", "enabled")],
+    "Macro Pad": [("streamdeck", "enabled"), ("streamdeck", "on_overlay")],
     "Accessibility": [
         ("access", k)
         for k in (
@@ -2504,6 +2504,13 @@ class SettingsDialog(QDialog):
             self.sd_enabled,
             keywords="elgato stream deck vsd stream dock plugin plug-in streamdeck",
         )
+        self.sd_overlay = Switch("Show presses on the Command Overlay", bool(sd.get("on_overlay")))
+        g.row(
+            "Show presses on the Command Overlay",
+            "Off: pressing a button doesn't show anything over the game.",
+            self.sd_overlay,
+            keywords="overlay notification popup command overlay stream deck button press",
+        )
         self.sd_status = label("", "muted")
         self.sd_status_row = g.row("Connection", "", self.sd_status)
         self.sd_note = g.note(label("", "okText", wrap=True))
@@ -2928,7 +2935,11 @@ class SettingsDialog(QDialog):
         o["linger_s"] = self.ov_linger.value()
         # The rest (the keys' text size) is set from the plug-in, maybe while this is open.
         sd = dict(self.service.config.get("streamdeck", {}))
-        c["streamdeck"] = {**sd, "enabled": self.sd_enabled.isChecked()}
+        c["streamdeck"] = {
+            **sd,
+            "enabled": self.sd_enabled.isChecked(),
+            "on_overlay": self.sd_overlay.isChecked(),
+        }
         c["screen"] = {"enabled": True, "scan": self.scr_scan.isChecked()}  # OCR: always on
         c.setdefault("updates", {})["check_on_start"] = self.check_updates.isChecked()
         ui = c.setdefault("ui", {})

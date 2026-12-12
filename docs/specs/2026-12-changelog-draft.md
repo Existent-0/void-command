@@ -9,3 +9,4 @@ Every line here still needs Jakob's copy approval (spec 0A).
 - Every overlay in Settings › Overlays has its own Arrange button, beside its switch. Arrange All is at the bottom of the list.
 - Mining Signatures and Custom Messages no longer open a page that only held an Arrange button.
 - A Sequence can run for up to 15 minutes, waits included, instead of 90 seconds.
+- Macro Pad button presses no longer show on the Command Overlay. Turn on Show presses on the Command Overlay in Settings › Macro Pad to see them.

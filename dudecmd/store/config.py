@@ -117,7 +117,8 @@ DEFAULTS: dict = {
     # One GET to GitHub Releases on start; nothing is sent about the user.
     "updates": {"check_on_start": True, "skipped": None},
     # Settings › Macro Pad: let the Void Command plug-in press keybinds and run Sequences.
-    "streamdeck": {"enabled": False, "text_size": 100},
+    # on_overlay: a button press shows on the Command Overlay, like a voice command.
+    "streamdeck": {"enabled": False, "text_size": 100, "on_overlay": False},
     # Notes over the game (spec 7A.6): the phrases, editable like abort_phrases.
     # The Contract Board (spec Epic D). Reads Game.log while on; nothing is sent anywhere.
     "contracts": {

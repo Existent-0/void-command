@@ -329,6 +329,15 @@ class PanelOverlay(QWidget):
             top = parent.window() if parent is not None else None
         return False
 
+    def _focus_went(self) -> None:
+        if not self.editing or self.isActiveWindow():
+            return
+        if QApplication.activePopupWidget() or QApplication.activeModalWidget():
+            return
+        if self.has_keys:
+            self._lose_keys()
+            self.keys_refused()  # UEX Lookup: "Click here to type"
+
     def _left_if_gone(self) -> None:
         """Focus went to the game, the desktop or another app: back to view, and leave
         focus where the player put it. The emoji picker and our own windows keep it."""
@@ -344,8 +353,12 @@ class PanelOverlay(QWidget):
     def changeEvent(self, event) -> None:  # noqa: N802 - Qt override
         super().changeEvent(event)
         if event.type() == QEvent.Type.ActivationChange and self.editing:
-            if not self.isActiveWindow() and self.has_keys:
-                QTimer.singleShot(150, self._left_if_gone)  # Alt+Tab, a click elsewhere
+            if not self.isActiveWindow() and self.has_keys and _real_windows():
+                # Focus went without a click here (the game takes it back as the panel
+                # opens, or Alt+Tab): stay open and clickable, but drop the typing cursor
+                # so keys can't seem to go here. Only a click elsewhere closes it
+                # (_watch_clicks), or the panel would close the moment it opened.
+                QTimer.singleShot(150, self._focus_went)
 
     def stop_editing(self) -> None:
         if not self.editing:

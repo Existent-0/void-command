@@ -259,3 +259,16 @@ def test_pinned_overlays_show_over_the_game_only(service, qapp, tmp_path, monkey
     m.end_arrange_all()
     assert not board.isVisible()
     m.watch_game(False)
+
+
+def test_the_board_stays_open_when_the_game_takes_focus_back(service, qapp, tmp_path, focus_calls):  # noqa: F811
+    """Star Citizen can take focus back the moment the board opens. That alone mustn't
+    close it (it did, leaving a pinned board you couldn't click): it stays open and
+    clickable. Only a click somewhere else closes it."""
+    board, _store = _board(service, tmp_path)
+    board.start_editing()
+    assert board.has_keys
+    board._focus_went()  # focus went elsewhere, with no click
+    assert board.editing and not board.has_keys
+    assert not board.windowFlags() & Qt.WindowType.WindowTransparentForInput
+    board.stop_editing()

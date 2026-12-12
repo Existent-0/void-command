@@ -11,6 +11,7 @@ import zipfile
 import pytest
 from test_voice import FakeFeedback, index  # noqa: F401
 
+from dudecmd import system
 from dudecmd.input.base import RecordingSender
 from dudecmd.pipeline import ActivityLog, VoicePipeline
 from dudecmd.store.commands import Sequence, SequenceStep
@@ -685,6 +686,7 @@ def test_instance_running_sees_another_copy_without_taking_its_place():
     assert not system.instance_running(name)
 
 
+@pytest.mark.skipif(not system.IS_WINDOWS, reason="Stream Deck and its helper are Windows only")
 def test_the_plug_in_starts_the_helper_when_void_command_is_closed(tmp_path):
     """No link file: the plug-in runs the command Void Command left for it, and only a
     Void Command or Python program."""

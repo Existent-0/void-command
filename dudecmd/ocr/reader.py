@@ -36,6 +36,9 @@ log = logging.getLogger(__name__)
 SEARCH_AREA = (0.30, 0.02, 0.40, 0.58)
 PASS_EVERY_S = 1.0  # one pass a second, start to start, searching or locked on
 LET_GO_S = 30.0  # no scan in this long: drop the lock
+# The HUD flickers and the ship moves: one pass can miss a scan that's still there.
+GONE_AFTER_S = 4.0  # no read in this long: the scan has really gone
+SAME_READS_TO_CHANGE = 2  # a new value replaces the one showing once read this many times
 LOCK_PAD = (3.0, 2.0)  # the lock box: the value's width and height times this on each side
 LOCK_MIN_PX = (160, 60)  # but at least this much on each side
 IDLE_CHECK_S = 0.5  # how often it looks whether the game is in front again
@@ -67,6 +70,8 @@ class ScreenReader:
         self._thread: threading.Thread | None = None
         self.lock: tuple[float, float, float, float] | None = None  # fractions of the window
         self._seen = 0.0  # when it last found a scan
+        self._shown = None  # the scan it last passed on
+        self._new: tuple[int, int] = (0, 0)  # (a different value, times read in a row)
         self._search_next = False  # a locked pass found nothing: search the next one
         self.passes = 0
         self.last_pass_ms = 0.0
@@ -125,16 +130,37 @@ class ScreenReader:
                 self.lock = None
             # Locked and nothing there: look over the whole area next time, then back.
             self._search_next = self.lock is not None and locked
-            self._gone()
+            self._gone(now)
             return True
         scan, box = found
         self.lock = _lock_around(box, area, size)
         self._seen, self._search_next = now, False
+        self.on_scan(self._steady(scan))  # every time: it keeps Mining Signatures up
         self._showing = True
-        self.on_scan(scan)  # every time: it keeps Mining Signatures up while the scan is there
         return True
 
-    def _gone(self) -> None:
+    def _steady(self, scan):
+        """The scan to show: a value that differs from the one up only takes over once
+        it's read again, so one misread doesn't swap it for a moment."""
+        shown = self._shown
+        if not self._showing or shown is None or scan.value == shown.value:
+            self._new = (0, 0)
+            self._shown = scan
+            return scan
+        value, times = self._new
+        times = times + 1 if value == scan.value else 1
+        if times >= SAME_READS_TO_CHANGE:
+            self._new = (0, 0)
+            self._shown = scan
+            return scan
+        self._new = (scan.value, times)
+        return shown
+
+    def _gone(self, now: float | None = None) -> None:
+        """The scan left. A pass that missed it doesn't count until GONE_AFTER_S has
+        gone by without a read (now given); the game going away counts at once."""
+        if now is not None and now - self._seen < GONE_AFTER_S:
+            return
         if self._showing:
             self._showing = False
             self.on_gone()

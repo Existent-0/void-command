@@ -243,9 +243,36 @@ def test_the_reader_finds_scan_values_and_skips_sentences(monkeypatch):
     assert len(got) == 2 and not gone
     fake.texts = [("6,340", 0.3)]  # unsure reads don't count
     r.read_once()
-    assert len(got) == 2 and gone == [1]  # gone: said once, so the box can fade
+    assert len(got) == 2 and not gone  # one miss: the HUD flickers, it's still there
+    r._seen -= reader.GONE_AFTER_S  # but nothing for a while
+    r.read_once()
+    assert gone == [1]  # gone: said once, so the box can fade
     r.read_once()
     assert gone == [1]
+
+
+def test_one_misread_doesnt_swap_the_value(monkeypatch):
+    """A different value takes over only once it's read twice in a row."""
+    from dudecmd import system
+    from dudecmd.ocr import reader
+
+    picture = np.zeros((100, 400, 3), np.uint8)
+    monkeypatch.setattr(
+        system, "grab_game_window", lambda hide=(), area=None: (picture, (0, 0), (400, 200))
+    )
+    got = []
+    fake = FakeEngine([(10, 10, 60, 20)], [("6,340", 0.95)])
+    r = reader.ScreenReader(got.append, engine=fake)
+    r.read_once()
+    fake.texts = [("7,080", 0.95)]  # misread once (or the start of a new scan)
+    r.read_once()
+    fake.texts = [("6,340", 0.95)]
+    r.read_once()
+    assert [s.value for s in got] == [6340, 6340, 6340]
+    fake.texts = [("7,080", 0.95)]
+    r.read_once()
+    r.read_once()  # twice in a row: it's real
+    assert [s.value for s in got[-2:]] == [6340, 7080]
 
 
 def test_the_reader_passes_one_scan_the_biggest_number_on_screen(monkeypatch):

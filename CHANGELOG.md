@@ -2,6 +2,35 @@
 
 What's new in each version of Void Command, newest first.
 
+## 0.15.0 · December 11, 2026
+
+Overlays you can click and pin, a Contract Board, UEX prices, notes over the game, and help building your keybinds.
+
+### Highlights
+
+- **Contract Board.** Void Command reads the game's log and lists the hauling contracts you accept, by stop, by contract, or by cargo, with the total SCU. Cross off a leg, drag a stop into your own order, and pin the board to keep it on screen while you play. Track a contract when you accept it, so the game writes its cargo to the log.
+- **UEX Lookup.** Say "price check" and a name, like "price check quantainium", and UEX Lookup opens small with the best place to sell, the cheapest place to buy, and what players ask. Your UEX Lookup key opens it full size on the same item, with every shop, a commodity's best run, ships and vehicles to buy or rent, and a filter for your star system. Prices come from UEX, where players report them by hand, so check the terminal before a big trade.
+- **Notes.** Notes sit over the game for routes, prices, and checklists. Type in them or say what to write, with headings, lists, check boxes, fonts, and emoji, and copy and paste both ways. Pin a note to keep it up while you play.
+- **Pin, arrange, and focus overlays.** Pinned overlays show only while Star Citizen is in front, and go when you switch away. Arrange All places every overlay at once, with a Pin button on the ones you can pin. Hide All clears the screen, the Overlay Focus key opens every overlay you can click, and Layouts saves where they sit under a name you can say.
+- **Keybind Builder (Beta) and Stick Setup Guide (Beta).** The Keybind Builder fills gaps in your keybinds, binds a whole group at once, or starts you fresh, and shows every change before it makes it. Stick players can set up their sticks by pressing and moving them, and the Stick Setup Guide walks through vJoy, Joystick Gremlin, and HidHide one step at a time. Both are new, so they're marked Beta.
+
+### Improvements
+
+- Settings saves each change as you make it. Close replaces Save and Cancel.
+- Settings has a Hotkeys page, and Settings › Overlays lists every overlay with a switch. The new overlays start on.
+- Suggest a Keybind finds a free key for an action, never an F key, the letter F, or your interact key. Keybind changes are backed up, with Undo, and Bind Unbound Actions binds what's left in one go.
+- The File menu keeps the tools in a Tools sub-menu, and the tours are in Feature Tours. Getting Started is a short first tour.
+- Macro Pad buttons work while Void Command is closed. The Stream Deck plug-in has Void Command and Overlays actions, for muting, pages, the Contract Board, UEX Lookup, notes, and layouts.
+- Request Landing has its own button picture.
+- The first start reads your keybinds on its own and asks how you want to talk.
+- The logo's black hole breathes more slowly and smoothly.
+
+### Fixes
+
+- Mining Signatures could cut an ore's name to its first letter on some screens. It now measures its text on the screen it shows on, and widens rather than cut a name short.
+- Contracts dropped while Void Command wasn't running leave the board about a minute after you log in.
+- Overlays opened from Settings take clicks again.
+
 ## 0.14.2 · December 9, 2026
 
 Macro Pad buttons look like the game, and are quicker to set up.

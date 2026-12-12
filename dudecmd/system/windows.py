@@ -324,6 +324,12 @@ def focus_window(handle: int) -> bool:
     return ws.focus_window(handle)
 
 
+def mouse_button_down() -> bool:
+    from dudecmd.system import windows_input as ws
+
+    return ws.mouse_button_down()
+
+
 def take_foreground(handle: int) -> bool:
     from dudecmd.system import windows_input as ws
 

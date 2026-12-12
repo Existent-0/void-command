@@ -90,6 +90,28 @@ def plain_text(md: str) -> str:
     return "\n".join(out).strip() + "\n"
 
 
+def trash_icon(color: str) -> QIcon:
+    """A bin with a lid, for Delete."""
+    pm = QPixmap(64, 64)
+    pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    pen = QPen(QColor(color), 4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
+    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+    p.setPen(pen)
+    p.drawLine(12, 16, 52, 16)  # the lid
+    p.drawLine(25, 16, 27, 9)
+    p.drawLine(27, 9, 37, 9)
+    p.drawLine(37, 9, 39, 16)
+    p.drawLine(17, 22, 20, 56)  # the bin
+    p.drawLine(20, 56, 44, 56)
+    p.drawLine(44, 56, 47, 22)
+    p.drawLine(27, 27, 28, 49)  # its ribs
+    p.drawLine(37, 27, 36, 49)
+    p.end()
+    return QIcon(pm)
+
+
 def pin_icon(filled: bool, color: str) -> QIcon:
     """A thumbtack, leaning like it was just pushed in. Its state shows by shape: solid
     when pinned, an outline when not (not only by color)."""
@@ -364,11 +386,13 @@ class NoteOverlay(PanelOverlay):
             QShortcut(QKeySequence(shortcut), self, fn)
         QShortcut(QKeySequence("Ctrl+2"), self, lambda: self.set_heading(2))
         QShortcut(QKeySequence("Ctrl+0"), self, lambda: self.set_heading(0))
-        self.style_btn = self._tool("Aa", "Text size, font and more", self._style_menu, width=30)
+        self.style_btn = self._tool("Aa", "Text size and font", self._style_menu, width=30)
         bl.addWidget(self.style_btn)
         self.emoji_btn = self._tool("☺", "Emoji", self.emoji)
         self.emoji_btn.setToolTip("Emoji (Win+.)")
         bl.addWidget(self.emoji_btn)
+        self.delete_btn = self._tool("", "Delete note", self.ask_delete)
+        bl.addWidget(self.delete_btn)
         bl.addStretch(1)
         self.opacity = QSlider(Qt.Orientation.Horizontal)
         self.opacity.setObjectName("noteOpacity")
@@ -671,8 +695,6 @@ class NoteOverlay(PanelOverlay):
         m.addSeparator()
         m.addAction("Note Look").triggered.connect(self.edit_look)
         m.addAction("Copy Note").triggered.connect(self.copy_all)
-        m.addSeparator()
-        m.addAction("Delete Note").triggered.connect(self.ask_delete)
         m.exec(self.style_btn.mapToGlobal(self.style_btn.rect().bottomLeft()))
         self._active()
 
@@ -783,6 +805,8 @@ class NoteOverlay(PanelOverlay):
         )
         if hasattr(self, "pin"):
             self._show_pin()
+        if hasattr(self, "delete_btn"):
+            self.delete_btn.setIcon(trash_icon(color))
         if hasattr(self, "opacity"):
             self.opacity.blockSignals(True)
             self.opacity.setValue(round(float(look.get("opacity", 0.85)) * 100))

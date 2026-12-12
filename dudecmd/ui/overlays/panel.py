@@ -12,7 +12,7 @@ Works with the overlay manager like the other overlays: geometry in `cfg`, Arran
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QRectF, Qt, Signal
+from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QCursor, QFont, QGuiApplication, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QAbstractSpinBox, QApplication, QLineEdit, QTextEdit, QWidget
 
@@ -88,6 +88,11 @@ class PanelOverlay(QWidget):
         self.setMouseTracking(True)
         self.setMinimumSize(self.MIN_W, self.MIN_H)
         self._watch = _Watch(self)
+        # While open: a click anywhere that isn't this panel puts it back to view.
+        self._clicks = QTimer(self)
+        self._clicks.setInterval(60)
+        self._clicks.timeout.connect(self._watch_clicks)
+        self._armed = False  # the button was up since it opened: the next press counts
 
     def drag_by(self, *widgets: QWidget) -> None:
         """These widgets' empty space moves the panel."""
@@ -232,8 +237,10 @@ class PanelOverlay(QWidget):
         self._return_to = self._window_to_return_to(system.active_window())
         self.editing = True
         self.has_keys = False
-        self._was_active = False
         QApplication.instance().installEventFilter(self._watch)
+        self._armed = False
+        if _real_windows():
+            self._clicks.start()
         self._set_interactive(True)
         self.setGeometry(self.saved_geometry())
         self.show()
@@ -287,17 +294,58 @@ class PanelOverlay(QWidget):
     def keys_refused(self) -> None:
         """For subclasses: it couldn't take the keyboard. Ask the player to click in."""
 
+    # -- a click anywhere else: back to view --
+    def _watch_clicks(self) -> None:
+        """Ten times a second while open. A press that isn't on this panel (or its menu,
+        a dialog it opened, or another open overlay) closes it once focus has gone."""
+        from dudecmd import system
+
+        if not system.mouse_button_down():
+            self._armed = True
+            return
+        if not self._armed:
+            return  # still the press that opened it, or one already handled
+        self._armed = False
+        if not self._click_is_mine():
+            QTimer.singleShot(150, self._left_if_gone)
+
+    def _click_is_mine(self) -> bool:
+        if QApplication.activePopupWidget() is not None:
+            return True
+        if QApplication.activeModalWidget() is not None:
+            return True
+        w = QApplication.widgetAt(QCursor.pos())
+        top = w.window() if w is not None else None
+        while top is not None:
+            if top is self:
+                return True
+            if (
+                self.manager is not None
+                and top in self.manager.windows()
+                and getattr(top, "editing", False)
+            ):
+                return True  # another open overlay (Overlay Focus opens several)
+            parent = top.parentWidget()
+            top = parent.window() if parent is not None else None
+        return False
+
+    def _left_if_gone(self) -> None:
+        """Focus went to the game, the desktop or another app: back to view, and leave
+        focus where the player put it. The emoji picker and our own windows keep it."""
+        from dudecmd import system
+
+        if not self.editing or system.own_window_in_front():
+            return
+        if QApplication.activePopupWidget() or QApplication.activeModalWidget():
+            return
+        self._return_to = 0
+        self.stop_editing()
+
     def changeEvent(self, event) -> None:  # noqa: N802 - Qt override
         super().changeEvent(event)
-        if event.type() == QEvent.Type.ActivationChange and self.editing and self.has_keys:
-            if self.isActiveWindow():
-                self._was_active = True
-            elif getattr(self, "_was_active", False) and _real_windows():
-                # The player clicked the game or switched away: the keys went with them.
-                self._was_active = False
-                popup = QApplication.activePopupWidget() or QApplication.activeModalWidget()
-                if popup is None:
-                    self._lose_keys()
+        if event.type() == QEvent.Type.ActivationChange and self.editing:
+            if not self.isActiveWindow() and self.has_keys:
+                QTimer.singleShot(150, self._left_if_gone)  # Alt+Tab, a click elsewhere
 
     def stop_editing(self) -> None:
         if not self.editing:
@@ -305,6 +353,7 @@ class PanelOverlay(QWidget):
         had_keys, self.has_keys = self.has_keys, False
         self.editing = False
         QApplication.instance().removeEventFilter(self._watch)
+        self._clicks.stop()
         self._keep_geometry()
         self.closing()
         self._set_interactive(False)

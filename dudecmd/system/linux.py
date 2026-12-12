@@ -339,6 +339,11 @@ def focus_window(handle: int) -> bool:
     return False
 
 
+def mouse_button_down() -> bool:
+    """Not watched here: a panel closes when the desktop takes its focus away."""
+    return False
+
+
 def take_foreground(handle: int) -> bool:
     """The desktop decides, and Qt has already asked it: assume it listened."""
     return True

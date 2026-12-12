@@ -630,3 +630,46 @@ def test_delete_a_note_from_its_own_menu(service, qapp, tmp_path, focus_calls, m
     assert focus_calls == [4242]  # it was open: the game got its keys back
     assert not (tmp_path / f"{gone.note.id}.json").exists()
     assert keep.switch.count() == 1
+
+
+def test_a_click_anywhere_else_puts_the_note_back_to_view(  # noqa: F811
+    service,  # noqa: F811
+    qapp,  # noqa: F811
+    tmp_path,
+    focus_calls,
+    monkeypatch,
+):
+    """No in-between states: a press outside the note, once focus has left Void Command,
+    ends editing and leaves focus where the player clicked. A press on the note, its
+    menu or a dialog it opened doesn't."""
+    from dudecmd import system
+    from dudecmd.ui.overlays import panel
+
+    box = _box(service, tmp_path)
+    box.start_editing()
+    down = [True]
+    monkeypatch.setattr(system, "mouse_button_down", lambda: down[0])
+    monkeypatch.setattr(system, "own_window_in_front", lambda: False)
+    later = []
+    monkeypatch.setattr(panel.QTimer, "singleShot", staticmethod(lambda ms, fn: later.append(fn)))
+
+    box._watch_clicks()  # the press that opened it is still down: ignored
+    assert later == []
+    down[0] = False
+    box._watch_clicks()  # let go
+    down[0] = True
+    monkeypatch.setattr(panel.QApplication, "widgetAt", staticmethod(lambda p: box.text))
+    box._watch_clicks()  # a press in the note
+    assert later == []
+    down[0] = False
+    box._watch_clicks()
+    down[0] = True
+    monkeypatch.setattr(panel.QApplication, "widgetAt", staticmethod(lambda p: None))
+    box._watch_clicks()  # a press on the game
+    assert len(later) == 1
+    monkeypatch.setattr(system, "own_window_in_front", lambda: True)
+    later[0]()  # ...but focus stayed with us (the emoji picker): still open
+    assert box.editing
+    monkeypatch.setattr(system, "own_window_in_front", lambda: False)
+    later[0]()
+    assert not box.editing and focus_calls == []  # focus stays where they clicked

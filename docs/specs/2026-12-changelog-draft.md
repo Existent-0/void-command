@@ -20,4 +20,5 @@ Every line here still needs Jakob's copy approval (spec 0A).
 - A slider on each note's bar sets how solid it is.
 - Overlays no longer close by themselves after 20 seconds. They stay open until you press Esc or the key again.
 - UEX Lookup's footer reads "Prices from UEX are community reported and may be incorrect."
-- Delete Note, at the bottom of a note's Aa menu, deletes it after you confirm.
+- A bin button on each note, beside the emoji button, deletes it after you confirm.
+- A click anywhere that isn't the note puts it back to view, so it's never left half open.

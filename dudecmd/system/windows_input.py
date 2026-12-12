@@ -321,6 +321,11 @@ user32.BringWindowToTop.argtypes = (wintypes.HWND,)
 user32.BringWindowToTop.restype = wintypes.BOOL
 
 
+def mouse_button_down() -> bool:
+    """Is a mouse button (left, right or middle) held down right now, anywhere?"""
+    return any(user32.GetAsyncKeyState(vk) & 0x8000 for vk in (0x01, 0x02, 0x04))
+
+
 def take_foreground(hwnd: int) -> bool:
     """Make one of our windows the one that gets the keyboard. Windows refuses a plain
     SetForegroundWindow from an app the player didn't just click (an overlay opened by

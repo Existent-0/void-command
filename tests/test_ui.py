@@ -1067,7 +1067,13 @@ def test_settings_opens_with_one_page_and_builds_the_rest(service, qapp):
     assert d._built == {d.pages["Overlays"]}  # only the page you open, at first
     assert d.stack.currentIndex() == d.pages["Overlays"]
     d.show()
-    _wait(qapp, 600)  # the rest arrive one at a time once the window is up
+    # The rest arrive one at a time once the window is up. Waits until they're all there
+    # (a fixed 600 ms was too short on a busy CI machine), and fails only if they never are.
+    import time
+
+    end = time.monotonic() + 10
+    while len(d._built) < 8 and time.monotonic() < end:
+        qapp.processEvents()
     assert len(d._built) == 8
     # A setting on a page that isn't built yet is still there when you ask for it.
     e = SettingsDialog(service, None, "General")

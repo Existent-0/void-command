@@ -64,8 +64,15 @@ def test_by_stop_lists_what_to_do_where(service, qapp, tmp_path, focus_calls):  
     board, store = _board(service, tmp_path)
     board.start_editing()
     text = _texts(board)
-    assert "Brookfield" in text and "Pick up 12 SCU Waste" in text
-    assert text.index("Brookfield") < text.index("Milwaukee") < text.index("Waukesha")
+    assert "Brookfield" in text and "PICK UP" in text and "12 SCU Waste" in text
+    order = [text.index(f"<b>{p}</b>") for p in ("Brookfield", "Milwaukee", "Waukesha")]
+    assert order == sorted(order)
+    # Under each place, a PICK UP and a DROP OFF section, each line saying the other end.
+    assert text.index("PICK UP") < text.index("12 SCU Waste") < text.index("DROP OFF")
+    assert "to Waukesha" in text
+    board.set_view("route")
+    routes = _texts(board)
+    assert "Brookfield" in routes and "→" in routes and "12 SCU Waste" in routes
     board.set_view("contract")
     assert "Covalex A" in _texts(board) and service.config["contracts"]["board"]["view"] == (
         "contract"
@@ -110,7 +117,8 @@ def test_unsure_fields_show_and_can_be_filled_in(service, qapp, tmp_path, focus_
     board, _ = _board(service, tmp_path, store)
     board.start_editing()
     text = _texts(board)
-    assert "~Agricum" in text and ">?</a>" in text  # a guess, and an unknown SCU
+    # A guess, and an SCU the game didn't log, said in words with a link to fill it in.
+    assert "~Agricum" in text and "Not logged:" in text and ">SCU</a>" in text
     monkeypatch.setattr(QInputDialog, "getItem", lambda *a, **k: ("Agricium", True))
     monkeypatch.setattr(QInputDialog, "getInt", lambda *a, **k: (24, True))
     board._fill(f"cargo:{lg.id}")
@@ -272,3 +280,42 @@ def test_the_board_stays_open_when_the_game_takes_focus_back(service, qapp, tmp_
     assert board.editing and not board.has_keys
     assert not board.windowFlags() & Qt.WindowType.WindowTransparentForInput
     board.stop_editing()
+
+
+def test_routes_merge_the_same_cargo_and_other_contracts_show(service, qapp, tmp_path, focus_calls):  # noqa: F811
+    """Two contracts carrying Waste on the same route are one Routes line, with both
+    ticked off at once. A contract with nothing to haul is listed under Other Contracts
+    in every view, with what the game said to do."""
+    store = ContractStore(tmp_path / "contracts.json")
+    for cid, scu in (("a", 7), ("b", 5)):
+        c = Contract(cid, title=f"Junior | Small Haul | Everus Harbor > Port Tressler {cid}")
+        lg = c.add_leg()
+        lg.put("cargo", "Waste")
+        lg.put("scu", scu)
+        lg.put("pickup", "Everus Harbor")
+        lg.put("dropoff", "Port Tressler")
+        store.active[cid] = c
+    bounty = Contract("z", title="Bounty | Kill Vlk Juvenile", objectives=["Kill 3 Vlk"])
+    store.active["z"] = bounty
+    board, _ = _board(service, tmp_path, store)
+    board.start_editing()
+    board.set_view("route")
+    text = _texts(board)
+    assert "12 SCU Waste" in text and "2 contracts" in text
+    assert "OTHER CONTRACTS" in text and "Kill Vlk Juvenile" in text and "Kill 3 Vlk" in text
+    board.cross_off_all(("a:1", "b:1"), True)
+    assert all(lg.done for c in ("a", "b") for lg in store.active[c].legs)
+    board.set_view("stop")
+    assert "OTHER CONTRACTS" in _texts(board)
+    board.stop_editing()
+
+
+def test_same_titled_contracts_say_when_they_were_accepted():
+    from dudecmd.contracts.board import short_name
+
+    a = Contract("a", title="Junior | Small Haul | X > Y", accepted_at="2026-12-12T06:30:08+00:00")
+    b = Contract("b", title="Junior | Small Haul | X > Y", accepted_at="2026-12-12T06:31:33+00:00")
+    c = Contract("c", title="Junior | Extra Small Haul | Z")
+    assert short_name(c, [a, b, c]) == "Extra Small Haul"
+    assert short_name(a, [a, b, c]).startswith("Small Haul · ")
+    assert short_name(a, [a, b, c]) != short_name(b, [a, b, c])

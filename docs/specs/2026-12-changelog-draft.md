@@ -28,3 +28,7 @@ Every line here still needs Jakob's copy approval (spec 0A).
 - Mining Signatures keeps up when you fly fast: once it finds the value it reads about three times a second, follows the way the value is moving on screen, looks again straight away if it loses it, and accepts a blurred read of the number it's already showing.
 - Fixed: a hauling contract could show an extra stop with "?" cargo next to the real one, when the title named the drop-off before the game's objective came in. They're one stop now, and boards that already have the extra line lose it at the contract's next update.
 - Fixed: Star Citizen taking focus back as an overlay opened closed it at once, so a pinned Contract Board couldn't be clicked or moved.
+- Contract Board: under each place in Stops, a PICK UP and a DROP OFF section, and each line says where the cargo goes to or comes from. Two contracts with the same title show when each was accepted.
+- Contract Board: a Routes view, From → To, with the same cargo on the same route on one line.
+- Contract Board: every contract you hold shows, not only hauling: bounties and the rest are listed under Other Contracts, with what the game said to do.
+- Contract Board: a cargo or SCU the game didn't log says "Not logged" instead of "?", and is still a link to fill it in.

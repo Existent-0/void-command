@@ -67,6 +67,8 @@ class Contract:
     hidden: bool = False  # off the board, still tracked
     tags: list[str] = field(default_factory=list)
     legs: list[Leg] = field(default_factory=list)
+    # What the game said to do, for contracts that aren't hauling (bounties, salvage...).
+    objectives: list[str] = field(default_factory=list)
 
     def leg(self, **match) -> Leg | None:
         return next(

@@ -1,8 +1,9 @@
 """From the game log to the board, and the board's views (spec 7.2, 7.5).
 
 `from_log` folds what the log reader knows into the store. The views answer "what do I
-do where?" (By Stop), "what's in each contract?" (By Contract) and "how much of each
-cargo, from where to where?" (By Cargo). They're plain data, so the overlay only draws.
+do where?" (Stops), "what goes from where to where?" (Routes), "what's in each
+contract?" (Contracts) and "how much of each cargo?" (Cargo). They're plain data, so
+the overlay only draws.
 """
 
 from __future__ import annotations
@@ -32,7 +33,8 @@ def from_log(store: ContractStore, logged, game: GameData) -> Contract | None:
     c.shared = c.shared or logged.shared
     c.tags = c.tags or list(logged.tags)
     for text in logged.objectives:
-        _objective(c, text, game)
+        if not _objective(c, text, game) and text not in c.objectives:
+            c.objectives.append(text)  # not hauling: shown as it is
     _title_route(c, game)
     _drop_title_echoes(c)
     nyx_gateway(c, game)
@@ -135,10 +137,11 @@ def nyx_gateway(c: Contract, game: GameData) -> None:
             leg.source["dropoff"] = "fix"
 
 
-def _objective(c: Contract, text: str, game: GameData) -> None:
+def _objective(c: Contract, text: str, game: GameData) -> bool:
+    """A hauling objective onto the contract's stops. False: it isn't one."""
     o = read_objective(text, game.patterns)
     if o is None:
-        return
+        return False
     item = find(o.item, game.cargo) if o.item else None
     place = find(o.place, game.places) if o.place else None
     cargo = item.name if item else ""
@@ -166,6 +169,7 @@ def _objective(c: Contract, text: str, game: GameData) -> None:
         leg.scu_done = o.amount
         if o.total and o.amount >= o.total:
             leg.done = True
+    return True
 
 
 # -- views --
@@ -235,6 +239,75 @@ def by_cargo(contracts: list[Contract]) -> list[CargoLine]:
                 if place and place not in into:
                     into.append(place)
     return sorted(lines.values(), key=lambda line: -line.scu)
+
+
+@dataclass
+class RouteLine:
+    cargo: str  # "" when the game didn't say
+    scu: int | None  # every leg's SCU added up; None when any is unknown
+    leg_ids: list[str]
+    contracts: int
+    done: bool
+
+
+@dataclass
+class Route:
+    frm: str  # "" when nobody knows yet
+    to: str
+    lines: list[RouteLine]
+
+    @property
+    def done(self) -> bool:
+        return all(line.done for line in self.lines)
+
+
+def by_route(contracts: list[Contract]) -> list[Route]:
+    """Each From → To with what goes along it. The same cargo on the same route is one
+    line, however many contracts carry it. Finished routes last."""
+    routes: dict[tuple[str, str], Route] = {}
+    lines: dict[tuple[str, str, str, bool], RouteLine] = {}
+    seen: dict[tuple, set[str]] = {}
+    for c in contracts:
+        for lg in sorted(c.legs, key=lambda lg: lg.order):
+            key = (lg.pickup or "", lg.dropoff or "")
+            route = routes.setdefault(key, Route(key[0], key[1], []))
+            cargo = lg.cargo if lg.sureness("cargo") != "unknown" else ""
+            lkey = (*key, cargo, lg.done)
+            line = lines.get(lkey)
+            if line is None:
+                line = lines[lkey] = RouteLine(cargo, 0, [], 0, lg.done)
+                route.lines.append(line)
+            line.leg_ids.append(lg.id)
+            line.scu = None if line.scu is None or lg.scu is None else line.scu + lg.scu
+            ids = seen.setdefault(lkey, set())
+            if c.id not in ids:
+                ids.add(c.id)
+                line.contracts += 1
+    for r in routes.values():
+        r.lines.sort(key=lambda line: line.done)
+    return sorted(routes.values(), key=lambda r: r.done)
+
+
+def others(contracts: list[Contract]) -> list[Contract]:
+    """Contracts with nothing to haul (bounties, salvage, deliveries without stops):
+    they have no place in the stop, route and cargo views, so they're listed apart."""
+    return [c for c in contracts if not c.legs]
+
+
+def short_name(c: Contract, contracts: list[Contract]) -> str:
+    """The middle of the title ("Small Haul"), and when another contract has the very
+    same title, when this one was accepted, so the two can be told apart."""
+    parts = [p.strip() for p in (c.title or "Contract").split("|") if p.strip()]
+    name = parts[1] if len(parts) >= 3 else (parts[0] if parts else "Contract")
+    if any(o is not c and o.title == c.title for o in contracts) and c.accepted_at:
+        from datetime import datetime
+
+        try:
+            when = datetime.fromisoformat(c.accepted_at).astimezone()
+            name += f" · {when:%H:%M}"
+        except ValueError:
+            pass
+    return name
 
 
 def one_place(contract: Contract) -> str:

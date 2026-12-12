@@ -1,9 +1,11 @@
 """The Contract Board (spec 7.5, 7.6, D6 and D7). Overlay only (Q9).
 
 The board is an overlay you can click (PanelOverlay): opened by its hotkey, "show
-contracts", or Overlay Focus. Three views: By Stop ("what do I do where?"), By Contract,
-By Cargo. Cross off a leg with its box, drag a stop by its grip (or use its menu), fill in
-a field that isn't sure (a "~" guess or a "?"), hide or remove a contract.
+contracts", or Overlay Focus. Four views: Stops ("what do I do where?", with PICK UP and
+DROP OFF under each place), Routes (From → To, the same cargo merged), Contracts, Cargo.
+Contracts with nothing to haul are listed under Other Contracts in every view. Cross off a
+leg with its box, drag a stop by its grip (or use its menu), fill in a field the game
+didn't log ("not logged") or a "~" guess, hide or remove a contract.
 
 Pinned, it stays on screen while you play, click-through like a pinned note, so you see
 every stop at once without opening it.
@@ -31,32 +33,77 @@ from PySide6.QtWidgets import (
 
 from dudecmd.contracts.board import (
     by_cargo,
+    by_route,
     by_stop,
     move_stop,
     one_place,
+    others,
+    short_name,
 )
 from dudecmd.contracts.gamedata import GameData
 from dudecmd.contracts.model import ContractStore
 from dudecmd.ui.overlays.panel import GRIP, PanelOverlay
 from dudecmd.ui.widgets.common import PALETTE, join_segments, label
 
-VIEWS = (("stop", "By Stop"), ("contract", "By Contract"), ("cargo", "By Cargo"))
+VIEWS = (("stop", "Stops"), ("route", "Routes"), ("contract", "Contracts"), ("cargo", "Cargo"))
 WHAT = {"pickup": "Pick up", "dropoff": "Drop off"}
+# Each section says what it is in words; the color and arrow only help it stand out.
+SECTION = {"pickup": ("↑", "PICK UP", "info"), "dropoff": ("↓", "DROP OFF", "success")}
 
 
 def _muted(text: str) -> str:
     return f'<span style="color:{PALETTE["muted"]}">{escape(text)}</span>'
 
 
-def _field(value, sure: str, link: str) -> str:
-    """A field as it should read: sure plainly, a guess muted with "~", unknown as "?"
-    to fill in. Nothing unsure looks sure."""
+def _link(text: str, link: str, color: str = "accent_light") -> str:
+    return f'<a href="{link}" style="color:{PALETTE[color]}">{escape(text)}</a>'
+
+
+def _field(value, sure: str, link: str, missing: str = "not logged") -> str:
+    """A field as it should read: sure plainly, a guess muted with "~", and one the game
+    didn't log says so, as a link to fill it in. Nothing unsure looks sure."""
     if sure == "unknown" or value in (None, ""):
-        return f'<a href="{link}" style="color:{PALETTE["accent_light"]}">?</a>'
+        return _link(missing, link)
     text = escape(str(value))
     if sure == "guess":
-        return f'<a href="{link}" style="color:{PALETTE["muted"]}">~{text}</a>'
+        return _link(f"~{text}", link, "muted")
     return text
+
+
+def _amount(leg, link_ok: bool = True) -> str:
+    """ "7 SCU Waste", or what the game didn't log, plainly: "Not logged: cargo, SCU"."""
+    if leg is None:
+        return ""
+    gaps = [f for f in ("scu", "cargo") if leg.sureness(f) == "unknown" or not getattr(leg, f)]
+    if not gaps:
+        scu = _field(leg.scu, leg.sureness("scu"), f"scu:{leg.id}")
+        cargo = _field(leg.cargo, leg.sureness("cargo"), f"cargo:{leg.id}")
+        return f"{scu} SCU {cargo}"
+    words = {"scu": "SCU", "cargo": "cargo"}
+    links = [
+        _link(words[f], f"{f}:{leg.id}") if link_ok else escape(words[f])
+        for f in ("cargo", "scu")
+        if f in gaps
+    ]
+    known = ""
+    if "scu" not in gaps:
+        known = f"{_field(leg.scu, leg.sureness('scu'), f'scu:{leg.id}')} SCU · "
+    elif "cargo" not in gaps:
+        known = f"{_field(leg.cargo, leg.sureness('cargo'), f'cargo:{leg.id}')} · "
+    return f"{known}{_muted('Not logged:')} {', '.join(links)}"
+
+
+def _section(what: str) -> QLabel:
+    arrow, words, color = SECTION[what]
+    w = QLabel(
+        f'<span style="color:{PALETTE[color]}; font-weight:700; letter-spacing:1px">'
+        f"{arrow} {words}</span>"
+    )
+    w.setObjectName("boardSection")
+    w.setTextFormat(Qt.TextFormat.RichText)
+    w.setContentsMargins(28, 4, 0, 0)
+    w.setAccessibleName(words.title())
+    return w
 
 
 def contracts_cfg(config: dict) -> dict:
@@ -217,7 +264,7 @@ class ContractBoard(PanelOverlay):
         v = QVBoxLayout(body)
         v.setContentsMargins(4, 4, 4, 4)
         v.setSpacing(8)
-        contracts = self.store.board()
+        contracts = self._contracts = self.store.board()
         if not contracts:
             v.addWidget(self._empty())
         elif self.view == "contract":
@@ -226,6 +273,9 @@ class ContractBoard(PanelOverlay):
         elif self.view == "cargo":
             for line in by_cargo(contracts):
                 v.addWidget(self._cargo_row(line))
+        elif self.view == "route":
+            for route in by_route(contracts):
+                v.addWidget(self._route_row(route))
         else:
             self._stops = by_stop(contracts, self.store.stop_order)
             self._stop_rows = []
@@ -233,6 +283,9 @@ class ContractBoard(PanelOverlay):
                 row = self._stop_row(stop)
                 self._stop_rows.append((stop.place, row))
                 v.addWidget(row)
+        rest = others(contracts) if self.view != "contract" else []
+        if rest:  # nothing to haul: no stops or routes, but they're held all the same
+            v.addWidget(self._others(rest))
         v.addStretch(1)
         self.scroll.setWidget(body)
         self._footer(contracts)
@@ -258,7 +311,7 @@ class ContractBoard(PanelOverlay):
             for f in ("scu", "cargo", "pickup", "dropoff")
         )
         if unsure:  # the log didn't say everything: tell them the ? and ~ can be fixed
-            parts.append("Click a ? or ~ to fix it")
+            parts.append("Click “not logged” or a ~ to fill it in")
         if hidden:
             parts.append(
                 f'{len(hidden)} hidden · <a href="unhide" '
@@ -296,8 +349,13 @@ class ContractBoard(PanelOverlay):
         name.linkActivated.connect(self._fill)
         head.addWidget(name, 1)
         v.addLayout(head)
-        for step in sorted(stop.steps, key=lambda x: x.done):  # what's left first
-            v.addLayout(self._step_line(step))
+        for what in ("pickup", "dropoff"):
+            steps = [s for s in stop.steps if s.what == what]
+            if not steps:
+                continue
+            v.addWidget(_section(what))
+            for step in sorted(steps, key=lambda x: x.done):  # what's left first
+                v.addLayout(self._step_line(step))
         return row
 
     def _step_line(self, step) -> QHBoxLayout:
@@ -309,11 +367,16 @@ class ContractBoard(PanelOverlay):
         tick.toggled.connect(lambda on, lid=step.leg_id: self.cross_off(lid, on))
         h.addWidget(tick)
         leg = self._leg(step.leg_id)
-        sure = leg.sureness if leg else (lambda _f: "sure")
-        scu = _field(step.scu, sure("scu"), f"scu:{step.leg_id}")
-        cargo = _field(step.cargo, sure("cargo"), f"cargo:{step.leg_id}")
-        text = f"{WHAT[step.what]} {scu} SCU {cargo}"
-        text += f"  {_muted('(' + step.contract + ')')}"
+        text = _amount(leg)
+        other = ""
+        if leg is not None:  # where it goes from here, or came from
+            if step.what == "pickup" and leg.dropoff:
+                other = f"to {leg.dropoff}"
+            elif step.what == "dropoff" and leg.pickup:
+                other = f"from {leg.pickup}"
+        c = self.store.active.get(step.leg_id.rsplit(":", 1)[0])
+        name = short_name(c, self._contracts) if c is not None else step.contract
+        text += "  " + _muted(" · ".join(x for x in (other, name) if x))
         if step.done:
             text = f"<s>{text}</s>"
         line = QLabel(text)
@@ -322,6 +385,72 @@ class ContractBoard(PanelOverlay):
         line.linkActivated.connect(self._fill)
         h.addWidget(line, 1)
         return h
+
+    # Routes
+    def _route_row(self, route) -> QWidget:
+        row = QFrame()
+        row.setObjectName("boardRow")
+        v = QVBoxLayout(row)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(2)
+        frm = escape(route.frm) if route.frm else _muted("Pickup not logged")
+        to = escape(route.to) if route.to else _muted("Drop-off not logged")
+        arrow = f'<span style="color:{PALETTE["accent_light"]}">  →  </span>'
+        head = QLabel(f"<b>{frm}</b>{arrow}<b>{to}</b>")
+        head.setObjectName("boardPlace")
+        head.setTextFormat(Qt.TextFormat.RichText)
+        head.setWordWrap(True)
+        v.addWidget(head)
+        for line in route.lines:
+            h = QHBoxLayout()
+            h.setContentsMargins(12, 0, 0, 0)
+            tick = QCheckBox()
+            tick.setChecked(line.done)
+            tick.setAccessibleName(f"{line.cargo or 'Cargo'} done")
+            tick.toggled.connect(lambda on, ids=tuple(line.leg_ids): self.cross_off_all(ids, on))
+            h.addWidget(tick)
+            one = self._leg(line.leg_ids[0]) if len(line.leg_ids) == 1 else None
+            if one is not None:
+                text = _amount(one)
+            else:
+                scu = f"{line.scu} SCU " if line.scu is not None else ""
+                cargo = escape(line.cargo) if line.cargo else ""
+                gaps = [w for w, ok in (("cargo", cargo), ("SCU", scu)) if not ok]
+                text = f"{scu}{cargo}".strip()
+                if gaps:
+                    text = (text + " · " if text else "") + _muted("Not logged: " + ", ".join(gaps))
+            if line.contracts > 1:
+                text += "  " + _muted(f"{line.contracts} contracts")
+            w = QLabel(f"<s>{text}</s>" if line.done else text)
+            w.setTextFormat(Qt.TextFormat.RichText)
+            w.setWordWrap(True)
+            w.linkActivated.connect(self._fill)
+            h.addWidget(w, 1)
+            v.addLayout(h)
+        return row
+
+    # Contracts with nothing to haul
+    def _others(self, contracts) -> QWidget:
+        box = QFrame()
+        box.setObjectName("boardRow")
+        v = QVBoxLayout(box)
+        v.setContentsMargins(0, 6, 0, 0)
+        v.setSpacing(4)
+        head = QLabel(
+            f'<span style="color:{PALETTE["muted"]}; font-weight:700; letter-spacing:1px">'
+            "OTHER CONTRACTS</span>"
+        )
+        head.setTextFormat(Qt.TextFormat.RichText)
+        v.addWidget(head)
+        for c in contracts:
+            title = escape(c.title or "Contract")
+            lines = "".join(f"<br>{_muted('• ' + o)}" for o in c.objectives[-4:])
+            w = QLabel(f"<b>{title}</b>{lines}")
+            w.setTextFormat(Qt.TextFormat.RichText)
+            w.setWordWrap(True)
+            w.setContentsMargins(12, 0, 0, 0)
+            v.addWidget(w)
+        return box
 
     # By Contract
     def _contract_row(self, c) -> QWidget:
@@ -347,6 +476,8 @@ class ContractBoard(PanelOverlay):
         short = one_place(c)
         if short:
             v.addWidget(label(short, "muted"))
+        for o in c.objectives[-4:] if not c.legs else []:
+            v.addWidget(label("• " + o, "muted", wrap=True))
         for lg in sorted(c.legs, key=lambda lg: lg.order):
             h = QHBoxLayout()
             h.setContentsMargins(12, 0, 0, 0)
@@ -355,15 +486,13 @@ class ContractBoard(PanelOverlay):
             tick.setAccessibleName(f"{lg.cargo} done")
             tick.toggled.connect(lambda on, lid=lg.id: self.cross_off(lid, on))
             h.addWidget(tick)
-            scu = _field(lg.scu, lg.sureness("scu"), f"scu:{lg.id}")
-            cargo = _field(lg.cargo, lg.sureness("cargo"), f"cargo:{lg.id}")
             frm = (
                 _field(lg.pickup, lg.sureness("pickup"), f"pickup:{lg.id}") + " → "
                 if lg.pickup
                 else ""
             )
             to = _field(lg.dropoff, lg.sureness("dropoff"), f"dropoff:{lg.id}")
-            text = f"{scu} SCU {cargo}  ·  {frm}{to}"
+            text = f"{_amount(lg)}  ·  {frm}{to}"
             line = QLabel(f"<s>{text}</s>" if lg.done else text)
             line.setTextFormat(Qt.TextFormat.RichText)
             line.setWordWrap(True)
@@ -396,6 +525,19 @@ class ContractBoard(PanelOverlay):
         leg.done = done
         self._save()
         self.refresh()
+        self._active()
+
+    def cross_off_all(self, leg_ids, done: bool) -> None:
+        """A merged Routes line: every leg in it at once."""
+        changed = False
+        for lid in leg_ids:
+            leg = self._leg(lid)
+            if leg is not None and leg.done != done:
+                leg.done = done
+                changed = True
+        if changed:
+            self._save()
+            self.refresh()
         self._active()
 
     def hide_contract(self, contract_id: str) -> None:

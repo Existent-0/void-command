@@ -231,16 +231,17 @@ If Windows keeps your keyboard with the game, which it sometimes does when a not
 
 ## Contract Board
 
-The Contract Board lists the hauling contracts you've accepted, so you can see where to go and what to load without opening your mobiGlas. Void Command reads them from the game's log file as you play: accept a contract and it's on the board, finish it and it leaves. Nothing is sent anywhere, and nothing on your screen is read.
+The Contract Board lists the contracts you've accepted, so you can see where to go and what to load without opening your mobiGlas. Contracts with nothing to haul, like bounties, are listed under **Other Contracts** at the bottom of every view. Void Command reads them from the game's log file as you play: accept a contract and it's on the board, finish it and it leaves. Nothing is sent anywhere, and nothing on your screen is read.
 
 Open it with a **Contract Board** key (set one in **Settings › Hotkeys**), by saying "show contracts", from the tray menu, or with an **Overlay Focus** key. Esc, the key again, or "hide contracts" closes it.
 
-- **By Stop** lists each place with what to pick up and drop off there, pickups before the drops they feed. Drag a stop by its grip to change the order, or click the grip for **Move to Top**, **Move Up** and **Move Down**. Your order is kept.
-- **By Contract** lists each contract with its legs. **Hide** takes a contract off the board for now; **Remove** takes it off for good. Neither changes anything in the game.
-- **By Cargo** adds up each cargo across your contracts, with where it goes.
+- **Stops** lists each place, with a **PICK UP** and a **DROP OFF** section under it. Each line says where the cargo goes to or comes from, and which contract it's for; two contracts with the same title show when each was accepted. Drag a stop by its grip to change the order, or click the grip for **Move to Top**, **Move Up** and **Move Down**. Your order is kept.
+- **Routes** lists each trip as *From → To*, with the same cargo on the same route on one line, however many contracts carry it. Ticking it crosses off all of them.
+- **Contracts** lists each contract with its legs. **Hide** takes a contract off the board for now; **Remove** takes it off for good. Neither changes anything in the game.
+- **Cargo** adds up each cargo across your contracts, with where it goes.
 - Tick a leg's box to cross it off. Finished stops move to the bottom.
 
-When the log doesn't say something for sure, the board shows it as a guess, like *~Agricium*, or as **?**. Click it to fill it in. What you set stays, even when the log says otherwise later.
+When the log doesn't say something for sure, the board shows it as a guess, like *~Agricium*, or says **Not logged**. Click it to fill it in. What you set stays, even when the log says otherwise later.
 
 **Track a contract when you accept it.** The game only writes a contract's cargo and amounts to its log while the contract is tracked. Untracked and shared contracts still show, with the route their title names, and you can fill in the rest.
 

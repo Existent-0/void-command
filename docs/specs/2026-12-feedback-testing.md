@@ -129,3 +129,10 @@ Deck app (reinstall the plug-in from Settings › Macro Pad).
   key opens it full size on the same item; closing brings the small size back while
   its 15 seconds last. Arrange All and layouts have one UEX Lookup box. Settings calls
   the switch "Small size first".
+- Notes couldn't be moved in Arrange All: their bar is hidden then and the text box
+  took every click. In Arrange All nothing inside an overlay takes the click now, so
+  the whole box moves and its edges resize.
+- The Contract Strip was a second box with no clear point. It's now the Contract
+  Board's small size, like UEX Lookup: closing the board shrinks it to one line with
+  the next stop, in the board's spot and width, labeled Contract Board. One box in
+  Arrange All. Settings calls the switch "Next stop when closed".

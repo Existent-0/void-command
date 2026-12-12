@@ -178,9 +178,20 @@ def test_board_and_strip_join_the_overlay_system(service, qapp, tmp_path, focus_
 
     m = OverlayManager(service)
     board, store = _board(service, tmp_path)
-    strip = ContractStrip(service, store)
+    strip = ContractStrip(service, store, board=board)
     m.register(board, "Contract Board", interactive=True)
-    m.register(strip, "Contract Strip")
+    m.register(strip, "Contract Board", arranged=False)
+    board.editing_changed.connect(lambda _on: strip.show_when_closed())
+    service.config.setdefault("contracts", {})["strip_on"] = True
+    strip.refresh()
+    assert strip.isVisible()  # closed: the small size, in the board's spot and width
+    full = board.saved_geometry()
+    assert strip.geometry().topLeft() == full.topLeft() and strip.width() == full.width()
+    assert m.arrangeable() == [board]  # one box in Arrange All
+    board.start_editing()
+    assert not strip.isVisible()  # one box: the full size is showing
+    board.stop_editing()
+    assert strip.isVisible()
     assert m.toggle_focus() is True and board.editing  # Overlay Focus opens it too
     m.toggle_focus()
     assert not board.editing

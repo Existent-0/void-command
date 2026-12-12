@@ -84,6 +84,7 @@ class PanelOverlay(QWidget):
         self.arranging = True
         self.setGeometry(self.saved_geometry())
         self._set_interactive(True)
+        self._children_take_clicks(False)
         self.arranging_changed()
         self.show()
         self.raise_()
@@ -96,8 +97,28 @@ class PanelOverlay(QWidget):
         self.overlap = False
         self._keep_geometry()
         self._set_interactive(self.editing)
+        self._children_take_clicks(True)
         self.arranging_changed()
         self.show_when_closed()
+
+    def _children_take_clicks(self, on: bool) -> None:
+        """Arrange All: the whole box moves and its edges resize, so nothing inside (a
+        note's text, a search box) takes the click. Afterwards, each goes back to how
+        it was."""
+        if not on:
+            self._passed = [
+                w
+                for w in self.findChildren(
+                    QWidget, options=Qt.FindChildOption.FindDirectChildrenOnly
+                )
+                if not w.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            ]
+            for w in self._passed:
+                w.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        else:
+            for w in getattr(self, "_passed", []):
+                w.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
+            self._passed = []
 
     def arranging_changed(self) -> None:
         """For subclasses: arrange mode started or ended."""

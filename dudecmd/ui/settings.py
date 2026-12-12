@@ -1951,7 +1951,7 @@ class SettingsDialog(QDialog):
         self.contracts_on = Switch("Contract Board", bool(k.get("enabled", True)))
         g.row(
             "Contract Board",
-            "Your contracts by stop, contract or cargo. With its strip.",
+            "Your contracts by stop, contract or cargo.",
             self.contracts_on,
             opens=lambda: self.open_sub("Contract Board"),
             keywords="contract board strip hauling cargo boxes scu game log",
@@ -2107,13 +2107,13 @@ class SettingsDialog(QDialog):
         cg = self._group(cl, "Contract Board")
         self.log_status = cg.note(label("", "muted", wrap=True))
         self._show_log_status()
-        self.strip_on = Switch("Contract strip", bool(k.get("strip_on", True)))
+        self.strip_on = Switch("Next stop when closed", bool(k.get("strip_on", True)))
         cg.row(
-            "Contract strip",
-            "Part of the board: a thin line over the game with your next stop, there "
-            "while the board is closed. Move it with Arrange All.",
+            "Next stop when closed",
+            "When you close the board, it shrinks to one line in the same spot, showing "
+            "your next stop. Off: it goes away.",
             self.strip_on,
-            keywords="strip next stop",
+            keywords="strip next stop small size",
         )
         open_board = QPushButton("Open the Contract Board")
         open_board.clicked.connect(self._open_board)

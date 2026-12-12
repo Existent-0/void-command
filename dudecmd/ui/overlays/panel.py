@@ -370,7 +370,7 @@ class PanelOverlay(QWidget):
             return  # still the press that opened it, or one already handled
         self._armed = False
         if not self._click_is_mine():
-            QTimer.singleShot(150, self._left_if_gone)
+            QTimer.singleShot(150, self, self._left_if_gone)
 
     def _click_is_mine(self) -> bool:
         if QApplication.activePopupWidget() is not None:
@@ -421,7 +421,7 @@ class PanelOverlay(QWidget):
                 # opens, or Alt+Tab): stay open and clickable, but drop the typing cursor
                 # so keys can't seem to go here. Only a click elsewhere closes it
                 # (_watch_clicks), or the panel would close the moment it opened.
-                QTimer.singleShot(150, self._focus_went)
+                QTimer.singleShot(150, self, self._focus_went)
 
     def stop_editing(self) -> None:
         if not self.editing:

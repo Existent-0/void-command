@@ -611,7 +611,8 @@ class VoiceService:
                 # Joystick push-to-talk can still work, so carry on.
                 log.warning("Can't watch the keyboard: %s", exc)
                 self.message(str(exc))
-        wants_joy = any(t.joy is not None for t in [*ptt, *abort, *mute, *hide, *focus])
+        every = [*ptt, *abort, *mute, *hide, *focus, *board, *prices]
+        wants_joy = any(t.joy is not None for t in every)
         if wants_joy and self.joy_source is None:
             from dudecmd.triggers.joystick import JoystickTriggerSource
 

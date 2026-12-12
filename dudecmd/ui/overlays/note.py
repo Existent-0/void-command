@@ -600,7 +600,7 @@ class NoteOverlay(PanelOverlay):
             return
         self.setGeometry(self.saved_geometry())
         self.show()
-        QTimer.singleShot(int(seconds * 1000), self._peek_done)
+        QTimer.singleShot(int(seconds * 1000), self, self._peek_done)
 
     def _peek_done(self) -> None:
         if not self.editing:
@@ -720,6 +720,7 @@ class NoteOverlay(PanelOverlay):
         m.addAction("Note Look").triggered.connect(self.edit_look)
         m.addAction("Copy Note").triggered.connect(self.copy_all)
         m.exec(self.style_btn.mapToGlobal(self.style_btn.rect().bottomLeft()))
+        m.deleteLater()  # made on every open: don't keep them all
         self._active()
 
     def ask_delete(self) -> None:
@@ -744,7 +745,11 @@ class NoteOverlay(PanelOverlay):
         """Background, opacity and font for the whole note."""
         from dudecmd.ui.overlays.note_look import NoteLookDialog
 
-        NoteLookDialog(self, parent).exec()
+        dlg = NoteLookDialog(self, parent)
+        if parent is None:  # opened from the note, over the game: keep it in front of both
+            dlg.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
+        dlg.exec()
+        dlg.deleteLater()
         self._active()
 
     def set_size(self, pt: int) -> None:

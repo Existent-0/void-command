@@ -40,3 +40,6 @@ Every line here still needs Jakob's copy approval (spec 0A).
 - Contract Board: clears after an hour away from the game (the server drops your contracts by then); contracts the game still names come back. A Clear Board link at the bottom.
 - Overlays: questions like Remove Contract and Delete Note are asked inside the overlay, so they can't open behind it.
 - Contract Board: a removed contract no longer comes back when Void Command restarts.
+- Fixed: a joystick button set as the Contract Board or UEX Lookup key did nothing unless another joystick hotkey was set too.
+- Fixed: Note Look, opened from a note's Aa menu, could open behind the note and the game.
+- Stability: crash fixes in the Contract Board and UEX Lookup; a crash log for anything Qt still crashes on.

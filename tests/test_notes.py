@@ -653,7 +653,9 @@ def test_a_click_anywhere_else_puts_the_note_back_to_view(  # noqa: F811
     monkeypatch.setattr(system, "mouse_button_down", lambda: down[0])
     monkeypatch.setattr(system, "own_window_in_front", lambda: False)
     later = []
-    monkeypatch.setattr(panel.QTimer, "singleShot", staticmethod(lambda ms, fn: later.append(fn)))
+    monkeypatch.setattr(
+        panel.QTimer, "singleShot", staticmethod(lambda ms, *a: later.append(a[-1]))
+    )
 
     box._watch_clicks()  # the press that opened it is still down: ignored
     assert later == []

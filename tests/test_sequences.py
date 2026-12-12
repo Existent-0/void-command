@@ -1279,3 +1279,28 @@ def test_a_sequence_can_run_for_15_minutes():
     assert duration_text(12_450) == "12.4 s" or duration_text(12_450) == "12.5 s"
     assert duration_text(250_000) == "4 min 10 s"
     assert duration_text(60_000) == "1 minute"
+
+
+def test_a_joystick_contract_board_key_starts_the_joystick_watch(service, monkeypatch):
+    """A joystick button bound only to the Contract Board key still gets the joysticks
+    watched (it used to need another joystick hotkey too)."""
+    from dudecmd.triggers import joystick
+
+    started = []
+
+    class Source:
+        def __init__(self, router):
+            self.hub = type("Hub", (), {"error": ""})()
+
+        def start(self):
+            started.append(True)
+
+        def stop(self):
+            pass
+
+    monkeypatch.setattr(joystick, "JoystickTriggerSource", Source)
+    service.config["behavior"]["contract_board_hotkeys"] = ["joy:0300abcd:1:5:Stick"]
+    service.start_triggers()
+    assert started == [True]
+    if service.source is not None:
+        service.source.stop()

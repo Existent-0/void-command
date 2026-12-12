@@ -621,6 +621,7 @@ class ContractBoard(PanelOverlay):
         down.setEnabled(i < len(self._stop_rows) - 1)
         down.triggered.connect(lambda: self.move_to(place, i + 2))
         m.exec(button.mapToGlobal(button.rect().bottomLeft()))
+        m.deleteLater()  # made on every open: don't keep them all
         self._active()
 
     def move_to(self, place: str, index: int) -> None:

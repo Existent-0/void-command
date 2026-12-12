@@ -73,7 +73,8 @@ def notes_dir() -> Path:
 class Note:
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
     name: str = "Note"
-    pinned: bool = False
+    # A note shows over the game until the player hides it (Hide Note, "hide notes").
+    shown: bool = True
     # The overlay system reads and writes "geometry" here, like the other overlays' config.
     cfg: dict = field(default_factory=dict)
     look: dict = field(default_factory=lambda: dict(LOOK))
@@ -82,7 +83,8 @@ class Note:
 
     @classmethod
     def from_json(cls, d: dict) -> Note:
-        known = {k: d[k] for k in ("id", "name", "pinned", "cfg", "html", "markdown") if k in d}
+        # "pinned" (before 0.15.2) is left behind: every note shows until it's hidden.
+        known = {k: d[k] for k in ("id", "name", "shown", "cfg", "html", "markdown") if k in d}
         note = cls(**known)
         note.look = {**LOOK, **(d.get("look") or {})}
         return note

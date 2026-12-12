@@ -215,15 +215,15 @@ Notes sit over the game, for routes, prices, checklists, anything you want to se
 
 A note has two states. **Closed**, clicks go straight through it to the game and it never takes focus. **Open**, you can click and type in it, move it by its top bar, and resize it by its edges. Open notes with an **Overlay Focus** key (set one in **Settings › Hotkeys**) or by saying "edit notes". Press Esc, the key again, or leave it alone for 20 seconds, and it closes and the game gets your keys back. Push-to-talk still works while you type.
 
-- **Pin** keeps a note showing while it's closed, over Star Citizen only: switch to another window and pinned notes, the pinned Contract Board and UEX Lookup's pin go, and come back with the game. Unpinned notes only show while open. In **Arrange All**, drag a note by any part of it, and the **Pin** button in its corner pins it there too.
+- A note stays on screen until you hide it, over Star Citizen only: switch to another window and your notes, the pinned Contract Board and UEX Lookup's pin go, and come back with the game. To put a note away, choose **Hide Note** from its **Aa** menu. "show notes", a macro pad button, or opening the note to type in brings it back. In **Arrange All**, drag a note by any part of it.
 - The bar has **Heading**, **Bold**, **Italic**, **Bullets**, **Numbers** and **Check boxes**, with the shortcuts in their tooltips. Typing Markdown, like `- ` or `[ ] `, works too.
-- **Aa** sets the text size and font, opens **Note Look** (background color, how solid it is, and the font, with a warning when the text would be hard to read), and has **Copy Note**.
+- **Aa** sets the text size and font, opens **Note Look** (background color, how solid it is, and the font, with a warning when the text would be hard to read), and has **Copy Note** and **Hide Note**. **Background opacity** in **Settings › Overlays › Notes** sets how solid every note is at once.
 - The emoji button opens the Windows emoji panel.
 - Copy and paste work both ways with other apps. Copied text keeps its formatting where the other app can use it, and is plain Markdown otherwise.
 
 **Write in a note by voice.** Say "take a note" or "note", then what to write: "note buy fuel at Lorville". While a note is open, the words go where the cursor is. Closed, they're a new line at the end of the note you used last, and the note shows for a moment so you can see them land. A push-to-talk clip can be up to 8 seconds long, so say long notes in parts. Change the phrases in **Settings › Overlays › Notes**.
 
-"show notes" and "hide notes" show or hide every note. **Settings › Overlays › Notes** also renames, exports, imports, and deletes notes. Notes are saved as you type, in Void Command's notes folder.
+"show notes" and "hide notes" show or hide every note, and "toggle notes" does whichever they need. **Settings › Overlays › Notes** also renames, exports, imports, and deletes notes. Notes are saved as you type, in Void Command's notes folder.
 
 ## Contract Board
 
@@ -251,7 +251,7 @@ Contracts held from an earlier session come back when you log in, because the ga
 
 UEX Lookup shows what commodities, items and ships sell for, and where, from UEX (uexcorp.space). UEX is a community site: players report the prices by hand, so a price can be days old or wrong. Check the terminal before a big trade. Turn it on in **Settings › Overlays › UEX Lookup**.
 
-Open it with a **UEX Lookup** key (set one in **Settings › Hotkeys**), by saying "UEX lookup" or "price check", from the tray menu, or with a macro pad button. Type a name and press Enter, or pick it from the list. Esc, the key again, or the close button closes it. With nothing typed, it lists what you looked up last.
+Open it with a **UEX Lookup** key (set one in **Settings › Hotkeys**), by saying "UEX lookup" or "price check", from the tray menu, or with a macro pad button. Type a name and press Enter, or pick it from the list. Esc, the key again, or the close button closes it. With nothing typed, it lists what you looked up last. **Clear**, beside the search box, starts again: it empties the search, closes the result, and sets the amount back to any amount.
 
 Or ask for a price out loud: "price check quantainium", "price of a P8-SC", "going rate for laranite". UEX Lookup opens small: the best place to sell, the cheapest place to buy, and what players ask, then it hides after 15 seconds. You can't click the small size, so it never takes you out of the game. Press your UEX Lookup key and it opens full size on the same item, in the same spot; close it and the small size comes back until its 15 seconds are up. Both sizes are one box in **Arrange All**. When the name could be more than one thing, the small size names the choices. Turn off **Small size first** to have "price check" open the full size instead. Change the phrases on the same Settings page.
 
@@ -397,11 +397,12 @@ Put your keybinds, Sequences, and Void Command's own controls on macro pad butto
    - **Search**: type part of a name, like "gear" or "shields", and pick it from the list with the mouse, or with the arrow keys and Enter.
    - **Keybinds**: or choose **Categorized** or **In-Game** (the same two views as the Commands page), then a category and a keybind. The line under it shows the key it presses.
    - **Sequences**: or choose a Sequence. They're listed under the same folders as the Sequences page.
-   - **Overlays**: choose what the button does to your overlays: open or close the Contract Board, show or hide it, next stop, open or close UEX Lookup, edit, show or hide notes, Overlay Focus, hide or show all overlays, or switch to one of your saved overlay layouts.
+   - **Overlays**: choose what the button does to your overlays: open or close the Contract Board, show or hide it, next stop, open or close UEX Lookup, show or hide notes with one button, edit, show or hide notes, Overlay Focus, hide or show all overlays, or switch to one of your saved overlay layouts.
    - **Void Command**: mute or unmute, show Void Command, open Settings, or open a page.
    - A button does the same as saying it. Overlays and Void Command buttons need Void Command open.
    - Button presses don't show on the Command Overlay. To see them there, turn on **Show presses on the Command Overlay** in Settings › Macro Pad.
    - **Name on key** puts the name on the button. Turn it off for a bigger symbol with no name, or to use your own title.
+   - **Name** puts your own words on the button in place of its usual name, in the same style, up to 40 characters. Leave it empty for the usual name.
    - **Text size** makes the names bigger or smaller on every key, from 75% to 200%. The symbol shrinks to make room. Turn on **Only this key** to give one key its own size.
 
 Keybind buttons show a symbol for what they do (most are the game's own) with a short name under it, like *Gear* or *Boost*, and a small badge for how: toggle, hold, up or down, next or previous. On and off keybinds have a light in the corner: lit for on, empty for off. Sequence buttons show the Sequence's name.

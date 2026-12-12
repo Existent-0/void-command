@@ -119,6 +119,7 @@ function render() {
   else renderSequence(l, item);
 
   $("show-name").checked = settings.showName !== false;
+  renderName(item);
   renderTextSize(live);
   $("search").disabled = !live;
   renderResults();
@@ -364,6 +365,25 @@ function pick(id) {
 }
 
 $("item").addEventListener("change", (e) => pick(e.target.value));
+
+// -- a name of your own for the key ------------------------------------------------------
+function renderName(item) {
+  $("name-row").classList.toggle("hidden", settings.showName === false);
+  const box = $("custom-name");
+  box.placeholder = (item && item.name) || "Its usual name";
+  if (document.activeElement !== box) box.value = settings.customName || "";
+}
+
+let nameTimer = null;
+$("custom-name").addEventListener("input", (e) => {
+  clearTimeout(nameTimer);
+  nameTimer = setTimeout(() => {
+    const value = e.target.value.trim();
+    if (value) settings.customName = value;
+    else delete settings.customName;
+    save();
+  }, 300);
+});
 
 $("show-name").addEventListener("change", (e) => {
   settings.showName = e.target.checked;

@@ -101,11 +101,20 @@ class PriceCheck(PanelOverlay):
         self.search.setObjectName("priceSearch")
         self.search.setPlaceholderText("Search commodities, items and ships")
         self.search.setAccessibleName("Search commodities, items and ships")
-        self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._typed)
+        self.search.textChanged.connect(lambda _t: self._clear_sync())
         self.search.returnPressed.connect(self._open_selected)
         self.search.installEventFilter(self)
-        lay.addWidget(self.search)
+        self.clear_button = QPushButton("Clear")
+        self.clear_button.setObjectName("boardAction")
+        self.clear_button.setToolTip("Clear the search and start again")
+        self.clear_button.setAccessibleName("Clear UEX Lookup")
+        self.clear_button.clicked.connect(self.clear)
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        row.addWidget(self.search, 1)
+        row.addWidget(self.clear_button)
+        lay.addLayout(row)
         self.status_label = label("", "muted", wrap=True)
         self.status_label.setVisible(False)
         lay.addWidget(self.status_label)
@@ -152,6 +161,7 @@ class PriceCheck(PanelOverlay):
         self.drag_by(self.bar, title)
         self._set_interactive(False)
         self.setGeometry(self.saved_geometry())
+        self._clear_sync()
 
     def _results_page(self) -> QWidget:
         page = QWidget()
@@ -245,6 +255,7 @@ class PriceCheck(PanelOverlay):
             "How much you're buying or selling. Places that can't take it all drop off the list."
         )
         self.amount.valueChanged.connect(lambda _n: self._render())
+        self.amount.valueChanged.connect(lambda _n: self._clear_sync())
         section.addWidget(self.amount)
         section.addWidget(self.system)
         v.addLayout(section)
@@ -376,6 +387,23 @@ class PriceCheck(PanelOverlay):
             self._active()
         return super().eventFilter(obj, event)
 
+    def clear(self) -> None:
+        """Back to the start: no search, no result open, and any amount."""
+        self.entry = None
+        self.stack.setCurrentIndex(0)
+        self.updated.setText("")
+        self.amount.setValue(0)
+        self._say("")
+        self.search.clear()  # shows the recent ones
+        self._typed("")
+        self.search.setFocus()
+        self._clear_sync()
+
+    def _clear_sync(self) -> None:
+        self.clear_button.setEnabled(
+            bool(self.search.text()) or self.entry is not None or self.amount.value() > 0
+        )
+
     def back(self) -> None:
         self.entry = None
         self.stack.setCurrentIndex(0)
@@ -389,6 +417,7 @@ class PriceCheck(PanelOverlay):
             return
         self._active()
         self.entry = e
+        self._clear_sync()
         self.data.remember(e)
         self.name.setText(e.name)
         self.kind.setText(e.group)

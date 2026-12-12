@@ -40,7 +40,7 @@ class Notes(QObject):
 
     def set_enabled(self, on: bool) -> None:
         """Notes switched off: every note goes, and Overlay Focus leaves them out.
-        Switched on: pinned notes come back."""
+        Switched on: the ones that weren't hidden come back."""
         mine = set(map(id, self.boxes))
         for e in self.manager.entries:
             if id(e.window) in mine:
@@ -50,7 +50,10 @@ class Notes(QObject):
                 b.suppressed = False
                 b.show_pinned()
         else:
-            self.hide_all()
+            for b in self.boxes:  # out of the way, but each keeps whether it's hidden
+                if b.editing:
+                    b.stop_editing()
+                b.hide()
 
     def _editing_changed(self, on: bool) -> None:
         box = self.sender()
@@ -81,6 +84,9 @@ class Notes(QObject):
     def new_note(self, name: str = "", *, editing: bool = True) -> NoteOverlay:
         n = len(self.boxes) + 1
         note = Note(name=" ".join(name.split()) or ("Note" if n == 1 else f"Note {n}"))
+        opacity = (self.service.config.get("notes") or {}).get("opacity")
+        if opacity is not None:
+            note.look["opacity"] = max(0.3, min(1.0, float(opacity)))
         offset = 30 * (n - 1)  # each new one a little lower, so they don't stack exactly
         note.cfg["geometry"] = [80 + offset, 160 + offset, 400, 240]
         box = self._add(note)
@@ -130,16 +136,22 @@ class Notes(QObject):
 
     # -- all at once ("show notes", "hide notes", "edit notes") --
     def show_all(self) -> None:
+        """Every note up, hidden ones too, and they stay up."""
         for b in self.boxes:
-            b.suppressed = False
-            if not b.editing:
-                b.show()
+            b.suppressed = bool(self.manager.away or self.manager.hidden)
+            b.set_shown(True)
 
     def hide_all(self) -> None:
+        """Every note hidden until it's shown again."""
         for b in self.boxes:
-            if b.editing:
-                b.stop_editing()
-            b.hide()
+            b.set_shown(False)
+
+    def toggle_all(self) -> None:
+        """Show every note, or hide them all when any is up."""
+        if any(b.note.shown for b in self.boxes):
+            self.hide_all()
+        else:
+            self.show_all()
 
     def edit_all(self) -> bool:
         """Overlay Focus, for notes. Returns True when they're open for editing now."""

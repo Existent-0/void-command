@@ -131,6 +131,7 @@ DEFAULTS: dict = {
         "hide_phrases": ["hide notes"],
         "edit_phrases": ["edit notes"],
         "dictate_phrases": ["take a note", "note"],  # "note, pick up medpens" adds a line
+        "opacity": 0.85,  # a new note's background; Settings › Notes sets every note's
     },
     # UEX Lookup (Epic F): prices from UEX. On to start with, but UEX is only asked when
     # UEX Lookup is open or a price is asked for.

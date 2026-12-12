@@ -1,11 +1,13 @@
-"""A note over the game (spec Epic E): rich text the player edits, then pins or hides.
+"""A note over the game (spec Epic E): rich text the player edits, and that stays up.
 
 Two states (spec 3.3):
 * editing: takes the mouse and keyboard, shows the toolbar and a 1 px accent edge.
   Opened by the player only (Overlay Focus, a phrase, the tray, Settings). Esc, the
   key again, or 20 s with no mouse or typing closes it, and focus goes back to the window
   that was in front (the game).
-* closed: click-through, never focused, read-only. Shown only while pinned.
+* closed: click-through, never focused, read-only. It stays on screen until the player
+  hides it (Hide Note in its menu, "hide notes", a macro pad button), like Discord's
+  overlay. Over the game only, like every overlay that stays up.
 
 Formatting is Qt's own rich text. Each change saves a second later.
 """
@@ -332,13 +334,6 @@ class NoteOverlay(PanelOverlay):
         self.emoji_btn.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.emoji_btn.clicked.connect(self.emoji)
         bl.addWidget(self.emoji_btn)
-        self.pin = QPushButton()
-        self.pin.setObjectName("noteTool")
-        self.pin.setFixedSize(28, 26)
-        self.pin.setCheckable(True)
-        self.pin.setChecked(note.pinned)
-        self.pin.toggled.connect(self.set_pinned)
-        bl.addWidget(self.pin)
         done = QPushButton("✕")
         done.setObjectName("noteTool")
         done.setFixedSize(28, 26)
@@ -348,7 +343,6 @@ class NoteOverlay(PanelOverlay):
         bl.addWidget(done)
         lay.addWidget(self.bar)
         lay.addWidget(self.text, 1)
-        self._show_pin()
 
         if note.html:
             self.text.setHtml(note.html)
@@ -370,8 +364,8 @@ class NoteOverlay(PanelOverlay):
 
     @property
     def status(self) -> str:
-        """Hide All brings back a note that was showing (pinned)."""
-        return "pinned" if self.note.pinned and not self.editing else "idle"
+        """Hide All brings back a note that was showing."""
+        return "showing" if self.note.shown and not self.editing else "idle"
 
     @property
     def LABEL_FONT(self) -> str:  # noqa: N802 - the base class reads it like a constant
@@ -385,6 +379,9 @@ class NoteOverlay(PanelOverlay):
         self._show_or_hide()
 
     def opened(self) -> None:
+        if not self.note.shown:  # opened to type in: it's in use, so it stays up after
+            self.note.shown = True
+            self.save()
         self.text.setReadOnly(False)
         self.text.setFocus()
 
@@ -399,22 +396,15 @@ class NoteOverlay(PanelOverlay):
         self._apply_look()
         self.update()
 
-    # -- editing --
-    def set_pinned(self, on: bool) -> None:
-        self.note.pinned = on
-        self._show_pin()
+    # -- showing and hiding --
+    def set_shown(self, on: bool) -> None:
+        """Show the note, or hide it until it's shown again. Kept with the note."""
+        self.note.shown = on
+        if not on and self.editing:
+            self.stop_editing()
         self.save()
-
-    def _show_pin(self) -> None:
-        on = self.note.pinned
-        self.pin.setIcon(pin_icon(on, getattr(self, "ink", PALETTE["text"])))
-        tip = (
-            "Pinned: stays on screen while you play"
-            if on
-            else "Not pinned: hides when you close editing"
-        )
-        self.pin.setToolTip(tip)
-        self.pin.setAccessibleName(tip)
+        self._show_or_hide()
+        self.changed.emit()
 
     # -- dictation (spec 7A.6, E5) --
     def write_at_cursor(self, words: str) -> None:
@@ -463,13 +453,16 @@ class NoteOverlay(PanelOverlay):
             self._show_or_hide()
 
     def _show_or_hide(self) -> None:
-        if self.note.pinned and not self.suppressed:
+        if self.editing or self.arranging:
+            return
+        if self.note.shown and not self.suppressed:
             self.show()
         else:
             self.hide()
 
     def show_pinned(self) -> None:
-        """At start, and after Hide All: a pinned note comes back on its own."""
+        """At start, after Hide All, and when the game is in front again: a note that
+        isn't hidden comes back on its own."""
         self._show_or_hide()
 
     # -- formatting --
@@ -572,6 +565,8 @@ class NoteOverlay(PanelOverlay):
         m.addSeparator()
         m.addAction("Note Look").triggered.connect(self.edit_look)
         m.addAction("Copy Note").triggered.connect(self.copy_all)
+        m.addSeparator()
+        m.addAction("Hide Note").triggered.connect(lambda: self.set_shown(False))
         m.exec(self.style_btn.mapToGlobal(self.style_btn.rect().bottomLeft()))
         self._active()
 

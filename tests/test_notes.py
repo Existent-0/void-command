@@ -36,19 +36,19 @@ def _box(service, tmp_path, **kw):  # noqa: F811
 
 # -- the store --
 def test_notes_save_with_a_markdown_copy_and_load_back(tmp_path):
-    n = Note(name="Shopping", pinned=True, html="<p>x</p>", markdown="- medpens\n")
+    n = Note(name="Shopping", shown=False, html="<p>x</p>", markdown="- medpens\n")
     n.cfg["geometry"] = [1, 2, 300, 200]
     save_note(n, tmp_path)
     assert (tmp_path / f"{n.id}.md").read_text(encoding="utf-8") == "- medpens\n"
     (tmp_path / "broken.json").write_text("{nope", encoding="utf-8")
     [back] = load_notes(tmp_path)
-    assert back.name == "Shopping" and back.pinned and back.cfg["geometry"] == [1, 2, 300, 200]
+    assert back.name == "Shopping" and not back.shown and back.cfg["geometry"] == [1, 2, 300, 200]
     assert back.look["font"]  # older files get the default look
     delete_note(n.id, tmp_path)
     assert not list(tmp_path.glob(f"{n.id}.*"))
 
 
-# -- the two states and the pin --
+# -- the two states, and staying up --
 def test_editing_takes_input_and_closing_gives_focus_back(service, qapp, tmp_path, focus_calls):  # noqa: F811
     box = _box(service, tmp_path)
     assert box.windowFlags() & Qt.WindowType.WindowTransparentForInput  # closed: click-through
@@ -61,18 +61,21 @@ def test_editing_takes_input_and_closing_gives_focus_back(service, qapp, tmp_pat
     assert box.text.isReadOnly() and box.windowFlags() & Qt.WindowType.WindowTransparentForInput
 
 
-def test_pinned_stays_up_unpinned_hides(service, qapp, tmp_path, focus_calls):  # noqa: F811
+def test_a_note_stays_up_until_you_hide_it(service, qapp, tmp_path, focus_calls):  # noqa: F811
+    """Like Discord's overlay: a note stays on screen until the player hides it, and
+    opening a hidden one to type in brings it back."""
     box = _box(service, tmp_path)
+    assert not hasattr(box, "pin")  # no pin: every note stays up
     box.start_editing()
     box.stop_editing()
-    assert not box.isVisible()  # unpinned: hides when editing closes
-    box.start_editing()
-    box.pin.click()
-    assert box.note.pinned and "Pinned" in box.pin.toolTip()
-    box.stop_editing()
-    assert box.isVisible()
+    assert box.isVisible() and box.note.shown
+    box.set_shown(False)  # Hide Note, in its Aa menu
+    assert not box.isVisible()
     saved = json.loads((tmp_path / f"{box.note.id}.json").read_text(encoding="utf-8"))
-    assert saved["pinned"] is True
+    assert saved["shown"] is False and "pinned" not in saved
+    box.start_editing()
+    box.stop_editing()
+    assert box.isVisible() and box.note.shown
 
 
 def test_esc_and_twenty_quiet_seconds_close_editing(service, qapp, tmp_path, focus_calls):  # noqa: F811
@@ -164,32 +167,42 @@ def test_hide_all_and_layouts_include_notes(service, qapp, tmp_path, focus_calls
     m = OverlayManager(service)
     notes = Notes(service, m, tmp_path)
     box = notes.new_note("Route")
-    box.pin.setChecked(True)
     box.stop_editing()
     assert box.isVisible()
     m.set_hidden(True)
     assert not box.isVisible()
     m.set_hidden(False)
-    assert box.isVisible()  # pinned, so it comes back
+    assert box.isVisible()  # it was up, so it comes back
     m.save_layout("Hauling")
-    box.pin.setChecked(False)
-    box.show_pinned()
-    assert not box.isVisible()
+    notes.hide_all()
+    assert not box.isVisible() and not box.note.shown
     m.apply_layout("Hauling")
-    assert box.note.pinned and box.isVisible()
+    assert box.note.shown and box.isVisible()
+    notes.toggle_all()  # a macro pad's Show or Hide Notes
+    assert not box.isVisible()
+    notes.toggle_all()
+    assert box.isVisible()
 
 
-def test_notes_load_at_start_and_pinned_ones_show(service, qapp, tmp_path):  # noqa: F811
+def test_notes_load_at_start_and_show_unless_hidden(service, qapp, tmp_path):  # noqa: F811
+    import json as _json
+
     from dudecmd.ui.overlays.manager import OverlayManager
     from dudecmd.ui.overlays.notes import Notes
 
-    up = Note(name="Up", pinned=True)
+    up = Note(name="Up")
     up.cfg["geometry"] = [100, 100, 360, 200]
     save_note(up, tmp_path)
-    save_note(Note(name="Down"), tmp_path)
+    save_note(Note(name="Down", shown=False), tmp_path)
+    old = Note(name="Old")  # saved by 0.15.1, with a pin that was off: it shows now
+    path = save_note(old, tmp_path)
+    data = _json.loads(path.read_text(encoding="utf-8"))
+    data.pop("shown")
+    data["pinned"] = False
+    path.write_text(_json.dumps(data), encoding="utf-8")
     notes = Notes(service, OverlayManager(service), tmp_path)
     shown = {b.note.name: b.isVisible() for b in notes.boxes}
-    assert shown == {"Up": True, "Down": False}
+    assert shown == {"Up": True, "Down": False, "Old": True}
     assert notes.find(up.id).geometry() == QRect(100, 100, 360, 200)
 
 
@@ -517,12 +530,12 @@ def test_notes_and_custom_messages_switch_off(service, qapp, tmp_path):  # noqa:
     m = OverlayManager(service)
     notes = Notes(service, m, folder=tmp_path)
     box = notes.new_note("Shopping", editing=False)
-    box.note.pinned = True
     notes.set_enabled(True)
     assert box.isVisible() and box in m.interactive()
     service.config["notes"]["enabled"] = False
     notes.set_enabled(False)
     assert not box.isVisible() and box not in m.interactive() and not notes.on
+    assert box.note.shown  # switched off, not hidden: it comes back with Notes
     service.config["notes"]["enabled"] = True
     notes.set_enabled(True)
     assert box.isVisible() and box in m.interactive()

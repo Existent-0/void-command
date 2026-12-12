@@ -109,6 +109,25 @@ select:disabled { background-color: var(--surface); border-color: var(--border);
 option, optgroup { background: var(--raised); color: var(--text); }
 optgroup { color: var(--accent-light); font-style: normal; font-weight: 700; }
 
+/* A key's own name */
+input[type="text"] {
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  appearance: none;
+  background: var(--raised);
+  border: 1px solid var(--field-border);
+  border-radius: 6px;
+  color: var(--text);
+  font: inherit;
+  outline: none;
+  user-select: text;
+}
+input[type="text"]::placeholder { color: var(--muted); }
+input[type="text"]:hover { border-color: var(--muted); }
+input[type="text"]:focus-visible { border-color: var(--accent); }
+
 /* Search, and the results under it */
 input[type="search"] {
   width: 100%;

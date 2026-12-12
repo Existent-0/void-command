@@ -1172,7 +1172,7 @@ class MainWindow(QMainWindow):
                     self.prices.toggle_editing()
                 if grow is not None and self.prices.editing:
                     self.prices.show_entry(grow)  # the small size grows: same item
-        elif name in ("edit_notes", "show_notes") and not self._notes_ready():
+        elif name in ("edit_notes", "show_notes", "toggle_notes") and not self._notes_ready():
             pass
         elif name == "edit_notes":
             self.notes.edit_all()
@@ -1180,6 +1180,8 @@ class MainWindow(QMainWindow):
             self.notes.show_all()
         elif name == "hide_notes":
             self.notes.hide_all()
+        elif name == "toggle_notes":  # a macro pad button: one press shows, the next hides
+            self.notes.toggle_all()
         elif name == "overlays":  # Hide All, or bring them back
             hidden = self.overlays.toggle_hidden()
             self._message("Overlays hidden." if hidden else "Overlays showing again.")

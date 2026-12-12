@@ -282,8 +282,8 @@ class OverlayManager(QObject):
         for w in self.arrangeable():
             g = w.saved_geometry()
             saved[w.key] = {"geometry": [g.x(), g.y(), g.width(), g.height()]}
-            if hasattr(w, "set_pinned"):  # notes keep their pin per layout
-                saved[w.key]["pinned"] = bool(w.note.pinned)
+            if hasattr(w, "set_shown"):  # notes keep whether they're hidden, per layout
+                saved[w.key]["shown"] = bool(w.note.shown)
         saved["overlay"] = {**saved.get("overlay", {}), "enabled": self._command_shows()}
         self.layouts()[name] = saved
         self._save()
@@ -299,10 +299,8 @@ class OverlayManager(QObject):
                 w.cfg["geometry"] = list(part["geometry"])
                 if w.isVisible() or w.arranging:
                     w.setGeometry(w.saved_geometry())
-            if "pinned" in part and hasattr(w, "set_pinned"):
-                w.pin.setChecked(bool(part["pinned"]))  # saves, and shows or hides it
-                if not w.editing and not w.arranging:
-                    w.show_pinned()
+            if "shown" in part and hasattr(w, "set_shown"):
+                w.set_shown(bool(part["shown"]))  # saves, and shows or hides it
         if "enabled" in (layout.get("overlay") or {}):
             self.service.config.setdefault("overlay", {})["enabled"] = layout["overlay"]["enabled"]
             for w in self.windows():

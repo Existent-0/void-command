@@ -59,6 +59,7 @@ APP_PHRASES = {
     "app:focus": ["overlay focus"],
     "app:show_notes": ["show notes"],
     "app:hide_notes": ["hide notes"],
+    "app:toggle_notes": ["toggle notes"],
     "app:edit_notes": ["edit notes"],
     "app:show_contracts": ["show contracts"],
     "app:hide_contracts": ["hide contracts"],
@@ -80,6 +81,7 @@ APP_LABELS = {
     "app:focus": "Click the overlays (Overlay Focus)",
     "app:show_notes": "Show notes",
     "app:hide_notes": "Hide notes",
+    "app:toggle_notes": "Show or hide notes",
     "app:edit_notes": "Edit notes",
     "app:show_contracts": "Show the Contract Board",
     "app:hide_contracts": "Hide the Contract Board",
@@ -101,6 +103,7 @@ DEFAULT_PRICE_PHRASES = ("price check", "price of", "going rate for", "how much 
 FEATURE_PHRASES = {
     "app:show_notes",
     "app:hide_notes",
+    "app:toggle_notes",
     "app:edit_notes",
     "app:show_contracts",
     "app:hide_contracts",

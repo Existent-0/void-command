@@ -511,3 +511,19 @@ def test_one_reason_for_every_tile_is_said_once(card):
     c._render()
     assert c.note.text() == NOTHING and not c.note.isHidden()
     assert all(t.isHidden() for t in c.tiles)
+
+
+def test_clear_starts_uex_lookup_again(price_check):
+    """Clear: no search, no result open, any amount, and the recent ones listed."""
+    pc, fake = price_check
+    pc.start_editing()
+    assert _wait(lambda: pc.catalog is not None and pc.catalog.complete)
+    assert not pc.clear_button.isEnabled()  # nothing to clear yet
+    pc.search.setText("agri")
+    assert pc.clear_button.isEnabled()
+    pc._open_selected()
+    assert _wait(lambda: pc.entry is not None)
+    pc.amount.setValue(50)
+    pc.clear()
+    assert pc.search.text() == "" and pc.entry is None and pc.stack.currentIndex() == 0
+    assert pc.amount.value() == 0 and not pc.clear_button.isEnabled()

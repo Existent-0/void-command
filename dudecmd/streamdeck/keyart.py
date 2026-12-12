@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import logging
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 log = logging.getLogger(__name__)
@@ -756,13 +756,16 @@ def keybind_png(
     dim: bool = False,
     size: int = SIZE,
     text: int = 100,
+    label: str = "",
 ) -> bytes | None:
     """The key picture for a keybind as PNG bytes, or None if it has none. text is the
-    caption's size in percent."""
+    caption's size in percent; label, the player's own caption in place of the usual."""
     key = keys().get(keybind_id)
     if key is None:
         return None
-    ck = ("k", keybind_id, caption, dim, size, text)
+    if label:
+        key = replace(key, caption=label)
+    ck = ("k", keybind_id, caption, dim, size, text, label)
     with _lock:
         if ck not in _cache:
             if len(_cache) > 4000:

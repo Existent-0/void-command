@@ -154,8 +154,8 @@ TOURS = {
             ),
             Stop(
                 "Notes",
-                "Checklists and routes over the game. Pin one to keep it up while you play, or say "
-                "“note” and the words to add a line.",
+                "Checklists and routes over the game. A note stays up while you play until you "
+                "hide it, and saying “note” and the words adds a line.",
                 None,
                 settings="Notes",
             ),

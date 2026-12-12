@@ -78,6 +78,7 @@ OVERLAY_BUTTONS = (
     (
         "Notes",
         [
+            ("toggle_notes", "Show or Hide Notes"),
             ("edit_notes", "Edit Notes"),
             ("show_notes", "Show Notes"),
             ("hide_notes", "Hide Notes"),
@@ -227,23 +228,34 @@ def overlay_list(service) -> dict:
     return {"items": {i: {"name": n} for i, n in names.items()}, "groups": groups}
 
 
+MAX_KEY_NAME = 40  # a name of the player's own for a key
+
+
 def art(
-    service, kind: str, item_id: str, caption: bool = True, dim: bool = False, text: int = 100
+    service,
+    kind: str,
+    item_id: str,
+    caption: bool = True,
+    dim: bool = False,
+    text: int = 100,
+    name: str = "",
 ) -> bytes | None:
     """The picture for a button as PNG bytes, or None when it has none: a keybind with no
-    picture in keys.txt, or a Sequence that's gone. text: the text size, in percent."""
+    picture in keys.txt, or a Sequence that's gone. text: the text size, in percent.
+    name: the player's own name for the key, in place of the usual one."""
+    own = " ".join(str(name or "").split())[:MAX_KEY_NAME]
     if kind == "keybind":
-        return keyart.keybind_png(item_id, caption=caption, dim=dim, text=text)
+        return keyart.keybind_png(item_id, caption=caption, dim=dim, text=text, label=own)
     if kind == "sequence":
         seq = service.commands.sequence(item_id)
         if seq is None:
             return None
-        return keyart.sequence_png(seq.name, on=bool(seq.enabled), dim=dim, text=text)
+        return keyart.sequence_png(own or seq.name, on=bool(seq.enabled), dim=dim, text=text)
     if kind == "app" and item_id in OLD_APP_IDS:
-        return keyart.sequence_png(OLD_APP_IDS[item_id], dim=dim, text=text)
+        return keyart.sequence_png(own or OLD_APP_IDS[item_id], dim=dim, text=text)
     if kind == "overlay":
-        name = overlay_names(service).get(item_id)
-        return keyart.sequence_png(name, dim=dim, text=text) if name else None
+        usual = overlay_names(service).get(item_id)
+        return keyart.sequence_png(own or usual, dim=dim, text=text) if usual else None
     return None
 
 
@@ -364,6 +376,7 @@ class _Handler(BaseHTTPRequestHandler):
                 one("caption", "1") != "0",
                 one("dim") == "1",
                 keyart.text_size(one("text", "100")),
+                one("name"),
             )
         except Exception:
             log.exception("Stream Deck: couldn't draw the key for %s", one("id"))
@@ -448,10 +461,16 @@ class StreamDeckLink:
         return run(self.service, kind, item_id)
 
     def art(
-        self, kind: str, item_id: str, caption: bool = True, dim: bool = False, text: int = 100
+        self,
+        kind: str,
+        item_id: str,
+        caption: bool = True,
+        dim: bool = False,
+        text: int = 100,
+        name: str = "",
     ) -> bytes | None:
         with self._lock:  # one at a time: it may read the Sequences the window is changing
-            return art(self.service, kind, item_id, caption, dim, text)
+            return art(self.service, kind, item_id, caption, dim, text, name)
 
     def set_text_size(self, size) -> int:
         with self._lock:

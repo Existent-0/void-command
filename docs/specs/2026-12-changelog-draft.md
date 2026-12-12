@@ -10,3 +10,8 @@ Every line here still needs Jakob's copy approval (spec 0A).
 - Mining Signatures and Custom Messages no longer open a page that only held an Arrange button.
 - A Sequence can run for up to 15 minutes, waits included, instead of 90 seconds.
 - Macro Pad button presses no longer show on the Command Overlay. Turn on Show presses on the Command Overlay in Settings › Macro Pad to see them.
+- A note stays on screen until you hide it, with Hide Note in its Aa menu. The Pin button is gone, and notes you had now all show.
+- Settings › Overlays › Notes has Background opacity, which sets how solid every note is.
+- UEX Lookup has a Clear button beside the search box, to start again.
+- Macro Pad: a Show or Hide Notes button, and "toggle notes" by voice.
+- Macro Pad: each button has a Name box, to put your own words on it in place of its usual name.

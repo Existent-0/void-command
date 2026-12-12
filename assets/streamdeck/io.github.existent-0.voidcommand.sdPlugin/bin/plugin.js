@@ -284,10 +284,11 @@ class Link {
 
   // A key picture Void Command draws: a data URL, null if it has none for this, or
   // undefined if Void Command can't be reached.
-  async art(kind, id, caption, dim, text) {
+  async art(kind, id, caption, dim, text, name) {
     const q =
       `kind=${kind}&id=${encodeURIComponent(id)}&caption=${caption ? 1 : 0}` +
-      `&dim=${dim ? 1 : 0}&text=${text || 100}`;
+      `&dim=${dim ? 1 : 0}&text=${text || 100}` +
+      (name ? `&name=${encodeURIComponent(name)}` : "");
     const reply = await this.request("GET", `/v1/art?${q}`);
     if (!reply) return undefined;
     return reply.image || null;
@@ -490,7 +491,8 @@ class Plugin {
     if (!key) return;
     const s = key.settings || {};
     const item = s.id ? this.link.item(key.kind, s.id) : null;
-    const name = (item && item.name) || s.name || "";
+    const own = String(s.customName || "").trim().slice(0, 40); // the player's own name
+    const name = own || (item && item.name) || s.name || "";
     const ready = this.link.status === "ready";
     const usable = ready && item && (key.kind !== "sequence" || item.on !== false);
     const showName = s.showName !== false;
@@ -504,7 +506,7 @@ class Plugin {
       url = this.art.get(`${id}|${dim}`);
       if (url === undefined && dim) url = this.art.get(`${id}|false`); // seen lit, not dimmed
       if (ready && item && !this.art.has(`${id}|${dim}`)) {
-        this.fetchArt(key.kind, s.id, id, caption, text);
+        this.fetchArt(key.kind, s.id, id, caption, text, own);
       }
     }
     if (url) {
@@ -529,12 +531,12 @@ class Plugin {
   }
 
   // Ask Void Command for a key's picture, lit and dimmed, then paint the keys again.
-  async fetchArt(kind, itemId, id, caption, text) {
+  async fetchArt(kind, itemId, id, caption, text, own) {
     if (this.fetching.has(id)) return;
     this.fetching.add(id);
     try {
       for (const dim of [false, true]) {
-        const url = await this.link.art(kind, itemId, caption, dim, text);
+        const url = await this.link.art(kind, itemId, caption, dim, text, own);
         if (url === undefined) return; // not reachable: try again on the next paint
         this.art.set(`${id}|${dim}`, url);
       }

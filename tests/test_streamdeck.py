@@ -962,3 +962,25 @@ def test_macro_pad_presses_stay_off_the_overlay_unless_asked(service, qapp):  # 
     ov.show_entry(press)
     assert ov.status == "ok" and ov.heard == SOURCE
     ov._hide_now()
+
+
+def test_a_key_can_have_a_name_of_your_own(service, qapp):  # noqa: F811
+    """The plug-in's Name box: the key shows that instead of the usual name."""
+    from dudecmd.streamdeck import keyart
+
+    gear = "spaceship_movement/v_toggle_landing_system"  # one with a picture
+    usual = link.art(service, "keybind", gear)
+    own = link.art(service, "keybind", gear, name="Wheels")
+    assert usual and own and usual != own
+    assert link.art(service, "keybind", gear, name="  ") == usual  # blank: the usual name
+    long = link.art(service, "keybind", gear, name="x" * 200)
+    assert long == link.art(service, "keybind", gear, name="x" * link.MAX_KEY_NAME)
+    assert link.art(service, "overlay", "toggle_notes") != link.art(
+        service, "overlay", "toggle_notes", name="Notepad"
+    )
+    assert keyart.keybind_png(gear, label="Wheels") == own
+    js = (plugin.source_dir() / "bin" / "plugin.js").read_text(encoding="utf-8")
+    assert "customName" in js and "&name=" in js
+    for page in ("app", "keybind", "overlay", "sequence"):
+        html = (plugin.source_dir() / "ui" / f"{page}.html").read_text(encoding="utf-8")
+        assert 'id="custom-name"' in html and 'maxlength="40"' in html

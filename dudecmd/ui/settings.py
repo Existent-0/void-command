@@ -2208,9 +2208,10 @@ class SettingsDialog(QDialog):
                 "notes”. Esc gives the game your keys back.",
             ),
             (
-                "3. Keep it up",
-                "Click Pin on its top bar. A pinned note stays on screen while you play, "
-                "and clicks go straight through it.",
+                "3. It stays up",
+                "A note stays on screen while you play, and clicks go straight through "
+                "it. To put one away, choose Hide Note from its Aa menu, or say “hide "
+                "notes”.",
             ),
             (
                 "4. Add by voice",
@@ -2258,8 +2259,27 @@ class SettingsDialog(QDialog):
         lg = self._group(nl, "Your Notes")
         lg.row("", below=holder)
         self.notes_info = lg.note(label("", "muted", wrap=True))
-        ng = self._group(nl, "Note Phrases")
         n = self.cfg.get("notes") or {}
+        look = self._group(nl, "Look")
+        self.notes_opacity = QSlider(Qt.Orientation.Horizontal)
+        self.notes_opacity.setRange(30, 100)
+        self.notes_opacity.setAccessibleName("Notes background opacity")
+        self.notes_opacity.setValue(round(float(n.get("opacity", 0.85)) * 100))
+        self.notes_opacity_text = label(f"{self.notes_opacity.value()}%", "muted")
+        self.notes_opacity_text.setMinimumWidth(44)
+        self.notes_opacity.valueChanged.connect(self._notes_opacity)
+        opacity = QWidget()
+        ol = QHBoxLayout(opacity)
+        ol.setContentsMargins(0, 0, 0, 0)
+        ol.addWidget(_width(self.notes_opacity, SLIDER_W))
+        ol.addWidget(self.notes_opacity_text)
+        look.row(
+            "Background opacity",
+            "Every note, and new ones. A note's own Appearance can still change it.",
+            opacity,
+            keywords="notes notepad opacity transparent see through background",
+        )
+        ng = self._group(nl, "Note Phrases")
         self.note_phrase_fields = {}
         for key, name, example, about in (
             ("show", "Show notes", "show notes", ""),
@@ -2285,6 +2305,15 @@ class SettingsDialog(QDialog):
         nl.addStretch(1)
         self._sub("Notes", nw)
         self._fill_notes()
+
+    def _notes_opacity(self, value: int) -> None:
+        """Straight onto every note, so you see it over the game as you slide."""
+        self.notes_opacity_text.setText(f"{value}%")
+        notes = self._notes()
+        for b in notes.boxes if notes is not None else []:
+            b.note.look["opacity"] = value / 100
+            b.settings_changed()
+            b.save_timer.start()
 
     def _show_log_status(self) -> None:
         from dudecmd.contracts.live import describe
@@ -2330,8 +2359,8 @@ class SettingsDialog(QDialog):
         self.note_list.clear()
         boxes = notes.boxes if notes is not None else []
         for b in boxes:
-            pin = "Pinned" if b.note.pinned else "Not pinned"
-            it = QListWidgetItem(f"{b.note.name}  ·  {pin}")
+            state = "Showing" if b.note.shown else "Hidden"
+            it = QListWidgetItem(f"{b.note.name}  ·  {state}")
             it.setData(Qt.ItemDataRole.UserRole, b.note.id)
             self.note_list.addItem(it)
         if boxes:
@@ -2914,6 +2943,8 @@ class SettingsDialog(QDialog):
         c.setdefault("message_overlay", {})["enabled"] = self.msg_on.isChecked()
         for key, field in self.note_phrase_fields.items():
             c["notes"][f"{key}_phrases"] = clean_wake_phrases(field.values())
+        if hasattr(self, "notes_opacity"):
+            c["notes"]["opacity"] = self.notes_opacity.value() / 100
         c["behavior"].pop("mute_hotkey", None)
         c["behavior"]["overlay_hotkey"] = None  # the Arrange overlay key is gone
         # Layouts act straight away (like Arrange), so the live ones are the ones to keep.

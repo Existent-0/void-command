@@ -152,3 +152,7 @@ Deck app (reinstall the plug-in from Settings › Macro Pad).
 - Pinned overlays (notes, the Contract Board, UEX Lookup's pin) show only while Star
   Citizen is in front, checked twice a second; opening or arranging an overlay counts
   as in the game. Arrange All has a Pin button in the corner of the board and each note.
+- The Overlays panel was still empty running from source. The real cause: the
+  plug-in copied keybinds, Sequences and controls out of Void Command's lists and
+  dropped the overlay buttons, so the panel never had them. It keeps them now, and a
+  test runs the plug-in's own copy step on a real list.

@@ -112,6 +112,29 @@ def trash_icon(color: str) -> QIcon:
     return QIcon(pm)
 
 
+def show_pin_state(button: QPushButton, on: bool, ink: str) -> None:
+    """A pin button that reads at a glance: pinned is a solid accent tile with a light
+    thumbtack, not pinned an empty outlined tile with an outline one."""
+    if on:
+        button.setIcon(pin_icon(True, PALETTE["text"]))
+        button.setStyleSheet(
+            f"QPushButton {{ background: {PALETTE['accent']}; border: 1px solid"
+            f" {PALETTE['accent_light']}; border-radius: 5px; }}"
+            f"QPushButton:hover {{ background: {PALETTE['accent_light']}; }}"
+        )
+    else:
+        line = QColor(ink)
+        line.setAlpha(110)
+        hover = QColor(ink)
+        hover.setAlpha(40)
+        button.setIcon(pin_icon(False, ink))
+        button.setStyleSheet(
+            f"QPushButton {{ background: transparent; border: 1px solid"
+            f" {line.name(QColor.NameFormat.HexArgb)}; border-radius: 5px; }}"
+            f"QPushButton:hover {{ background: {hover.name(QColor.NameFormat.HexArgb)}; }}"
+        )
+
+
 def pin_icon(filled: bool, color: str) -> QIcon:
     """A thumbtack, leaning like it was just pushed in. Its state shows by shape: solid
     when pinned, an outline when not (not only by color)."""
@@ -503,8 +526,7 @@ class NoteOverlay(PanelOverlay):
         self.pin.blockSignals(True)
         self.pin.setChecked(on)
         self.pin.blockSignals(False)
-        ink = getattr(self, "ink", PALETTE["text"])
-        self.pin.setIcon(pin_icon(on, PALETTE["accent_light"] if on else ink))
+        show_pin_state(self.pin, on, getattr(self, "ink", PALETTE["text"]))
         self.pin.setToolTip(
             "Pinned: stays on screen while you play. Click to unpin."
             if on

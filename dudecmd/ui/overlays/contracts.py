@@ -162,14 +162,14 @@ class ContractBoard(PanelOverlay):
             self.show_when_closed()
 
     def _show_pin(self) -> None:
-        from dudecmd.ui.overlays.note import pin_icon
+        from dudecmd.ui.overlays.note import show_pin_state
 
         on = self.pinned
         if self.pin.isChecked() != on:
             self.pin.blockSignals(True)
             self.pin.setChecked(on)
             self.pin.blockSignals(False)
-        self.pin.setIcon(pin_icon(on, PALETTE["text"]))
+        show_pin_state(self.pin, on, PALETTE["text"])
         tip = (
             "Pinned: stays on screen while you play"
             if on

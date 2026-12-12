@@ -44,7 +44,9 @@ def from_log(store: ContractStore, logged, game: GameData) -> Contract | None:
 
 NYX_GATEWAY = "Nyx Gateway"
 # What a place reads as when the game didn't fill it in.
-_PLACEHOLDER = re.compile(r"~mission\(|[\[\]<>{}%]|^\W*$|^(location|locationname|destination|unknown)$", re.I)
+_PLACEHOLDER = re.compile(
+    r"~mission\(|[\[\]<>{}%]|^\W*$|^(location|locationname|destination|unknown)$", re.I
+)
 
 
 def _title_only(leg) -> bool:

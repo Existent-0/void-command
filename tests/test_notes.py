@@ -52,7 +52,7 @@ def test_notes_save_with_a_markdown_copy_and_load_back(tmp_path):
 def test_editing_takes_input_and_closing_gives_focus_back(service, qapp, tmp_path, focus_calls):  # noqa: F811
     box = _box(service, tmp_path)
     assert box.windowFlags() & Qt.WindowType.WindowTransparentForInput  # closed: click-through
-    box.start_editing()
+    box.start_editing(keys=True)
     assert box.editing and not box.text.isReadOnly() and not box.bar.isHidden()
     assert not box.windowFlags() & Qt.WindowType.WindowTransparentForInput
     assert box.idle.interval() == 20_000 and box.idle.isActive()
@@ -553,4 +553,50 @@ def test_a_note_moves_by_its_body_in_arrange_all(service, qapp, tmp_path):  # no
     box.end_arrange(quiet=True)
     box.start_editing()
     assert box.childAt(middle) is not None  # open: the text takes clicks again
+    box.stop_editing()
+
+
+def test_an_open_note_leaves_the_game_in_front_until_you_click_in(  # noqa: F811
+    service,  # noqa: F811
+    qapp,  # noqa: F811
+    tmp_path,
+    focus_calls,
+):
+    """Opening a note keeps the game the active window, so its sound keeps playing.
+    Ticking a box doesn't change that; clicking in to type takes the keyboard, and
+    closing gives it back."""
+    from PySide6.QtCore import QEvent, QPoint, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtWidgets import QApplication
+
+    def no_focus(b) -> bool:
+        return bool(b.windowFlags() & Qt.WindowType.WindowDoesNotAcceptFocus)
+
+    box = _box(service, tmp_path)
+    box.start_editing()
+    assert box.editing and not box.has_keys and no_focus(box)
+    assert not box.text.isReadOnly()  # ready, once the player clicks in
+    box.stop_editing()
+    assert focus_calls == []  # the game never lost focus, so nothing to give back
+
+    box.start_editing()
+    vp = box.text.viewport()
+    p = QPoint(40, 10)
+    QApplication.sendEvent(
+        vp,
+        QMouseEvent(
+            QEvent.Type.MouseButtonPress,
+            p,
+            vp.mapToGlobal(p),
+            Qt.MouseButton.LeftButton,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+        ),
+    )
+    assert box.has_keys and not no_focus(box)
+    box.stop_editing()
+    assert focus_calls == [4242] and no_focus(box)
+
+    box.start_editing(keys=True)  # a new note, or Open in Settings: made to type in
+    assert box.has_keys
     box.stop_editing()

@@ -42,6 +42,7 @@ class PanelOverlay(QWidget):
         self.editing = False
         self.bar: QWidget | None = None  # set by the subclass: drags the panel
         self._return_to = 0  # the window that was in front when it opened
+        self.has_keys = False  # open and holding the keyboard (the game lost focus)
         self._drag: tuple[str, QPoint, QRect] | None = None
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
@@ -181,32 +182,53 @@ class PanelOverlay(QWidget):
         self.hide()
 
     # -- open and closed --
-    def start_editing(self) -> None:
+    # True: opening it leaves the game in front (and its sound playing). Clicks and
+    # scrolling work; it takes the keyboard only once the player clicks in to type.
+    KEYS_ON_TYPE = False
+
+    def start_editing(self, keys: bool | None = None) -> None:
         if self.editing:
+            if keys:
+                self.take_keys()
             return
         from dudecmd import system
 
         self._return_to = system.active_window()
         self.editing = True
+        self.has_keys = False
         self._set_interactive(True)
         self.setGeometry(self.saved_geometry())
         self.show()
         self.raise_()
-        self.activateWindow()
+        if (not self.KEYS_ON_TYPE) if keys is None else keys:
+            self.take_keys()
         self.opened()
         self.idle.start()
         self.update()
         self.editing_changed.emit(True)
 
+    def take_keys(self) -> None:
+        """Hold the keyboard: the window becomes the active one, so the game loses focus."""
+        if not self.editing:
+            return
+        if not self.has_keys:
+            self.has_keys = True
+            self._set_flags(self._flags(True))
+        self.raise_()
+        self.activateWindow()
+
     def stop_editing(self) -> None:
         if not self.editing:
             return
+        had_keys, self.has_keys = self.has_keys, False
         self.editing = False
         self.idle.stop()
         self._keep_geometry()
         self.closing()
         self._set_interactive(False)
         self.show_when_closed()
+        if not had_keys:
+            self._return_to = 0  # the game never lost focus
         if self.manager is None or not self.manager.anything_editing():
             self._give_focus_back()
         self.update()
@@ -235,16 +257,32 @@ class PanelOverlay(QWidget):
         if self.editing:
             self.idle.start()
 
-    def _set_interactive(self, on: bool) -> None:
-        visible = self.isVisible()
-        self.setWindowFlags(
+    def _flags(self, on: bool, keys: bool = True) -> Qt.WindowType:
+        """Closed: clicks go through and it never takes focus. Open: it takes clicks, and
+        takes focus too unless it's waiting for the player to click in to type (keys off,
+        which keeps the game the active window)."""
+        return (
             Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.Tool
             | Qt.WindowType.WindowStaysOnTopHint
             | Qt.WindowType.NoDropShadowWindowHint
-            | (Qt.WindowType.Widget if on else Qt.WindowType.WindowDoesNotAcceptFocus)
+            | (Qt.WindowType.Widget if on and keys else Qt.WindowType.WindowDoesNotAcceptFocus)
             | (Qt.WindowType.Widget if on else Qt.WindowType.WindowTransparentForInput)
         )
+
+    def _set_flags(self, flags) -> None:
+        """New flags on a window that's up, without hiding and showing it again (which
+        setWindowFlags does, and which would flash it)."""
+        handle = self.windowHandle()
+        if handle is None or not self.isVisible():
+            self.setWindowFlags(flags)
+            return
+        self.overrideWindowFlags(flags)
+        handle.setFlags(flags)
+
+    def _set_interactive(self, on: bool) -> None:
+        visible = self.isVisible()
+        self.setWindowFlags(self._flags(on, keys=self.has_keys or not self.KEYS_ON_TYPE))
         if self.bar is not None:
             self.bar.setVisible(on and not self.arranging)
         if visible:

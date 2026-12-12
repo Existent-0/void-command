@@ -15,3 +15,4 @@ Every line here still needs Jakob's copy approval (spec 0A).
 - UEX Lookup has a Clear button beside the search box, to start again.
 - Macro Pad: a Show or Hide Notes button, and "toggle notes" by voice.
 - Macro Pad: each button has a Name box, to put your own words on it in place of its usual name.
+- Opening a note no longer takes the game out of focus, so its sound keeps playing. The note takes your keyboard only when you click in the text to type.

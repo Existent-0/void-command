@@ -92,7 +92,7 @@ class Notes(QObject):
         box = self._add(note)
         box.save()
         if editing:
-            box.start_editing()
+            box.start_editing(keys=True)  # made to type in
         self.changed.emit()
         return box
 

@@ -2205,7 +2205,7 @@ class SettingsDialog(QDialog):
             (
                 "2. Type in it",
                 "Later, press your Overlay Focus key (Settings › Hotkeys) or say “edit "
-                "notes”. Esc gives the game your keys back.",
+                "notes”, then click in the text. Esc gives the game your keys back.",
             ),
             (
                 "3. It stays up",

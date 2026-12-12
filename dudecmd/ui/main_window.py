@@ -1102,7 +1102,7 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(0, lambda: self.open_settings(page, draft))
 
         box.editing_changed.connect(back)
-        QTimer.singleShot(150, box.start_editing)
+        QTimer.singleShot(150, lambda: box.start_editing(keys=True))
 
     def _dictate(self, said) -> None:
         if self._notes_ready():

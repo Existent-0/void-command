@@ -131,6 +131,7 @@ class NoteText(QTextEdit):
     note can show."""
 
     activity = Signal()
+    wants_keys = Signal()  # clicked into to type: the note needs the keyboard
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -160,7 +161,9 @@ class NoteText(QTextEdit):
                 if event.position().x() < line.left():
                     self.toggle_check(QTextCursor(c.block()))
                     self.activity.emit()
-                    return
+                    return  # ticking a box doesn't take the keyboard from the game
+        if not self.isReadOnly():
+            self.wants_keys.emit()
         super().mousePressEvent(event)
 
     # -- list typing: "- ", "1. ", "[ ] " start a list --
@@ -276,6 +279,7 @@ class NoteOverlay(PanelOverlay):
     changed = Signal()  # saved; the notes list may show a new name
 
     MIN_W, MIN_H = MIN_W, MIN_H
+    KEYS_ON_TYPE = True  # the game keeps focus, and its sound, until you click in to type
     DEFAULT = QRect(80, 160, 400, 240)
 
     def __init__(self, service, note: Note, folder=None, parent=None) -> None:
@@ -353,6 +357,7 @@ class NoteOverlay(PanelOverlay):
         self.save_timer.timeout.connect(self.save)
         self.text.textChanged.connect(self.save_timer.start)
         self.text.activity.connect(self._active)
+        self.text.wants_keys.connect(self.take_keys)
         self.drag_by(self.bar, self.title)
         self._set_interactive(False)
         self.setGeometry(self.saved_geometry())
@@ -616,9 +621,7 @@ class NoteOverlay(PanelOverlay):
 
         from dudecmd import system
 
-        if not self.editing:
-            self.start_editing()
-        self.activateWindow()
+        self.start_editing(keys=True)
         self.text.setFocus()
         if not system.open_emoji_picker():
             QToolTip.showText(

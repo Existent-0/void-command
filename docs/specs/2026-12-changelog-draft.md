@@ -49,3 +49,4 @@ Every line here still needs Jakob's copy approval (spec 0A).
 - Contract Board: the Cargo view no longer shows "?" for what the game didn't log.
 - Contract Board: the Cargo view marks guessed cargo with ~, flashes green after a mobiGlas read like the other views, and no longer adds up a total when one contract's SCU isn't known.
 - Contract Board: on a narrow board, the title shortens or steps aside instead of running under the view buttons.
+- Fixed: after an update, a shortcut or search could start the old copy kept for Roll Back, which failed with "Failed to load Python DLL". The backup now keeps old programs under a name nothing can start, and the updater waits for every Void Command process to close before it swaps files. Start Menu and desktop shortcuts now share the app's taskbar identity, so pins point at the installed copy.

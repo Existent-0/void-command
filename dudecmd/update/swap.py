@@ -11,6 +11,16 @@ put back and the old version starts with a message.
 
 action "rollback": puts the files from the last backup back and removes the ones that
 update added.
+
+Programs (.exe) go into the backup as copies named "....exe.old", never moved there
+whole. Moved, the old VoidCommand.exe kept its identity on disk, so a shortcut or search
+could still find it and start it from the backup, where most of its files aren't (they
+didn't change, so they stayed put): "Failed to load Python DLL" from the backup folder.
+Copied under a name Windows won't run, the backup can't be started by anything.
+
+Before touching a file it also waits for every process running from the install folder,
+not just the app's window: Windows lets a running program's files be moved, and the
+process would carry on from the backup.
 """
 
 from __future__ import annotations
@@ -24,6 +34,8 @@ import time
 from pathlib import Path
 
 RETRIES = 20  # antivirus or Explorer can hold a file for a moment
+OLD = ".old"  # a backed-up program's extra extension: nothing starts a .exe.old
+OTHERS_WAIT_S = 20.0  # other processes from the install folder (the Macro Pad helper)
 
 
 def _log(pending: dict, text: str) -> None:
@@ -61,6 +73,82 @@ def wait_for_exit(pid: int, timeout_s: float = 60.0) -> bool:
             return True
         time.sleep(0.2)
     return False
+
+
+def running_from(root: Path) -> list[int]:
+    """Process ids whose program file is inside `root`, this one aside. Windows only."""
+    if sys.platform != "win32":
+        return []
+    import ctypes
+    from ctypes import wintypes
+
+    psapi, k32 = ctypes.WinDLL("psapi"), ctypes.WinDLL("kernel32")
+    k32.OpenProcess.restype = wintypes.HANDLE
+    k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    k32.QueryFullProcessImageNameW.argtypes = [
+        wintypes.HANDLE,
+        wintypes.DWORD,
+        wintypes.LPWSTR,
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    pids = (wintypes.DWORD * 4096)()
+    got = wintypes.DWORD()
+    if not psapi.EnumProcesses(pids, ctypes.sizeof(pids), ctypes.byref(got)):
+        return []
+    query_limited = 0x1000
+    inside = str(root.resolve()).rstrip("\\").lower() + "\\"
+    found = []
+    for pid in pids[: got.value // ctypes.sizeof(wintypes.DWORD)]:
+        if not pid or pid == os.getpid():
+            continue
+        h = k32.OpenProcess(query_limited, False, pid)
+        if not h:
+            continue
+        try:
+            buf = ctypes.create_unicode_buffer(32768)
+            size = wintypes.DWORD(len(buf))
+            if k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)):
+                if buf.value.lower().startswith(inside):
+                    found.append(int(pid))
+        finally:
+            k32.CloseHandle(h)
+    return found
+
+
+def wait_for_others(root: Path, timeout_s: float = OTHERS_WAIT_S) -> list[int]:
+    """Wait for other processes from the install folder to end. Those still running."""
+    end = time.monotonic() + timeout_s
+    while True:
+        left = running_from(root)
+        if not left or time.monotonic() >= end:
+            return left
+        time.sleep(0.25)
+
+
+def stash_path(backup: Path, rel: str) -> Path:
+    """Where a file goes in the backup: a program gets a name nothing will run."""
+    dst = backup / "files" / rel
+    return dst.with_name(dst.name + OLD) if rel.lower().endswith(".exe") else dst
+
+
+def _stash(src: Path, dst: Path) -> None:
+    """Into the backup. A program is copied and the original deleted, so nothing that
+    remembers the file (a shortcut, a search) can follow it there."""
+    if not src.name.lower().endswith(".exe"):
+        _move(src, dst)
+        return
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(src, dst)
+    for attempt in range(RETRIES):
+        try:
+            src.unlink()
+            return
+        except PermissionError:  # still running, or held by antivirus
+            if attempt == RETRIES - 1:
+                dst.unlink(missing_ok=True)
+                raise
+            time.sleep(0.25)
 
 
 def _move(src: Path, dst: Path) -> None:
@@ -104,7 +192,7 @@ def apply_update(pending: dict) -> None:
     try:
         for rel in dict.fromkeys(remove + add):  # old files out of the way
             if (root / rel).exists():
-                _move(root / rel, backup / "files" / rel)
+                _stash(root / rel, stash_path(backup, rel))
                 moved.append(rel)
         for rel in add:  # new files in
             _move(staged / rel, root / rel)
@@ -143,7 +231,7 @@ def _undo(root: Path, backup: Path, placed: list[str], moved: list[str]) -> None
             pass
     for rel in reversed(moved):
         try:
-            _move(backup / "files" / rel, root / rel)
+            _move(stash_path(backup, rel), root / rel)
         except OSError:
             pass
 
@@ -158,7 +246,10 @@ def apply_rollback(pending: dict) -> None:
         if (root / rel).exists():
             _move(root / rel, trash / rel)
     for rel in info["restore"]:
-        _move(backup / "files" / rel, root / rel)
+        src = stash_path(backup, rel)
+        if not src.exists():  # a backup made before programs were renamed
+            src = backup / "files" / rel
+        _move(src, root / rel)
     if (backup / "install.json").exists():
         shutil.copy2(backup / "install.json", root / "install.json")
     _prune_empty_dirs(root, info["placed"])
@@ -185,6 +276,17 @@ def run(pending_path: Path, *, wait: bool = True, start_app: bool = True) -> boo
     if wait and not wait_for_exit(int(pending.get("pid") or 0)):
         _log(pending, "Void Command didn't close; nothing changed")
         return False
+    if wait:
+        left = wait_for_others(Path(pending["install_dir"]))
+        if left:  # its files can't be swapped from under it
+            _log(pending, f"still running from the install folder: {left}; nothing changed")
+            try:
+                Path(pending_path).unlink()
+            except OSError:
+                pass
+            if start_app and pending.get("restart", True):
+                restart(pending, "--update-failed")
+            return False
     ok = True
     try:
         if action == "rollback":

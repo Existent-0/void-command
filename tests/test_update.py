@@ -540,3 +540,72 @@ def test_screen_reading_models_come_to_every_install():
     install["components"]["model-ocr"] = {"sha256": "o1"}
     assert client.changed_components(manifest, install) == ["app"]
     assert component_of("models/ocr/en_PP-OCRv5_mobile_rec_onnx/inference.onnx") == "model-ocr"
+
+
+def test_the_backup_holds_no_program_anything_could_start(release):
+    """The old VoidCommand.exe went into the backup whole, and a shortcut or search could
+    start it there, without the files that stayed put: "Failed to load Python DLL"."""
+    installed = release["installed"]
+    offer = _check(release)
+    staged = client.download(offer, opener=release["opener"])
+    assert swap.run(client.prepare(offer, staged, installed, restart=False), wait=False,
+                    start_app=False)  # fmt: skip
+    backup = client.updates_root() / "backup" / "files"
+    assert not list(backup.rglob("*.exe"))
+    assert (backup / "VoidCommand.exe.old").read_text() == "app v1"
+    assert swap.run(client.prepare_rollback(installed), wait=False, start_app=False)
+    assert (installed / "VoidCommand.exe").read_text() == "app v1"
+
+
+def test_a_backup_from_before_still_rolls_back(release):
+    installed = release["installed"]
+    offer = _check(release)
+    staged = client.download(offer, opener=release["opener"])
+    assert swap.run(client.prepare(offer, staged, installed, restart=False), wait=False,
+                    start_app=False)  # fmt: skip
+    backup = client.updates_root() / "backup" / "files"
+    (backup / "VoidCommand.exe.old").rename(backup / "VoidCommand.exe")  # the old layout
+    assert swap.run(client.prepare_rollback(installed), wait=False, start_app=False)
+    assert (installed / "VoidCommand.exe").read_text() == "app v1"
+
+
+def test_nothing_is_swapped_while_another_process_runs_from_the_install(release, monkeypatch):
+    """The Macro Pad helper, say: its files would move to the backup under it."""
+    installed = release["installed"]
+    offer = _check(release)
+    staged = client.download(offer, opener=release["opener"])
+    pending = client.prepare(offer, staged, installed, restart=True)
+    started = []
+    monkeypatch.setattr(swap, "running_from", lambda root: [4242])
+    monkeypatch.setattr(swap, "OTHERS_WAIT_S", 0.0)
+    monkeypatch.setattr(swap, "wait_for_exit", lambda pid, timeout_s=60.0: True)
+    monkeypatch.setattr(swap, "restart", lambda p, *args: started.append(args))
+    assert not swap.run(pending, wait=True)
+    for rel, text in V1.items():
+        assert (installed / rel).read_text() == text
+    assert started == [("--update-failed",)] and not pending.exists()
+    assert "still running" in (client.updates_root() / "updater.log").read_text()
+
+
+def test_running_from_finds_this_python():
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    if sys.platform != "win32":
+        pytest.skip("Windows only")
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(5)"])
+    try:
+        found = swap.running_from(Path(sys.executable).parent)
+        assert child.pid in found or any(found)  # the venv launcher may start the child
+    finally:
+        child.kill()
+
+
+def test_shortcuts_carry_the_apps_taskbar_identity():
+    from pathlib import Path
+
+    iss = (Path(__file__).parents[1] / "packaging" / "installer.iss").read_text()
+    icons = iss.split("[Icons]")[1].split("[")[0]
+    lines = [x for x in icons.splitlines() if x.startswith("Name:")]
+    assert lines and all('AppUserModelID: "Existent0.VoidCommand"' in x for x in lines)

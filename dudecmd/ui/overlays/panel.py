@@ -3,7 +3,8 @@
 Two states. Closed: click-through, never takes focus, the game keeps every key. Open
 (`editing`): takes the mouse and keys, shows a 1 px accent edge, moves by its bar and
 resizes by its edges. Esc, the Overlay Focus key, or 20 quiet seconds closes it, and focus
-goes back to the window that was in front.
+goes back to the window that was in front. It never closes by itself while you're typing in
+it: closing hands the keyboard back to the game, and the rest of a word would land there.
 
 Works with the overlay manager like the other overlays: geometry in `cfg`, Arrange All
 (snapping, the name and an overlap warning), Hide All.
@@ -11,13 +12,59 @@ Works with the overlay manager like the other overlays: geometry in `cfg`, Arran
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QPoint, QRect, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QCursor, QFont, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QWidget
+from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QCursor, QFont, QGuiApplication, QPainter, QPainterPath, QPen
+from PySide6.QtWidgets import QAbstractSpinBox, QApplication, QLineEdit, QTextEdit, QWidget
 
 from dudecmd.ui.widgets.common import PALETTE
 
 IDLE_S = 20  # an open panel closes after this long with no mouse or typing
+
+_MOUSE = (
+    QEvent.Type.MouseMove,
+    QEvent.Type.MouseButtonPress,
+    QEvent.Type.MouseButtonDblClick,
+    QEvent.Type.Wheel,
+    QEvent.Type.Enter,
+)
+
+
+class _Watch(QObject):
+    """While a panel is open: the mouse over it counts as using it (so it doesn't close
+    while you read, scroll or tick boxes), and a click in one of its text boxes takes the
+    keyboard."""
+
+    def __init__(self, panel: PanelOverlay) -> None:
+        super().__init__(panel)
+        self.panel = panel
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt override
+        p = self.panel
+        if event.type() in _MOUSE and isinstance(obj, QWidget) and obj.window() is p:
+            p._active()
+            if event.type() == QEvent.Type.MouseButtonPress and not p.has_keys and _typing_box(obj):
+                p.take_keys()
+        return False
+
+
+def _typing_box(w) -> bool:
+    """A box you type in (or its inside, like a text edit's viewport)."""
+    while w is not None:
+        if isinstance(w, QLineEdit | QAbstractSpinBox):
+            return w.isEnabled() and not getattr(w, "isReadOnly", lambda: False)()
+        if isinstance(w, QTextEdit):
+            return not w.isReadOnly()
+        if w.isWindow():
+            return False
+        w = w.parentWidget()
+    return False
+
+
+def _real_windows() -> bool:
+    """Windows itself, not a test's offscreen screen."""
+    return QGuiApplication.platformName() == "windows"
+
+
 GRIP = 7  # px around the edge that resize it while open
 RADIUS = 10
 
@@ -51,7 +98,8 @@ class PanelOverlay(QWidget):
         self.idle = QTimer(self)
         self.idle.setSingleShot(True)
         self.idle.setInterval(IDLE_S * 1000)
-        self.idle.timeout.connect(self.stop_editing)
+        self.idle.timeout.connect(self._idle_out)
+        self._watch = _Watch(self)
 
     def drag_by(self, *widgets: QWidget) -> None:
         """These widgets' empty space moves the panel."""
@@ -196,6 +244,8 @@ class PanelOverlay(QWidget):
         self._return_to = system.active_window()
         self.editing = True
         self.has_keys = False
+        self._was_active = False
+        QApplication.instance().installEventFilter(self._watch)
         self._set_interactive(True)
         self.setGeometry(self.saved_geometry())
         self.show()
@@ -208,7 +258,9 @@ class PanelOverlay(QWidget):
         self.editing_changed.emit(True)
 
     def take_keys(self) -> None:
-        """Hold the keyboard: the window becomes the active one, so the game loses focus."""
+        """Hold the keyboard: the window becomes the active one, so the game loses focus.
+        If Windows won't let it (it can refuse when nobody clicked us), it stays open for
+        clicks and says so, so nobody types a word into the game by mistake."""
         if not self.editing:
             return
         if not self.has_keys:
@@ -216,12 +268,54 @@ class PanelOverlay(QWidget):
             self._set_flags(self._flags(True))
         self.raise_()
         self.activateWindow()
+        if _real_windows():
+            from dudecmd import system
+
+            if not system.take_foreground(int(self.winId())):
+                self._lose_keys()
+                self.keys_refused()
+
+    def _lose_keys(self) -> None:
+        """Open, but the game has the keyboard: back to clicks only, and no blinking
+        cursor that says otherwise."""
+        if not self.has_keys:
+            return
+        self.has_keys = False
+        if self.editing:
+            self._set_flags(self._flags(True, keys=False))
+        f = QApplication.focusWidget()
+        if f is not None and f.window() is self:
+            f.clearFocus()
+
+    def keys_refused(self) -> None:
+        """For subclasses: it couldn't take the keyboard. Ask the player to click in."""
+
+    def _idle_out(self) -> None:
+        """20 quiet seconds. Not while typing: the game would get the next keys."""
+        f = QApplication.focusWidget()
+        if self.has_keys and f is not None and f.window() is self and _typing_box(f):
+            self.idle.start()
+            return
+        self.stop_editing()
+
+    def changeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.ActivationChange and self.editing and self.has_keys:
+            if self.isActiveWindow():
+                self._was_active = True
+            elif getattr(self, "_was_active", False) and _real_windows():
+                # The player clicked the game or switched away: the keys went with them.
+                self._was_active = False
+                popup = QApplication.activePopupWidget() or QApplication.activeModalWidget()
+                if popup is None:
+                    self._lose_keys()
 
     def stop_editing(self) -> None:
         if not self.editing:
             return
         had_keys, self.has_keys = self.has_keys, False
         self.editing = False
+        QApplication.instance().removeEventFilter(self._watch)
         self.idle.stop()
         self._keep_geometry()
         self.closing()

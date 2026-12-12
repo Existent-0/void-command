@@ -62,6 +62,9 @@ ALL_SYSTEMS = "All systems"
 __all__ = ["PriceCheck", "prices_cfg"]
 
 
+SEARCH_HINT = "Search commodities, items and ships"
+
+
 class PriceCheck(PanelOverlay):
     MIN_W, MIN_H = 460, 340
     DEFAULT = QRect(80, 120, 560, 560)
@@ -99,7 +102,7 @@ class PriceCheck(PanelOverlay):
 
         self.search = QLineEdit()
         self.search.setObjectName("priceSearch")
-        self.search.setPlaceholderText("Search commodities, items and ships")
+        self.search.setPlaceholderText(SEARCH_HINT)
         self.search.setAccessibleName("Search commodities, items and ships")
         self.search.textChanged.connect(self._typed)
         self.search.textChanged.connect(lambda _t: self._clear_sync())
@@ -293,8 +296,9 @@ class PriceCheck(PanelOverlay):
         self.data.ensure_catalog()
         if self.data.pinned() is not None:
             self.data.pin_changed.emit()  # open: a good moment to bring the pin up to date
-        self.search.setFocus()
-        self.search.selectAll()
+        if self.has_keys:  # no cursor while the game has the keyboard: it would mislead
+            self.search.setFocus()
+            self.search.selectAll()
         if not self.search.text() and self.entry is None:
             self._show_recent()
 
@@ -377,6 +381,18 @@ class PriceCheck(PanelOverlay):
         it = self.list.currentItem() or (self.list.item(0) if self.list.count() else None)
         if it is not None:
             self._open_item(it)
+
+    def keys_refused(self) -> None:
+        """Windows kept the keyboard with the game (it can, when this opened by voice, a
+        hotkey or a macro pad button): say so in the box, so nothing is typed into the
+        game by mistake."""
+        self.search.setPlaceholderText("Click here to type")
+
+    def take_keys(self) -> None:
+        super().take_keys()
+        if self.has_keys:
+            self.search.setPlaceholderText(SEARCH_HINT)
+            self.search.setFocus()
 
     def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt override
         if obj is self.search and event.type() == QEvent.Type.KeyPress:

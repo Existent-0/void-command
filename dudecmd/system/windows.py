@@ -324,6 +324,12 @@ def focus_window(handle: int) -> bool:
     return ws.focus_window(handle)
 
 
+def take_foreground(handle: int) -> bool:
+    from dudecmd.system import windows_input as ws
+
+    return ws.take_foreground(handle)
+
+
 def make_sender(only_when_game_focused: bool):
     from dudecmd.system import windows_input as ws
 

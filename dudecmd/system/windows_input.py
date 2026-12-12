@@ -315,6 +315,35 @@ def focus_window(hwnd: int) -> bool:
     return bool(user32.SetForegroundWindow(hwnd))
 
 
+user32.AttachThreadInput.argtypes = (wintypes.DWORD, wintypes.DWORD, wintypes.BOOL)
+user32.AttachThreadInput.restype = wintypes.BOOL
+user32.BringWindowToTop.argtypes = (wintypes.HWND,)
+user32.BringWindowToTop.restype = wintypes.BOOL
+
+
+def take_foreground(hwnd: int) -> bool:
+    """Make one of our windows the one that gets the keyboard. Windows refuses a plain
+    SetForegroundWindow from an app the player didn't just click (an overlay opened by
+    voice, a hotkey or a macro pad button), so join the window in front's input for a
+    moment, which lets it through. True only if ours really is in front now: if not,
+    keys would still go to the game."""
+    if not hwnd or not user32.IsWindow(hwnd):
+        return False
+    front = foreground_window()
+    if front == hwnd:
+        return True
+    ours = kernel32.GetCurrentThreadId()
+    theirs = user32.GetWindowThreadProcessId(front, None) if front else 0
+    joined = bool(theirs and theirs != ours and user32.AttachThreadInput(ours, theirs, True))
+    try:
+        user32.BringWindowToTop(hwnd)
+        user32.SetForegroundWindow(hwnd)
+    finally:
+        if joined:
+            user32.AttachThreadInput(ours, theirs, False)
+    return foreground_window() == hwnd
+
+
 def window_pid(hwnd: int) -> int:
     pid = wintypes.DWORD()
     user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))

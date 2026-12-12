@@ -388,7 +388,8 @@ class NoteOverlay(PanelOverlay):
             self.note.shown = True
             self.save()
         self.text.setReadOnly(False)
-        self.text.setFocus()
+        if self.has_keys:  # no cursor while the game has the keyboard: it would mislead
+            self.text.setFocus()
 
     def closing(self) -> None:
         self.text.setReadOnly(True)

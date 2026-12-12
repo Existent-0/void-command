@@ -339,6 +339,11 @@ def focus_window(handle: int) -> bool:
     return False
 
 
+def take_foreground(handle: int) -> bool:
+    """The desktop decides, and Qt has already asked it: assume it listened."""
+    return True
+
+
 def open_emoji_picker() -> bool:
     """Desktops differ (GNOME: Ctrl+.; others have none). Not opened from here yet."""
     return False

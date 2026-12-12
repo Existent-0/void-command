@@ -16,3 +16,5 @@ Every line here still needs Jakob's copy approval (spec 0A).
 - Macro Pad: a Show or Hide Notes button, and "toggle notes" by voice.
 - Macro Pad: each button has a Name box, to put your own words on it in place of its usual name.
 - Opening a note no longer takes the game out of focus, so its sound keeps playing. The note takes your keyboard only when you click in the text to type.
+- Fixed: typing in UEX Lookup or a note could send keys to the game, like U powering off your ship. Windows can refuse to hand an overlay the keyboard when it's opened by voice, a hotkey or a macro pad button. Void Command now asks more firmly, checks that it worked, and if it didn't, shows Click here to type in place of a cursor that isn't really there.
+- Fixed: open overlays closed by themselves after 20 seconds, even while you were reading or scrolling. The mouse counts as using it now, and it never closes while you're typing in it.

@@ -527,3 +527,39 @@ def test_clear_starts_uex_lookup_again(price_check):
     pc.clear()
     assert pc.search.text() == "" and pc.entry is None and pc.stack.currentIndex() == 0
     assert pc.amount.value() == 0 and not pc.clear_button.isEnabled()
+
+
+def test_uex_says_click_to_type_when_windows_keeps_the_keys_with_the_game(price_check, monkeypatch):
+    """Opened by voice, a hotkey or a macro pad button, Windows can refuse to give it the
+    keyboard. Then it says so and shows no cursor, so a word isn't typed into the game;
+    a click in the box takes the keys."""
+    from dudecmd import system
+    from dudecmd.ui.overlays import panel
+
+    pc, fake = price_check
+    monkeypatch.setattr(panel, "_real_windows", lambda: True)
+    monkeypatch.setattr(system, "take_foreground", lambda h: False)
+    pc.start_editing()
+    assert pc.editing and not pc.has_keys
+    assert pc.search.placeholderText() == "Click here to type"
+    assert not pc.search.hasFocus()
+    monkeypatch.setattr(system, "take_foreground", lambda h: True)
+    pc.take_keys()  # what a click in the box does
+    assert pc.has_keys and pc.search.placeholderText() != "Click here to type"
+    pc.stop_editing()
+
+
+def test_an_open_panel_never_closes_by_itself_while_you_type(price_check, monkeypatch):
+    """Closing hands the keyboard to the game, so the rest of the word would land there."""
+    from dudecmd.ui.overlays import panel
+
+    pc, fake = price_check
+    pc.start_editing()
+    assert pc.has_keys
+    focused = [pc.search]  # offscreen windows never really get focus: say where it is
+    monkeypatch.setattr(panel.QApplication, "focusWidget", staticmethod(lambda: focused[0]))
+    pc._idle_out()
+    assert pc.editing and pc.idle.isActive()
+    focused[0] = None  # not typing: 20 quiet seconds close it
+    pc._idle_out()
+    assert not pc.editing

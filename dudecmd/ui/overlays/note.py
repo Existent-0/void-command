@@ -299,7 +299,8 @@ class NoteOverlay(PanelOverlay):
 
     changed = Signal()  # saved; the notes list may show a new name
     switch_to = Signal(str)  # the player picked another note (its id) from the list
-    new_requested = Signal()  # the + button
+    new_requested = Signal()  # the + New button
+    delete_requested = Signal()  # Delete Note, confirmed
     say = Signal(str)  # a short message over the game: pinned, closed
 
     MIN_W, MIN_H = MIN_W, MIN_H
@@ -363,7 +364,7 @@ class NoteOverlay(PanelOverlay):
             QShortcut(QKeySequence(shortcut), self, fn)
         QShortcut(QKeySequence("Ctrl+2"), self, lambda: self.set_heading(2))
         QShortcut(QKeySequence("Ctrl+0"), self, lambda: self.set_heading(0))
-        self.style_btn = self._tool("Aa", "Text size and font", self._style_menu, width=30)
+        self.style_btn = self._tool("Aa", "Text size, font and more", self._style_menu, width=30)
         bl.addWidget(self.style_btn)
         self.emoji_btn = self._tool("☺", "Emoji", self.emoji)
         self.emoji_btn.setToolTip("Emoji (Win+.)")
@@ -670,8 +671,22 @@ class NoteOverlay(PanelOverlay):
         m.addSeparator()
         m.addAction("Note Look").triggered.connect(self.edit_look)
         m.addAction("Copy Note").triggered.connect(self.copy_all)
+        m.addSeparator()
+        m.addAction("Delete Note").triggered.connect(self.ask_delete)
         m.exec(self.style_btn.mapToGlobal(self.style_btn.rect().bottomLeft()))
         self._active()
+
+    def ask_delete(self) -> None:
+        from dudecmd.ui.widgets.confirm import confirm
+
+        if confirm(
+            self,
+            "Delete Note",
+            f"Delete {self.note.name}? It can't be brought back.",
+            "Delete",
+            danger=True,
+        ):
+            self.delete_requested.emit()
 
     def copy_all(self) -> None:
         """The whole note to the clipboard: formatted, with Markdown as the plain text."""

@@ -221,7 +221,7 @@ If Windows keeps your keyboard with the game, which it sometimes does when a not
 - **Pin** (the thumbtack) keeps a note on screen while you play, and notes start pinned. Unpin it and it goes away when you press Esc. **✕** closes a note, pinned or not. Both say what they did over the game. "show notes", a macro pad button, or Settings brings a closed note back.
 - Notes show over Star Citizen only: switch to another window and your notes, the pinned Contract Board and UEX Lookup's pin go, and come back with the game. In **Arrange All**, drag a note by any part of it.
 - The bar has **Heading**, **Bold**, **Italic**, **Bullets**, **Numbers** and **Check boxes**, with the shortcuts in their tooltips. Typing Markdown, like `- ` or `[ ] `, works too.
-- **Aa** sets the text size and font, opens **Note Look** (background color, how solid it is, and the font, with a warning when the text would be hard to read), and has **Copy Note**. The slider at the right of the bar sets how solid the note is. **Background opacity** in **Settings › Overlays › Notes** sets every note at once.
+- **Aa** sets the text size and font, opens **Note Look** (background color, how solid it is, and the font, with a warning when the text would be hard to read), and has **Copy Note** and **Delete Note**. The slider at the right of the bar sets how solid the note is. **Background opacity** in **Settings › Overlays › Notes** sets every note at once.
 - The emoji button opens the Windows emoji panel.
 - Copy and paste work both ways with other apps. Copied text keeps its formatting where the other app can use it, and is plain Markdown otherwise.
 

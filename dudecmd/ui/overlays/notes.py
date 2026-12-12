@@ -35,6 +35,7 @@ class Notes(QObject):
         box.switch_to.connect(lambda nid, b=box: self.switch(b, nid))
         box.new_requested.connect(lambda b=box: self.new_note(near=b))
         box.say.connect(self.say)
+        box.delete_requested.connect(lambda b=box: self._delete_from_note(b))
         self.manager.register(box, note.name, interactive=self.on)
         self.boxes.append(box)
         if self.on:
@@ -164,7 +165,14 @@ class Notes(QObject):
         box.save()
         return box
 
+    def _delete_from_note(self, box: NoteOverlay) -> None:
+        name = box.note.name
+        self.delete(box)
+        self.say.emit(f"{name} deleted.")
+
     def delete(self, box: NoteOverlay) -> None:
+        if box.editing:
+            box.stop_editing()  # gives the game its keys back
         box.save_timer.stop()
         box.editing = False
         box.hide()

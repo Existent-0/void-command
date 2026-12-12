@@ -146,8 +146,8 @@ class PriceCheck(PanelOverlay):
         foot = QHBoxLayout()
         foot.setContentsMargins(2, 0, 2, 0)
         credit = QLabel(
-            f'Prices from <a href="{SITE}" style="color:{PALETTE["accent_light"]}">UEX</a>, '
-            "reported by players: can be old or wrong"
+            f'Prices from <a href="{SITE}" style="color:{PALETTE["accent_light"]}">UEX</a> '
+            "are community reported and may be incorrect."
         )
         credit.setToolTip(CAUTION)
         credit.setWordWrap(True)  # large text: wraps rather than cuts off

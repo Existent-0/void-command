@@ -547,19 +547,3 @@ def test_uex_says_click_to_type_when_windows_keeps_the_keys_with_the_game(price_
     pc.take_keys()  # what a click in the box does
     assert pc.has_keys and pc.search.placeholderText() != "Click here to type"
     pc.stop_editing()
-
-
-def test_an_open_panel_never_closes_by_itself_while_you_type(price_check, monkeypatch):
-    """Closing hands the keyboard to the game, so the rest of the word would land there."""
-    from dudecmd.ui.overlays import panel
-
-    pc, fake = price_check
-    pc.start_editing()
-    assert pc.has_keys
-    focused = [pc.search]  # offscreen windows never really get focus: say where it is
-    monkeypatch.setattr(panel.QApplication, "focusWidget", staticmethod(lambda: focused[0]))
-    pc._idle_out()
-    assert pc.editing and pc.idle.isActive()
-    focused[0] = None  # not typing: 20 quiet seconds close it
-    pc._idle_out()
-    assert not pc.editing

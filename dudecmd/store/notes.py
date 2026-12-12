@@ -75,6 +75,8 @@ class Note:
     name: str = "Note"
     # A note shows over the game until the player hides it (Hide Note, "hide notes").
     shown: bool = True
+    # Pinned: stays on screen when editing ends. Not pinned: goes away with it.
+    pin: bool = True
     # The overlay system reads and writes "geometry" here, like the other overlays' config.
     cfg: dict = field(default_factory=dict)
     look: dict = field(default_factory=lambda: dict(LOOK))
@@ -83,8 +85,9 @@ class Note:
 
     @classmethod
     def from_json(cls, d: dict) -> Note:
-        # "pinned" (before 0.15.2) is left behind: every note shows until it's hidden.
-        known = {k: d[k] for k in ("id", "name", "shown", "cfg", "html", "markdown") if k in d}
+        # "pinned" (before 0.15.2) is left behind: every note starts pinned again.
+        keys = ("id", "name", "shown", "pin", "cfg", "html", "markdown")
+        known = {k: d[k] for k in keys if k in d}
         note = cls(**known)
         note.look = {**LOOK, **(d.get("look") or {})}
         return note

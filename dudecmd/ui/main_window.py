@@ -281,6 +281,7 @@ class MainWindow(QMainWindow):
         from dudecmd.ui.overlays.notes import Notes
 
         self.notes = Notes(service, self.overlays, parent=self)
+        self.notes.say.connect(lambda text: self.overlay.show_message(text, name="Notes"))
         from dudecmd.contracts.model import ContractStore
         from dudecmd.gamelog.tailer import POLL_MS
         from dudecmd.ui.overlays.contracts import ContractBoard

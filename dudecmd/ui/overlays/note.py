@@ -2,12 +2,13 @@
 
 Two states (spec 3.3):
 * editing: takes the mouse and keyboard, shows the toolbar and a 1 px accent edge.
-  Opened by the player only (Overlay Focus, a phrase, the tray, Settings). Esc, the
-  key again, or 20 s with no mouse or typing closes it, and focus goes back to the window
-  that was in front (the game).
-* closed: click-through, never focused, read-only. It stays on screen until the player
-  hides it (Hide Note in its menu, "hide notes", a macro pad button), like Discord's
-  overlay. Over the game only, like every overlay that stays up.
+  Opened by the player only (Overlay Focus, a phrase, the tray, Settings), ready to type
+  in. Esc or the key again closes it, and focus goes back to the window that was in front
+  (the game). It never closes by itself.
+* closed: click-through, never focused, read-only. A pinned note stays on screen; one
+  that isn't pinned goes away when editing ends. ✕ (Close) puts any note away until it's
+  shown again ("show notes", a macro pad button, Settings). Over the game only, like
+  every overlay that stays up.
 
 Formatting is Qt's own rich text. Each change saves a second later.
 """
@@ -33,11 +34,13 @@ from PySide6.QtGui import (
     QTextListFormat,
 )
 from PySide6.QtWidgets import (
+    QComboBox,
     QFrame,
     QHBoxLayout,
     QLabel,
     QPushButton,
     QSizePolicy,
+    QSlider,
     QTextEdit,
     QVBoxLayout,
 )
@@ -47,7 +50,7 @@ from dudecmd.ui.overlays.panel import GRIP, PanelOverlay
 from dudecmd.ui.widgets.common import PALETTE
 
 SAVE_MS = 1000  # changes save this long after the last one
-MIN_W, MIN_H = 340, 120  # room for the toolbar, and a line or two of text
+MIN_W, MIN_H = 340, 150  # room for both toolbar rows, and a line or two of text
 SIZES = (("Small", 9), ("Normal", 11), ("Large", 14), ("Huge", 18))
 OWN_FONTS = ("Lato", "Saira Semi Condensed")  # Void Command's own
 # Fonts the system already has, listed only when installed. Never bundled for notes.
@@ -88,16 +91,34 @@ def plain_text(md: str) -> str:
 
 
 def pin_icon(filled: bool, color: str) -> QIcon:
-    """The pin shows its state by shape: a filled head when pinned, hollow when not."""
-    pm = QPixmap(32, 32)
+    """A thumbtack, leaning like it was just pushed in. Its state shows by shape: solid
+    when pinned, an outline when not (not only by color)."""
+    from PySide6.QtGui import QPainterPath
+
+    pm = QPixmap(64, 64)
     pm.fill(Qt.GlobalColor.transparent)
     p = QPainter(pm)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    pen = QPen(QColor(color), 2.6)
-    p.setPen(pen)
-    p.setBrush(QColor(color) if filled else Qt.BrushStyle.NoBrush)
-    p.drawEllipse(QRectF(9, 3, 14, 14))
-    p.drawLine(16, 17, 16, 29)
+    p.translate(32, 32)
+    p.rotate(40)
+    p.translate(-32, -32)
+    c = QColor(color)
+    body = QPainterPath()
+    body.addRoundedRect(QRectF(22, 4, 20, 7), 3, 3)  # the cap you press
+    body.moveTo(26, 11)  # the waist, narrowing then flaring into the collar
+    body.lineTo(38, 11)
+    body.lineTo(36, 26)
+    body.lineTo(43, 33)
+    body.lineTo(21, 33)
+    body.lineTo(28, 26)
+    body.closeSubpath()
+    p.setPen(
+        QPen(c, 3.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+    )
+    p.setBrush(c if filled else Qt.BrushStyle.NoBrush)
+    p.drawPath(body.simplified())
+    p.setPen(QPen(c, 3.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+    p.drawLine(32, 34, 32, 58)  # the needle
     p.end()
     return QIcon(pm)
 
@@ -277,9 +298,11 @@ class NoteOverlay(PanelOverlay):
     `cfg`, arrange mode, Hide All), and is interactive while editing."""
 
     changed = Signal()  # saved; the notes list may show a new name
+    switch_to = Signal(str)  # the player picked another note (its id) from the list
+    new_requested = Signal()  # the + button
+    say = Signal(str)  # a short message over the game: pinned, closed
 
     MIN_W, MIN_H = MIN_W, MIN_H
-    KEYS_ON_TYPE = True  # the game keeps focus, and its sound, until you click in to type
     DEFAULT = QRect(80, 160, 400, 240)
 
     def __init__(self, service, note: Note, folder=None, parent=None) -> None:
@@ -293,13 +316,36 @@ class NoteOverlay(PanelOverlay):
         lay.setSpacing(4)
         self.bar = QFrame()
         self.bar.setObjectName("noteBar")
-        bl = QHBoxLayout(self.bar)
-        bl.setContentsMargins(6, 2, 2, 2)
+        rows = QVBoxLayout(self.bar)
+        rows.setContentsMargins(6, 2, 2, 2)
+        rows.setSpacing(2)
+        top, bl = QHBoxLayout(), QHBoxLayout()
+        top.setSpacing(2)
         bl.setSpacing(2)
-        self.title = TitleLabel(note.name)
-        self.title.setObjectName("noteTitle")
-        self.title.setCursor(Qt.CursorShape.SizeAllCursor)
-        bl.addWidget(self.title, 1)
+        rows.addLayout(top)
+        rows.addLayout(bl)
+        # Top row: which note, a new one, Pin and Close. Its empty space moves the note.
+        self.switch = QComboBox()
+        self.switch.setObjectName("noteSwitch")
+        self.switch.setToolTip("Switch to another note")
+        self.switch.setAccessibleName("Note")
+        self.switch.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.switch.setMaximumWidth(200)
+        self.switch.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        self.switch.activated.connect(self._switched)
+        top.addWidget(self.switch)
+        self.new_btn = self._tool("+ New", "New note", self.new_requested.emit, width=56)
+        top.addWidget(self.new_btn)
+        top.addStretch(1)
+        self.pin = self._tool("", "Pin note", lambda: None)
+        self.pin.setCheckable(True)
+        self.pin.setChecked(note.pin)
+        self.pin.toggled.connect(self.set_pin)
+        top.addWidget(self.pin)
+        self.close_btn = self._tool("✕", "Close note", self.close_note)
+        self.close_btn.setToolTip("Close note: it goes away until you show it again")
+        top.addWidget(self.close_btn)
+        # Second row: formatting, and how solid the note is.
         self.text = NoteText()
         self.buttons: dict[str, QPushButton] = {}
         for key, text, tip, shortcut, fn in (
@@ -310,41 +356,28 @@ class NoteOverlay(PanelOverlay):
             ("numbers", "1.", "Numbers", "Ctrl+Shift+7", lambda: self.make_list("numbers")),
             ("checks", "☐", "Check boxes", "Ctrl+Shift+9", lambda: self.make_list("checks")),
         ):
-            b = QPushButton(text)
-            b.setObjectName("noteTool")
+            b = self._tool(text, tip, fn)
             b.setToolTip(f"{tip} ({shortcut})")
-            b.setAccessibleName(tip)
-            b.setFixedSize(28, 26)
-            b.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-            b.clicked.connect(fn)
             bl.addWidget(b)
             self.buttons[key] = b
             QShortcut(QKeySequence(shortcut), self, fn)
         QShortcut(QKeySequence("Ctrl+2"), self, lambda: self.set_heading(2))
         QShortcut(QKeySequence("Ctrl+0"), self, lambda: self.set_heading(0))
-        self.style_btn = QPushButton("Aa")
-        self.style_btn.setObjectName("noteTool")
-        self.style_btn.setFixedSize(30, 26)
-        self.style_btn.setToolTip("Text size and font")
-        self.style_btn.setAccessibleName("Text size and font")
-        self.style_btn.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-        self.style_btn.clicked.connect(self._style_menu)
+        self.style_btn = self._tool("Aa", "Text size and font", self._style_menu, width=30)
         bl.addWidget(self.style_btn)
-        self.emoji_btn = QPushButton("☺")
-        self.emoji_btn.setObjectName("noteTool")
-        self.emoji_btn.setFixedSize(28, 26)
+        self.emoji_btn = self._tool("☺", "Emoji", self.emoji)
         self.emoji_btn.setToolTip("Emoji (Win+.)")
-        self.emoji_btn.setAccessibleName("Emoji")
-        self.emoji_btn.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-        self.emoji_btn.clicked.connect(self.emoji)
         bl.addWidget(self.emoji_btn)
-        done = QPushButton("✕")
-        done.setObjectName("noteTool")
-        done.setFixedSize(28, 26)
-        done.setToolTip("Close editing (Esc)")
-        done.setAccessibleName("Close editing")
-        done.clicked.connect(self.stop_editing)
-        bl.addWidget(done)
+        bl.addStretch(1)
+        self.opacity = QSlider(Qt.Orientation.Horizontal)
+        self.opacity.setObjectName("noteOpacity")
+        self.opacity.setRange(30, 100)
+        self.opacity.setFixedSize(70, 26)  # the handle fits inside the row, not cut off
+        self.opacity.setToolTip("Opacity")
+        self.opacity.setAccessibleName("Opacity")
+        self.opacity.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.opacity.valueChanged.connect(self._opacity_slid)
+        bl.addWidget(self.opacity)
         lay.addWidget(self.bar)
         lay.addWidget(self.text, 1)
 
@@ -358,7 +391,8 @@ class NoteOverlay(PanelOverlay):
         self.text.textChanged.connect(self.save_timer.start)
         self.text.activity.connect(self._active)
         self.text.wants_keys.connect(self.take_keys)
-        self.drag_by(self.bar, self.title)
+        self.drag_by(self.bar)
+        self._show_pin()
         self._set_interactive(False)
         self.setGeometry(self.saved_geometry())
 
@@ -393,7 +427,72 @@ class NoteOverlay(PanelOverlay):
 
     def closing(self) -> None:
         self.text.setReadOnly(True)
+        if not self.note.pin:  # not pinned: done with it, so it goes
+            self.note.shown = False
         self.save()
+
+    # -- the bar --
+    def _tool(self, text: str, name: str, fn, width: int = 28) -> QPushButton:
+        b = QPushButton(text)
+        b.setObjectName("noteTool")
+        b.setToolTip(name)
+        b.setAccessibleName(name)
+        b.setFixedSize(width, 26)
+        b.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        b.clicked.connect(lambda _c=False: fn())
+        return b
+
+    def set_note_list(self, notes: list[tuple[str, str]]) -> None:
+        """Every note, (id, name), for the switcher; this one picked."""
+        self.switch.blockSignals(True)
+        self.switch.clear()
+        for nid, name in notes:
+            self.switch.addItem(name, nid)
+        i = self.switch.findData(self.note.id)
+        self.switch.setCurrentIndex(max(0, i))
+        self.switch.blockSignals(False)
+
+    def _switched(self, index: int) -> None:
+        nid = self.switch.itemData(index)
+        if nid and nid != self.note.id:
+            self.switch_to.emit(nid)
+
+    def set_pin(self, on: bool, announce: bool = True) -> None:
+        """Pinned: stays on screen when editing ends. Not pinned: goes with it."""
+        changed = bool(on) != self.note.pin
+        self.note.pin = bool(on)
+        self._show_pin()
+        if changed:
+            self.save()
+            if announce:
+                self.say.emit(
+                    "Note pinned. It stays on screen while you play."
+                    if on
+                    else "Note unpinned. It goes away when you press Esc."
+                )
+
+    def _show_pin(self) -> None:
+        on = self.note.pin
+        self.pin.blockSignals(True)
+        self.pin.setChecked(on)
+        self.pin.blockSignals(False)
+        ink = getattr(self, "ink", PALETTE["text"])
+        self.pin.setIcon(pin_icon(on, PALETTE["accent_light"] if on else ink))
+        self.pin.setToolTip(
+            "Pinned: stays on screen while you play. Click to unpin."
+            if on
+            else "Not pinned: goes away when you press Esc. Click to pin."
+        )
+
+    def close_note(self) -> None:
+        """✕: put the note away, pinned or not, until it's shown again."""
+        self.set_shown(False)
+        self.say.emit("Note closed. Say “show notes” to bring it back.")
+
+    def _opacity_slid(self, value: int) -> None:
+        self.note.look["opacity"] = value / 100
+        self.update()
+        self.save_timer.start()
 
     def geometry_kept(self) -> None:
         self.save_timer.start()
@@ -571,8 +670,6 @@ class NoteOverlay(PanelOverlay):
         m.addSeparator()
         m.addAction("Note Look").triggered.connect(self.edit_look)
         m.addAction("Copy Note").triggered.connect(self.copy_all)
-        m.addSeparator()
-        m.addAction("Hide Note").triggered.connect(lambda: self.set_shown(False))
         m.exec(self.style_btn.mapToGlobal(self.style_btn.rect().bottomLeft()))
         self._active()
 
@@ -591,7 +688,6 @@ class NoteOverlay(PanelOverlay):
         """Background, opacity and font for the whole note."""
         from dudecmd.ui.overlays.note_look import NoteLookDialog
 
-        self.idle.stop()  # editing stays open while the dialog is up
         NoteLookDialog(self, parent).exec()
         self._active()
 
@@ -657,9 +753,25 @@ class NoteOverlay(PanelOverlay):
             f"QFrame#noteBar {{ border-bottom: 1px solid {line.name(QColor.NameFormat.HexArgb)}; }}"
             f"QLabel#noteTitle, QPushButton#noteTool {{ color: {color}; }}"
             f"QPushButton#noteTool:hover {{ background: {hover.name(QColor.NameFormat.HexArgb)}; }}"
+            f"QPushButton#noteTool:checked {{ background: {hover.name(QColor.NameFormat.HexArgb)};"
+            f" border: 1px solid {PALETTE['accent_light']}; border-radius: 4px; }}"
+            f"QComboBox#noteSwitch {{ color: {color}; background: transparent;"
+            f" border: 1px solid {line.name(QColor.NameFormat.HexArgb)}; border-radius: 4px;"
+            " padding: 1px 6px; }"
+            # Its own small handle, drawn inside the 26 px row.
+            f"QSlider#noteOpacity::groove:horizontal {{ height: 4px; border-radius: 2px;"
+            f" background: {line.name(QColor.NameFormat.HexArgb)}; }}"
+            f"QSlider#noteOpacity::sub-page:horizontal {{ border-radius: 2px;"
+            f" background: {PALETTE['accent_light']}; }}"
+            f"QSlider#noteOpacity::handle:horizontal {{ width: 14px; height: 14px;"
+            f" margin: -5px 0; border-radius: 7px; background: {PALETTE['accent_light']}; }}"
         )
         if hasattr(self, "pin"):
             self._show_pin()
+        if hasattr(self, "opacity"):
+            self.opacity.blockSignals(True)
+            self.opacity.setValue(round(float(look.get("opacity", 0.85)) * 100))
+            self.opacity.blockSignals(False)
 
     def _background(self) -> QColor:
         if getattr(self, "_hc", False):  # High Contrast wins over the note's own look
@@ -673,7 +785,6 @@ class NoteOverlay(PanelOverlay):
     def rename(self, name: str) -> None:
         name = " ".join(name.split()) or "Note"
         self.note.name = self.overlay_name = name
-        self.title.set_full(name)
         self.setAccessibleName(f"Note: {name}")
         self.save()
 

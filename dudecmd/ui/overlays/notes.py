@@ -13,6 +13,7 @@ MAX_IMPORT = 512 * 1024  # bytes; a note, not a book
 
 class Notes(QObject):
     changed = Signal()  # a note was added, removed, renamed, or saved
+    say = Signal(str)  # a short message over the game (pinned, closed)
 
     def __init__(self, service, manager, folder=None, parent=None) -> None:
         super().__init__(parent)
@@ -21,13 +22,19 @@ class Notes(QObject):
         self.folder = folder  # None: the app's notes folder
         self.boxes: list[NoteOverlay] = []
         self.last: NoteOverlay | None = None  # the note last opened for typing
+        self._names: list[tuple[str, str]] = []
         for note in load_notes(folder) if folder else load_notes():
             self._add(note)
+        self.changed.connect(self._refresh_lists)
+        self._refresh_lists()
 
     def _add(self, note: Note) -> NoteOverlay:
         box = NoteOverlay(self.service, note, self.folder)
         box.changed.connect(self.changed)
         box.editing_changed.connect(self._editing_changed)
+        box.switch_to.connect(lambda nid, b=box: self.switch(b, nid))
+        box.new_requested.connect(lambda b=box: self.new_note(near=b))
+        box.say.connect(self.say)
         self.manager.register(box, note.name, interactive=self.on)
         self.boxes.append(box)
         if self.on:
@@ -81,7 +88,39 @@ class Notes(QObject):
     def find(self, note_id: str) -> NoteOverlay | None:
         return next((b for b in self.boxes if b.note.id == note_id), None)
 
-    def new_note(self, name: str = "", *, editing: bool = True) -> NoteOverlay:
+    def _refresh_lists(self) -> None:
+        """Each note's switcher lists every note."""
+        names = [(b.note.id, b.note.name) for b in self.boxes]
+        if names == self._names and all(b.switch.count() == len(names) for b in self.boxes):
+            return
+        self._names = names
+        for b in self.boxes:
+            b.set_note_list(names)
+
+    def switch(self, box: NoteOverlay, note_id: str) -> NoteOverlay | None:
+        """The switcher: open another note for typing. A hidden one takes this one's
+        place (and this one goes); one already on screen opens where it is."""
+        target = self.find(note_id)
+        if target is None or target is box:
+            return target
+        if not (target.note.shown and target.isVisible()):
+            g = box.geometry()
+            target.setGeometry(g)
+            target.note.cfg["geometry"] = [g.x(), g.y(), g.width(), g.height()]
+            target.note.shown = True
+            target.suppressed = False
+            target.start_editing(keys=True)
+            box.set_shown(False)
+        else:
+            target.start_editing(keys=True)
+            box.stop_editing()
+        self.last = target
+        box.set_note_list(self._names)  # back to showing its own name
+        return target
+
+    def new_note(
+        self, name: str = "", *, editing: bool = True, near: NoteOverlay | None = None
+    ) -> NoteOverlay:
         n = len(self.boxes) + 1
         note = Note(name=" ".join(name.split()) or ("Note" if n == 1 else f"Note {n}"))
         opacity = (self.service.config.get("notes") or {}).get("opacity")
@@ -89,6 +128,9 @@ class Notes(QObject):
             note.look["opacity"] = max(0.3, min(1.0, float(opacity)))
         offset = 30 * (n - 1)  # each new one a little lower, so they don't stack exactly
         note.cfg["geometry"] = [80 + offset, 160 + offset, 400, 240]
+        if near is not None:  # the + on a note: just below and right of it
+            g = near.geometry()
+            note.cfg["geometry"] = [g.x() + 30, g.y() + 30, g.width(), g.height()]
         box = self._add(note)
         box.save()
         if editing:
@@ -123,7 +165,6 @@ class Notes(QObject):
         return box
 
     def delete(self, box: NoteOverlay) -> None:
-        box.idle.stop()
         box.save_timer.stop()
         box.editing = False
         box.hide()

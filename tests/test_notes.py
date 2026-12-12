@@ -7,7 +7,7 @@ import json
 
 import numpy as np
 import pytest
-from PySide6.QtCore import QMimeData, QRect, Qt
+from PySide6.QtCore import QMimeData, QPoint, QRect, Qt
 from PySide6.QtGui import QColor, QKeySequence, QTextCursor
 from PySide6.QtTest import QTest
 from test_ui import qapp, service  # noqa: F401
@@ -55,36 +55,78 @@ def test_editing_takes_input_and_closing_gives_focus_back(service, qapp, tmp_pat
     box.start_editing(keys=True)
     assert box.editing and not box.text.isReadOnly() and not box.bar.isHidden()
     assert not box.windowFlags() & Qt.WindowType.WindowTransparentForInput
-    assert box.idle.interval() == 20_000 and box.idle.isActive()
+    assert not hasattr(box, "idle")  # no timer: it stays open until you close it
     box.stop_editing()
     assert focus_calls == [4242]  # back to the window that was in front
     assert box.text.isReadOnly() and box.windowFlags() & Qt.WindowType.WindowTransparentForInput
 
 
-def test_a_note_stays_up_until_you_hide_it(service, qapp, tmp_path, focus_calls):  # noqa: F811
-    """Like Discord's overlay: a note stays on screen until the player hides it, and
-    opening a hidden one to type in brings it back."""
+def test_pin_close_and_esc(service, qapp, tmp_path, focus_calls):  # noqa: F811
+    """Pinned (the start): Esc leaves it on screen. Not pinned: Esc puts it away. ✕
+    puts any note away. Pin and Close each say so over the game."""
     box = _box(service, tmp_path)
-    assert not hasattr(box, "pin")  # no pin: every note stays up
+    said = []
+    box.say.connect(said.append)
+    assert box.note.pin and box.pin.isChecked()
     box.start_editing()
     box.stop_editing()
-    assert box.isVisible() and box.note.shown
-    box.set_shown(False)  # Hide Note, in its Aa menu
-    assert not box.isVisible()
+    assert box.isVisible() and box.note.shown  # pinned: stays up
+
+    box.start_editing()
+    box.pin.click()  # unpin
+    assert not box.note.pin and said[-1].startswith("Note unpinned")
+    box.stop_editing()  # Esc
+    assert not box.isVisible() and not box.note.shown
     saved = json.loads((tmp_path / f"{box.note.id}.json").read_text(encoding="utf-8"))
-    assert saved["shown"] is False and "pinned" not in saved
-    box.start_editing()
-    box.stop_editing()
-    assert box.isVisible() and box.note.shown
+    assert saved["pin"] is False and saved["shown"] is False
+
+    box.start_editing()  # opened to type in: it's up again
+    box.pin.click()  # pin
+    assert box.note.pin and said[-1].startswith("Note pinned")
+    box.close_btn.click()  # ✕, pinned or not
+    assert not box.editing and not box.isVisible() and not box.note.shown
+    assert said[-1].startswith("Note closed")
 
 
-def test_esc_and_twenty_quiet_seconds_close_editing(service, qapp, tmp_path, focus_calls):  # noqa: F811
+def test_the_note_bar_has_an_opacity_slider(service, qapp, tmp_path):  # noqa: F811
+    box = _box(service, tmp_path)
+    assert box.opacity.value() == 85
+    box.opacity.setValue(50)
+    assert box.note.look["opacity"] == 0.5
+    box.note.look["opacity"] = 0.7  # from Settings or Note Look
+    box.settings_changed()
+    assert box.opacity.value() == 70
+
+
+def test_switch_notes_and_make_new_ones_from_the_bar(service, qapp, tmp_path, focus_calls):  # noqa: F811
+    from dudecmd.ui.overlays.manager import OverlayManager
+    from dudecmd.ui.overlays.notes import Notes
+
+    notes = Notes(service, OverlayManager(service), tmp_path)
+    a = notes.new_note("Route")
+    b = notes.new_note("Prices", editing=False)
+    b.set_shown(False)
+    assert [a.switch.itemText(i) for i in range(a.switch.count())] == ["Route", "Prices"]
+    assert a.switch.currentText() == "Route"
+
+    a.switch.setCurrentIndex(1)
+    a.switch.activated.emit(1)  # pick Prices: it takes Route's place, Route goes
+    assert b.editing and b.isVisible() and b.geometry() == a.geometry()
+    assert not a.isVisible() and not a.note.shown and a.switch.currentText() == "Route"
+    assert notes.last is b
+
+    b.new_btn.click()  # + : a new note just below and right, ready to type in
+    c = notes.boxes[-1]
+    assert c.editing and c.geometry().topLeft() == b.geometry().topLeft() + QPoint(30, 30)
+    assert all(x.switch.count() == 3 for x in notes.boxes)
+    for x in notes.boxes:
+        x.stop_editing()
+
+
+def test_esc_closes_editing(service, qapp, tmp_path, focus_calls):  # noqa: F811
     box = _box(service, tmp_path)
     box.start_editing()
     QTest.keyClick(box, Qt.Key.Key_Escape)
-    assert not box.editing
-    box.start_editing()
-    box.idle.timeout.emit()
     assert not box.editing
 
 
@@ -542,61 +584,29 @@ def test_notes_and_custom_messages_switch_off(service, qapp, tmp_path):  # noqa:
     notes.delete(box)
 
 
-def test_a_note_moves_by_its_body_in_arrange_all(service, qapp, tmp_path):  # noqa: F811
-    """Arrange All: a note's bar is hidden, so its whole body moves it: the text box
-    doesn't take the click. Afterwards the text takes clicks again."""
-    box = _box(service, tmp_path)
-    box.arrange(bar=False)
-    qapp.processEvents()
-    middle = box.rect().center()
-    assert box.childAt(middle) is None  # the box itself gets the press, so it drags
-    box.end_arrange(quiet=True)
-    box.start_editing()
-    assert box.childAt(middle) is not None  # open: the text takes clicks again
-    box.stop_editing()
-
-
-def test_an_open_note_leaves_the_game_in_front_until_you_click_in(  # noqa: F811
+def test_an_open_note_takes_the_keyboard_or_says_it_could_not(  # noqa: F811
     service,  # noqa: F811
     qapp,  # noqa: F811
     tmp_path,
     focus_calls,
+    monkeypatch,
 ):
-    """Opening a note keeps the game the active window, so its sound keeps playing.
-    Ticking a box doesn't change that; clicking in to type takes the keyboard, and
-    closing gives it back."""
-    from PySide6.QtCore import QEvent, QPoint, Qt
-    from PySide6.QtGui import QMouseEvent
-    from PySide6.QtWidgets import QApplication
-
-    def no_focus(b) -> bool:
-        return bool(b.windowFlags() & Qt.WindowType.WindowDoesNotAcceptFocus)
+    """Open is ready to type in. If Windows keeps the keyboard with the game, there's no
+    cursor pretending otherwise, and a click in the text takes it."""
+    from dudecmd import system
+    from dudecmd.ui.overlays import panel
 
     box = _box(service, tmp_path)
     box.start_editing()
-    assert box.editing and not box.has_keys and no_focus(box)
-    assert not box.text.isReadOnly()  # ready, once the player clicks in
+    assert box.has_keys
     box.stop_editing()
-    assert focus_calls == []  # the game never lost focus, so nothing to give back
+    assert focus_calls == [4242]
 
+    monkeypatch.setattr(panel, "_real_windows", lambda: True)
+    monkeypatch.setattr(system, "take_foreground", lambda h: False)
     box.start_editing()
-    vp = box.text.viewport()
-    p = QPoint(40, 10)
-    QApplication.sendEvent(
-        vp,
-        QMouseEvent(
-            QEvent.Type.MouseButtonPress,
-            p,
-            vp.mapToGlobal(p),
-            Qt.MouseButton.LeftButton,
-            Qt.MouseButton.LeftButton,
-            Qt.KeyboardModifier.NoModifier,
-        ),
-    )
-    assert box.has_keys and not no_focus(box)
-    box.stop_editing()
-    assert focus_calls == [4242] and no_focus(box)
-
-    box.start_editing(keys=True)  # a new note, or Open in Settings: made to type in
+    assert box.editing and not box.has_keys and not box.text.hasFocus()
+    monkeypatch.setattr(system, "take_foreground", lambda h: True)
+    box.text.wants_keys.emit()  # a click in the text
     assert box.has_keys
     box.stop_editing()

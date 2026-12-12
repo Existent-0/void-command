@@ -2209,9 +2209,9 @@ class SettingsDialog(QDialog):
             ),
             (
                 "3. It stays up",
-                "A note stays on screen while you play, and clicks go straight through "
-                "it. To put one away, choose Hide Note from its Aa menu, or say “hide "
-                "notes”.",
+                "A pinned note stays on screen while you play, and clicks go straight "
+                "through it. Unpin it to have it go when you press Esc. ✕ closes it until "
+                "you show it again.",
             ),
             (
                 "4. Add by voice",

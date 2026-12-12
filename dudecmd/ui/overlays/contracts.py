@@ -411,7 +411,6 @@ class ContractBoard(PanelOverlay):
         c = self.store.active.get(contract_id)
         if c is None:
             return False
-        self.idle.stop()
         ok = not ask or confirm(
             self,
             "Remove Contract",
@@ -439,7 +438,6 @@ class ContractBoard(PanelOverlay):
         leg = self._leg(leg_id)
         if leg is None:
             return
-        self.idle.stop()
         title = {"scu": "SCU", "cargo": "Cargo", "pickup": "Pick Up At", "dropoff": "Drop Off At"}
         if name == "scu":
             value, ok = QInputDialog.getInt(self, "SCU", "How many SCU?", leg.scu or 1, 1, 100000)
@@ -499,7 +497,6 @@ class ContractBoard(PanelOverlay):
         down = m.addAction("Move Down")
         down.setEnabled(i < len(self._stop_rows) - 1)
         down.triggered.connect(lambda: self.move_to(place, i + 2))
-        self.idle.stop()
         m.exec(button.mapToGlobal(button.rect().bottomLeft()))
         self._active()
 

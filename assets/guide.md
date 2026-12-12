@@ -213,11 +213,15 @@ If a tip doesn't apply to you, click the **✕** in its corner to hide it. Hidde
 
 Notes sit over the game, for routes, prices, checklists, anything you want to see while you play. Make one with **New Note** in the tray menu's **Notes**, or in **Settings › Overlays › Notes**.
 
-A note has two states. **Closed**, clicks go straight through it to the game and it never takes focus. **Open**, you can click and type in it, move it by its top bar, and resize it by its edges. Open notes with an **Overlay Focus** key (set one in **Settings › Hotkeys**) or by saying "edit notes". The game stays the active window, so its sound and voice chat keep playing while you tick boxes, scroll, move, and resize. Click in the text to type: only then does the note take your keyboard, and the game goes into the background until the note closes. Press Esc or the key again, and it closes and the game gets your keys back. Left alone for 20 seconds, it closes too, but never while you're typing in it, so the rest of a word can't land in the game. Click the game and it gets your keys back, with the note still open. Before you click in, Esc goes to the game, so close it with the key. Push-to-talk still works while you type.
+A note has two states. **Closed**, clicks go straight through it to the game and it never takes focus. **Open**, it has your keyboard, ready to type in, and you can move it by its top bar and resize it by its edges. Open notes with an **Overlay Focus** key (set one in **Settings › Hotkeys**) or by saying "edit notes". While a note is open, the game is in the background, so it doesn't turn your ship when you move the mouse to the note. Press Esc or the key again to close it, and the game gets your keys back. It never closes by itself. Click the game and it gets your keys back, with the note still open. Push-to-talk still works while you type.
 
-- A note stays on screen until you hide it, over Star Citizen only: switch to another window and your notes, the pinned Contract Board and UEX Lookup's pin go, and come back with the game. To put a note away, choose **Hide Note** from its **Aa** menu. "show notes", a macro pad button, or opening the note to type in brings it back. In **Arrange All**, drag a note by any part of it.
+If Windows keeps your keyboard with the game, which it sometimes does when a note opens by voice or a macro pad button, there's no cursor in the note: click in the text before you type.
+
+- The top bar picks which note you're looking at: choose another from the list and it opens in this one's place. **+ New** makes a new note.
+- **Pin** (the thumbtack) keeps a note on screen while you play, and notes start pinned. Unpin it and it goes away when you press Esc. **✕** closes a note, pinned or not. Both say what they did over the game. "show notes", a macro pad button, or Settings brings a closed note back.
+- Notes show over Star Citizen only: switch to another window and your notes, the pinned Contract Board and UEX Lookup's pin go, and come back with the game. In **Arrange All**, drag a note by any part of it.
 - The bar has **Heading**, **Bold**, **Italic**, **Bullets**, **Numbers** and **Check boxes**, with the shortcuts in their tooltips. Typing Markdown, like `- ` or `[ ] `, works too.
-- **Aa** sets the text size and font, opens **Note Look** (background color, how solid it is, and the font, with a warning when the text would be hard to read), and has **Copy Note** and **Hide Note**. **Background opacity** in **Settings › Overlays › Notes** sets how solid every note is at once.
+- **Aa** sets the text size and font, opens **Note Look** (background color, how solid it is, and the font, with a warning when the text would be hard to read), and has **Copy Note**. The slider at the right of the bar sets how solid the note is. **Background opacity** in **Settings › Overlays › Notes** sets every note at once.
 - The emoji button opens the Windows emoji panel.
 - Copy and paste work both ways with other apps. Copied text keeps its formatting where the other app can use it, and is plain Markdown otherwise.
 
@@ -229,7 +233,7 @@ A note has two states. **Closed**, clicks go straight through it to the game and
 
 The Contract Board lists the hauling contracts you've accepted, so you can see where to go and what to load without opening your mobiGlas. Void Command reads them from the game's log file as you play: accept a contract and it's on the board, finish it and it leaves. Nothing is sent anywhere, and nothing on your screen is read.
 
-Open it with a **Contract Board** key (set one in **Settings › Hotkeys**), by saying "show contracts", from the tray menu, or with an **Overlay Focus** key. Esc, the key again, "hide contracts", or 20 seconds without using it closes it.
+Open it with a **Contract Board** key (set one in **Settings › Hotkeys**), by saying "show contracts", from the tray menu, or with an **Overlay Focus** key. Esc, the key again, or "hide contracts" closes it.
 
 - **By Stop** lists each place with what to pick up and drop off there, pickups before the drops they feed. Drag a stop by its grip to change the order, or click the grip for **Move to Top**, **Move Up** and **Move Down**. Your order is kept.
 - **By Contract** lists each contract with its legs. **Hide** takes a contract off the board for now; **Remove** takes it off for good. Neither changes anything in the game.

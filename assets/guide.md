@@ -231,7 +231,7 @@ If Windows keeps your keyboard with the game, which it sometimes does when a not
 
 ## Contract Board
 
-The Contract Board lists the contracts you've accepted, so you can see where to go and what to load without opening your mobiGlas. Contracts with nothing to haul, like bounties, are listed under **Other Contracts** at the bottom of every view. Contracts you no longer hold leave the board once you're back in game, even when you hold none at all. Void Command reads them from the game's log file as you play: accept a contract and it's on the board, finish it and it leaves. Nothing is sent anywhere, and nothing on your screen is read.
+The Contract Board lists the contracts you've accepted, so you can see where to go and what to load without opening your mobiGlas. Contracts with nothing to haul, like bounties, are listed under **Other Contracts** at the bottom of every view. Contracts you no longer hold leave the board once you're back in game, even when you hold none at all. Void Command reads them from the game's log file as you play: accept a contract and it's on the board, finish it and it leaves. Nothing is sent anywhere.
 
 Open it with a **Contract Board** key (set one in **Settings › Hotkeys**), by saying "show contracts", from the tray menu, or with an **Overlay Focus** key. Esc, the key again, or "hide contracts" closes it.
 
@@ -244,7 +244,7 @@ Open it with a **Contract Board** key (set one in **Settings › Hotkeys**), by 
 
 When the log doesn't say something for sure, the board shows it as a guess, like *~Stims*, or says **not logged**. The cargo guess comes from the game's own name for the contract, which usually names the cargo; the log replaces it when it says more.
 
-**Open a contract in mobiGlas to get its exact amounts.** The game doesn't always write a contract's cargo and SCU to its log, but its mobiGlas page always shows them. While a contract page is open, Void Command reads its **Primary Objectives** list: every cargo, SCU amount, pickup and drop-off. Read before you accept, they land on the board the moment you click **Accept Offer**. For a contract you already hold, open it in the **Accepted** tab. A long list scrolls; scroll through it once and every objective is read. Only that list and the contract's title are read, only while the game is in front, and nothing leaves your computer. Turn it off in **Settings › Overlays › Contract Board › Read Contract Pages**.
+**Open a contract in mobiGlas to get its exact amounts.** The game doesn't always write a contract's cargo and SCU to its log, but its mobiGlas page always shows them. While a contract page is open, Void Command reads its **Primary Objectives** list: every cargo, SCU amount, pickup and drop-off. Read before you accept, they land on the board the moment you click **Accept Offer**. For a contract you already hold, open it in the **Accepted** tab. A long list scrolls; scroll through it once and every objective is read. A contract still missing its SCU says **open in mobiGlas for SCU**, and one just read shows in green for a few seconds. Only that list and the contract's title are read, only while the game is in front, and nothing leaves your computer. Turn it off in **Settings › Overlays › Contract Board › Read Contract Pages**.
 
 Tracking a contract also gets the game to log its cargo and SCU, most of the time.
 
@@ -526,4 +526,4 @@ Void Command listens only while you hold push-to-talk, or all the time if you pi
 
 With **Allow Macro Pad buttons** on, Void Command listens for the macro pad plug-ins on this PC only. Other computers can't reach it, and the plug-in proves who it is with a code that changes every time Void Command starts and that only your Windows account can read. Websites open in your browser can't use it.
 
-While **Mining Signatures** is on, Void Command looks at the Star Citizen window while it's the active window, about once a second. Sequences' text steps look only while they run. Each picture is read in memory and thrown away straight after. Nothing is saved or sent anywhere, and it never looks at other windows or while the game isn't in front.
+While **Mining Signatures** is on, Void Command looks at the Star Citizen window while it's the active window, about once a second. It looks less often after a couple of minutes without a scan, and every 5 seconds in an armistice zone, where nothing can be mined; the game's log says when you enter and leave one. Sequences' text steps look only while they run. Each picture is read in memory and thrown away straight after. Nothing is saved or sent anywhere, and it never looks at other windows or while the game isn't in front.

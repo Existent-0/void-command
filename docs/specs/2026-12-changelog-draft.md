@@ -44,3 +44,6 @@ Every line here still needs Jakob's copy approval (spec 0A).
 - Fixed: Note Look, opened from a note's Aa menu, could open behind the note and the game.
 - Stability: crash fixes in the Contract Board and UEX Lookup; a crash log for anything Qt still crashes on.
 - Lighter on your PC: screen reading uses about a third less CPU per look, and the mining scan search slows to every 2 seconds after 2 minutes without a scan. Joystick hotkeys use half the CPU.
+- Mining Signatures searches every 5 seconds in an armistice zone, where nothing can be mined, and goes straight back to full speed when a scan turns up.
+- Contract Board: a contract read from its mobiGlas page shows in green for a few seconds, and one missing its SCU says "open in mobiGlas for SCU" right on its row.
+- Contract Board: the Cargo view no longer shows "?" for what the game didn't log.

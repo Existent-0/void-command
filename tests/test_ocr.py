@@ -622,3 +622,16 @@ def test_searching_slows_down_when_nothing_has_been_scanned_for_a_while():
     assert r.search_every(1000.0 + reader.QUIET_AFTER_S + 1) == reader.QUIET_EVERY_S
     r._seen = 1000.0 + 200  # a scan: full speed again
     assert r.search_every(1000.0 + 210) == reader.PASS_EVERY_S
+
+
+def test_in_an_armistice_zone_the_search_is_seldom_until_a_scan_turns_up():
+    from dudecmd.ocr import reader
+
+    calm = [True]
+    r = reader.ScreenReader(lambda s: None, engine=object(), calm=lambda: calm[0])
+    r._started = 1000.0
+    assert r.search_every(1010.0) == reader.CALM_EVERY_S
+    r._seen = 1020.0  # a scan anyway (a missed "Leaving" notice): full speed
+    assert r.search_every(1025.0) == reader.PASS_EVERY_S
+    calm[0] = False
+    assert r.search_every(1010.0 + 500) == reader.QUIET_EVERY_S

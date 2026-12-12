@@ -167,6 +167,7 @@ class VoiceService:
         self.on_scan: list[Callable[[object], None]] = []  # a mining scan value read on screen
         self.notes_editing = False  # a note takes keys now (set by the UI)
         self.overlay_windows: tuple[int, ...] = ()  # the overlays, never read (set by the UI)
+        self.in_armistice = False  # the game log says so (set by the UI): mining search slows
 
     @staticmethod
     def _keep_damaged(path: Path) -> None:
@@ -359,6 +360,7 @@ class VoiceService:
                 hide=lambda: self.overlay_windows,
                 on_problem=self.message,
                 engine=self.ocr_engine(),
+                calm=lambda: self.in_armistice,
             )
             if reader.start():
                 self.screen = reader

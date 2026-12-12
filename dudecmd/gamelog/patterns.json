@@ -47,6 +47,11 @@
       "name": "location",
       "why": "Where the player opened an inventory or terminal: the star system for UEX Lookup (F6).",
       "regex": "<RequestLocationInventory> .*?Location\\[(?P<location>[^\\]]+)\\]"
+    },
+    {
+      "name": "armistice",
+      "why": "Entering or leaving an armistice zone (stations, cities, landing zones). Nothing can be mined there, so the mining scan search slows down. The game doesn't always say so for the zone you spawn in.",
+      "regex": "Added notification \"(?P<armistice>Entering|Leaving) Armistice Zone"
     }
   ]
 }

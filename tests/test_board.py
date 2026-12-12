@@ -114,6 +114,7 @@ def test_unsure_fields_say_so_in_plain_text(service, qapp, tmp_path, focus_calls
     lg.put("cargo", "Agricum", "guess")
     lg.put("dropoff", "Port Tressler")
     store.active["x"] = c
+    service.config["contracts"]["read_screen"] = False  # pages aren't read: the tip helps
     board, _ = _board(service, tmp_path, store)
     board.start_editing()
     text = _texts(board)
@@ -385,3 +386,77 @@ def test_ticking_a_box_never_deletes_it_during_the_click(service, qapp, tmp_path
     qapp.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)
     assert board.scroll.widget().findChildren(QCheckBox)
     board.stop_editing()
+
+
+def _gap_store(tmp_path) -> ContractStore:
+    store = ContractStore(tmp_path / "contracts.json")
+    c = Contract("x", title="Red Wind")
+    lg = c.add_leg()
+    lg.put("cargo", "Agricum")
+    lg.put("dropoff", "Port Tressler")
+    store.active["x"] = c
+    return store
+
+
+def test_reads_say_open_in_mobiglas(service, qapp, tmp_path, focus_calls, monkeypatch):  # noqa: F811
+    """With mobiGlas pages read, a missing SCU says to open it there: where the gap is,
+    in every view, not in a footer tip."""
+    monkeypatch.setattr(service, "contract_reading_on", lambda: True)
+    board, _ = _board(service, tmp_path, _gap_store(tmp_path))
+    board.start_editing()
+    for view in ("stop", "contract", "route"):
+        board.set_view(view)
+        assert "open in mobiGlas for SCU" in _texts(board), view
+    assert "Track the contract" not in board.footer.text()
+    board.stop_editing()
+
+
+def test_a_read_contract_stands_out(service, qapp, tmp_path, focus_calls, monkeypatch):  # noqa: F811
+    from dudecmd.ui.overlays import contracts
+
+    board, store = _board(service, tmp_path)
+    board.start_editing()
+    clock = [100.0]
+    monkeypatch.setattr(contracts.time, "monotonic", lambda: clock[0])
+    board.mark_read("a")  # read from a mobiGlas page
+    board.refresh()
+    text = _texts(board)
+    assert text.count("read from mobiGlas") == 2  # Covalex A, at its pickup and drop-off
+    clock[0] += contracts.FRESH_S + 1
+    board._fresh_over()
+    assert "read from mobiGlas" not in _texts(board) and not board.fresh
+    board.stop_editing()
+
+
+def test_cargo_view_has_no_question_marks(service, qapp, tmp_path, focus_calls, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(service, "contract_reading_on", lambda: False)
+    store = _gap_store(tmp_path)
+    store.active["x"].legs[0].put("cargo", None)
+    board, _ = _board(service, tmp_path, store)
+    board.start_editing()
+    board.set_view("cargo")
+    text = _texts(board)
+    assert "?" not in text.replace("?>", "") and "SCU not logged" in text
+    board.stop_editing()
+
+
+def test_reading_a_page_tells_the_board_which_contract(tmp_path, monkeypatch):
+    from test_contracts import game as game_data
+
+    from dudecmd.contracts import board
+    from dudecmd.contracts.live import LogWatch
+
+    monkeypatch.setattr(board, "from_screen", lambda c, objectives, game: True)
+
+    channel = tmp_path / "LIVE"
+    channel.mkdir()
+    (channel / "Game.log").write_text("", encoding="utf-8")
+    store = _gap_store(tmp_path)
+    store.active["x"].title = "Rookie | Medium Haul | from Port Tressler"
+    read = []
+    w = LogWatch(channel, store, game_data(), on_read=read.append)
+    w.screen_read(
+        "Rookie | Medium Haul | from Port Tressler",
+        ["Deliver 0/6 SCU of Agricum to Port Tressler"],
+    )
+    assert read == ["x"]

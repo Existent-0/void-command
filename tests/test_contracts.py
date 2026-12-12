@@ -541,3 +541,34 @@ def test_under_an_hour_away_keeps_the_board(tmp_path):
     (channel / "Game.log").write_text("<2026-12-02T20:00:01.000Z> Log started\n", "utf-8")
     live.LogWatch(channel, store, game()).poll()
     assert store.active
+
+
+def test_armistice_zones_from_the_log(tmp_path):
+    """Entering and leaving an armistice zone, only on a change; a new session starts
+    out of one again (the game doesn't always say so for the zone you spawn in)."""
+    channel = tmp_path / "LIVE"
+    from dudecmd.contracts.live import LogWatch
+
+    channel.mkdir()
+    line = (
+        "<2026-12-01T06:0{}:00.000Z> [Notice] <SHUDEvent_OnNotification> Added notification "
+        '"{} Armistice Zone - Combat Prohibited: " [1] to queue. New queue size: 1, '
+        "MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] "
+        "[Team_CoreGameplayFeatures][Missions][Comms]\n"
+    )
+    log = channel / "Game.log"
+    log.write_text(line.format(1, "Entering") + line.format(2, "Entering"), encoding="utf-8")
+    seen = []
+    w = LogWatch(channel, ContractStore(tmp_path / "c.json"), game(), on_armistice=seen.append)
+    w.poll()
+    assert seen == [True] and w.armistice
+    with open(log, "a", encoding="utf-8") as f:
+        f.write(line.format(3, "Leaving"))
+    w.poll()
+    assert seen == [True, False]
+    with open(log, "a", encoding="utf-8") as f:
+        f.write(line.format(4, "Entering"))
+    w.poll()
+    log.write_text("", encoding="utf-8")  # the game started again: a new log
+    w.poll()
+    assert seen == [True, False, True, False] and not w.armistice

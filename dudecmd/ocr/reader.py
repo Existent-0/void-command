@@ -16,7 +16,8 @@ about three times a second (a small box is quick to read), and the box leads the
 value has been moving and grows with its speed. A value it's already showing counts even
 from a less sure read: blurred, it's still very unlikely to land on the same number.
 
-Searching, it reads once a second; after two minutes with no scan, once every two.
+Searching, it reads once a second; after two minutes with no scan, once every two; in an
+armistice zone (the game log says), once every five.
 It passes the value on every time it sees it, then
 says once when it's gone (`on_gone`): Mining Signatures stays up while the scan does, and
 fades 2 seconds after it goes.
@@ -45,6 +46,9 @@ PASS_EVERY_S = 1.0  # searching: one pass a second, start to start
 # goes straight back to full speed.
 QUIET_AFTER_S = 120.0
 QUIET_EVERY_S = 2.0
+# In an armistice zone nothing can be mined: every 5 seconds. Not a full stop, since the
+# game's "Leaving" notice is sometimes missed; a scan found brings back full speed.
+CALM_EVERY_S = 5.0
 LOCKED_EVERY_S = 0.33  # locked on: about three a second, never more than half its time
 SURE_KNOWN = 0.4  # a read this sure counts when it's the value already showing
 TRACK_S = 2.0  # how the value moved counts for this long after the last read
@@ -73,8 +77,10 @@ class ScreenReader:
         on_problem: Callable[[str], None] | None = None,
         engine=None,
         on_gone: Callable[[], None] | None = None,
+        calm: Callable[[], bool] = bool,
     ) -> None:
         self.on_scan = on_scan
+        self.calm = calm  # True in an armistice zone (from the game log): search seldom
         self.on_gone = on_gone or (lambda: None)  # the scan it last passed on has left
         self._showing = False
         self.hide = hide  # the overlays' window ids, painted over before reading
@@ -137,6 +143,9 @@ class ScreenReader:
 
     def search_every(self, now: float | None = None) -> float:
         now = time.monotonic() if now is None else now
+        recent = now - self._seen < QUIET_AFTER_S
+        if self.calm() and not recent:
+            return CALM_EVERY_S
         quiet = now - max(self._seen, self._started) > QUIET_AFTER_S
         return QUIET_EVERY_S if quiet else PASS_EVERY_S
 

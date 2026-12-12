@@ -13,9 +13,10 @@ every stop at once without opening it.
 
 from __future__ import annotations
 
+import time
 from html import escape
 
-from PySide6.QtCore import QEvent, QRect, Qt, Signal
+from PySide6.QtCore import QEvent, QRect, Qt, QTimer, Signal
 from PySide6.QtGui import QCursor
 from PySide6.QtWidgets import (
     QButtonGroup,
@@ -46,6 +47,7 @@ from dudecmd.ui.widgets.common import PALETTE, join_segments, label
 
 VIEWS = (("stop", "Stops"), ("route", "Routes"), ("contract", "Contracts"), ("cargo", "Cargo"))
 WHAT = {"pickup": "Pick up", "dropoff": "Drop off"}
+FRESH_S = 8  # a contract just read from a mobiGlas page stands out this long
 # Each section says what it is in words; the color and arrow only help it stand out.
 SECTION = {"pickup": ("↑", "PICK UP", "info"), "dropoff": ("↓", "DROP OFF", "success")}
 
@@ -64,20 +66,29 @@ def _field(value, sure: str) -> str:
     return escape(str(value))
 
 
-def _amount(leg) -> str:
-    """ "7 SCU Waste", "~Stims · SCU not logged", or "Cargo and SCU not logged"."""
+def _amount(leg, *, fresh: bool = False, reads: bool = False) -> str:
+    """ "7 SCU Waste", "~Stims · SCU not logged", or "Cargo and SCU not logged".
+    `reads`: mobiGlas pages are read, so a gap says how to fill it. `fresh`: just read
+    from one, so it stands out for a moment."""
     if leg is None:
         return ""
     gaps = [f for f in ("cargo", "scu") if leg.sureness(f) == "unknown" or not getattr(leg, f)]
     if not gaps:
-        return (
+        text = (
             f"{_field(leg.scu, leg.sureness('scu'))} SCU {_field(leg.cargo, leg.sureness('cargo'))}"
         )
+        if fresh:
+            text = f'<span style="color:{PALETTE["success"]}"><b>{text}</b></span> ' + _muted(
+                "· read from mobiGlas"
+            )
+        return text
     if len(gaps) == 2:
-        return _muted("Cargo and SCU not logged")
+        return _muted("Open in mobiGlas for cargo and SCU" if reads else "Cargo and SCU not logged")
     if gaps == ["scu"]:
-        return f"{_field(leg.cargo, leg.sureness('cargo'))} {_muted('· SCU not logged')}"
-    return f"{_field(leg.scu, leg.sureness('scu'))} SCU {_muted('· cargo not logged')}"
+        gap = "· open in mobiGlas for SCU" if reads else "· SCU not logged"
+        return f"{_field(leg.cargo, leg.sureness('cargo'))} {_muted(gap)}"
+    gap = "· open in mobiGlas for cargo" if reads else "· cargo not logged"
+    return f"{_field(leg.scu, leg.sureness('scu'))} SCU {_muted(gap)}"
 
 
 def _section(what: str) -> QLabel:
@@ -109,6 +120,7 @@ class ContractBoard(PanelOverlay):
         self.game = game or (lambda: GameData.empty())  # called when a list is needed
         self.view = str(self.cfg.get("view") or "stop")
         self._moving: tuple[str, int] | None = None  # (place, start y) while dragging
+        self.fresh: dict[str, float] = {}  # contract id -> until when it stands out
         self.setAccessibleName("Contract Board")
 
         lay = QVBoxLayout(self)
@@ -294,6 +306,31 @@ class ContractBoard(PanelOverlay):
         w = label(text, "muted", wrap=True)
         return w
 
+    # -- a contract read from a mobiGlas page --
+    def mark_read(self, contract_id: str) -> None:
+        """Make it stand out for FRESH_S; the caller refreshes the board."""
+        self.fresh[contract_id] = time.monotonic() + FRESH_S
+        QTimer.singleShot(FRESH_S * 1000 + 100, self, self._fresh_over)
+
+    def _fresh_over(self) -> None:
+        now = time.monotonic()
+        gone = [cid for cid, until in self.fresh.items() if until <= now]
+        for cid in gone:
+            del self.fresh[cid]
+        if gone:
+            self.refresh()
+
+    def _reads(self) -> bool:
+        on = getattr(self.service, "contract_reading_on", None)
+        return bool(on and on())
+
+    def _amt(self, leg) -> str:
+        if leg is None:
+            return ""
+        cid = leg.id.rsplit(":", 1)[0]
+        fresh = self.fresh.get(cid, 0) > time.monotonic()
+        return _amount(leg, fresh=fresh, reads=self._reads())
+
     def _footer(self, contracts) -> None:
         hidden = [c for c in self.store.active.values() if c.hidden]
         parts = []
@@ -305,7 +342,8 @@ class ContractBoard(PanelOverlay):
             )
         no_scu = any(lg.scu is None for c in contracts for lg in c.legs if not lg.done)
         tip = ""
-        if no_scu and self.cfg.get("scu_tip", True):  # the one thing that often helps
+        # Rows say "open in mobiGlas" when pages are read; the tip is for when they aren't.
+        if no_scu and self.cfg.get("scu_tip", True) and not self._reads():
             tip = (
                 "<br>Missing SCU? Track the contract in mobiGlas, and the game usually "
                 f'logs it. <a href="tip" style="color:{PALETTE["accent_light"]}">Hide&nbsp;Tip</a>'
@@ -359,7 +397,7 @@ class ContractBoard(PanelOverlay):
         tick.toggled.connect(lambda on, lid=step.leg_id: self.cross_off(lid, on))
         h.addWidget(tick)
         leg = self._leg(step.leg_id)
-        text = _amount(leg)
+        text = self._amt(leg)
         other = ""
         if leg is not None:  # where it goes from here, or came from
             if step.what == "pickup" and leg.dropoff:
@@ -402,7 +440,7 @@ class ContractBoard(PanelOverlay):
             h.addWidget(tick)
             one = self._leg(line.leg_ids[0]) if len(line.leg_ids) == 1 else None
             if one is not None:
-                text = _amount(one)
+                text = self._amt(one)
             else:
                 scu = f"{line.scu} SCU " if line.scu is not None else ""
                 cargo = escape(line.cargo) if line.cargo else ""
@@ -478,7 +516,7 @@ class ContractBoard(PanelOverlay):
             h.addWidget(tick)
             frm = _field(lg.pickup, lg.sureness("pickup")) + " → " if lg.pickup else ""
             to = _field(lg.dropoff, lg.sureness("dropoff"))
-            text = f"{_amount(lg)}  ·  {frm}{to}"
+            text = f"{self._amt(lg)}  ·  {frm}{to}"
             line = QLabel(f"<s>{text}</s>" if lg.done else text)
             line.setTextFormat(Qt.TextFormat.RichText)
             line.setWordWrap(True)
@@ -488,11 +526,12 @@ class ContractBoard(PanelOverlay):
 
     # By Cargo
     def _cargo_row(self, line) -> QWidget:
-        where = ""
-        if line.froms:
-            where += ", ".join(line.froms) + " → "
-        where += ", ".join(line.tos) or "?"
-        w = QLabel(f"<b>{escape(line.cargo or '?')}</b>  {line.scu or '?'} SCU  ·  {escape(where)}")
+        frm = escape(", ".join(line.froms)) + " → " if line.froms else ""
+        to = escape(", ".join(line.tos)) if line.tos else _muted("Drop-off not logged")
+        cargo = f"<b>{escape(line.cargo)}</b>" if line.cargo else _muted("Cargo not logged")
+        gap = "open in mobiGlas for SCU" if self._reads() else "SCU not logged"
+        scu = f"{line.scu} SCU" if line.scu else _muted(gap)
+        w = QLabel(f"{cargo}  {scu}  ·  {frm}{to}")
         w.setTextFormat(Qt.TextFormat.RichText)
         w.setWordWrap(True)
         return w

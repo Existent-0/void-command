@@ -709,8 +709,9 @@ class MainWindow(QMainWindow):
         self.log_timer.stop()
         self.log_watch = None
         channel = self.service.config.get("active_channel")
-        board, prices = self._log_readers()
-        if not channel or not (board or prices):
+        board, prices, scans = self._log_readers()
+        self.service.in_armistice = False
+        if not channel or not (board or prices or scans):
             return
         self.game_data = game_data_for(channel)
         self.log_watch = LogWatch(
@@ -720,16 +721,24 @@ class MainWindow(QMainWindow):
             on_change=self._contracts_changed,
             contracts=board,
             on_place=self._place_changed,
+            on_armistice=self._armistice_changed,
+            on_read=self.board.mark_read,
         )
         self.log_timer.start()
 
-    def _log_readers(self) -> tuple[bool, bool]:
-        """Who wants the game log: the Contract Board, and UEX Lookup (your star system)."""
+    def _log_readers(self) -> tuple[bool, bool, bool]:
+        """Who wants the game log: the Contract Board, UEX Lookup (your star system), and
+        Mining Signatures (armistice zones, where its search slows down)."""
         c = self.service.config
+        s = c.get("screen") or {}
         return (
             bool((c.get("contracts") or {}).get("enabled", True)),
             bool((c.get("prices") or {}).get("enabled")),
+            bool(s.get("enabled") and s.get("scan")),
         )
+
+    def _armistice_changed(self, inside: bool) -> None:
+        self.service.in_armistice = inside
 
     def _place_changed(self, system: str) -> None:
         self.price_data.here = system

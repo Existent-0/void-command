@@ -19,3 +19,4 @@
 <2026-12-01T20:41:00.000Z> [Notice] <EndMission> Ending mission for player. MissionId[22222222-aaaa-4bbb-8ccc-000000000002] Player[TestPilot_01] PlayerId[100000000001] CompletionType[Abandon] Reason[Player left] [Team_MissionFeatures][Missions]
 <2026-12-01T20:41:00.200Z> [Notice] <MissionEnded> Received MissionEnded push message for: mission_id 22222222-aaaa-4bbb-8ccc-000000000002 - mission_state MISSION_STATE_ABANDONED [Team_GameServices][Missions]
 <2026-12-01T20:40:11.402Z> [Notice] <RequestLocationInventory> Player[test_player] requested inventory for Location[RR_HUR_LEO] [Team_CoreGameplayFeatures][Inventory]
+<2026-12-01T20:41:05.665Z> [Notice] <SHUDEvent_OnNotification> Added notification "Entering Armistice Zone - Combat Prohibited: " [1] to queue. New queue size: 2, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]

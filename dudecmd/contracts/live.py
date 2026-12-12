@@ -67,9 +67,16 @@ class LogWatch:
         *,
         contracts: bool = True,
         on_place: Callable[[str], None] = lambda system: None,
+        on_armistice: Callable[[bool], None] = lambda inside: None,
+        on_read: Callable[[str], None] = lambda contract_id: None,
     ) -> None:
         self.contracts = contracts  # False: only the star system is wanted (UEX Lookup)
         self.on_place = on_place
+        # In an armistice zone, as far as the log says. Not known (False) until the game
+        # announces one: it doesn't always for the zone you spawn in.
+        self.armistice = False
+        self.on_armistice = on_armistice
+        self.on_read = on_read  # a contract just got its cargo and SCU from a mobiGlas page
         self.system = ""  # the star system of the last place the log named
         self.store = store
         self.game = game
@@ -93,6 +100,12 @@ class LogWatch:
         self.parser.reset()
         self.tracker = ContractTracker()
         self._start_session()
+        self._set_armistice(False)
+
+    def _set_armistice(self, inside: bool) -> None:
+        if inside != self.armistice:
+            self.armistice = inside
+            self.on_armistice(inside)
 
     def _start_session(self) -> None:
         self.away_since: datetime | None = getattr(self, "away_since", None)
@@ -127,6 +140,7 @@ class LogWatch:
         offer.at = now
         c = screen_match(self.store, title)
         if c is not None and from_screen(c, offer.objectives, self.game):
+            self.on_read(c.id)
             self._save()
             self.on_change()
 
@@ -219,6 +233,9 @@ class LogWatch:
                     self.in_game, self.in_game_seen = event.time, time.monotonic()
             if event.kind == "contract_accepted" and self.login_at is None and event.time:
                 self.login_at, self.login_seen = event.time, time.monotonic()
+            if event.kind == "armistice":
+                self._set_armistice(event.fields.get("armistice") == "Entering")
+                continue
             if event.kind == "location":
                 system = system_of(event.fields.get("location", ""))
                 if system and system != self.system:
@@ -234,7 +251,8 @@ class LogWatch:
                 )
                 c = from_log(self.store, logged, self.game, revive=fresh)
                 if event.kind == "contract_accepted" and fresh and c is not None and self.offers:
-                    self._accepted_offer(c)
+                    if self._accepted_offer(c):
+                        self.on_read(c.id)
                 changed = True
         for name in self.parser.missing():
             if name not in self.warnings:

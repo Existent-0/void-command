@@ -222,6 +222,61 @@ class PanelOverlay(QWidget):
     def resizeEvent(self, event) -> None:  # noqa: N802 - Qt override
         super().resizeEvent(event)
         self._place_arrange_pin()
+        self._place_ask()
+
+    # -- a question asked inside the overlay --
+    def ask(self, text: str, action: str, on_yes, *, danger: bool = True) -> None:
+        """A yes/no question across the bottom of the overlay itself. A separate dialog
+        window can open behind the overlay or the game, where it can't be clicked."""
+        from PySide6.QtWidgets import QFrame, QLabel, QPushButton, QVBoxLayout
+
+        self.end_ask()
+        box = QFrame(self)
+        box.setObjectName("panelAsk")
+        box.setAutoFillBackground(True)
+        v = QVBoxLayout(box)
+        v.setContentsMargins(10, 8, 10, 8)
+        v.setSpacing(6)
+        words = QLabel(text)
+        words.setWordWrap(True)
+        v.addWidget(words)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        box.yes = QPushButton(action)
+        box.yes.setObjectName("danger" if danger else "primary")
+        box.no = QPushButton("Cancel")
+        box.no.setDefault(True)  # Enter never deletes by accident
+
+        def yes() -> None:
+            self.end_ask()
+            on_yes()
+
+        box.yes.clicked.connect(yes)
+        box.no.clicked.connect(self.end_ask)
+        row.addWidget(box.yes)
+        row.addWidget(box.no)
+        v.addLayout(row)
+        self._asking = box
+        self._place_ask()
+        box.show()
+        box.raise_()
+        box.no.setFocus()
+
+    def end_ask(self) -> None:
+        box = getattr(self, "_asking", None)
+        self._asking = None
+        if box is not None:
+            box.hide()
+            box.deleteLater()
+
+    def _place_ask(self) -> None:
+        box = getattr(self, "_asking", None)
+        if box is None:
+            return
+        w = self.width() - 2 * GRIP
+        h = box.layout().heightForWidth(w) if box.layout().hasHeightForWidth() else 0
+        h = max(h, box.sizeHint().height())
+        box.setGeometry(GRIP, self.height() - GRIP - h, w, h)
 
     def arranging_changed(self) -> None:
         """For subclasses: arrange mode started or ended."""
@@ -500,6 +555,9 @@ class PanelOverlay(QWidget):
     # -- events --
     def keyPressEvent(self, event) -> None:  # noqa: N802 - Qt override
         if event.key() == Qt.Key.Key_Escape:
+            if getattr(self, "_asking", None) is not None:
+                self.end_ask()  # Esc answers the question first
+                return
             if self.arranging and self.manager is not None and self.manager.arranging_all:
                 self.manager.end_arrange_all()
             else:

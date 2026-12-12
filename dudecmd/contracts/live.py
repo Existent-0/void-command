@@ -36,6 +36,11 @@ SETTLE_S = 60  # after the login burst, held contracts not in it are gone
 # Holding nothing, the game announces nothing at login. Across 59 logins the burst came
 # within 58 s of the first thing the log said in game, so this long with none: all gone.
 NO_BURST_S = 120
+# The game closed this long: the server has logged the player out and dropped what they
+# held, so the board starts empty. Contracts the game still names come back.
+AWAY_S = 3600
+SEEN_SAVE_S = 60  # how often the last-seen time is saved while the game runs
+OFFER_KEEP_S = 600  # a page read waits this long for its contract to be accepted
 
 
 def game_data_for(channel: str | Path | None, cache_root: Path | None = None) -> GameData:
@@ -73,6 +78,7 @@ class LogWatch:
         self.tracker = ContractTracker()
         self.warnings: list[str] = []
         self._start_session()
+        self.offers = []  # Offer: pages read on screen, waiting for an accept
         self.tailer = Tailer(
             Path(channel) / LOG_NAME, self._lines, on_new_session=self._new_session
         )
@@ -89,6 +95,9 @@ class LogWatch:
         self._start_session()
 
     def _start_session(self) -> None:
+        self.away_since: datetime | None = getattr(self, "away_since", None)
+        self._away_check()
+        self._seen_saved = time.monotonic()
         # Held from before: contracts the log gave us (not hand-made ones).
         self.held = {cid for cid in self.store.active if not cid.startswith("hand-")}
         self.mentioned: set[str] = set()
@@ -98,6 +107,77 @@ class LogWatch:
         self.in_game: datetime | None = None  # the first event this session, in log time
         self.in_game_seen = 0.0
         self.settled = False
+
+    # -- what the screen reader read on a mobiGlas contract page --
+    def screen_read(self, title: str, objectives: list[str]) -> None:
+        """A contract page's title and objectives. A held contract gets them now; an
+        offer is kept, for when the log says it was accepted."""
+        from dudecmd.contracts.board import from_screen, screen_match
+        from dudecmd.contracts.screen import Offer
+
+        if not self.contracts or not title or not objectives:
+            return
+        now = time.monotonic()
+        self.offers = [o for o in self.offers if now - o.at < OFFER_KEEP_S]
+        offer = next((o for o in self.offers if o.title == title), None)
+        if offer is None:
+            offer = Offer(title, [], now)
+            self.offers.append(offer)
+        offer.add(objectives)
+        offer.at = now
+        c = screen_match(self.store, title)
+        if c is not None and from_screen(c, offer.objectives, self.game):
+            self._save()
+            self.on_change()
+
+    def _accepted_offer(self, c) -> bool:
+        """A contract just accepted whose page was read before the click."""
+        from dudecmd.contracts.board import from_screen, same_title
+
+        now = time.monotonic()
+        offer = next(
+            (
+                o
+                for o in reversed(self.offers)
+                if now - o.at < OFFER_KEEP_S and same_title(o.title, c.title)
+            ),
+            None,
+        )
+        if offer is None:
+            return False
+        self.offers.remove(offer)  # one page, one contract
+        return from_screen(c, offer.objectives, self.game)
+
+    def _away_check(self) -> None:
+        """Before reading a session: the game closed over an hour ago empties the board."""
+        if not self.contracts or not self.store.game_seen:
+            return
+        try:
+            seen = datetime.fromisoformat(self.store.game_seen)
+        except ValueError:
+            return
+        if seen.tzinfo is None:
+            seen = seen.replace(tzinfo=UTC)
+        now = datetime.now(UTC)
+        if (now - seen).total_seconds() < AWAY_S:
+            return
+        self.away_since = seen  # what the log said before this, the board had already
+        held = [c for cid, c in self.store.active.items() if not cid.startswith("hand-")]
+        for c in held:
+            self.store.end(c, "away", now.isoformat())
+        if held:
+            log.info("Game.log: the game was closed over an hour; %d contract(s) off.", len(held))
+            self._save()
+            self.on_change()
+
+    def _keep_seen(self) -> None:
+        """The last time the log showed the game, saved now and then while it runs."""
+        if self.latest is None or not self.contracts:
+            return
+        self.store.game_seen = self.latest.isoformat()
+        if time.monotonic() - self._seen_saved >= SEEN_SAVE_S:
+            self._seen_saved = time.monotonic()
+            self._save()
 
     def _settle(self, caught_up: bool = False) -> None:
         """Past the login burst: move held contracts it didn't name to the history."""
@@ -149,7 +229,12 @@ class LogWatch:
                 continue
             logged = self.tracker.feed(event)
             if logged is not None and logged.mission_id:
-                from_log(self.store, logged, self.game)
+                fresh = event.time is not None and (
+                    self.away_since is None or event.time > self.away_since
+                )
+                c = from_log(self.store, logged, self.game, revive=fresh)
+                if event.kind == "contract_accepted" and fresh and c is not None and self.offers:
+                    self._accepted_offer(c)
                 changed = True
         for name in self.parser.missing():
             if name not in self.warnings:
@@ -158,6 +243,7 @@ class LogWatch:
         if changed:
             self._save()
             self.on_change()
+        self._keep_seen()
         self._settle()
 
     def _save(self) -> None:

@@ -20,6 +20,7 @@ class Bridge(QObject):
     prompt = Signal(str)  # "Say confirm to run X"
     seq_message = Signal(object)  # (SequenceStep, sequence name): a message step ran
     scan = Signal(object)  # signatures.Scan: a mining scan value read on screen
+    contract_page = Signal(object)  # (title, objectives) read off a mobiGlas contract page
     partial = Signal(str)  # the words so far, while push-to-talk is held
     _call = Signal(object)
 
@@ -38,6 +39,7 @@ class Bridge(QObject):
         service.on_seq_message.append(self.seq_message.emit)
         service.on_prompt.append(self.prompt.emit)
         service.on_scan.append(self.scan.emit)
+        service.on_contract_page.append(self.contract_page.emit)
         service.on_partial.append(self.partial.emit)
         self._call.connect(self._run)
 

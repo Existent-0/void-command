@@ -351,3 +351,18 @@ def test_the_board_has_an_opacity_slider(service, qapp, tmp_path, focus_calls): 
     board.opacity_slider.setValue(10)  # the slider stops at 30
     assert board.opacity() == 0.3
     board.stop_editing()
+
+
+def test_clear_board_asks_inside_the_board_then_empties_it(service, qapp, tmp_path, focus_calls):  # noqa: F811
+    board, store = _board(service, tmp_path)
+    board.start_editing()
+    assert "Clear&nbsp;Board" in board.footer.text()
+    board._footer_link("clear")
+    assert board._asking is not None and board._asking.parent() is board
+    board._asking.no.click()
+    assert store.board()
+    board._footer_link("clear")
+    board._asking.yes.click()
+    assert not store.board() and all(c.status == "cleared" for c in store.history)
+    assert not ContractStore(tmp_path / "contracts.json").active  # saved
+    board.stop_editing()

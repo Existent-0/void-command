@@ -159,6 +159,9 @@ class VoiceService:
         self.streamdeck = None  # the link Macro Pad buttons talk to, while it's allowed
         self._helper = False  # this is the Macro Pad helper, with no window (helper.py)
         self.screen = None  # the mining scan reader, while it's turned on in Settings
+        self.contract_reader = None  # reads mobiGlas contract pages for the board
+        # (title, objectives) read off a mobiGlas contract page
+        self.on_contract_page: list[Callable[[object], None]] = []
         self._ocr = None  # the OCR engine, while Optical Character Recognition is on
         self._ocr_lock = threading.Lock()
         self.on_scan: list[Callable[[object], None]] = []  # a mining scan value read on screen
@@ -362,6 +365,29 @@ class VoiceService:
         elif not on and self.screen is not None:
             self.screen.stop()
             self.screen = None
+        self._apply_contract_reader()
+
+    def contract_reading_on(self) -> bool:
+        k = self.config.get("contracts") or {}
+        return self.ocr_on() and bool(k.get("enabled", True)) and bool(k.get("read_screen", True))
+
+    def _apply_contract_reader(self) -> None:
+        """Read mobiGlas contract pages while the Contract Board and its screen reading
+        are on."""
+        on = self.contract_reading_on()
+        if on and self.contract_reader is None:
+            from dudecmd.ocr.contract_reader import ContractReader
+
+            reader = ContractReader(
+                lambda title, objectives: self._emit(self.on_contract_page, (title, objectives)),
+                self.ocr_engine(),
+                hide=lambda: self.overlay_windows,
+            )
+            if reader.start():
+                self.contract_reader = reader
+        elif not on and self.contract_reader is not None:
+            self.contract_reader.stop()
+            self.contract_reader = None
 
     def _sender(self):
         try:
@@ -706,6 +732,9 @@ class VoiceService:
         if self.screen is not None:
             self.screen.stop()
             self.screen = None
+        if self.contract_reader is not None:
+            self.contract_reader.stop()
+            self.contract_reader = None
         if self.source is not None:
             self.source.stop()
             self.source = None

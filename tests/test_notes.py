@@ -617,17 +617,17 @@ def test_an_open_note_takes_the_keyboard_or_says_it_could_not(  # noqa: F811
 def test_delete_a_note_from_its_own_menu(service, qapp, tmp_path, focus_calls, monkeypatch):  # noqa: F811
     from dudecmd.ui.overlays.manager import OverlayManager
     from dudecmd.ui.overlays.notes import Notes
-    from dudecmd.ui.widgets import confirm
 
     notes = Notes(service, OverlayManager(service), tmp_path)
     keep, gone = notes.new_note("Route", editing=False), notes.new_note("Old list")
     said = []
     notes.say.connect(said.append)
-    monkeypatch.setattr(confirm, "confirm", lambda *a, **k: False)
-    gone.ask_delete()  # Cancel: nothing happens
-    assert gone in notes.boxes
-    monkeypatch.setattr(confirm, "confirm", lambda *a, **k: True)
+    gone.ask_delete()  # asked inside the note, where it can't hide behind anything
+    assert gone._asking.parent() is gone
+    gone._asking.no.click()  # Cancel: nothing happens
+    assert gone in notes.boxes and gone._asking is None
     gone.ask_delete()
+    gone._asking.yes.click()
     assert notes.boxes == [keep] and said == ["Old list deleted."]
     assert focus_calls == [4242]  # it was open: the game got its keys back
     assert not (tmp_path / f"{gone.note.id}.json").exists()

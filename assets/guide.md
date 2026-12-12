@@ -244,7 +244,11 @@ Open it with a **Contract Board** key (set one in **Settings › Hotkeys**), by 
 
 When the log doesn't say something for sure, the board shows it as a guess, like *~Stims*, or says **not logged**. The cargo guess comes from the game's own name for the contract, which usually names the cargo; the log replaces it when it says more.
 
-**Track a contract when you accept it.** The game only writes a contract's cargo and amounts to its log while the contract is tracked. Untracked and shared contracts still show, with the route their title names.
+**Open a contract in mobiGlas to get its exact amounts.** The game doesn't always write a contract's cargo and SCU to its log, but its mobiGlas page always shows them. While a contract page is open, Void Command reads its **Primary Objectives** list: every cargo, SCU amount, pickup and drop-off. Read before you accept, they land on the board the moment you click **Accept Offer**. For a contract you already hold, open it in the **Accepted** tab. A long list scrolls; scroll through it once and every objective is read. Only that list and the contract's title are read, only while the game is in front, and nothing leaves your computer. Turn it off in **Settings › Overlays › Contract Board › Read Contract Pages**.
+
+Tracking a contract also gets the game to log its cargo and SCU, most of the time.
+
+When you're away from the game for over an hour, the server drops your contracts, so the board clears too. Contracts the game still names when you're back return. **Clear Board**, at the bottom of the board, clears it whenever you like.
 
 On Red Wind hauling in Pyro, the game sometimes shows the pickup's station again as the destination, or a placeholder. Those runs really go to Nyx Gateway, so the board shows *~Nyx Gateway* instead.
 

@@ -723,16 +723,11 @@ class NoteOverlay(PanelOverlay):
         self._active()
 
     def ask_delete(self) -> None:
-        from dudecmd.ui.widgets.confirm import confirm
-
-        if confirm(
-            self,
-            "Delete Note",
+        self.ask(
             f"Delete {self.note.name}? It can't be brought back.",
             "Delete",
-            danger=True,
-        ):
-            self.delete_requested.emit()
+            self.delete_requested.emit,
+        )
 
     def copy_all(self) -> None:
         """The whole note to the clipboard: formatted, with Markdown as the plain text."""

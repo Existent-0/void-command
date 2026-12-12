@@ -292,7 +292,10 @@ class ContractBoard(PanelOverlay):
         parts = []
         if contracts:
             n = len(contracts)
-            parts.append(f"{n} contract{'s' if n != 1 else ''}")
+            parts.append(
+                f"{n} contract{'s' if n != 1 else ''} · "
+                f'<a href="clear" style="color:{PALETTE["accent_light"]}">Clear&nbsp;Board</a>'
+            )
         no_scu = any(lg.scu is None for c in contracts for lg in c.legs if not lg.done)
         tip = ""
         if no_scu and self.cfg.get("scu_tip", True):  # the one thing that often helps
@@ -515,6 +518,14 @@ class ContractBoard(PanelOverlay):
             self.refresh()
         self._active()
 
+    def clear_board(self) -> None:
+        from datetime import UTC, datetime
+
+        self.store.clear("cleared", datetime.now(UTC).isoformat())
+        self._save()
+        self.refresh()
+        self._active()
+
     def hide_contract(self, contract_id: str) -> None:
         c = self.store.active.get(contract_id)
         if c is not None:
@@ -523,26 +534,36 @@ class ContractBoard(PanelOverlay):
             self.refresh()
 
     def remove_contract(self, contract_id: str, ask: bool = True) -> bool:
-        from dudecmd.ui.widgets.confirm import confirm
-
+        """Off the board for good. Asked inside the board, so the question can't hide
+        behind it. True when it was removed now (without asking)."""
         c = self.store.active.get(contract_id)
         if c is None:
             return False
-        ok = not ask or confirm(
-            self,
-            "Remove Contract",
-            f"Remove {c.title or 'this contract'} from the board? It's still active in "
-            "the game; this only takes it off the board.",
-            "Remove",
-        )
-        self._active()
-        if ok:
+
+        def remove() -> None:
             self.store.remove(contract_id)
             self._save()
             self.refresh()
-        return ok
+
+        if not ask:
+            remove()
+            return True
+        self.ask(
+            f"Remove {c.title or 'this contract'} from the board? It's still active in "
+            "the game; this only takes it off the board.",
+            "Remove",
+            remove,
+        )
+        return False
 
     def _footer_link(self, link: str) -> None:
+        if link == "clear":
+            self.ask(
+                "Clear every contract off the board? They stay in the game. The board fills "
+                "again as you accept contracts.",
+                "Clear Board",
+                self.clear_board,
+            )
         if link == "tip":
             self.cfg["scu_tip"] = False
             self._save_config()

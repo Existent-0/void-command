@@ -114,6 +114,7 @@ class ContractStore:
         self.active: dict[str, Contract] = {}
         self.history: list[Contract] = []
         self.stop_order: list[str] = []  # places in the player's own order (dragged)
+        self.game_seen = ""  # ISO: the last time the log showed the game running
         self.load()
 
     def load(self) -> None:
@@ -128,6 +129,7 @@ class ContractStore:
                 continue
             self.active[contract.id] = contract
         self.stop_order = [str(p) for p in d.get("stop_order") or []]
+        self.game_seen = str(d.get("game_seen") or "")
         for c in d.get("history") or []:
             try:
                 self.history.append(Contract.from_json(c))
@@ -142,6 +144,7 @@ class ContractStore:
             "active": [asdict(c) for c in self.active.values()],
             "history": [asdict(c) for c in self.history[:HISTORY]],
             "stop_order": self.stop_order,
+            "game_seen": self.game_seen,
         }
         tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
         os.replace(tmp, self.path)
@@ -161,7 +164,25 @@ class ContractStore:
         del self.history[HISTORY:]
 
     def remove(self, contract_id: str) -> None:
-        self.active.pop(contract_id, None)
+        """Off the board for good: kept in the history, so reading the log again on the
+        next start doesn't bring it back."""
+        c = self.active.get(contract_id)
+        if c is not None:
+            self.end(c, "removed")
+
+    def clear(self, status: str = "cleared", when: str = "") -> int:
+        """Every contract off the board. How many."""
+        gone = list(self.active.values())
+        for c in gone:
+            self.end(c, status, when)
+        self.stop_order = []
+        return len(gone)
+
+    def revive(self, contract: Contract) -> None:
+        """A contract taken off as no longer held that the game names again."""
+        self.history = [c for c in self.history if c.id != contract.id]
+        contract.status, contract.ended_at = "active", ""
+        self.active[contract.id] = contract
 
     def board(self) -> list[Contract]:
         """What's on the board, in the order accepted."""

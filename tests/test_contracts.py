@@ -494,3 +494,50 @@ def test_the_contract_name_gives_a_cargo_guess(tmp_path):
     c = from_log(store, logged, g)
     lg = c.legs[0]
     assert (lg.cargo, lg.sureness("cargo"), lg.scu) == ("Stims", "guess", None)
+
+
+def test_an_hour_with_the_game_closed_empties_the_board(tmp_path):
+    """The game closed over an hour: the server dropped what the player held. Reading
+    the old log again doesn't bring contracts back; the game naming one after the player
+    is back does."""
+    from datetime import UTC, datetime, timedelta
+
+    from dudecmd.contracts import live
+
+    held, other = "11111111-aaaa-4bbb-8ccc-000000000001", "22222222-aaaa-4bbb-8ccc-000000000002"
+    store = ContractStore(tmp_path / "contracts.json")
+    for cid in (held, other):
+        store.active[cid] = Contract(cid, title=cid[:4])
+    seen = datetime.now(UTC) - timedelta(hours=2)
+    store.game_seen = seen.isoformat()
+    store.save()
+    channel = tmp_path / "LIVE"
+    channel.mkdir()
+    old = (seen - timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    (channel / "Game.log").write_text(_accepted(old, held), "utf-8")
+    w = live.LogWatch(channel, store, game())
+    w.poll()
+    assert not store.active  # the old log's accept doesn't count
+    assert {c.status for c in store.history} == {"away"}
+    back = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    with open(channel / "Game.log", "a", encoding="utf-8") as f:
+        f.write(_accepted(back, held))
+    w.poll()
+    assert set(store.active) == {held}  # named again now: still held
+
+
+def test_under_an_hour_away_keeps_the_board(tmp_path):
+    from datetime import UTC, datetime, timedelta
+
+    from dudecmd.contracts import live
+
+    store = ContractStore(tmp_path / "contracts.json")
+    store.active["11111111-aaaa-4bbb-8ccc-000000000001"] = Contract(
+        "11111111-aaaa-4bbb-8ccc-000000000001"
+    )
+    store.game_seen = (datetime.now(UTC) - timedelta(minutes=20)).isoformat()
+    channel = tmp_path / "LIVE"
+    channel.mkdir()
+    (channel / "Game.log").write_text("<2026-12-02T20:00:01.000Z> Log started\n", "utf-8")
+    live.LogWatch(channel, store, game()).poll()
+    assert store.active

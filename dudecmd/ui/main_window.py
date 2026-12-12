@@ -269,6 +269,7 @@ class MainWindow(QMainWindow):
             lambda: self._message("Mining Signatures position saved.")
         )
         bridge.scan.connect(self._scan)
+        bridge.contract_page.connect(self._contract_page)
         # Every overlay goes through one manager: Hide All, Arrange All, screens, and the
         # screen reader's mask (it paints over them, so it never reads its own results).
         from dudecmd.ui.overlays.manager import OverlayManager
@@ -737,6 +738,15 @@ class MainWindow(QMainWindow):
         from dudecmd.contracts.gamedata import GameData
 
         return self.game_data or GameData.empty()
+
+    def _contract_page(self, page) -> None:
+        """A mobiGlas contract page the screen reader read: exact cargo and SCU."""
+        if self.log_watch is not None:
+            title, objectives = page
+            try:
+                self.log_watch.screen_read(title, objectives)
+            except Exception:  # never let one odd read take the app down
+                logging.getLogger(__name__).exception("Contract page read")
 
     def _contracts_changed(self) -> None:
         self.board.refresh()

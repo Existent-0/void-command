@@ -36,3 +36,7 @@ Every line here still needs Jakob's copy approval (spec 0A).
 - Contract Board: contracts you no longer hold leave once you're back in game, even when you hold none (they used to stay until the game announced another contract).
 - Overlays: a normal arrow cursor inside; the move cursor only on the title, resize arrows on the edges.
 - Contract Board and UEX Lookup: a ◐ button in the title bar opens an opacity slider (notes already had one).
+- Contract Board: reads the Primary Objectives on a contract open in mobiGlas, for exact cargo, SCU, pickups and drop-offs. Read before you accept, they land on the board when you accept. Settings › Contract Board › Read Contract Pages.
+- Contract Board: clears after an hour away from the game (the server drops your contracts by then); contracts the game still names come back. A Clear Board link at the bottom.
+- Overlays: questions like Remove Contract and Delete Note are asked inside the overlay, so they can't open behind it.
+- Contract Board: a removed contract no longer comes back when Void Command restarts.

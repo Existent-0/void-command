@@ -124,6 +124,7 @@ DEFAULTS: dict = {
     "contracts": {
         "enabled": True,
         "pinned": False,  # the board stays on screen while you play
+        "read_screen": True,  # read mobiGlas contract pages for exact cargo and SCU
     },
     "notes": {
         "enabled": True,  # off: every note hidden, and its phrases and keys do nothing

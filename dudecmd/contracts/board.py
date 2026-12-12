@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from dudecmd.contracts.gamedata import GameData, find, read_objective
+from dudecmd.contracts.gamedata import Found, GameData, find, read_objective
 from dudecmd.contracts.model import Contract, ContractStore
 
 OUTCOMES = (("abandon", "abandoned"), ("fail", "failed"))
@@ -22,10 +22,18 @@ def _status(outcome: str) -> str:
     return next((s for word, s in OUTCOMES if word in low), "complete")
 
 
-def from_log(store: ContractStore, logged, game: GameData) -> Contract | None:
-    """Add or update a contract from the log reader's Contract. Returns the store's one."""
+def from_log(
+    store: ContractStore, logged, game: GameData, *, revive: bool = False
+) -> Contract | None:
+    """Add or update a contract from the log reader's Contract. Returns the store's one.
+    `revive`: the game named it after the player came back, so one cleared for being
+    away is held after all."""
     cid = logged.mission_id
     c = store.get(cid)
+    if c is not None and c.status in ("away", "gone") and revive and logged.outcome is None:
+        store.revive(c)  # taken off as not held, but the game still names it
+    if c is not None and c.status != "active":
+        return c  # ended, cleared or removed: the log only fills in its history
     if c is None:
         c = Contract(cid, accepted_at=logged.accepted.isoformat() if logged.accepted else "")
         store.active[cid] = c
@@ -134,9 +142,11 @@ def _title_route(c: Contract, game: GameData) -> None:
         if not read or _PLACEHOLDER.search(read):
             continue
         found = find(read, game.places)
-        if found.sure == "unknown":
-            continue
-        sure = "guess" if many and found.sure == "sure" else found.sure
+        if found.sure != "sure":
+            # The title is the game's own text: a place its list spells differently
+            # ("MIC-L2 Long Forest Station") is still that place, not the nearest name.
+            found = Found(" ".join(read.split()), "sure")
+        sure = "guess" if many else found.sure
         for leg in c.legs:
             if not getattr(leg, name):
                 leg.put(name, found.name, sure, "title")
@@ -168,13 +178,17 @@ def nyx_gateway(c: Contract, game: GameData) -> None:
             leg.source["dropoff"] = "fix"
 
 
-def _objective(c: Contract, text: str, game: GameData) -> bool:
-    """A hauling objective onto the contract's stops. False: it isn't one."""
+def _objective(c: Contract, text: str, game: GameData, *, literal: bool = False) -> bool:
+    """A hauling objective onto the contract's stops. False: it isn't one. `literal`:
+    read off the screen, so a place the game's list doesn't spell that way (it has no
+    "CRU-L1 Ambitious Dream Station") is kept as read rather than guessed."""
     o = read_objective(text, game.patterns)
     if o is None:
         return False
     item = find(o.item, game.cargo) if o.item else None
     place = find(o.place, game.places) if o.place else None
+    if literal and place is not None and place.sure != "sure":
+        place = Found(_known_place(c, " ".join(o.place.split())), "sure")
     cargo = item.name if item else ""
     where = "dropoff" if o.kind == "deliver" else "pickup"
     leg = None
@@ -339,6 +353,90 @@ def short_name(c: Contract, contracts: list[Contract]) -> str:
         except ValueError:
             pass
     return name
+
+
+def _known_place(c: Contract, read: str) -> str:
+    """A place read off the screen as the contract already spells it ("MiC-L2 Long
+    Forest Station" is the title's "MIC-L2 Long Forest Station"), or as read."""
+    from rapidfuzz import fuzz, process
+
+    known = {p for lg in c.legs for p in (lg.pickup, lg.dropoff) if p}
+    best = process.extractOne(read, list(known), scorer=fuzz.ratio, processor=str.lower)
+    return best[0] if best and best[1] >= 85 else read
+
+
+def _plain_title(text: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", text.lower())
+
+
+def same_title(a: str, b: str) -> bool:
+    """A title read off the screen against the log's: close enough is the same."""
+    from rapidfuzz import fuzz
+
+    pa, pb = _plain_title(a), _plain_title(b)
+    return bool(pa and pb) and (pa == pb or fuzz.ratio(pa, pb) >= 90)
+
+
+def from_screen(c: Contract, objectives: list[str], game: GameData) -> bool:
+    """A contract page's objectives onto the contract. On the page each delivery is
+    followed by where to collect it, so the two go on one stop together (the log's
+    objectives come one at a time and can't say that). True if the board changed."""
+    before = [(lg.cargo, lg.scu, lg.pickup, lg.dropoff, lg.done) for lg in c.legs]
+    read = [read_objective(t, game.patterns) for t in objectives]
+    for i, o in enumerate(read):
+        if o is None or o.kind != "deliver" or not o.place:
+            continue
+        nxt = read[i + 1] if i + 1 < len(read) else None
+        pick = nxt if nxt is not None and nxt.kind == "pickup" else None
+        item = find(o.item, game.cargo) if o.item else None
+        cargo = item.name if item and item.sure != "unknown" else ""
+        drop = _screen_place(c, o.place, game)
+        frm = _screen_place(c, pick.place, game) if pick is not None and pick.place else ""
+        leg = _screen_leg(c, cargo, frm, drop)
+        if cargo:
+            leg.put("cargo", cargo, item.sure, "log")
+        leg.put("dropoff", drop, "sure", "log")
+        if frm:
+            leg.put("pickup", frm, "sure", "log")
+        if o.total is not None:
+            leg.put("scu", o.total, "sure", "log")
+        if o.amount is not None:
+            leg.scu_done = o.amount
+            if o.total and o.amount >= o.total:
+                leg.done = True
+    _drop_title_echoes(c)
+    return before != [(lg.cargo, lg.scu, lg.pickup, lg.dropoff, lg.done) for lg in c.legs]
+
+
+def _screen_place(c: Contract, read: str, game: GameData) -> str:
+    found = find(read, game.places)
+    return found.name if found.sure == "sure" else _known_place(c, " ".join(read.split()))
+
+
+def _screen_leg(c: Contract, cargo: str, frm: str, drop: str):
+    """The stop a page objective is: the same cargo to the same place; else one made
+    from the title alone that fits; else a new one."""
+    for lg in c.legs:
+        if lg.dropoff == drop and lg.cargo == cargo and lg.pickup in ("", frm):
+            return lg
+    for lg in c.legs:
+        if lg.dropoff == drop and lg.sureness("cargo") != "sure" and lg.pickup in ("", frm):
+            return lg
+    for lg in c.legs:
+        if _title_only(lg) and lg.dropoff in ("", drop):
+            return lg
+    return c.add_leg()
+
+
+def screen_match(store: ContractStore, title: str) -> Contract | None:
+    """The held contract a page read is about: same title; of several (the game offers
+    the same run more than once), the first still missing an amount. None when several
+    are complete already: the page can't say which one it is."""
+    same = [c for c in store.board() if same_title(c.title, title)]
+    missing = [c for c in same if not c.legs or any(lg.scu is None for lg in c.legs)]
+    if missing:
+        return missing[0]
+    return same[0] if len(same) == 1 else None
 
 
 def one_place(contract: Contract) -> str:

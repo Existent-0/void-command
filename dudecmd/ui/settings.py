@@ -214,7 +214,7 @@ RESET = {
             )
         ),
     ],
-    "Contract Board": [("contracts", "pinned")],
+    "Contract Board": [("contracts", "pinned"), ("contracts", "read_screen")],
     "UEX Lookup": [("prices", "phrases"), ("prices", "card")],
     "Notes": [
         ("notes", k) for k in ("show_phrases", "hide_phrases", "edit_phrases", "dictate_phrases")
@@ -2140,6 +2140,14 @@ class SettingsDialog(QDialog):
             self.board_pinned,
             keywords="pin keep on screen stay next stop",
         )
+        self.board_read = Switch("Read Contract Pages", bool(k.get("read_screen", True)))
+        cg.row(
+            "Read Contract Pages",
+            "Reads the objectives on a contract you have open in mobiGlas, for its exact "
+            "cargo and SCU. Only that list is read, and only while the game is in front.",
+            self.board_read,
+            keywords="ocr screen read mobiglas scu cargo amount objectives",
+        )
         open_board = QPushButton("Open the Contract Board")
         open_board.clicked.connect(self._open_board)
         cg.row("Contract Board", "", open_board, keywords="open board")
@@ -2931,6 +2939,7 @@ class SettingsDialog(QDialog):
         k = c.setdefault("contracts", {})
         k["enabled"] = self.contracts_on.isChecked()
         k["pinned"] = self.board_pinned.isChecked()
+        k["read_screen"] = self.board_read.isChecked()
         k.pop("strip_on", None)
         k.pop("show_boxes", None)
         k.pop("box_sizes", None)

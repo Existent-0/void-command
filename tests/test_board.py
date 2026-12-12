@@ -460,3 +460,27 @@ def test_reading_a_page_tells_the_board_which_contract(tmp_path, monkeypatch):
         ["Deliver 0/6 SCU of Agricum to Port Tressler"],
     )
     assert read == ["x"]
+
+
+def test_the_title_gives_way_to_the_tabs(service, qapp, tmp_path, focus_calls):  # noqa: F811
+    board, _ = _board(service, tmp_path)
+    board.start_editing()
+    board.resize(1000, 300)
+    qapp.processEvents()
+    assert board.title.shown_text() == "Contract Board"
+    board.title.resize(40, board.title.height())  # far too tight: gone, not under the tabs
+    assert board.title.shown_text() == ""
+    board.stop_editing()
+
+
+def test_cargo_view_marks_guesses_and_fresh_reads(service, qapp, tmp_path, focus_calls):  # noqa: F811
+    store = _store(tmp_path)
+    store.active["b"].legs[0].sure["cargo"] = "guess"
+    board, _ = _board(service, tmp_path, store)
+    board.start_editing()
+    board.set_view("cargo")
+    assert "~Potassium" in _texts(board)
+    board.mark_read("a")
+    board.refresh()
+    assert "read from mobiGlas" in _texts(board)
+    board.stop_editing()

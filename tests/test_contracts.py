@@ -572,3 +572,18 @@ def test_armistice_zones_from_the_log(tmp_path):
     log.write_text("", encoding="utf-8")  # the game started again: a new log
     w.poll()
     assert seen == [True, False, True, False] and not w.armistice
+
+
+def test_a_cargo_total_with_an_unknown_leg_is_unknown():
+    """12 SCU known plus one leg the game didn't log is not "12 SCU": a part never
+    passes for the whole. A guessed cargo stays a guess."""
+    a = _contract("1", "Covalex A", ("Quartz", 12, "Brookfield", "Waukesha"))
+    b = _contract("2", "Covalex B", ("Quartz", None, "Milwaukee", "Waukesha"))
+    c = _contract("3", "Covalex C", ("Waste", 4, "Milwaukee", "Waukesha"))
+    c.legs[0].sure["cargo"] = "guess"
+    lines = by_cargo([a, b, c])
+    assert [(x.cargo, x.scu, x.guess) for x in lines] == [
+        ("Waste", 4, True),
+        ("Quartz", None, False),
+    ]
+    assert lines[1].leg_ids == [a.legs[0].id, b.legs[0].id]

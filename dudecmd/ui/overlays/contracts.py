@@ -43,7 +43,7 @@ from dudecmd.contracts.board import (
 from dudecmd.contracts.gamedata import GameData
 from dudecmd.contracts.model import ContractStore
 from dudecmd.ui.overlays.panel import GRIP, PanelOverlay
-from dudecmd.ui.widgets.common import PALETTE, join_segments, label
+from dudecmd.ui.widgets.common import PALETTE, ShrinkTitle, join_segments, label
 
 VIEWS = (("stop", "Stops"), ("route", "Routes"), ("contract", "Contracts"), ("cargo", "Cargo"))
 WHAT = {"pickup": "Pick up", "dropoff": "Drop off"}
@@ -131,8 +131,9 @@ class ContractBoard(PanelOverlay):
         bl = QHBoxLayout(self.bar)
         bl.setContentsMargins(6, 2, 2, 2)
         bl.setSpacing(2)
-        title = QLabel("Contract Board")
+        title = self.title = ShrinkTitle("Contract Board")
         title.setObjectName("noteTitle")
+        title.setContentsMargins(0, 0, 8, 0)  # never right up against the tabs
         title.setCursor(Qt.CursorShape.SizeAllCursor)
         bl.addWidget(title, 1)
         self.views = QButtonGroup(self)
@@ -528,9 +529,19 @@ class ContractBoard(PanelOverlay):
     def _cargo_row(self, line) -> QWidget:
         frm = escape(", ".join(line.froms)) + " → " if line.froms else ""
         to = escape(", ".join(line.tos)) if line.tos else _muted("Drop-off not logged")
-        cargo = f"<b>{escape(line.cargo)}</b>" if line.cargo else _muted("Cargo not logged")
-        gap = "open in mobiGlas for SCU" if self._reads() else "SCU not logged"
-        scu = f"{line.scu} SCU" if line.scu else _muted(gap)
+        if not line.cargo:
+            cargo = _muted("Cargo not logged")
+        elif line.guess:
+            cargo = _muted(f"~{line.cargo}")
+        else:
+            cargo = f"<b>{escape(line.cargo)}</b>"
+        gap = "· open in mobiGlas for SCU" if self._reads() else "· SCU not logged"
+        scu = f"{line.scu} SCU" if line.scu is not None else _muted(gap)
+        now = time.monotonic()
+        if any(self.fresh.get(i.rsplit(":", 1)[0], 0) > now for i in line.leg_ids):
+            cargo = f'<span style="color:{PALETTE["success"]}"><b>{escape(line.cargo)}</b></span>'
+            scu = f'<span style="color:{PALETTE["success"]}"><b>{scu}</b></span>'
+            to += " " + _muted("· read from mobiGlas")
         w = QLabel(f"{cargo}  {scu}  ·  {frm}{to}")
         w.setTextFormat(Qt.TextFormat.RichText)
         w.setWordWrap(True)

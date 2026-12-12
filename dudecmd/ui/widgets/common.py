@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLayout,
     QScrollArea,
+    QSizePolicy,
     QStyle,
     QVBoxLayout,
     QWidget,
@@ -215,6 +216,33 @@ class FitScroll(QScrollArea):
         if body is None:
             return base
         return QSize(max(self._floor, self._need(body.minimumSizeHint().width())), base.height())
+
+
+class ShrinkTitle(QLabel):
+    """A title that gives way: shortened to "Contract…" when the bar is tight, and gone
+    when even that won't fit, instead of drawing under the buttons beside it."""
+
+    def __init__(self, text: str = "", parent=None) -> None:
+        super().__init__(text, parent)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.setMinimumWidth(0)
+
+    def shown_text(self) -> str:
+        fm = self.fontMetrics()
+        room = self.contentsRect().width()
+        text = self.text()
+        if fm.horizontalAdvance(text) <= room:
+            return text
+        short = fm.elidedText(text, Qt.TextElideMode.ElideRight, room)
+        return short if len(short.rstrip("…").strip()) >= 4 else ""
+
+    def paintEvent(self, _event) -> None:  # noqa: N802 - Qt override
+        text = self.shown_text()
+        if not text:
+            return
+        p = QPainter(self)
+        p.setPen(self.palette().color(self.foregroundRole()))
+        p.drawText(self.contentsRect(), int(self.alignment() | Qt.AlignmentFlag.AlignVCenter), text)
 
 
 class NoteLabel(QLabel):

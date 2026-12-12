@@ -266,10 +266,12 @@ def by_stop(contracts: list[Contract], order: list[str] | None = None) -> list[S
 
 @dataclass
 class CargoLine:
-    cargo: str
-    scu: int
+    cargo: str  # "" when the game didn't say
+    scu: int | None  # every leg's SCU added up; None when any is unknown
     froms: list[str]
     tos: list[str]
+    leg_ids: list[str] = field(default_factory=list)
+    guess: bool = False  # the cargo is a guess for some leg
 
 
 def by_cargo(contracts: list[Contract]) -> list[CargoLine]:
@@ -279,11 +281,14 @@ def by_cargo(contracts: list[Contract]) -> list[CargoLine]:
             if lg.done:
                 continue
             line = lines.setdefault(lg.cargo, CargoLine(lg.cargo, 0, [], []))
-            line.scu += lg.scu or 0
+            # One unknown leg makes the total unknown: a part never passes for the whole.
+            line.scu = None if line.scu is None or lg.scu is None else line.scu + lg.scu
+            line.leg_ids.append(lg.id)
+            line.guess = line.guess or lg.sureness("cargo") == "guess"
             for place, into in ((lg.pickup, line.froms), (lg.dropoff, line.tos)):
                 if place and place not in into:
                     into.append(place)
-    return sorted(lines.values(), key=lambda line: -line.scu)
+    return sorted(lines.values(), key=lambda line: (line.scu is None, -(line.scu or 0)))
 
 
 @dataclass

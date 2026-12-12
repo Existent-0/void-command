@@ -47,3 +47,5 @@ Every line here still needs Jakob's copy approval (spec 0A).
 - Mining Signatures searches every 5 seconds in an armistice zone, where nothing can be mined, and goes straight back to full speed when a scan turns up.
 - Contract Board: a contract read from its mobiGlas page shows in green for a few seconds, and one missing its SCU says "open in mobiGlas for SCU" right on its row.
 - Contract Board: the Cargo view no longer shows "?" for what the game didn't log.
+- Contract Board: the Cargo view marks guessed cargo with ~, flashes green after a mobiGlas read like the other views, and no longer adds up a total when one contract's SCU isn't known.
+- Contract Board: on a narrow board, the title shortens or steps aside instead of running under the view buttons.

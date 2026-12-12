@@ -407,3 +407,28 @@ def test_the_log_says_which_star_system_you_are_in(tmp_path):
     w.poll()
     assert places == ["Stanton", "Pyro"]  # only changes, and never a blank
     assert not (tmp_path / "contracts.json").exists()  # the board is off: nothing kept
+
+
+def test_the_title_stop_and_the_objective_stop_are_one_stop(tmp_path):
+    """The title names the drop-off before the objective arrives. When it does, it fills
+    that stop: there's no second line with "?" cargo."""
+    store, g = ContractStore(tmp_path / "c.json"), game()
+    title = "Junior | Extra Small Haul | Everus Harbor > Port Tressler"
+    c = from_log(store, _logged(title), g)
+    assert len(c.legs) == 1 and not c.legs[0].cargo
+    c = from_log(store, _logged(title, ["Deliver 0/7 SCU of Waste to Port Tressler"]), g)
+    [leg] = c.legs
+    assert (leg.cargo, leg.scu, leg.dropoff) == ("Waste", 7, "Port Tressler")
+
+
+def test_a_saved_title_echo_is_dropped(tmp_path):
+    """Boards saved with the extra "?" line lose it at the contract's next update."""
+    store, g = ContractStore(tmp_path / "c.json"), game()
+    title = "Junior | Extra Small Haul | to Port Tressler"
+    c = from_log(store, _logged(title), g)
+    extra = c.add_leg()  # the old way: the objective got a stop of its own
+    extra.put("cargo", "Waste")
+    extra.put("scu", 7)
+    extra.put("dropoff", "Port Tressler")
+    c = from_log(store, _logged(title, ["Deliver 0/7 SCU of Waste to Port Tressler"]), g)
+    assert [(lg.cargo, lg.dropoff) for lg in c.legs] == [("Waste", "Port Tressler")]

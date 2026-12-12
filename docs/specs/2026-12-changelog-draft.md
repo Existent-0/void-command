@@ -26,3 +26,5 @@ Every line here still needs Jakob's copy approval (spec 0A).
 - A blank note closes by itself when you go back to the game.
 - Mining Signatures holds steady while you scan: a missed read no longer starts it fading (it waits 4 seconds without a read), and a one-off misread no longer swaps the value.
 - Mining Signatures keeps up when you fly fast: once it finds the value it reads about three times a second, follows the way the value is moving on screen, looks again straight away if it loses it, and accepts a blurred read of the number it's already showing.
+- Fixed: a hauling contract could show an extra stop with "?" cargo next to the real one, when the title named the drop-off before the game's objective came in. They're one stop now, and boards that already have the extra line lose it at the contract's next update.
+- Fixed: Star Citizen taking focus back as an overlay opened closed it at once, so a pinned Contract Board couldn't be clicked or moved.

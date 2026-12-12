@@ -34,6 +34,7 @@ def from_log(store: ContractStore, logged, game: GameData) -> Contract | None:
     for text in logged.objectives:
         _objective(c, text, game)
     _title_route(c, game)
+    _drop_title_echoes(c)
     nyx_gateway(c, game)
     if logged.outcome is not None and c.status == "active":
         when = logged.ended.isoformat() if logged.ended else ""
@@ -43,7 +44,31 @@ def from_log(store: ContractStore, logged, game: GameData) -> Contract | None:
 
 NYX_GATEWAY = "Nyx Gateway"
 # What a place reads as when the game didn't fill it in.
-_PLACEHOLDER = re.compile(r"~mission\(|[\[\]<>{}%]|^\W*$|^(location|destination|unknown)$", re.I)
+_PLACEHOLDER = re.compile(r"~mission\(|[\[\]<>{}%]|^\W*$|^(location|locationname|destination|unknown)$", re.I)
+
+
+def _title_only(leg) -> bool:
+    """A stop that only has what the title said: no cargo, nothing from the log."""
+    return (
+        not leg.cargo
+        and leg.scu is None
+        and all(src == "title" for src in (leg.source or {}).values())
+    )
+
+
+def _drop_title_echoes(c: Contract) -> None:
+    """A title-only stop whose places a real stop already covers is the same stop seen
+    twice (it showed as an extra line with "?" cargo): drop it."""
+    real = [lg for lg in c.legs if not _title_only(lg)]
+    for lg in [x for x in c.legs if _title_only(x)]:
+        covered = any(
+            all(
+                not getattr(lg, k) or getattr(lg, k) == getattr(r, k) for k in ("pickup", "dropoff")
+            )
+            for r in real
+        )
+        if covered:
+            c.legs.remove(lg)
 
 
 def route_from_title(title: str) -> tuple[str | None, str | None]:
@@ -121,6 +146,12 @@ def _objective(c: Contract, text: str, game: GameData) -> None:
         leg = c.leg(cargo=cargo, **{where: place.name})
     if leg is None and cargo:  # the same cargo, the other end already known
         leg = next((lg for lg in c.legs if lg.cargo == cargo and not getattr(lg, where)), None)
+    if leg is None:  # a stop made from the title alone, before the objective came
+        here = place.name if place else ""
+        leg = next(
+            (lg for lg in c.legs if _title_only(lg) and getattr(lg, where) in ("", here)),
+            None,
+        )
     if leg is None:
         leg = c.add_leg()
     if item:

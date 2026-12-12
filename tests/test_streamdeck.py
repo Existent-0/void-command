@@ -893,3 +893,41 @@ def test_the_plug_in_draws_void_command_keys():
     first, second = out.stdout.splitlines()
     assert json.loads(first) == "data:image/png;base64,app-contracts", out.stderr
     assert json.loads(second) == "data:image/png;base64,overlay-prices", out.stderr
+
+
+CATALOG_JS = r"""
+const { Link } = require(process.argv[1]);
+const reply = JSON.parse(process.argv[2]);
+const link = new Link();
+link.request = async () => reply;
+(async () => {
+  await link.refresh();
+  console.log(JSON.stringify(Object.keys(link.catalog).sort()));
+  console.log(JSON.stringify(link.catalog.overlays));
+  process.exit(0);
+})();
+"""
+
+
+def test_the_plug_in_keeps_every_list_void_command_sends(service):
+    """The Overlays panel was empty: the plug-in kept keybinds, Sequences and controls
+    from Void Command's lists, but dropped the overlay buttons."""
+    import subprocess
+
+    data = link.catalog(service)
+    out = subprocess.run(  # noqa: S603
+        [
+            _node(),
+            "-e",
+            CATALOG_JS,
+            str(plugin.source_dir() / "bin" / "plugin.js"),
+            json.dumps(data),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    keys, overlays = out.stdout.splitlines()
+    assert {"keybinds", "sequences", "controls", "overlays"} <= set(json.loads(keys)), out.stderr
+    assert json.loads(overlays) == data["overlays"]
+    assert "prices" in json.loads(overlays)["items"]

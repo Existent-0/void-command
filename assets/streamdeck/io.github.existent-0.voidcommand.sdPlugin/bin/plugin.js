@@ -266,6 +266,7 @@ class Link {
           keybinds: reply.keybinds,
           sequences: reply.sequences,
           controls: reply.controls || { items: {}, groups: [] }, // older Void Command: none
+          overlays: reply.overlays || null, // older Void Command: none, and the panel says so
           view: reply.view,
           textSize: reply.textSize || 100,
           art: reply.art || "",

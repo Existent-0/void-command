@@ -1,12 +1,12 @@
-"""The Contract Board and the contract strip (spec 7.5, 7.6, D6 and D7). Overlay only (Q9).
+"""The Contract Board (spec 7.5, 7.6, D6 and D7). Overlay only (Q9).
 
 The board is an overlay you can click (PanelOverlay): opened by its hotkey, "show
 contracts", or Overlay Focus. Three views: By Stop ("what do I do where?"), By Contract,
 By Cargo. Cross off a leg with its box, drag a stop by its grip (or use its menu), fill in
 a field that isn't sure (a "~" guess or a "?"), hide or remove a contract.
 
-The strip is passive and click-through: the next stop, or how many contracts. Off unless
-the player turns it on.
+Pinned, it stays on screen while you play, click-through like a pinned note, so you see
+every stop at once without opening it.
 """
 
 from __future__ import annotations
@@ -34,7 +34,6 @@ from dudecmd.contracts.board import (
     by_stop,
     move_stop,
     one_place,
-    summary,
 )
 from dudecmd.contracts.gamedata import GameData
 from dudecmd.contracts.model import ContractStore
@@ -65,7 +64,7 @@ def contracts_cfg(config: dict) -> dict:
 
 
 class ContractBoard(PanelOverlay):
-    changed = Signal()  # the player changed something; the strip may need redrawing
+    changed = Signal()  # the player changed something
 
     MIN_W, MIN_H = 380, 200
     DEFAULT = QRect(80, 120, 480, 420)
@@ -107,6 +106,14 @@ class ContractBoard(PanelOverlay):
             bl.addWidget(b)
         join_segments(self.views)
         bl.addSpacing(6)
+        self.pin = QPushButton()
+        self.pin.setObjectName("noteTool")
+        self.pin.setFixedSize(28, 26)
+        self.pin.setCheckable(True)
+        self.pin.setChecked(self.pinned)
+        self.pin.toggled.connect(self.set_pinned)
+        bl.addWidget(self.pin)
+        self._show_pin()
         close = QPushButton("✕")
         close.setObjectName("noteTool")
         close.setFixedSize(28, 26)
@@ -140,7 +147,50 @@ class ContractBoard(PanelOverlay):
 
     @property
     def status(self) -> str:
-        return "idle"  # closed, the board is hidden; Hide All brings nothing back
+        """Hide All brings back a pinned board."""
+        return "pinned" if self.pinned and not self.editing else "idle"
+
+    @property
+    def pinned(self) -> bool:
+        return bool(contracts_cfg(self.service.config).get("pinned"))
+
+    def set_pinned(self, on: bool) -> None:
+        contracts_cfg(self.service.config)["pinned"] = bool(on)
+        self._show_pin()
+        self._save_config()
+        if not self.editing and not self.arranging:
+            self.show_when_closed()
+
+    def _show_pin(self) -> None:
+        from dudecmd.ui.overlays.note import pin_icon
+
+        on = self.pinned
+        if self.pin.isChecked() != on:
+            self.pin.blockSignals(True)
+            self.pin.setChecked(on)
+            self.pin.blockSignals(False)
+        self.pin.setIcon(pin_icon(on, PALETTE["text"]))
+        tip = (
+            "Pinned: stays on screen while you play"
+            if on
+            else "Not pinned: hides when you close it"
+        )
+        self.pin.setToolTip(tip)
+        self.pin.setAccessibleName(tip)
+
+    def show_when_closed(self) -> None:
+        """Closed: on screen while pinned (click-through), hidden otherwise."""
+        self._show_pin()
+        if self.pinned and not self.suppressed:
+            self.setGeometry(self.saved_geometry())
+            self.show()
+        else:
+            self.hide()
+
+    def show_pinned(self) -> None:
+        """At start, and after Settings: a pinned board comes back on its own."""
+        if not self.editing and not self.arranging:
+            self.show_when_closed()
 
     def opened(self) -> None:
         self.refresh()
@@ -472,87 +522,6 @@ class ContractBoard(PanelOverlay):
         self.changed.emit()
 
     def _save_config(self) -> None:
-        from dudecmd.store.config import save_config
-
-        try:
-            save_config(self.service.config)
-        except OSError:
-            pass
-
-
-class ContractStrip(PanelOverlay):
-    """The Contract Board's small size: one line with the next stop, in the board's spot
-    and at its width, while the board is closed. Not an overlay of its own: no box in
-    Arrange All. Passive: click-through, never takes focus."""
-
-    MIN_W, MIN_H = 220, 36
-    DEFAULT = QRect(80, 80, 420, 40)
-
-    def __init__(self, service, store: ContractStore, parent=None, *, board=None) -> None:
-        super().__init__(service, "contract_strip", "Contract Board", parent)
-        self.store = store
-        self.board = board  # the full size: the small size takes its spot
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(12, 6, 12, 6)
-        lay.setSpacing(10)
-        name = QLabel("Contract Board")
-        name.setObjectName("noteTitle")
-        lay.addWidget(name)
-        self.text = QLabel()
-        self.text.setObjectName("stripText")
-        lay.addWidget(self.text, 1)
-        self.setAccessibleName("Contract Board, small")
-        self._set_interactive(False)
-        self.setGeometry(self.saved_geometry())
-        self.refresh()
-
-    @property
-    def cfg(self) -> dict:
-        return contracts_cfg(self.service.config).setdefault("strip", {})
-
-    def saved_geometry(self) -> QRect:
-        """The board's top-left corner and width; its own height."""
-        if self.board is None:
-            return super().saved_geometry()
-        g = self.board.saved_geometry()
-        return self.fit(QRect(g.x(), g.y(), max(self.MIN_W, g.width()), self.DEFAULT.height()))
-
-    @property
-    def status(self) -> str:
-        return "shown" if self._wanted() else "idle"
-
-    def _full_open(self) -> bool:
-        return self.board is not None and (self.board.editing or self.board.arranging)
-
-    def _wanted(self) -> bool:
-        return (
-            bool(contracts_cfg(self.service.config).get("strip_on"))
-            and bool(self.text.text())
-            and not self._full_open()
-        )
-
-    def start_editing(self) -> None:
-        """Never clickable: only Arrange All moves it."""
-
-    def refresh(self) -> None:
-        self.text.setText(summary(self.store.board(), self.store.stop_order))
-        if not self.arranging:
-            self.show_when_closed()
-
-    def show_when_closed(self) -> None:
-        if self._wanted() and not self.suppressed:
-            self.setGeometry(self.saved_geometry())
-            self.show()
-        else:
-            self.hide()
-
-    def arranging_changed(self) -> None:
-        if self.arranging and not self.text.text():
-            self.text.setText("Next: Brookfield: pick up 12 SCU Waste")  # a sample to place
-        elif not self.arranging:
-            self.text.setText(summary(self.store.board(), self.store.stop_order))
-
-    def geometry_kept(self) -> None:
         from dudecmd.store.config import save_config
 
         try:

@@ -122,7 +122,7 @@ DEFAULTS: dict = {
     # The Contract Board (spec Epic D). Reads Game.log while on; nothing is sent anywhere.
     "contracts": {
         "enabled": True,
-        "strip_on": True,  # the passive strip with the next stop
+        "pinned": False,  # the board stays on screen while you play
     },
     "notes": {
         "enabled": True,  # off: every note hidden, and its phrases and keys do nothing
@@ -211,9 +211,10 @@ def load_config(path: Path | None = None) -> dict:
         config["ui"]["features_on_2026_12"] = True
         config["prices"]["enabled"] = True
         config["screen"]["scan"] = True
-        config["contracts"]["strip_on"] = True
-    for gone in ("show_boxes", "box_sizes"):  # the box breakdown is gone: the log can't
-        config["contracts"].pop(gone, None)  # say which boxes, only how much
+    # Gone: the box breakdown (the log says how much, not which boxes) and the strip
+    # (pin the board instead).
+    for gone in ("show_boxes", "box_sizes", "strip_on", "strip"):
+        config["contracts"].pop(gone, None)
     p = config["push_to_talk"]
     old = p.pop("wake_phrase", None)  # one wake phrase before; a list now
     if old and "wake_phrases" not in (saved.get("push_to_talk") or {}):

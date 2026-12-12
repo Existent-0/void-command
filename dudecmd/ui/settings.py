@@ -216,7 +216,7 @@ RESET = {
             )
         ),
     ],
-    "Contract Board": [("contracts", "strip_on")],
+    "Contract Board": [("contracts", "pinned")],
     "UEX Lookup": [("prices", "phrases"), ("prices", "card")],
     "Notes": [
         ("notes", k) for k in ("show_phrases", "hide_phrases", "edit_phrases", "dictate_phrases")
@@ -506,7 +506,7 @@ class SettingsDialog(QDialog):
         self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.nav.setIndentation(0)
         fm = self.nav.fontMetrics()
-        side.setFixedWidth(max(170, max(fm.horizontalAdvance(n) for n, _ in PAGES) + 90))
+        side.setFixedWidth(max(210, max(fm.horizontalAdvance(n) for n, _ in PAGES) + 120))
         from dudecmd.ui.access import reduce_motion
 
         if reduce_motion(self.cfg):
@@ -1954,7 +1954,7 @@ class SettingsDialog(QDialog):
             "Your contracts by stop, contract or cargo.",
             self.contracts_on,
             opens=lambda: self.open_sub("Contract Board"),
-            keywords="contract board strip hauling cargo boxes scu game log",
+            keywords="contract board pin hauling cargo scu game log",
         )
         self.notes_on = Switch("Notes", bool((self.cfg.get("notes") or {}).get("enabled", True)))
         g.row(
@@ -2107,13 +2107,13 @@ class SettingsDialog(QDialog):
         cg = self._group(cl, "Contract Board")
         self.log_status = cg.note(label("", "muted", wrap=True))
         self._show_log_status()
-        self.strip_on = Switch("Next stop when closed", bool(k.get("strip_on", True)))
+        self.board_pinned = Switch("Pinned", bool(k.get("pinned", False)))
         cg.row(
-            "Next stop when closed",
-            "When you close the board, it shrinks to one line in the same spot, showing "
-            "your next stop. Off: it goes away.",
-            self.strip_on,
-            keywords="strip next stop small size",
+            "Pinned",
+            "The board stays on screen while you play, with every stop. You can't click "
+            "it until you open it. The pin on the board does the same.",
+            self.board_pinned,
+            keywords="pin keep on screen stay next stop",
         )
         open_board = QPushButton("Open the Contract Board")
         open_board.clicked.connect(self._open_board)
@@ -2866,7 +2866,8 @@ class SettingsDialog(QDialog):
         c["behavior"]["contract_board_hotkeys"] = self.board_keys.texts()
         k = c.setdefault("contracts", {})
         k["enabled"] = self.contracts_on.isChecked()
-        k["strip_on"] = self.strip_on.isChecked()
+        k["pinned"] = self.board_pinned.isChecked()
+        k.pop("strip_on", None)
         k.pop("show_boxes", None)
         k.pop("box_sizes", None)
         c["behavior"]["price_check_hotkeys"] = self.price_keys.texts()

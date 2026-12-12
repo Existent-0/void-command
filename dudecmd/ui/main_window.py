@@ -283,17 +283,13 @@ class MainWindow(QMainWindow):
         self.notes = Notes(service, self.overlays, parent=self)
         from dudecmd.contracts.model import ContractStore
         from dudecmd.gamelog.tailer import POLL_MS
-        from dudecmd.ui.overlays.contracts import ContractBoard, ContractStrip
+        from dudecmd.ui.overlays.contracts import ContractBoard
 
         self.contracts = ContractStore()  # the Contract Board's contracts
         self.game_data = None  # place and cargo names, once a game folder is known
         self.board = ContractBoard(service, self.contracts, game=self._game_data)
-        self.strip = ContractStrip(service, self.contracts, board=self.board)
-        self.board.changed.connect(self.strip.refresh)
         self.overlays.register(self.board, "Contract Board", interactive=True)
-        # The board's small size: no box of its own in Arrange All.
-        self.overlays.register(self.strip, "Contract Board", arranged=False)
-        self.board.editing_changed.connect(lambda _on: self.strip.show_when_closed())
+        QTimer.singleShot(0, self.board.show_pinned)
         from dudecmd.ui.overlays.price_card import PriceCard
         from dudecmd.ui.overlays.price_data import PriceData
         from dudecmd.ui.overlays.prices import PriceCheck
@@ -741,7 +737,6 @@ class MainWindow(QMainWindow):
 
     def _contracts_changed(self) -> None:
         self.board.refresh()
-        self.strip.refresh()
 
     def _poll_log(self) -> None:
         if self.log_watch is not None:
@@ -995,7 +990,8 @@ class MainWindow(QMainWindow):
         self.overlay.settings_changed()
         if self._log_readers() != old["reading"]:
             self._watch_log()  # the game log switch: start or stop reading
-        self._contracts_changed()  # the strip
+        self._contracts_changed()
+        self.board.show_pinned()  # pinned or not, from Settings
         self.price_card.show_pinned()  # UEX Lookup turned off: the pin goes too
         if self.notes.on != old.get("notes", self.notes.on):
             self.notes.set_enabled(self.notes.on)

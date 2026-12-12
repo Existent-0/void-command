@@ -1,4 +1,4 @@
-"""The Contract Board overlay and the contract strip (spec 7.5, 7.6)."""
+"""The Contract Board overlay (spec 7.5, 7.6)."""
 
 from __future__ import annotations
 
@@ -153,45 +153,39 @@ def test_amounts_are_the_total_only(service, qapp, tmp_path):  # noqa: F811
     assert "× 8" not in _texts(board) and "12 SCU" in _texts(board)
 
 
-def test_the_strip_shows_the_next_stop_only_when_on(service, qapp, tmp_path):  # noqa: F811
-    from dudecmd.ui.overlays.contracts import ContractStrip
-
-    store = _store(tmp_path)
-    service.config.setdefault("contracts", {})["strip_on"] = False
-    strip = ContractStrip(service, store)
-    assert strip.text.text() == "Next: Brookfield: pick up 12 SCU Waste"
-    assert not strip.isVisible()  # switched off
-    service.config.setdefault("contracts", {})["strip_on"] = True
-    strip.refresh()
-    assert strip.isVisible()
-    assert strip.windowFlags() & Qt.WindowType.WindowTransparentForInput
-    strip.start_editing()
-    assert not strip.editing  # never clickable
-    store.active.clear()
-    strip.refresh()
-    assert not strip.isVisible()
-
-
-def test_board_and_strip_join_the_overlay_system(service, qapp, tmp_path, focus_calls):  # noqa: F811
-    from dudecmd.ui.overlays.contracts import ContractStrip
+def test_a_pinned_board_stays_on_screen_while_you_play(service, qapp, tmp_path, focus_calls):  # noqa: F811
     from dudecmd.ui.overlays.manager import OverlayManager
 
     m = OverlayManager(service)
     board, store = _board(service, tmp_path)
-    strip = ContractStrip(service, store, board=board)
     m.register(board, "Contract Board", interactive=True)
-    m.register(strip, "Contract Board", arranged=False)
-    board.editing_changed.connect(lambda _on: strip.show_when_closed())
-    service.config.setdefault("contracts", {})["strip_on"] = True
-    strip.refresh()
-    assert strip.isVisible()  # closed: the small size, in the board's spot and width
-    full = board.saved_geometry()
-    assert strip.geometry().topLeft() == full.topLeft() and strip.width() == full.width()
-    assert m.arrangeable() == [board]  # one box in Arrange All
+    board.show_pinned()
+    assert not board.isVisible() and board.status == "idle"  # not pinned: hidden closed
+    board.pin.setChecked(True)
+    assert board.isVisible() and service.config["contracts"]["pinned"] is True
+    assert board.windowFlags() & Qt.WindowType.WindowTransparentForInput  # click-through
+    assert board.status == "pinned"
+    m.set_hidden(True)
+    assert not board.isVisible()
+    m.set_hidden(False)
+    assert board.isVisible()  # Hide All brings a pinned board back
     board.start_editing()
-    assert not strip.isVisible()  # one box: the full size is showing
     board.stop_editing()
-    assert strip.isVisible()
+    assert board.isVisible()  # closed again: still on screen
+    board.pin.setChecked(False)
+    assert not board.isVisible()
+    service.config["contracts"]["pinned"] = True  # from Settings
+    board.show_pinned()
+    assert board.isVisible() and board.pin.isChecked()
+    board.pin.setChecked(False)
+
+
+def test_board_joins_the_overlay_system(service, qapp, tmp_path, focus_calls):  # noqa: F811
+    from dudecmd.ui.overlays.manager import OverlayManager
+
+    m = OverlayManager(service)
+    board, store = _board(service, tmp_path)
+    m.register(board, "Contract Board", interactive=True)
     assert m.toggle_focus() is True and board.editing  # Overlay Focus opens it too
     m.toggle_focus()
     assert not board.editing

@@ -147,8 +147,8 @@ TOURS = {
             Stop(
                 "Contract Board",
                 "Accept a hauling contract and it shows up here, by stop, by contract or by cargo. "
-                "Closed, it shrinks to one line with your next stop. Void Command reads it from "
-                "the game's log.",
+                "Pin it to keep it on screen while you play. Void Command reads it from the "
+                "game's log.",
                 None,
                 settings="Contract Board",
             ),

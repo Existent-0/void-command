@@ -152,6 +152,10 @@ function render() {
   } else if (status === "not-ready") {
     n.textContent = note;
     n.classList.add("warn");
+  } else if (catalog && !l) {
+    // Connected to a Void Command older than this button: say so, not a dead box.
+    n.textContent = `This Void Command doesn't have ${NOUN}s yet. Update Void Command, then open it once.`;
+    n.classList.add("warn");
   } else if (error) {
     n.textContent = `The last press didn't run: ${error}`;
     n.classList.add("error");
@@ -196,7 +200,8 @@ function renderSequence(l, item) {
   const sel = $("item");
   sel.replaceChildren();
   if (!l) {
-    sel.append(option("", settings.name || "–", true));
+    const label = catalog ? "Needs a newer Void Command" : settings.name || "–";
+    sel.append(option("", label, true));
     sel.disabled = true;
     return;
   }

@@ -1943,7 +1943,7 @@ class SettingsDialog(QDialog):
         self.prices_on = Switch("UEX Lookup", bool(pr.get("enabled", True)))
         g.row(
             "UEX Lookup",
-            "Prices, and where to buy and sell, from UEX. With its quick card.",
+            "Prices, and where to buy and sell, from UEX.",
             self.prices_on,
             opens=lambda: self.open_sub("UEX Lookup"),
             keywords="price check uex prices trade commodity item market card",
@@ -2134,13 +2134,15 @@ class SettingsDialog(QDialog):
         pr = self.cfg.get("prices") or {}
         pg = self._group(pl, "UEX Lookup")
         self.price_card_on = Switch(
-            "Quick card", (self.cfg.get("prices") or {}).get("card", True) is not False
+            "Small size first", (self.cfg.get("prices") or {}).get("card", True) is not False
         )
         pg.row(
-            "Quick card",
-            "A spoken lookup shows a small card for 15 seconds instead of opening UEX Lookup.",
+            "Small size first",
+            "“Price check” opens UEX Lookup small, with just the three numbers, for 15 "
+            "seconds. Your UEX Lookup key opens it full size. Off: “price check” opens it "
+            "full size.",
             self.price_card_on,
-            keywords="price check quick card voice lookup",
+            keywords="price check quick card small size voice lookup",
         )
         self.price_phrases = _width(
             ChipField(

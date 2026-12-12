@@ -124,3 +124,8 @@ Deck app (reinstall the plug-in from Settings › Macro Pad).
 - The "55 checks" when it opened was the first download of UEX's list of items: one
   call per item category, spaced out so UEX isn't flooded. It should happen quietly
   in the background, once, and say nothing unless something goes wrong.
+- The price card and UEX Lookup read as two boxes doing the same job. Now they're one:
+  "price check" opens UEX Lookup small, in UEX Lookup's spot and width; the UEX Lookup
+  key opens it full size on the same item; closing brings the small size back while
+  its 15 seconds last. Arrange All and layouts have one UEX Lookup box. Settings calls
+  the switch "Small size first".

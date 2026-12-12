@@ -21,6 +21,7 @@ class Entry:
     window: object  # an Overlay (or anything with the same few methods)
     name: str  # what the player calls it: "Command Overlay", "Mining Signatures"
     interactive: bool = False  # takes clicks when Overlay Focus is on (notes, the board)
+    arranged: bool = True  # has its own box in Arrange All and in layouts
 
 
 class OverlayManager(QObject):
@@ -42,8 +43,12 @@ class OverlayManager(QObject):
             app.primaryScreenChanged.connect(lambda _s: self.refit())
 
     # -- O1: the registry --
-    def register(self, window, name: str, *, interactive: bool = False) -> None:
-        self.entries.append(Entry(window, name, interactive))
+    def register(
+        self, window, name: str, *, interactive: bool = False, arranged: bool = True
+    ) -> None:
+        """arranged=False: part of another overlay (UEX Lookup's small size), so it has
+        no box of its own in Arrange All or a layout. Hide All still hides it."""
+        self.entries.append(Entry(window, name, interactive, arranged))
         window.manager = self
         window.overlay_name = name
         self._sync_ids()
@@ -57,6 +62,12 @@ class OverlayManager(QObject):
 
     def interactive(self) -> list:
         return [e.window for e in self.entries if e.interactive]
+
+    def arrangeable(self) -> list:
+        return [e.window for e in self.entries if e.arranged]
+
+    def _riders(self) -> list:
+        return [e.window for e in self.entries if not e.arranged]
 
     def name_of(self, window) -> str:
         return next((e.name for e in self.entries if e.window is window), "")
@@ -119,7 +130,9 @@ class OverlayManager(QObject):
         if self.arranging_all:
             return
         self.arranging_all = True
-        for w in self.windows():
+        for w in self._riders():
+            w.hide()  # placed with the overlay it belongs to
+        for w in self.arrangeable():
             w.arrange(bar=False)
         from dudecmd.ui.overlays.arrange_all import ArrangeAllBar
 
@@ -138,8 +151,10 @@ class OverlayManager(QObject):
         self.arranging_all = False
         if self.bar is not None:
             self.bar.hide()
-        for w in self.windows():
+        for w in self.arrangeable():
             w.end_arrange(quiet=True)
+        for w in self._riders():
+            w.show_when_closed()
         self.arranged.emit()
 
     def snap(self, window, r: QRect, edge: str) -> QRect:
@@ -168,7 +183,7 @@ class OverlayManager(QObject):
 
     def _lines(self, window, r: QRect) -> tuple[list[int], list[int]]:
         xs, ys = [], []
-        for w in self.windows():
+        for w in self.arrangeable():
             if w is window or not w.isVisible():
                 continue
             g = w.geometry()
@@ -184,12 +199,13 @@ class OverlayManager(QObject):
     def overlapping(self, window) -> bool:
         g = window.geometry()
         return any(
-            w is not window and w.isVisible() and w.geometry().intersects(g) for w in self.windows()
+            w is not window and w.isVisible() and w.geometry().intersects(g)
+            for w in self.arrangeable()
         )
 
     def moved(self) -> None:
         """After any move in Arrange All: mark the boxes that sit on top of another."""
-        for w in self.windows():
+        for w in self.arrangeable():
             over = self.arranging_all and self.overlapping(w)
             if getattr(w, "overlap", False) != over:
                 w.overlap = over
@@ -206,7 +222,7 @@ class OverlayManager(QObject):
         if not name:
             raise ValueError("A layout needs a name.")
         saved = {}
-        for w in self.windows():
+        for w in self.arrangeable():
             g = w.saved_geometry()
             saved[w.key] = {"geometry": [g.x(), g.y(), g.width(), g.height()]}
             if hasattr(w, "set_pinned"):  # notes keep their pin per layout
@@ -220,7 +236,7 @@ class OverlayManager(QObject):
         layout = self.layouts().get(name)
         if layout is None:
             return False
-        for w in self.windows():
+        for w in self.arrangeable():
             part = layout.get(w.key) or {}
             if "geometry" in part:
                 w.cfg["geometry"] = list(part["geometry"])

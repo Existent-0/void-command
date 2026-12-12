@@ -283,6 +283,42 @@ def test_a_spoken_lookup_shows_the_quick_card(card):
     assert not c.isVisible()
 
 
+def test_the_small_size_is_part_of_uex_lookup(price_check):
+    """One box: the small size sits in UEX Lookup's spot, the full size takes over on
+    the same item, and closing it brings the small size back while its lookup is up."""
+    from dudecmd.ui.overlays.manager import OverlayManager
+    from dudecmd.ui.overlays.price_card import MORE, PriceCard
+
+    pc, fake = price_check
+    c = PriceCard(pc.service, pc.data, panel=pc)
+    pc.editing_changed.connect(lambda on: c.hide() if on else c.show_when_closed())
+    c.lookup("agri")
+    assert _wait(lambda: c.tiles[0].value.text() == "12,000")
+    full = pc.saved_geometry()
+    assert c.geometry().topLeft() == full.topLeft() and c.width() == full.width()
+    assert c.more.isVisible() and c.more.text() == MORE
+    pc.start_editing()
+    pc.show_entry(c.entry)
+    assert not c.isVisible() and pc.entry.name == "Agricium"
+    assert c._hide.isActive()  # its time keeps running while the full size is open
+    pc.stop_editing()
+    assert c.isVisible() and c.name.text() == "Agricium"
+    c._time_up()
+    assert not c.isVisible()
+    pc.start_editing()
+    c.lookup("agri")  # the full size is open: the small size stays out of the way
+    assert not c.isVisible()
+    pc.stop_editing()
+    c.dismiss()
+
+    m = OverlayManager(pc.service)
+    m.register(pc, "UEX Lookup")
+    m.register(c, "UEX Lookup", arranged=False)
+    assert m.arrangeable() == [pc] and c in m.windows()  # Hide All still covers it
+    m.save_layout("Mining")
+    assert "price_card" not in m.layouts()["Mining"]
+
+
 def test_the_card_offers_choices_when_it_isnt_sure(card):
     c, fake = card
     c.lookup("orc helmet")

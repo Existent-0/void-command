@@ -136,7 +136,7 @@ DEFAULTS: dict = {
     "prices": {
         "enabled": True,
         "phrases": ["price check", "price of", "going rate for", "how much is"],
-        "card": True,  # a spoken lookup shows the quick card; False opens UEX Lookup
+        "card": True,  # "price check" opens UEX Lookup small; False opens it full size
     },
     # Optical character recognition: always on (Jakob, 2026-12-11), so nothing asks for
     # it. The engine loads only when something needs it, and reads only while Star

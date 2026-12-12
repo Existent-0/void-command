@@ -384,6 +384,40 @@ def test_mining_signatures_is_one_strip_with_the_value_underneath(qapp):
     assert len(narrow.lines) == 2 and narrow.height > many.height
 
 
+def test_a_name_that_fits_is_never_cut(qapp, monkeypatch):
+    """On a scaled screen a name's true width is a hair over its rounded one, and Qt cut
+    "Ice" to "I…" in exactly its own room. Only a piece too wide for the box is cut."""
+    from PySide6.QtGui import QColor, QFontMetricsF, QImage, QPainter
+
+    from dudecmd.ocr.signatures import Scan, identify
+    from dudecmd.ui.overlay import _Strip
+
+    cut = []
+    real = QFontMetricsF.elidedText
+
+    def elided(fm, text, mode, width, *a):
+        cut.append(text)
+        return real(fm, text, mode, width, *a)
+
+    monkeypatch.setattr(QFontMetricsF, "elidedText", elided)
+    scan = Scan(25800, tuple(identify(25800)))  # Ice × 6
+
+    def draw(width):
+        strip = _Strip(scan, "Segoe UI", 18, 8, width)
+        img = QImage(600, 100, QImage.Format.Format_ARGB32)
+        p = QPainter(img)
+        strip.draw(p, 0, 0, QColor("white"))
+        p.end()
+        return strip
+
+    fits = draw(2000)
+    assert not fits.squeezed and cut == []
+    tight = draw(fits.width)  # exactly its own width still fits
+    assert not tight.squeezed and cut == []
+    squeezed = draw(fits.width - 12)
+    assert squeezed.squeezed and cut == ["Ice"]
+
+
 def test_mining_signatures_fits_what_it_shows(qapp, tmp_path, monkeypatch):
     monkeypatch.setenv("DUDECMD_HOME", str(tmp_path / "home"))
     from dudecmd.ocr.signatures import Scan, identify

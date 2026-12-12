@@ -149,6 +149,11 @@ Deck app (reinstall the plug-in from Settings › Macro Pad).
   match the screen it drew on (likely two screens at different Windows scaling). It's
   measured on its own window now, has a few px spare, and widens to the saved width
   rather than cut a name short. Not confirmed on his PC yet.
+- Still cut on 0.15.0. Real cause, reproduced here: with any screen at Windows scaling
+  other than 100%, Qt measures text in fractions of a pixel. The strip rounded "Ice" to
+  28 px and gave it exactly 28 px, its true width was a hair over, and Qt cut it to "I…".
+  The strip now measures in fractions and only cuts a name too wide for the box. Checked
+  with every ore and count, three text sizes, and five screen-scale mixes.
 - Pinned overlays (notes, the Contract Board, UEX Lookup's pin) show only while Star
   Citizen is in front, checked twice a second; opening or arranging an overlay counts
   as in the game. Arrange All has a Pin button in the corner of the board and each note.

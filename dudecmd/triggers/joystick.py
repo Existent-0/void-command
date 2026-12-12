@@ -301,7 +301,15 @@ class JoystickHub:
 
     def _run(self) -> None:
         try:
-            import sdl2
+            import warnings
+
+            with warnings.catch_warnings():
+                # pysdl2 says where its SDL2 came from on every start ("Using SDL2
+                # binaries from pysdl2-dll ..."): expected, and only noise.
+                warnings.filterwarnings(
+                    "ignore", message="Using SDL2 binaries", category=UserWarning
+                )
+                import sdl2
         except Exception as exc:  # pysdl2 or its DLL missing
             self.error = f"Joystick support unavailable: {exc}"
             log.warning(self.error)

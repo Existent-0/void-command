@@ -288,10 +288,12 @@ class MainWindow(QMainWindow):
         self.contracts = ContractStore()  # the Contract Board's contracts
         self.game_data = None  # place and cargo names, once a game folder is known
         self.board = ContractBoard(service, self.contracts, game=self._game_data)
-        self.strip = ContractStrip(service, self.contracts)
+        self.strip = ContractStrip(service, self.contracts, board=self.board)
         self.board.changed.connect(self.strip.refresh)
         self.overlays.register(self.board, "Contract Board", interactive=True)
-        self.overlays.register(self.strip, "Contract Strip")
+        # The board's small size: no box of its own in Arrange All.
+        self.overlays.register(self.strip, "Contract Board", arranged=False)
+        self.board.editing_changed.connect(lambda _on: self.strip.show_when_closed())
         from dudecmd.ui.overlays.price_card import PriceCard
         from dudecmd.ui.overlays.price_data import PriceData
         from dudecmd.ui.overlays.prices import PriceCheck

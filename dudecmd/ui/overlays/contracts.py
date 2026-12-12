@@ -481,20 +481,27 @@ class ContractBoard(PanelOverlay):
 
 
 class ContractStrip(PanelOverlay):
-    """Passive: the next stop, or how many contracts. Click-through, never takes focus."""
+    """The Contract Board's small size: one line with the next stop, in the board's spot
+    and at its width, while the board is closed. Not an overlay of its own: no box in
+    Arrange All. Passive: click-through, never takes focus."""
 
     MIN_W, MIN_H = 220, 36
     DEFAULT = QRect(80, 80, 420, 40)
 
-    def __init__(self, service, store: ContractStore, parent=None) -> None:
-        super().__init__(service, "contract_strip", "Contract Strip", parent)
+    def __init__(self, service, store: ContractStore, parent=None, *, board=None) -> None:
+        super().__init__(service, "contract_strip", "Contract Board", parent)
         self.store = store
+        self.board = board  # the full size: the small size takes its spot
         lay = QHBoxLayout(self)
         lay.setContentsMargins(12, 6, 12, 6)
+        lay.setSpacing(10)
+        name = QLabel("Contract Board")
+        name.setObjectName("noteTitle")
+        lay.addWidget(name)
         self.text = QLabel()
         self.text.setObjectName("stripText")
         lay.addWidget(self.text, 1)
-        self.setAccessibleName("Contract strip")
+        self.setAccessibleName("Contract Board, small")
         self._set_interactive(False)
         self.setGeometry(self.saved_geometry())
         self.refresh()
@@ -503,12 +510,26 @@ class ContractStrip(PanelOverlay):
     def cfg(self) -> dict:
         return contracts_cfg(self.service.config).setdefault("strip", {})
 
+    def saved_geometry(self) -> QRect:
+        """The board's top-left corner and width; its own height."""
+        if self.board is None:
+            return super().saved_geometry()
+        g = self.board.saved_geometry()
+        return self.fit(QRect(g.x(), g.y(), max(self.MIN_W, g.width()), self.DEFAULT.height()))
+
     @property
     def status(self) -> str:
         return "shown" if self._wanted() else "idle"
 
+    def _full_open(self) -> bool:
+        return self.board is not None and (self.board.editing or self.board.arranging)
+
     def _wanted(self) -> bool:
-        return bool(contracts_cfg(self.service.config).get("strip_on")) and bool(self.text.text())
+        return (
+            bool(contracts_cfg(self.service.config).get("strip_on"))
+            and bool(self.text.text())
+            and not self._full_open()
+        )
 
     def start_editing(self) -> None:
         """Never clickable: only Arrange All moves it."""

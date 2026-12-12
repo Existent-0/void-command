@@ -528,3 +528,17 @@ def test_notes_and_custom_messages_switch_off(service, qapp, tmp_path):  # noqa:
     notes.set_enabled(True)
     assert box.isVisible() and box in m.interactive()
     notes.delete(box)
+
+
+def test_a_note_moves_by_its_body_in_arrange_all(service, qapp, tmp_path):  # noqa: F811
+    """Arrange All: a note's bar is hidden, so its whole body moves it: the text box
+    doesn't take the click. Afterwards the text takes clicks again."""
+    box = _box(service, tmp_path)
+    box.arrange(bar=False)
+    qapp.processEvents()
+    middle = box.rect().center()
+    assert box.childAt(middle) is None  # the box itself gets the press, so it drags
+    box.end_arrange(quiet=True)
+    box.start_editing()
+    assert box.childAt(middle) is not None  # open: the text takes clicks again
+    box.stop_editing()

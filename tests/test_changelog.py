@@ -90,8 +90,10 @@ def test_release_needs_a_changelog_entry_and_the_page_shows_it():
     notes = tool.release_notes(__version__, "owner/repo")
     assert notes.index("## Download") < notes.index(f"## What's New in {__version__}")
     entry = changelog.find(changelog.load(), __version__)
-    first = entry.highlights[0].split(".**")[0]  # "**Sequences do more"
-    assert first in notes and "owner/repo/blob/main/CHANGELOG.md" in notes
+    # The first line of the entry, whichever section it's in (a fix-only release has
+    # no Highlights).
+    bullets = [b for name in changelog.SECTIONS for b in entry.sections.get(name, [])]
+    assert bullets[0].split(".**")[0][:60] in notes and "owner/repo/blob/main/CHANGELOG.md" in notes
 
 
 def test_release_page_lists_only_the_downloads_with_checksums(tmp_path):

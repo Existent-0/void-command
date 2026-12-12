@@ -409,6 +409,16 @@ def test_mining_signatures_fits_what_it_shows(qapp, tmp_path, monkeypatch):
     box.resize(300, 200)  # pulled out of shape: it fits itself again
     qapp.processEvents()
     assert box.height() < 200
+    # Rescaled narrower on the way to its screen: it widens rather than cut a name to "I…".
+    from PySide6.QtCore import QRect
+
+    from dudecmd.ui.overlay import STRIP_PAD
+
+    box.setGeometry(QRect(box.x(), box.y(), 90, box.height()))
+    for _ in range(3):
+        box.grab()
+        qapp.processEvents()
+    assert not box._strip(box.width() + 2 - STRIP_PAD).squeezed
     box.close()
 
 

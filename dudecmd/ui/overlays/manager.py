@@ -10,9 +10,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from PySide6.QtCore import QObject, QRect, Signal
+from PySide6.QtCore import QObject, QRect, QTimer, Signal
 from PySide6.QtGui import QGuiApplication
 
+GAME_CHECK_MS = 500  # how often to look whether Star Citizen is in front
 SNAP = 8  # px: edges this close to another edge, or a screen's, line up with it
 
 
@@ -36,6 +37,10 @@ class OverlayManager(QObject):
         self._were_showing: list[object] = []
         self.arranging_all = False
         self.bar = None
+        self.away = False  # Star Citizen isn't in front: pinned overlays are put away
+        self._game = QTimer(self)
+        self._game.setInterval(GAME_CHECK_MS)
+        self._game.timeout.connect(self._check_game)
         app = QGuiApplication.instance()
         if app is not None:
             app.screenRemoved.connect(lambda _s: self.refit())
@@ -77,6 +82,46 @@ class OverlayManager(QObject):
         back. A new overlay is covered as soon as it's registered."""
         self.service.overlay_windows = tuple(int(w.winId()) for w in self.windows())
 
+    # -- pinned overlays show over the game only --
+    def watch_game(self, on: bool = True) -> None:
+        """Pinned overlays (notes, the Contract Board, UEX Lookup's pin) stay on screen
+        only while Star Citizen is in front: alt-tab away and they go, come back and
+        they're there again. Opening or arranging an overlay counts as in the game."""
+        if on:
+            self._game.start()
+            self._check_game()
+        else:
+            self._game.stop()
+            self._set_away(False)
+
+    def _pinnable(self) -> list:
+        return [w for w in self.windows() if hasattr(w, "show_pinned")]
+
+    def _check_game(self) -> None:
+        from dudecmd import system
+
+        try:
+            front = system.game_focused()
+        except Exception:  # can't tell: keep them up
+            front = None
+        here = front is not False or self.arranging_all or self.anything_editing()
+        self._set_away(not here)
+
+    def _set_away(self, away: bool) -> None:
+        changed = away != self.away
+        self.away = away
+        for w in self._pinnable():
+            if getattr(w, "editing", False) or getattr(w, "arranging", False):
+                continue
+            if away:
+                if not w.suppressed or w.isVisible():  # one closed while away goes too
+                    w.suppressed = True
+                    w.hide()
+            elif changed:
+                w.suppressed = self.hidden
+                if not self.hidden:
+                    w.show_pinned()
+
     # -- O4: Hide All --
     def set_hidden(self, on: bool) -> None:
         if on == self.hidden:
@@ -90,8 +135,10 @@ class OverlayManager(QObject):
                     w.hide()
         else:
             for w in self.windows():
-                w.suppressed = False
+                w.suppressed = self.away and w in self._pinnable()
             for w in self._were_showing:
+                if w.suppressed:
+                    continue  # pinned, but the game isn't in front: back with the game
                 if getattr(w, "status", "idle") != "idle" or getattr(w, "keeps_showing", False):
                     w.show()
             self._were_showing = []

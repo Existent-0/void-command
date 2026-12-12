@@ -213,3 +213,49 @@ def test_edit_notes_opens_only_the_notes(service, qapp, tmp_path, focus_calls): 
     assert notes.edit_all() is True and box.editing and not board.editing
     notes.edit_all()
     assert not box.editing
+
+
+def test_pinned_overlays_show_over_the_game_only(service, qapp, tmp_path, monkeypatch, focus_calls):  # noqa: F811
+    """Alt-tab away from Star Citizen and a pinned board goes; come back and it's there.
+    Arrange All has a pin you can click, since nothing else in the box takes clicks."""
+    from dudecmd import system
+    from dudecmd.ui.overlays.manager import OverlayManager
+
+    front = [True]
+    monkeypatch.setattr(system, "game_focused", lambda: front[0])
+    m = OverlayManager(service)
+    board, store = _board(service, tmp_path)
+    m.register(board, "Contract Board", interactive=True)
+    board.pin.setChecked(True)
+    m.watch_game()
+    assert board.isVisible()
+    front[0] = False
+    m._check_game()
+    assert not board.isVisible() and m.away
+    board.start_editing()  # opening it counts as in the game
+    m._check_game()
+    assert board.isVisible() and not m.away
+    board.stop_editing()
+    m._check_game()
+    assert not board.isVisible()  # closed while away: it goes too
+    front[0] = True
+    m._check_game()
+    assert board.isVisible()
+    m.set_hidden(True)
+    front[0] = False
+    m._check_game()
+    front[0] = True
+    m._check_game()
+    assert not board.isVisible()  # Hide All still holds
+    m.set_hidden(False)
+    assert board.isVisible()
+
+    m.arrange_all()
+    pin = board._arrange_pin
+    assert pin.isVisible() and pin.isChecked()
+    assert board.childAt(pin.geometry().center()) is pin  # it takes the click
+    pin.click()
+    assert not board.pinned and not board.pin.isChecked()
+    m.end_arrange_all()
+    assert not board.isVisible()
+    m.watch_game(False)

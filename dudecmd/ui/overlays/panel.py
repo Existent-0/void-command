@@ -85,6 +85,7 @@ class PanelOverlay(QWidget):
         self.setGeometry(self.saved_geometry())
         self._set_interactive(True)
         self._children_take_clicks(False)
+        self._arrange_pin_show(True)
         self.arranging_changed()
         self.show()
         self.raise_()
@@ -98,6 +99,7 @@ class PanelOverlay(QWidget):
         self._keep_geometry()
         self._set_interactive(self.editing)
         self._children_take_clicks(True)
+        self._arrange_pin_show(False)
         self.arranging_changed()
         self.show_when_closed()
 
@@ -112,6 +114,7 @@ class PanelOverlay(QWidget):
                     QWidget, options=Qt.FindChildOption.FindDirectChildrenOnly
                 )
                 if not w.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+                and w is not getattr(self, "_arrange_pin", None)  # the one that takes clicks
             ]
             for w in self._passed:
                 w.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
@@ -119,6 +122,56 @@ class PanelOverlay(QWidget):
             for w in getattr(self, "_passed", []):
                 w.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
             self._passed = []
+
+    # -- the pin while arranging --
+    def _arrange_pin_show(self, on: bool) -> None:
+        """Arrange All: a panel with a pin (notes, the Contract Board) gets one you can
+        click in its top-right corner, the one thing in it that takes a click. It does
+        what the pin on its bar does."""
+        pin = getattr(self, "pin", None)
+        if pin is None:
+            return
+        btn = getattr(self, "_arrange_pin", None)
+        if btn is None and on:
+            from PySide6.QtWidgets import QPushButton
+
+            btn = self._arrange_pin = QPushButton(self)
+            btn.setCheckable(True)
+            btn.setAutoDefault(False)
+            btn.toggled.connect(lambda v: pin.setChecked(v))
+            pin.toggled.connect(lambda _v: self._arrange_pin_sync())
+        if btn is None:
+            return
+        if on:
+            self._arrange_pin_sync()
+            self._place_arrange_pin()
+            btn.show()
+            btn.raise_()
+        else:
+            btn.hide()
+
+    def _arrange_pin_sync(self) -> None:
+        btn, pin = getattr(self, "_arrange_pin", None), getattr(self, "pin", None)
+        if btn is None or pin is None:
+            return
+        btn.blockSignals(True)
+        btn.setChecked(pin.isChecked())
+        btn.blockSignals(False)
+        btn.setIcon(pin.icon())
+        btn.setText("Pinned" if pin.isChecked() else "Pin")
+        btn.adjustSize()
+        self._place_arrange_pin()
+        btn.setToolTip(pin.toolTip())
+        btn.setAccessibleName(pin.accessibleName())
+
+    def _place_arrange_pin(self) -> None:
+        btn = getattr(self, "_arrange_pin", None)
+        if btn is not None:
+            btn.move(self.width() - btn.width() - GRIP - 4, GRIP + 4)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802 - Qt override
+        super().resizeEvent(event)
+        self._place_arrange_pin()
 
     def arranging_changed(self) -> None:
         """For subclasses: arrange mode started or ended."""

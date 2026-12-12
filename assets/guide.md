@@ -215,7 +215,7 @@ Notes sit over the game, for routes, prices, checklists, anything you want to se
 
 A note has two states. **Closed**, clicks go straight through it to the game and it never takes focus. **Open**, you can click and type in it, move it by its top bar, and resize it by its edges. Open notes with an **Overlay Focus** key (set one in **Settings › Hotkeys**) or by saying "edit notes". Press Esc, the key again, or leave it alone for 20 seconds, and it closes and the game gets your keys back. Push-to-talk still works while you type.
 
-- **Pin** keeps a note showing while it's closed. Unpinned notes only show while open.
+- **Pin** keeps a note showing while it's closed, over Star Citizen only: switch to another window and pinned notes, the pinned Contract Board and UEX Lookup's pin go, and come back with the game. Unpinned notes only show while open. In **Arrange All**, drag a note by any part of it, and the **Pin** button in its corner pins it there too.
 - The bar has **Heading**, **Bold**, **Italic**, **Bullets**, **Numbers** and **Check boxes**, with the shortcuts in their tooltips. Typing Markdown, like `- ` or `[ ] `, works too.
 - **Aa** sets the text size and font, opens **Note Look** (background color, how solid it is, and the font, with a warning when the text would be hard to read), and has **Copy Note**.
 - The emoji button opens the Windows emoji panel.
@@ -244,7 +244,7 @@ On Red Wind hauling in Pyro, the game sometimes shows the pickup's station again
 
 Contracts held from an earlier session come back when you log in, because the game names them again. One you dropped while Void Command wasn't running leaves the board about a minute after you log in.
 
-**Next stop.** Say "next stop" to see your next stop on the Command Overlay, like *Next: Brookfield: pick up 12 SCU Waste*. **Pin** the board (the pin by its close button, or **Pinned** in **Settings › Overlays › Contract Board**) to keep it on screen while you play, with every stop. A pinned board can't be clicked until you open it, so it never takes you out of the game. Unpinned, it hides when you close it.
+**Next stop.** Say "next stop" to see your next stop on the Command Overlay, like *Next: Brookfield: pick up 12 SCU Waste*. **Pin** the board (the pin by its close button, or **Pinned** in **Settings › Overlays › Contract Board**) to keep it on screen while you play, with every stop. A pinned board can't be clicked until you open it, so it never takes you out of the game, and it shows only while Star Citizen is in front. **Arrange All** has a **Pin** button in its corner too. Unpinned, it hides when you close it.
 
 
 ## UEX Lookup

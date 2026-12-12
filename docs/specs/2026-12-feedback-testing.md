@@ -144,3 +144,11 @@ Deck app (reinstall the plug-in from Settings › Macro Pad).
   now says "This Void Command doesn't have overlay buttons yet. Update Void Command,
   then open it once." instead of a dead box.
 - Settings' sidebar is wider again (210 px at least).
+- Mining Signatures was cut to "I… × 6 COMMON" for a friend on 0.14.2, at a full-size
+  saved width. The strip shrinks to the width it measures, and that measure didn't
+  match the screen it drew on (likely two screens at different Windows scaling). It's
+  measured on its own window now, has a few px spare, and widens to the saved width
+  rather than cut a name short. Not confirmed on his PC yet.
+- Pinned overlays (notes, the Contract Board, UEX Lookup's pin) show only while Star
+  Citizen is in front, checked twice a second; opening or arranging an overlay counts
+  as in the game. Arrange All has a Pin button in the corner of the board and each note.

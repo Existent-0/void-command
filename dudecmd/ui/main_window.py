@@ -302,6 +302,8 @@ class MainWindow(QMainWindow):
         self.overlays.register(self.price_card, "UEX Lookup", arranged=False)
         self.prices.editing_changed.connect(self._prices_open)
         QTimer.singleShot(0, self.price_card.show_pinned)  # what's stored: no call
+        # Pinned overlays show over Star Citizen only: they go when you alt-tab away.
+        self.overlays.watch_game()
         self.log_watch = None
         self.log_timer = QTimer(self)
         self.log_timer.setInterval(POLL_MS)

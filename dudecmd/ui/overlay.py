@@ -731,7 +731,10 @@ class Overlay(QWidget):
     def _strip(self, max_width: float) -> _Strip:
         scan = _scan_preview() if self.arranging else self.scan
         head, body = self.text_sizes()
-        return _Strip(scan, self.title_font, head, body, max_width)
+        # Measured on this window, so the sizes match the screen it draws on: with two
+        # screens at different Windows scaling, the default metrics can be the other
+        # screen's, and the ore's name was cut to "I…".
+        return _Strip(scan, self.title_font, head, body, max_width, device=self)
 
     def _scan_height(self, width: int) -> int:
         """How tall Mining Signatures has to be at this width to show everything."""
@@ -753,11 +756,19 @@ class Overlay(QWidget):
             return
         g = self.saved_geometry()
         strip = self._strip(g.width() - STRIP_PAD)
-        w = min(g.width(), int(math.ceil(strip.width + STRIP_PAD)))
+        # A few px spare: rounding on a scaled screen never costs the name its letters.
+        w = min(g.width(), int(math.ceil(strip.width + STRIP_PAD)) + STRIP_SPARE)
         x = g.right() - w + 1 if _on_right(g) else g.left()
         target = QRect(x, g.top(), w, int(strip.height))
         if target != self.geometry():
             self.setGeometry(target)
+
+    def _widen(self) -> None:
+        g = self.saved_geometry()
+        if self.arranging or self.width() >= g.width():
+            return
+        x = g.right() - g.width() + 1 if _on_right(g) else g.left()
+        self.setGeometry(QRect(x, self.y(), g.width(), self.height()))
 
     def resizeEvent(self, event) -> None:  # noqa: N802 - Qt override
         super().resizeEvent(event)
@@ -1117,6 +1128,10 @@ class Overlay(QWidget):
         × 2  LEGENDARY, with a dot between the options when it could be more than one),
         and the signature itself small underneath. The edge takes the rarity's color."""
         strip = self._strip(r.width() + 2 - STRIP_PAD)
+        if strip.squeezed and not self.arranging and self.width() < self.saved_geometry().width():
+            # Narrower than it measured (the window was rescaled on the way to its
+            # screen): take the saved width rather than cut a name short.
+            QTimer.singleShot(0, self._widen)
         bg = QColor(PALETTE["background"])
         bg.setAlphaF(max(0.0, min(1.0, float(self.cfg.get("opacity", 0.85)))))
         p.setPen(Qt.PenStyle.NoPen)
@@ -1163,6 +1178,7 @@ def _on_right(g: QRect) -> bool:
 
 STRIP_LEFT, STRIP_RIGHT = 17, 14  # text inset from the box's edges (the left has the bar)
 STRIP_PAD = STRIP_LEFT + STRIP_RIGHT
+STRIP_SPARE = 6  # px: a short strip's spare room
 STRIP_TOP, STRIP_BOTTOM = 5, 6
 SEP = "  ·  "
 
@@ -1173,14 +1189,24 @@ class _Strip:
     with a dot between them and wrap whole when they don't fit. The signature goes on a
     small line underneath."""
 
-    def __init__(self, scan, title_font: str, head: int, body: int, max_width: float) -> None:
-        """head: the ores' size in points; body: the signature line and rarity tags."""
+    def __init__(
+        self, scan, title_font: str, head: int, body: int, max_width: float, device=None
+    ) -> None:
+        """head: the ores' size in points; body: the signature line and rarity tags.
+        device: the window it's drawn on, so it's measured at that screen's scale."""
         self.name = QFont(title_font, max(8, head))
         self.name.setWeight(QFont.Weight.DemiBold)
         self.small = QFont(title_font, max(7, body))
         self.small.setWeight(QFont.Weight.DemiBold)
         self.small.setLetterSpacing(QFont.SpacingType.PercentageSpacing, 110)
-        self.fm, self.fm_small = QFontMetrics(self.name), QFontMetrics(self.small)
+        if device is not None:
+            self.fm, self.fm_small = (
+                QFontMetrics(self.name, device),
+                QFontMetrics(self.small, device),
+            )
+        else:
+            self.fm, self.fm_small = QFontMetrics(self.name), QFontMetrics(self.small)
+        self.squeezed = False  # a piece didn't fit and its name is cut short
         self.value = scan.value_text if scan else ""
         self.label = "SIGNATURE  "
         matches = list(scan.matches) if scan else []
@@ -1192,7 +1218,9 @@ class _Strip:
         self.lines: list[list[tuple[object, float]]] = [[]]
         used = 0.0
         for m in matches:
-            w = min(self._piece_width(m), max_width)
+            full = self._piece_width(m)
+            w = min(full, max_width)
+            self.squeezed = self.squeezed or full > max_width
             line = self.lines[-1]
             if line and used + self.sep_w + w > max_width:
                 self.lines.append([])

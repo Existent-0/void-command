@@ -2,6 +2,14 @@
 
 What's new in each version of Void Command, newest first.
 
+## 0.15.1 · December 11, 2026
+
+A fix for Mining Signatures on scaled screens.
+
+### Fixes
+
+- Mining Signatures cut short names to their first letter, like "I…" for Ice, when any screen used Windows scaling other than 100%. Names now show in full, and only a name too wide for the box is cut.
+
 ## 0.15.0 · December 11, 2026
 
 Overlays you can click and pin, a Contract Board, UEX prices, notes over the game, and help building your keybinds.

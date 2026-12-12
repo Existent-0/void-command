@@ -2,6 +2,41 @@
 
 What's new in each version of Void Command, newest first.
 
+## 0.15.2 · December 12, 2026
+
+The Contract Board reads contract pages in mobiGlas, notes and overlays are easier to handle over the game, and Mining Signatures keeps up and uses less of your PC.
+
+### Highlights
+
+- **Exact cargo and SCU from mobiGlas.** Open a contract in mobiGlas and the Contract Board reads its Primary Objectives: every cargo, SCU amount, pickup and drop-off. Read before you accept, they land on the board when you accept. A contract read this way shows in green for a few seconds, and one still missing its SCU says "open in mobiGlas for SCU". Turn it off in Settings › Contract Board › Read Contract Pages.
+- **A clearer Contract Board.** Stops are split into Pick Up and Drop Off, with where each cargo goes to or comes from. A new Routes view puts the same cargo on the same route on one line. Every contract you hold shows, with bounties and the rest under Other Contracts. Nothing reads "?" any more: what the game didn't log says so, and a cargo guess from the contract's name shows as ~Stims.
+- **The board keeps up with your game.** Contracts you no longer hold leave once you're back in game. After an hour away the board clears, since the server drops your contracts by then, and Clear Board at the bottom clears it any time.
+- **Notes and overlays you can work with.** Notes have a top bar to switch notes, add one, pin, delete and close, and a slider for how solid each note is. Every overlay has a ◐ opacity button, overlays stay open until you press Esc or the key again, and questions like Delete Note open inside the overlay instead of behind it.
+- **Mining Signatures keeps up.** Once it finds the value it reads about three times a second and follows it as you fly. It holds steady through missed reads, and it recognises big ROC gem clusters up to 24 deposits. It uses about a third less CPU, and searches less often after two minutes without a scan and in armistice zones.
+
+### Improvements
+
+- Every overlay in Settings › Overlays has its own Arrange button. Arrange All is at the bottom of the list.
+- A Sequence can run for up to 15 minutes, waits included, instead of 90 seconds.
+- UEX Lookup has a Clear button beside the search box. Its footer says UEX prices are community reported and may be incorrect.
+- Macro Pad: a Show or Hide Notes button, "toggle notes" by voice, and a Name box on each button for your own words. Button presses no longer show on the Command Overlay unless you turn on Show presses on the Command Overlay in Settings › Macro Pad.
+- A blank note closes by itself when you go back to the game, and a click anywhere outside a note puts it back to view.
+- The Contract Board's Cargo view marks guesses with ~ and doesn't add up a total while any contract's SCU is unknown.
+- Inside an overlay the pointer is a normal arrow. The move pointer shows only on the title bar.
+- Joystick hotkeys use half the CPU.
+
+### Fixes
+
+- Typing in UEX Lookup or a note could send keys to the game, like U powering off your ship. Void Command now makes sure the overlay has the keyboard, and shows Click here to type when Windows won't hand it over.
+- ✕ on a note only stopped typing and left the note on screen. It closes the note now.
+- Star Citizen taking focus back as an overlay opened closed it at once, so a pinned Contract Board couldn't be clicked or moved.
+- A hauling contract could show an extra stop with "?" cargo next to the real one.
+- A removed contract came back when Void Command restarted.
+- A joystick button set as the Contract Board or UEX Lookup key did nothing unless another joystick hotkey was set too.
+- Note Look, opened from a note's Aa menu, could open behind the note and the game.
+- The Contract Board and UEX Lookup could crash Void Command while they redrew.
+- After an update, a shortcut or search could start the old copy kept for Roll Back, which failed with "Failed to load Python DLL". From the update after this one, the copy kept for Roll Back can't be started, and updates wait for every Void Command window and helper to close before replacing files.
+
 ## 0.15.1 · December 11, 2026
 
 A fix for Mining Signatures on scaled screens.

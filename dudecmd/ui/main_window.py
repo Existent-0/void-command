@@ -299,8 +299,10 @@ class MainWindow(QMainWindow):
         self.price_data = PriceData(service)
         self.prices = PriceCheck(service, self.price_data)
         self.overlays.register(self.prices, "UEX Lookup")  # its own key, not Overlay Focus
-        self.price_card = PriceCard(service, self.price_data)
-        self.overlays.register(self.price_card, "Price Card")
+        self.price_card = PriceCard(service, self.price_data, panel=self.prices)
+        # UEX Lookup's small size: no box of its own in Arrange All.
+        self.overlays.register(self.price_card, "UEX Lookup", arranged=False)
+        self.prices.editing_changed.connect(self._prices_open)
         QTimer.singleShot(0, self.price_card.show_pinned)  # what's stored: no call
         self.log_watch = None
         self.log_timer = QTimer(self)
@@ -1007,6 +1009,14 @@ class MainWindow(QMainWindow):
         self._message("Turn on UEX Lookup in Settings › Overlays › UEX Lookup first.")
         return False
 
+    def _prices_open(self, on: bool) -> None:
+        """One box: the full size opening hides the small size; closing it brings the
+        small size back while its lookup is up."""
+        if on:
+            self.price_card.hide()
+        else:
+            self.price_card.show_when_closed()
+
     def price_lookup(self, words: str) -> None:
         """ "price check quantainium": open UEX Lookup on the answer."""
         if not self._prices_ready():
@@ -1144,11 +1154,14 @@ class MainWindow(QMainWindow):
             if name == "hide_prices":
                 self.prices.stop_editing()
             elif self._prices_ready():
-                self.price_card.dismiss()
+                card = self.price_card
+                grow = card.entry if card.isVisible() and not self.prices.editing else None
                 if name == "show_prices":
                     self.prices.start_editing()
                 else:
                     self.prices.toggle_editing()
+                if grow is not None and self.prices.editing:
+                    self.prices.show_entry(grow)  # the small size grows: same item
         elif name in ("edit_notes", "show_notes") and not self._notes_ready():
             pass
         elif name == "edit_notes":

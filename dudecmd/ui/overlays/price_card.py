@@ -1,9 +1,11 @@
-"""The quick lookup card (spec Epic F): say "price check quantainium" and a small card
-shows the three numbers that matter, then hides itself.
+"""UEX Lookup's small size (spec Epic F): say "price check quantainium" and UEX Lookup
+opens small, with the three numbers that matter, then hides itself.
 
-Passive like the Contract Strip: it never takes the mouse or the keyboard, so it never
-pulls you out of the game. Arrange All moves it. For the full lists, open UEX Lookup:
-the card's lookup is at the top of its Recent list.
+It isn't an overlay of its own: it sits in UEX Lookup's spot, at UEX Lookup's width, and
+has no box in Arrange All. The UEX Lookup key opens the full size on the same item;
+closing that brings the small size back while its lookup is still up. Passive like the
+Contract Strip: it never takes the mouse or the keyboard, so it never pulls you out of
+the game.
 """
 
 from __future__ import annotations
@@ -19,7 +21,8 @@ from dudecmd.ui.overlays.price_data import VIEWS, PriceData, prices_cfg, resourc
 from dudecmd.ui.overlays.price_parts import Elided, Tile
 from dudecmd.ui.widgets.common import label
 
-SHOW_S = 15  # how long the card stays up
+SHOW_S = 15  # how long the small size stays up
+MORE = "Press your UEX Lookup key for every place to buy and sell."
 CHOICES = 3
 
 
@@ -28,14 +31,15 @@ class PriceCard(PanelOverlay):
     DEFAULT = QRect(80, 520, 520, 176)
     FOOT_GAP = 6  # on top of the layout's spacing, so the footer doesn't touch the tiles
 
-    def __init__(self, service, data: PriceData, parent=None) -> None:
-        super().__init__(service, "price_card", "Price Card", parent)
+    def __init__(self, service, data: PriceData, parent=None, *, panel=None) -> None:
+        super().__init__(service, "price_card", "UEX Lookup", parent)
         self.data = data
+        self.panel = panel  # the full size: the small size takes its spot
         self.entry: Entry | None = None
         self.answers: dict[str, object] = {}
         self.words = ""
         self.showing_pin = False
-        self.setAccessibleName("Price card")
+        self.setAccessibleName("UEX Lookup, small")
         data.pin_changed.connect(lambda: self.show_pinned(fetch=True))
         self._hide = QTimer(self)
         self._hide.setSingleShot(True)
@@ -44,6 +48,8 @@ class PriceCard(PanelOverlay):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(14, 10, 14, 10)
         lay.setSpacing(8)
+        title = label("UEX Lookup", "noteTitle")
+        lay.addWidget(title)
         head = QHBoxLayout()
         self.name = Elided("", "priceName")
         head.addWidget(self.name, 1)
@@ -61,6 +67,8 @@ class PriceCard(PanelOverlay):
         self.foot = Elided("", "priceFoot")
         lay.addSpacing(self.FOOT_GAP)
         lay.addWidget(self.foot)
+        self.more = label(MORE, "priceFoot")
+        lay.addWidget(self.more)
         lay.addStretch(1)
         self._set_interactive(False)
         self.setGeometry(self.saved_geometry())
@@ -68,6 +76,16 @@ class PriceCard(PanelOverlay):
     @property
     def cfg(self) -> dict:
         return prices_cfg(self.service.config).setdefault("card_overlay", {})
+
+    def saved_geometry(self) -> QRect:
+        """UEX Lookup's top-left corner and width; its own height."""
+        if self.panel is None:
+            return super().saved_geometry()
+        g = self.panel.saved_geometry()
+        return self.fit(QRect(g.x(), g.y(), max(self.MIN_W, g.width()), self.DEFAULT.height()))
+
+    def _full_open(self) -> bool:
+        return self.panel is not None and (self.panel.editing or self.panel.arranging)
 
     @property
     def status(self) -> str:
@@ -77,8 +95,10 @@ class PriceCard(PanelOverlay):
         """Never clickable: only Arrange All moves it."""
 
     def show_when_closed(self) -> None:
-        if self._hide.isActive():
-            return  # a lookup is up: it goes back to the pin, or away, on its own
+        """The full size closed: back to small while the lookup is up, else the pin."""
+        if self._hide.isActive() and self.entry is not None:
+            self._show(timed=False)  # its time keeps running
+            return
         self.show_pinned(fetch=False)
 
     def _on(self) -> bool:
@@ -88,6 +108,11 @@ class PriceCard(PanelOverlay):
     def show_pinned(self, fetch: bool = False) -> None:
         """Show the pinned result, if there is one; hide when there isn't."""
         e = self.data.pinned() if self._on() else None
+        if self._full_open():
+            if e is None:
+                self.showing_pin = False
+            self.hide()  # one box: the full size is showing
+            return
         if e is None:
             self.showing_pin = False
             if not self._hide.isActive() and not self.arranging:
@@ -133,6 +158,7 @@ class PriceCard(PanelOverlay):
         self.entry = e
         self.answers = {}
         self.showing_pin = pinned
+        self.more.setVisible(not pinned)
         if remember:
             self.data.remember(e)
         self._head(e.name, e.group)
@@ -209,16 +235,16 @@ class PriceCard(PanelOverlay):
         self.note.setVisible(not on)
 
     def _show(self, timed: bool = True) -> None:
-        if self.suppressed or self.arranging:
+        if timed:
+            seconds = float(prices_cfg(self.service.config).get("card_s") or SHOW_S)
+            self._hide.start(int(seconds * 1000))
+        if self.suppressed or self.arranging or self._full_open():
             return
         if not self.isVisible():
             self.setGeometry(self.saved_geometry())
         self._room()
         self.show()
         self.raise_()
-        if timed:
-            seconds = float(prices_cfg(self.service.config).get("card_s") or SHOW_S)
-            self._hide.start(int(seconds * 1000))
 
     def _time_up(self) -> None:
         """A lookup's time is up: back to the pin, or away."""

@@ -16,7 +16,8 @@ about three times a second (a small box is quick to read), and the box leads the
 value has been moving and grows with its speed. A value it's already showing counts even
 from a less sure read: blurred, it's still very unlikely to land on the same number.
 
-Searching, it reads once a second. It passes the value on every time it sees it, then
+Searching, it reads once a second; after two minutes with no scan, once every two.
+It passes the value on every time it sees it, then
 says once when it's gone (`on_gone`): Mining Signatures stays up while the scan does, and
 fades 2 seconds after it goes.
 
@@ -40,6 +41,10 @@ log = logging.getLogger(__name__)
 # top half down, and a little past it in case the value sits on the line.
 SEARCH_AREA = (0.30, 0.02, 0.40, 0.58)
 PASS_EVERY_S = 1.0  # searching: one pass a second, start to start
+# No scan in a while (flying, trading, on foot): search half as often. A scan found
+# goes straight back to full speed.
+QUIET_AFTER_S = 120.0
+QUIET_EVERY_S = 2.0
 LOCKED_EVERY_S = 0.33  # locked on: about three a second, never more than half its time
 SURE_KNOWN = 0.4  # a read this sure counts when it's the value already showing
 TRACK_S = 2.0  # how the value moved counts for this long after the last read
@@ -79,6 +84,7 @@ class ScreenReader:
         self._thread: threading.Thread | None = None
         self.lock: tuple[float, float, float, float] | None = None  # fractions of the window
         self._seen = 0.0  # when it last found a scan
+        self._started = 0.0
         self._shown = None  # the scan it last passed on
         self._new: tuple[int, int] = (0, 0)  # (a different value, times read in a row)
         self._search_next = False  # a locked pass found nothing: search the next one
@@ -100,6 +106,7 @@ class ScreenReader:
                 return False
             self._engine = engine.Ocr(threads=engine.default_threads())
         self._stop.clear()
+        self._started = time.monotonic()
         self._thread = threading.Thread(target=self._run, name="screen-reader", daemon=True)
         self._thread.start()
         return True
@@ -125,8 +132,13 @@ class ScreenReader:
             elif self.lock is not None:
                 rest = max(LOCKED_EVERY_S - took, took)  # busy half the time at most
             else:
-                rest = PASS_EVERY_S - took
+                rest = self.search_every() - took
             self._stop.wait(max(0.05, rest))
+
+    def search_every(self, now: float | None = None) -> float:
+        now = time.monotonic() if now is None else now
+        quiet = now - max(self._seen, self._started) > QUIET_AFTER_S
+        return QUIET_EVERY_S if quiet else PASS_EVERY_S
 
     def read_once(self) -> bool:
         """One pass. False when there was nothing to read (the game isn't in front)."""

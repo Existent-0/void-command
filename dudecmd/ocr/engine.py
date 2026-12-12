@@ -117,6 +117,8 @@ class Ocr:
         so.log_severity_level = 3  # the converted models warn about unused weights
         so.intra_op_num_threads = self.threads
         so.inter_op_num_threads = 1
+        # Workers busy-wait after a run by default: ~17% of a pass's CPU for no speed here.
+        so.add_session_config_entry("session.intra_op.allow_spinning", "0")
         path = str(self.root / name / "inference.onnx")
         if self._run_options is None:
             # onnxruntime keeps a scratch pool for speed. Left alone it stays as big as the
@@ -167,8 +169,14 @@ class Ocr:
     def find(self, image: np.ndarray, max_side: int = 1920) -> list[tuple[int, int, int, int]]:
         """Boxes around the lines of text in a picture, top to bottom, left to right."""
         det = self._finder()
-        (prob,) = det.run(None, {"x": _det_input(image, max_side)}, self._run_options)
-        boxes = boxes_from_map(prob[0, 0], image.shape[1], image.shape[0])
+        x, (cw, ch) = _det_input(image, max_side)
+        (prob,) = det.run(None, {"x": x}, self._run_options)
+        h, w = image.shape[:2]
+        boxes = []
+        for bx, by, bw, bh in boxes_from_map(prob[0, 0], cw, ch):
+            bw, bh = min(bw, w - bx), min(bh, h - by)  # nothing in the padding
+            if bw >= DET_MIN_SIDE and bh >= DET_MIN_SIDE:
+                boxes.append((bx, by, bw, bh))
         return sorted(boxes, key=lambda b: (round(b[1] / max(8, b[3])), b[0]))
 
     def read(
@@ -253,15 +261,42 @@ def ctc_decode(
 
 
 # -- the finder's input and output --
-def _det_input(image: np.ndarray, max_side: int) -> np.ndarray:
+DET_TRIM = 8  # px over a multiple of 32 that are trimmed rather than padded
+
+
+def _fit(n: int) -> int:
+    over = n % DET_MULTIPLE
+    if over == 0:
+        return n
+    return n - over if over <= DET_TRIM and n > DET_MULTIPLE else n + DET_MULTIPLE - over
+
+
+_DET_SCALE = (1.0 / (255.0 * DET_STD)).astype(np.float32)
+_DET_SHIFT = (DET_MEAN / DET_STD).astype(np.float32)
+
+
+def _det_input(image: np.ndarray, max_side: int) -> tuple[np.ndarray, tuple[int, int]]:
+    """The finder's input, and the size in the picture's pixels its map covers. A picture
+    that needn't shrink is padded out to sides that divide by 32, not stretched: no
+    resize at all (it was most of a pass's time, for a few pixels)."""
     h, w = image.shape[:2]
     scale = min(1.0, max_side / max(h, w))
-    nw = max(DET_MULTIPLE, round(w * scale / DET_MULTIPLE) * DET_MULTIPLE)
-    nh = max(DET_MULTIPLE, round(h * scale / DET_MULTIPLE) * DET_MULTIPLE)
-    small = resize(image, nw, nh).astype(np.float32)[:, :, ::-1] / 255.0
-    small = (small - DET_MEAN) / DET_STD
-    x = small.transpose(2, 0, 1)[None].astype(np.float32)
-    return np.ascontiguousarray(x)
+    if scale >= 1.0:
+        # A few pixels over a multiple of 32 are trimmed (an edge sliver holds no whole
+        # line); more are padded with black.
+        nw, nh = (_fit(n) for n in (w, h))
+        small = np.zeros((nh, nw, 3), np.uint8)
+        small[: min(h, nh), : min(w, nw)] = image[:nh, :nw]
+        covers = (nw, nh)
+    else:
+        nw = max(DET_MULTIPLE, round(w * scale / DET_MULTIPLE) * DET_MULTIPLE)
+        nh = max(DET_MULTIPLE, round(h * scale / DET_MULTIPLE) * DET_MULTIPLE)
+        small = resize(image, nw, nh)
+        covers = (w, h)
+    x = small[:, :, ::-1].astype(np.float32)  # RGB -> the model's BGR
+    x *= _DET_SCALE
+    x -= _DET_SHIFT
+    return np.ascontiguousarray(x.transpose(2, 0, 1)[None]), covers
 
 
 def boxes_from_map(prob: np.ndarray, width: int, height: int) -> list[tuple[int, int, int, int]]:
@@ -338,6 +373,39 @@ def components(mask: np.ndarray) -> list[tuple[int, int, int, int]]:
 
 
 def resize(image: np.ndarray, width: int, height: int) -> np.ndarray:
+    """Smooth resize of an H x W x 3 uint8 picture: Qt's (C++, several times quicker)
+    when it's there, else numpy."""
+    h, w = image.shape[:2]
+    if (w, h) == (width, height):
+        return image
+    if image.ndim == 3 and image.shape[2] == 3:
+        fast = _qt_resize(image, width, height)
+        if fast is not None:
+            return fast
+    return _np_resize(image, width, height)
+
+
+def _qt_resize(image: np.ndarray, width: int, height: int) -> np.ndarray | None:
+    try:
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QImage
+    except ImportError:
+        return None
+    src = np.ascontiguousarray(image)
+    h, w = src.shape[:2]
+    q = QImage(src.data, w, h, w * 3, QImage.Format.Format_RGB888)
+    out = q.scaled(
+        width,
+        height,
+        Qt.AspectRatioMode.IgnoreAspectRatio,
+        Qt.TransformationMode.SmoothTransformation,
+    ).convertToFormat(QImage.Format.Format_RGB888)
+    stride = out.bytesPerLine()
+    buf = np.frombuffer(out.constBits(), np.uint8, count=stride * height)
+    return buf.reshape(height, stride)[:, : width * 3].reshape(height, width, 3).copy()
+
+
+def _np_resize(image: np.ndarray, width: int, height: int) -> np.ndarray:
     """Bilinear resize of an H x W x C uint8 picture, in numpy."""
     h, w = image.shape[:2]
     if (w, h) == (width, height):

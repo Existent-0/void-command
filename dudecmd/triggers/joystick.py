@@ -19,7 +19,7 @@ from dataclasses import dataclass
 
 log = logging.getLogger(__name__)
 
-POLL_S = 0.004  # ~250 Hz while something listens for buttons
+POLL_S = 0.008  # ~125 Hz while something listens: a press within 8 ms, half the CPU of 250
 IDLE_S = 0.1  # nothing listening: just keep SDL's device list current
 
 

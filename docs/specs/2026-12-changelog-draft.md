@@ -43,3 +43,4 @@ Every line here still needs Jakob's copy approval (spec 0A).
 - Fixed: a joystick button set as the Contract Board or UEX Lookup key did nothing unless another joystick hotkey was set too.
 - Fixed: Note Look, opened from a note's Aa menu, could open behind the note and the game.
 - Stability: crash fixes in the Contract Board and UEX Lookup; a crash log for anything Qt still crashes on.
+- Lighter on your PC: screen reading uses about a third less CPU per look, and the mining scan search slows to every 2 seconds after 2 minutes without a scan. Joystick hotkeys use half the CPU.

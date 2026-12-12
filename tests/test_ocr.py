@@ -611,3 +611,14 @@ def test_the_reader_reads_faster_while_locked(monkeypatch):
     from dudecmd.ocr import reader
 
     assert reader.LOCKED_EVERY_S < reader.PASS_EVERY_S / 2
+
+
+def test_searching_slows_down_when_nothing_has_been_scanned_for_a_while():
+    from dudecmd.ocr import reader
+
+    r = reader.ScreenReader(lambda s: None, engine=object())
+    r._started = 1000.0
+    assert r.search_every(1000.0 + 60) == reader.PASS_EVERY_S
+    assert r.search_every(1000.0 + reader.QUIET_AFTER_S + 1) == reader.QUIET_EVERY_S
+    r._seen = 1000.0 + 200  # a scan: full speed again
+    assert r.search_every(1000.0 + 210) == reader.PASS_EVERY_S

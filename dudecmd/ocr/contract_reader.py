@@ -27,7 +27,7 @@ log = logging.getLogger(__name__)
 # (left, top, width, height) as fractions of the game window: where the heading can be.
 LOOK_AREA = (0.20, 0.06, 0.75, 0.42)
 LOOK_EVERY_S = 2.0
-FINDER_SIDE = 1280  # the finder's picture size for a look; the heading is big text
+FINDER_SIDE = 1280  # the finder's picture size for a look; 960 finds it but crops less cleanly
 READ_SIDE = 1920
 SAME_PAGE = 2.0  # mean pixel change under this (0-255): the page hasn't changed
 SURE = 0.6

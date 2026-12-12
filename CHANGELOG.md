@@ -2,7 +2,7 @@
 
 What's new in each version of Void Command, newest first.
 
-## 0.15.2 · December 12, 2026
+## 0.15.3 · December 12, 2026
 
 The Contract Board reads contract pages in mobiGlas, notes and overlays are easier to handle over the game, and Mining Signatures keeps up and uses less of your PC.
 

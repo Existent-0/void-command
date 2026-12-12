@@ -85,7 +85,7 @@ class Note:
 
     @classmethod
     def from_json(cls, d: dict) -> Note:
-        # "pinned" (before 0.15.2) is left behind: every note starts pinned again.
+        # "pinned" (before 0.15.3) is left behind: every note starts pinned again.
         keys = ("id", "name", "shown", "pin", "cfg", "html", "markdown")
         known = {k: d[k] for k in keys if k in d}
         note = cls(**known)

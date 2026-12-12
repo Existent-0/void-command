@@ -499,10 +499,14 @@ def test_amount_trade_run_and_old_prices():
 
 def test_one_reason_for_every_tile_is_said_once(card):
     from dudecmd.market.api import NOTHING, UexError
+    from dudecmd.ui.overlays.price_data import resources
 
     c, fake = card
     c.lookup("agri")
     assert _wait(lambda: c.tiles[0].value.text() == "12,000")
+    # Every answer in first: a late one would land after the made-up ones below.
+    want = {k for k in resources(c.entry) if k != "listings"}
+    assert _wait(lambda: set(c.answers) >= want)
     c.answers = {k: UexError(NOTHING) for k in c.answers}
     c._render()
     assert c.note.text() == NOTHING and not c.note.isHidden()

@@ -113,9 +113,8 @@ def test_toolbar_formats_and_saves_markdown(service, qapp, tmp_path, focus_calls
     box.make_list("checks")
     box.save()
     md = (tmp_path / f"{box.note.id}.md").read_text(encoding="utf-8")
-    assert "- [ ] Lorville" in md
-    # Bold is in the HTML (Qt writes **bold** to Markdown only when real fonts are loaded,
-    # which the test run doesn't have).
+    # Qt writes **bold** to Markdown only when real fonts are loaded (Linux CI has them).
+    assert "- [ ] Lorville" in md or "- [ ] **Lorville**" in md
     assert "font-weight:700" in box.note.html
     box.make_list("checks")  # again: no longer a list
     assert box.text.textCursor().currentList() is None

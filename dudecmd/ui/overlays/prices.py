@@ -91,6 +91,7 @@ class PriceCheck(PanelOverlay):
         title.setObjectName("noteTitle")
         title.setCursor(Qt.CursorShape.SizeAllCursor)
         bl.addWidget(title, 1)
+        bl.addWidget(self.opacity_button())
         close = QPushButton("✕")
         close.setObjectName("noteTool")
         close.setFixedSize(28, 26)

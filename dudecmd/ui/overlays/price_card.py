@@ -282,3 +282,7 @@ class PriceCard(PanelOverlay):
 
     def geometry_kept(self) -> None:
         self.data.save()
+
+    def opacity(self) -> float:
+        """The small size looks like the full size: UEX Lookup's opacity."""
+        return self.panel.opacity() if self.panel is not None else super().opacity()

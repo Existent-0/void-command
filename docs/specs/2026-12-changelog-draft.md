@@ -35,3 +35,4 @@ Every line here still needs Jakob's copy approval (spec 0A).
 - Contract Board: a cargo guess from the game's own name for the contract (~Stims), when the log doesn't say it.
 - Contract Board: contracts you no longer hold leave once you're back in game, even when you hold none (they used to stay until the game announced another contract).
 - Overlays: a normal arrow cursor inside; the move cursor only on the title, resize arrows on the edges.
+- Contract Board and UEX Lookup: a ◐ button in the title bar opens an opacity slider (notes already had one).

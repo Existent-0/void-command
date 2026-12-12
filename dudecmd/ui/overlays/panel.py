@@ -14,7 +14,14 @@ from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QCursor, QFont, QGuiApplication, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QAbstractSpinBox, QApplication, QLineEdit, QTextEdit, QWidget
+from PySide6.QtWidgets import (
+    QAbstractSpinBox,
+    QApplication,
+    QHBoxLayout,
+    QLineEdit,
+    QTextEdit,
+    QWidget,
+)
 
 from dudecmd.ui.widgets.common import PALETTE
 
@@ -440,9 +447,54 @@ class PanelOverlay(QWidget):
         """For subclasses: the panel moved or resized and `cfg` has it (save it)."""
 
     # -- look --
+    OPACITY = 0.92  # the background's, until the player changes it
+
+    def opacity(self) -> float:
+        return max(0.3, min(1.0, float(self.cfg.get("opacity", self.OPACITY))))
+
+    def set_opacity(self, value: float) -> None:
+        self.cfg["opacity"] = round(max(0.3, min(1.0, value)), 2)
+        self.update()
+        self.geometry_kept()  # saves the config
+
+    def opacity_button(self) -> QWidget:
+        """A title-bar button that opens a slider for the background's opacity."""
+        from PySide6.QtWidgets import QMenu, QPushButton, QSlider, QWidgetAction
+
+        b = QPushButton("◐")
+        b.setObjectName("noteTool")
+        b.setFixedSize(28, 26)
+        b.setToolTip("Opacity")
+        b.setAccessibleName(f"{self.overlay_name} opacity")
+        b.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        menu = QMenu(b)
+        slider = QSlider(Qt.Orientation.Horizontal)
+        slider.setObjectName("noteOpacity")
+        slider.setRange(30, 100)
+        slider.setFixedSize(140, 26)
+        slider.setAccessibleName("Opacity")
+        slider.valueChanged.connect(lambda v: self.set_opacity(v / 100))
+        holder = QWidget()
+        h = QHBoxLayout(holder)
+        h.setContentsMargins(10, 6, 10, 6)
+        h.addWidget(slider)
+        act = QWidgetAction(menu)
+        act.setDefaultWidget(holder)
+        menu.addAction(act)
+
+        def show() -> None:
+            slider.blockSignals(True)
+            slider.setValue(round(self.opacity() * 100))
+            slider.blockSignals(False)
+            menu.popup(b.mapToGlobal(b.rect().bottomLeft()))
+
+        b.clicked.connect(show)
+        self.opacity_slider = slider
+        return b
+
     def _background(self) -> QColor:
         c = QColor(PALETTE["background"])
-        c.setAlphaF(0.92)
+        c.setAlphaF(self.opacity())
         return c
 
     # -- events --

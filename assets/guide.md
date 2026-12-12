@@ -240,6 +240,7 @@ Open it with a **Contract Board** key (set one in **Settings › Hotkeys**), by 
 - **Contracts** lists each contract with its legs. **Hide** takes a contract off the board for now; **Remove** takes it off for good. Neither changes anything in the game.
 - **Cargo** adds up each cargo across your contracts, with where it goes.
 - Tick a leg's box to cross it off. Finished stops move to the bottom.
+- **◐** in the title bar opens an opacity slider for the board's background. UEX Lookup has one too; notes have theirs in the note's toolbar.
 
 When the log doesn't say something for sure, the board shows it as a guess, like *~Stims*, or says **not logged**. The cargo guess comes from the game's own name for the contract, which usually names the cargo; the log replaces it when it says more.
 

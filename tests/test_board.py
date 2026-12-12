@@ -118,7 +118,10 @@ def test_unsure_fields_say_so_in_plain_text(service, qapp, tmp_path, focus_calls
     board.start_editing()
     text = _texts(board)
     assert "~Agricum" in text and "SCU not logged" in text and "<a " not in text
-    assert "Track the contract in mobiGlas" in board.footer.text()
+    assert (
+        "Track the contract in mobiGlas" in board.footer.text()
+        and "Hide&nbsp;Tip" in board.footer.text()
+    )
     board._footer_link("tip")
     assert "Track the contract" not in board.footer.text()
     assert service.config["contracts"]["board"]["scu_tip"] is False
@@ -334,4 +337,17 @@ def test_the_cursor_is_a_plain_arrow_inside_the_board(service, qapp, tmp_path, f
         )
         board.mouseMoveEvent(ev)
         assert board.cursor().shape() == shape
+    board.stop_editing()
+
+
+def test_the_board_has_an_opacity_slider(service, qapp, tmp_path, focus_calls):  # noqa: F811
+    board, _ = _board(service, tmp_path)
+    board.start_editing()
+    assert board.opacity() == board.OPACITY
+    board.opacity_slider.setValue(55)
+    assert board.cfg["opacity"] == 0.55 and board._background().alphaF() == pytest.approx(
+        0.55, abs=0.01
+    )
+    board.opacity_slider.setValue(10)  # the slider stops at 30
+    assert board.opacity() == 0.3
     board.stop_editing()

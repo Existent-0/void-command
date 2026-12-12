@@ -148,6 +148,7 @@ class ContractBoard(PanelOverlay):
         self.pin.toggled.connect(self.set_pinned)
         bl.addWidget(self.pin)
         self._show_pin()
+        bl.addWidget(self.opacity_button())
         close = QPushButton("✕")
         close.setObjectName("noteTool")
         close.setFixedSize(28, 26)
@@ -297,7 +298,7 @@ class ContractBoard(PanelOverlay):
         if no_scu and self.cfg.get("scu_tip", True):  # the one thing that often helps
             tip = (
                 "<br>Missing SCU? Track the contract in mobiGlas, and the game usually "
-                f'logs it. <a href="tip" style="color:{PALETTE["accent_light"]}">Hide Tip</a>'
+                f'logs it. <a href="tip" style="color:{PALETTE["accent_light"]}">Hide&nbsp;Tip</a>'
             )
         if hidden:
             parts.append(

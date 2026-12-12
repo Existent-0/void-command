@@ -30,6 +30,30 @@ def setup_logging() -> None:
     root = logging.getLogger()
     root.setLevel(logging.INFO)
     root.addHandler(handler)
+    _record_crashes(folder)
+
+
+_crash_file = None  # kept open: faulthandler writes to it when the process dies
+
+
+def _record_crashes(folder) -> None:
+    """A crash inside Qt or another library ends the process without a Python error, so
+    app.log says nothing. faulthandler writes every thread's Python stack to crash.log
+    when that happens, which says where it was."""
+    import faulthandler
+    import time
+
+    global _crash_file
+    try:
+        path = folder / "crash.log"
+        if path.exists() and path.stat().st_size > 1_000_000:
+            path.unlink()
+        _crash_file = open(path, "a", encoding="utf-8")  # noqa: SIM115 - open for life
+        _crash_file.write(f"\n--- Void Command {__version__} started {time.ctime()}\n")
+        _crash_file.flush()
+        faulthandler.enable(_crash_file, all_threads=True)
+    except OSError:
+        pass
 
 
 def self_test(out: str | None) -> int:

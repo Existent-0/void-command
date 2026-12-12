@@ -537,7 +537,14 @@ class PriceCheck(PanelOverlay):
             self._places(v, answer)
         v.addStretch(1)
         bar = self.scroll.verticalScrollBar().value()
+        # The old contents may hold the box or button being clicked right now: delete
+        # them once the click is over. setWidget alone deletes at once, inside the click,
+        # and Qt crashes.
+        old = self.scroll.takeWidget()
         self.scroll.setWidget(body)
+        if old is not None:
+            old.hide()
+            old.deleteLater()
         self.scroll.verticalScrollBar().setValue(bar)
         self._footer(self._ok(answer))
 

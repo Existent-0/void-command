@@ -366,3 +366,22 @@ def test_clear_board_asks_inside_the_board_then_empties_it(service, qapp, tmp_pa
     assert not store.board() and all(c.status == "cleared" for c in store.history)
     assert not ContractStore(tmp_path / "contracts.json").active  # saved
     board.stop_editing()
+
+
+def test_ticking_a_box_never_deletes_it_during_the_click(service, qapp, tmp_path, focus_calls):  # noqa: F811
+    """Ticking rebuilds the board. The box being clicked lives until the click is over:
+    deleting it inside its own click crashed Qt."""
+    import shiboken6
+
+    board, store = _board(service, tmp_path)
+    board.start_editing()
+    tick = board.scroll.widget().findChildren(QCheckBox)[0]
+    QTest.mouseClick(tick, Qt.MouseButton.LeftButton)
+    assert shiboken6.isValid(tick)  # still there right after the click
+    assert any(lg.done for c in store.active.values() for lg in c.legs)
+    qapp.sendPostedEvents(None, 0)  # deleteLater runs here
+    from PySide6.QtCore import QEvent
+
+    qapp.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)
+    assert board.scroll.widget().findChildren(QCheckBox)
+    board.stop_editing()

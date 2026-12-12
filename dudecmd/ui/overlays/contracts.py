@@ -276,7 +276,14 @@ class ContractBoard(PanelOverlay):
         if rest:  # nothing to haul: no stops or routes, but they're held all the same
             v.addWidget(self._others(rest))
         v.addStretch(1)
+        # The old contents may hold the box or button being clicked right now: delete
+        # them once the click is over. setWidget alone deletes at once, inside the click,
+        # and Qt crashes.
+        old = self.scroll.takeWidget()
         self.scroll.setWidget(body)
+        if old is not None:
+            old.hide()
+            old.deleteLater()
         self._footer(contracts)
 
     def _empty(self) -> QLabel:

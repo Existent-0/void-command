@@ -80,13 +80,17 @@ DOUBLE_BINDING = (
 GREMLIN_CHECK = (
     "Open Joystick Gremlin and click <b>Tools › Input Viewer</b>, or the Viewer icon in "
     "its toolbar.",
+    "On the left, each device has its own box, titled with its name. vJoy devices end in "
+    "their number, like #1.",
+    "In your stick's box, tick <b>Buttons + Hats</b>. Each button is a numbered circle that "
+    "lights up while you hold it, and each hat lights the way you push it. That number is "
+    "the button number the game and Void Command use.",
+    "Tick <b>Axes - Current</b> too. Each axis gets a bar, labeled Axis 1, Axis 2, and so "
+    "on, with its current position as a percentage. Move a stick, throttle, or slider: "
+    "the bar that follows your hand is that axis.",
     "Keep the Input Viewer in front. It only updates while its window is active.",
-    "<b>Buttons:</b> press one, and its number lights up while you hold it. That's the "
-    "button number the game and Void Command use.",
-    "<b>Axes:</b> move a stick, throttle, or slider, and its bar shows the axis's current "
-    "position as it moves. The bar that follows your hand is that axis.",
-    "Check your real sticks and the vJoy devices both, to see which vJoy input each "
-    "button and axis turns into.",
+    "Tick the same two boxes for your vJoy devices to see which vJoy input each button "
+    "and axis turns into.",
 )
 
 CHOICE_TEXT = (
@@ -879,8 +883,9 @@ def _gremlin_card() -> QFrame:
     v.addWidget(
         label(
             "Gremlin's Input Viewer shows every button press and each axis's current "
-            "position, live. Use it to find out which input is which, or when a press "
-            "doesn't show here or a bind does something you didn't expect:",
+            "position, live, once you tick the right boxes. Use it to find out which input "
+            "is which, or when a press doesn't show here or a bind does something you "
+            "didn't expect:",
             "muted",
             wrap=True,
         )

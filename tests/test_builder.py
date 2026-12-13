@@ -1629,6 +1629,7 @@ def test_stick_pages_explain_gremlin_and_double_binding(qapp, import_session):
     first = next(p for p in w.pages if isinstance(p, KB.YourSticksPage))
     assert "Tools › Input Viewer" in texts(first) and "Joystick Gremlin" in texts(first)
     assert "button press" in texts(first) and "current position" in texts(first)
+    assert "Buttons + Hats" in texts(first) and "Axes - Current" in texts(first)  # the boxes
     for cls in (KB.StickEssentialsPage, KB.StickAxesPage):
         page = next(p for p in w.pages if isinstance(p, cls))
         assert KB.DOUBLE_BINDING in texts(page)

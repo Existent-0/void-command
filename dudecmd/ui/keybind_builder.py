@@ -849,6 +849,16 @@ def _more_button(name: str, on_click) -> QPushButton:
     return b
 
 
+def _unbind_offers(wiz: KeybindBuilder, aid: str, unbind) -> list:
+    """For a shared button's warning: (name, take the button from it) per other action."""
+    a, act = wiz.answers, wiz.session.action(aid)
+    press = a.press(aid)
+    if press is None or not press[1] or act is None:
+        return []
+    users = B.stick_users(wiz.session, a, act, *press, wiz.data)
+    return [(u.label, lambda _=False, o=u.id: unbind(aid, o)) for u in users]
+
+
 def _menu_tip(more: QPushButton, items: list) -> None:
     """The ⋯ shows only with something in it, and its tooltip lists exactly that."""
     more.setVisible(bool(items))
@@ -1000,12 +1010,6 @@ class StickEssentialsPage(_Listening):
         d = B.stick_default(w.session, a, aid)
         if d is not None and self._now(aid) != self._text(*d):
             out.append((f"Use the Game Default ({self._text(*d)})", lambda: self._default(aid)))
-        shared = B.press_shares(w.session, a, w.data).get(aid)
-        press = a.press(aid)
-        if shared and press is not None:  # the button's shared: take it from the others
-            who = shared[0] if len(shared) == 1 else f"the {len(shared)} Others"
-            words = f"Unbind {who} From {self._text(*press)}"
-            out.append((words, lambda: self._unbind_others(aid)))
         started = (a.picks.get(aid) or {}).get("stick", {}).get("default")
         if a.press(aid) is not None and not started:
             out.append(("Reset", lambda: self._reset(aid)))
@@ -1093,7 +1097,9 @@ class StickEssentialsPage(_Listening):
         r.status.setText(msg)
         r.status.setVisible(bool(msg))
         _restyle(r.status, name)
-        r.note.set(problem if not live and not note else [])
+        shown = problem if not live and not note else []
+        r.note.set(shown)
+        r.note.offer(_unbind_offers(self.wiz, aid, self._unbind_others) if shown else [])
         _menu_tip(r.more, self.items(aid))  # nothing to offer: no menu
 
     def _listen(self, aid: str) -> None:
@@ -1131,11 +1137,11 @@ class StickEssentialsPage(_Listening):
         self._show_all()
         self.changed.emit()
 
-    def _unbind_others(self, aid: str) -> None:
+    def _unbind_others(self, aid: str, only: str | None = None) -> None:
         press = self.wiz.answers.press(aid)
         if press is None:
             return
-        B.unbind_others(self.wiz.session, self.wiz.answers, aid, *press, self.wiz.data)
+        B.unbind_others(self.wiz.session, self.wiz.answers, aid, *press, self.wiz.data, only)
         # Anything that left without a stick input is next.
         self.active = next((x for x in self.widgets if not self._now(x)), None)
         if self.active:
@@ -1339,8 +1345,19 @@ class StickAxesPage(_Listening):
         r.status.setVisible(bool(msg))
         _restyle(r.status, name)
         shares = B.press_shares(self.wiz.session, a, self.wiz.data)
-        r.note.set(shares.get(aid, []) if not live and not note else [])
+        shown = shares.get(aid, []) if not live and not note else []
+        r.note.set(shown)
+        r.note.offer(_unbind_offers(self.wiz, aid, self._unbind_others) if shown else [])
         _menu_tip(r.more, self.press_items(aid))
+
+    def _unbind_others(self, aid: str, only: str | None = None) -> None:
+        press = self.wiz.answers.press(aid)
+        if press is None:
+            return
+        B.unbind_others(self.wiz.session, self.wiz.answers, aid, *press, self.wiz.data, only)
+        for x in self.presses:
+            self._show_press(x)
+        self.changed.emit()
 
     def _listen_press(self, aid: str) -> None:
         was = self.active

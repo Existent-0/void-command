@@ -40,6 +40,11 @@ QToolButton#foldButton:hover { background: {raised}; border-radius: 3px; }
 /* A warning that folds open (SharedNote): warning text, no box. */
 QToolButton#sharedToggle { background: transparent; border: none; padding: 0; margin: 0; min-height: 0; color: {warning}; }
 QToolButton#sharedToggle:hover { color: {text}; }
+QPushButton#sharedFix {
+    background: transparent; border: none; padding: 0; margin: 0; min-height: 0;
+    color: {accent_light};
+}
+QPushButton#sharedFix:hover { color: {text}; text-decoration: underline; }
 QFrame#foldBanner { background: transparent; border: none; }
 QFrame#foldBanner[open="true"] { border-bottom: 1px solid {hairline}; }
 QFrame#foldBanner:hover QLabel { color: {text}; }

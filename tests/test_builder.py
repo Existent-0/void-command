@@ -227,7 +227,7 @@ def _past_file(w) -> None:
 
 def _menu(items: list) -> dict:
     """A stick row's menu, by its words."""
-    return {text: do for text, do in items}
+    return {item[0]: item[1] for item in items if item is not None}
 
 
 def _only(w, title: str) -> None:
@@ -828,10 +828,11 @@ def test_hosas_walk_press_clash_swap(qapp, import_session):
     row = page.widgets[brake]
     assert row.key.text() == "Stick 2: Button 3"
     note = row.note
-    swap = _menu(page.items(brake)).get("Unbind V Flightready From Stick 2: Button 3")
-    assert "Shared with V Flightready" in note.head.text() and swap is not None
+    assert "Shared with V Flightready" in note.head.text()
+    assert note.fix.isVisibleTo(page) and note.fix.text() == "Unbind From V Flightready"
+    assert not [t for t in _menu(page.items(brake)) if "Flightready" in t]  # beside it only
     assert w.next_btn.isEnabled()  # sharing is allowed
-    swap()  # Flight Ready gives it up (the brake had nothing to give back)
+    note.fix.click()  # Flight Ready gives it up, right from the warning
     assert not B.check_presses(s, w.answers) and note.isHidden()
     assert w.answers.press("spaceship_general/v_flightready") == (2, "")
     page._listen(f"{FLIGHT}/v_toggle_landing_system")
@@ -1590,3 +1591,20 @@ def test_unbinding_the_others_leaves_your_button_to_you_alone(make_session, data
     a.set_press(brake, 2, "button3")
     B.unbind_others(s, a, brake, 2, "button3", data)
     assert a.press(brake) == (2, "button3") and a.press(ready) == (2, "")  # not moved
+
+
+def test_the_shared_warning_unbinds_one_other_or_all(qapp):
+    from dudecmd.ui.widgets.builder import SharedNote
+
+    gone = []
+    note = SharedNote()
+    note.set(["Boost", "Autoland"])
+    note.offer([("Boost", lambda: gone.append("b")), ("Autoland", lambda: gone.append("a"))])
+    assert note.fix.text() == "Unbind From Others"  # never ends in an ellipsis
+    items = _menu(note.fix_items())
+    assert list(items) == ["Unbind From Boost", "Unbind From Autoland", "Unbind From Both"]
+    items["Unbind From Autoland"]()
+    items["Unbind From Both"]()
+    assert gone == ["a", "b", "a"]
+    note.offer([])
+    assert note.fix.isHidden()

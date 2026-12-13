@@ -355,9 +355,56 @@ class SharedNote(QWidget):
         self.list = label("", "muted", wrap=True)
         self.list.setContentsMargins(18, 0, 0, 0)
         self.list.hide()
-        lay.addWidget(self.head, 0, Qt.AlignmentFlag.AlignLeft)
+        self.fix = QPushButton()  # "Unbind From Boost", beside the warning it answers
+        self.fix.setObjectName("sharedFix")
+        self.fix.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.fix.clicked.connect(self._fix)
+        self.fix.hide()
+        self.offers: list = []
+        line = QHBoxLayout()
+        line.setContentsMargins(0, 0, 0, 0)
+        line.setSpacing(10)
+        line.addWidget(self.head)
+        line.addWidget(self.fix)
+        line.addStretch(1)
+        lay.addLayout(line)
         lay.addWidget(self.list)
         self.hide()
+
+    def offer(self, offers: list) -> None:
+        """(name, unbind it) for each other action on the button: one acts at once, more
+        open a menu with each by name and all of them."""
+        self.offers = offers
+        self.fix.setVisible(bool(offers))
+        if offers:
+            many = len(offers) > 1
+            self.fix.setText("Unbind From Others" if many else f"Unbind From {offers[0][0]}")
+            self.fix.setToolTip(
+                "Pick which ones lose this button" if many
+                else f"{offers[0][0]} loses this button; this action keeps it"
+            )  # fmt: skip
+
+    def fix_items(self) -> list:
+        """What "Unbind From Others" opens: each by name, then all of them."""
+        out = [(f"Unbind From {name}", do) for name, do in self.offers]
+        n = len(self.offers)
+        out += [None, ("Unbind From Both" if n == 2 else f"Unbind From All {n}", self._all)]
+        return out
+
+    def _all(self) -> None:
+        for _name, do in list(self.offers):
+            do()
+
+    def _fix(self) -> None:
+        if len(self.offers) == 1:
+            self.offers[0][1]()
+            return
+        from PySide6.QtWidgets import QMenu
+
+        m = QMenu(self)
+        for item in self.fix_items():
+            m.addSeparator() if item is None else m.addAction(*item)
+        m.exec(self.fix.mapToGlobal(self.fix.rect().bottomLeft()))
 
     def set(self, names: list[str], head: str = "") -> None:
         from dudecmd.binds.builder import shared_text

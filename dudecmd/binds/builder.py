@@ -837,11 +837,14 @@ def unbind_others(
     instance: int,
     token: str,
     data: Situations | None = None,
+    only: str | None = None,
 ) -> None:
-    """Give this action the stick input alone: every other action that had it is unbound."""
+    """Give this action the stick input: every other action that had it is unbound from
+    it, or with `only`, just that one."""
     a = session.action(aid)
     for other in stick_users(session, answers, a, instance, token, data):
-        answers.set_press(other.id, instance, "")
+        if only is None or other.id == only:
+            answers.set_press(other.id, instance, "")
     answers.set_press(aid, instance, token)
 
 

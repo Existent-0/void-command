@@ -25,7 +25,8 @@ IMPROVE = "improve"  # keep what you have, fill the gaps
 VOICE_SET = "voice"  # a set only voice and the Macro Pad press
 GROUP = "group"  # a whole group (emotes) on one layer
 IMPORT = "import"  # take situations from a layout file
-BASE = "base"  # load a whole layout file as it is, then add to it
+BASE = "base"  # your keybinds (as they are, or a layout file's), then add to them
+BLANK = "blank"  # nothing bound: press a key for whatever you want
 
 KBM = "kbm"
 STICK_SETUPS = ("hotas", "hosas", "hosam", "hotam")
@@ -62,6 +63,10 @@ SEPARATE = "separate"
 BOTH = "both"
 HOLD = "hold"
 DEFAULTS = (FRESH, TOTAL)  # goals that start from the game's own keys
+# The three ways to start: each goes through every action the game binds by default
+# (the walk), with a toggle, separate keys, or both on every row that offers them.
+WALKS = (TOTAL, BLANK, BASE)
+LOADED = (BLANK, BASE)  # the pages work on a copy: emptied, or with a file loaded
 
 # Everything else in a situation
 SUGGEST_REST = "suggest"
@@ -270,7 +275,7 @@ def base_ids(
     sit: Situation, answers: Answers | None = None, session: BindSession | None = None
 ) -> list[str]:
     """The rows before choices are answered: the essentials, or the whole walk."""
-    if answers is not None and answers.goal == TOTAL and session is not None:
+    if answers is not None and answers.goal in WALKS and session is not None:
         return walk_ids(session, sit)
     return list(sit.essentials)
 
@@ -327,7 +332,7 @@ def essentials(
 def first_pick(goal: str | None, e: Essential) -> str:
     """What each essential starts on. Fresh: the game's default. Improve: what you have.
     Nothing bound: the suggestion."""
-    if not e.can_change:
+    if not e.can_change or goal in LOADED:  # a blank slate or yours: as it starts
         return KEEP
     if goal in DEFAULTS and e.default:
         return DEFAULT
@@ -396,19 +401,20 @@ def choices_for(data: Situations, answers: Answers, *, essential: bool = False) 
         sit = data.get(sid)
         if sit is None:
             continue
-        if answers.goal == TOTAL:  # the walk has every choice on its own rows
+        if answers.goal in WALKS:  # the walk has every choice on its own rows
             out.extend(sit.choices if essential else ())
             continue
         for c in sit.choices:
             if (c.toggle in sit.essentials) != essential:
                 continue
-            if answers.goal == TOTAL or c.everyday or essential:
+            if c.everyday or essential:
                 out.append(c)
     return out
 
 
 def rest_answer(answers: Answers, sid: str) -> str:
-    """Total Binding suggests the rest unless told not to; the others leave them."""
+    """Starting from the defaults, the rest get free combos for voice and the Macro Pad
+    unless told not to. Your keybinds, a blank slate, and the others leave them."""
     return answers.rest.get(sid, SUGGEST_REST if answers.goal == TOTAL else LEAVE)
 
 
@@ -435,23 +441,85 @@ def holding(session: BindSession, planned: list[Planned]):
             session.occupancy.remove(combo, a)
 
 
-def plan_base(session: BindSession, data: Situations, answers: Answers) -> list[Planned]:
-    """Start from a Layout File: the whole file as it is, then what the player added on
-    top, as Fill the Gaps would add it to the file's keybinds. `session` may be the
-    player's own or the copy with the file loaded (the builder's pages use that one)."""
-    from dataclasses import replace
+def loaded_session(origin: BindSession, loaded: list[Planned]) -> BindSession:
+    """A copy of the player's session with `loaded` already made: a layout file brought
+    in, or every bind cleared. The builder's pages show its keys as the ones you have;
+    `loaded` is kept to write with the rest, and `origin` is the player's own."""
+    import copy
 
+    from dudecmd.binds.occupancy import Occupancy
+    from dudecmd.binds.suggest import Suggester
+
+    actions = copy.deepcopy(origin.actions)
+    by_id = {a.id: a for a in actions}
+    for p in loaded:
+        a = by_id.get(p.action.id)
+        if a is None:
+            continue
+        a.binds = [b for b in a.binds if not (b.slot == p.device and b.instance == p.instance)]
+        if p.combo is not None:
+            mods = sorted(p.combo.modifiers)
+            a.binds.append(Bind(p.device, p.instance, p.combo.key, mods, source="user"))
+    out = copy.copy(origin)
+    out.actions = actions
+    out.by_id = by_id
+    out.occupancy = Occupancy.build(actions)
+    out.suggester = Suggester(actions, out.occupancy, out.reserved, out.contexts)
+    out.origin = origin
+    out.loaded = loaded
+    return out
+
+
+BLANK_DEVICES = (KEYBOARD, "joystick", "gamepad")  # mouse buttons stay as they are
+CLEARED = "Cleared"
+
+
+def blank_session(session: BindSession, data: Situations) -> BindSession:
+    """A Blank Slate: every keyboard, stick, and gamepad bind cleared in the parts of the
+    game the builder covers (the plan keeps only the parts picked). Mouse buttons stay,
+    as everywhere in the builder."""
+    origin = getattr(session, "origin", None) or session
+    loaded: list[Planned] = []
+    for a in origin.actions:
+        sit = data.of_map(a.action_map)
+        if sit is None:
+            continue
+        slots = {(b.slot, b.instance) for b in a.binds if b.slot in BLANK_DEVICES}
+        for device, instance in sorted(slots):
+            old = ", ".join(bind_text(b) for b in a.binds
+                            if b.slot == device and b.instance == instance)  # fmt: skip
+            loaded.append(Planned(sit.id, a, old, None, CLEARED, device, instance, "Not bound"))
+    return loaded_session(origin, loaded)
+
+
+def start_session(session: BindSession, data: Situations, answers: Answers) -> BindSession:
+    """The copy the pages and the plan work on: emptied for a Blank Slate, or with the
+    layout file loaded (your keybinds as they are when there's no file)."""
+    if getattr(session, "loaded", None) is not None:
+        return session
+    if answers.goal == BLANK:
+        return blank_session(session, data)
     from dudecmd.binds.layout_import import base_session
 
-    on = session if getattr(session, "loaded", None) is not None else None
-    on = on or base_session(session, data, answers)
-    added = plan(on, data, replace(answers, goal=IMPROVE))
+    return base_session(session, data, answers)
+
+
+def plan_loaded(session: BindSession, data: Situations, answers: Answers) -> list[Planned]:
+    """A Blank Slate or Your Keybinds: what starting there changes (every bind cleared, or
+    the layout file brought in), then what the player picked on top. Where both change the
+    same key, the pick wins."""
+    on = start_session(session, data, answers)
+    added = plan(on, data, answers, on_top=True)
     mine = {(p.action.id, p.device, p.instance) for p in added}
     kept = [p for p in on.loaded if (p.action.id, p.device, p.instance) not in mine]
+    if answers.goal == BLANK:  # only the parts of the game you picked start empty
+        kept = [p for p in kept if p.situation in answers.situations]
     return kept + added
 
 
-def plan(session: BindSession, data: Situations, answers: Answers) -> list[Planned]:
+def plan(
+    session: BindSession, data: Situations, answers: Answers, *, on_top: bool = False
+) -> list[Planned]:
     """Everything the answers change, in situation order. Suggestions never reuse a key
     another planned change already has."""
     if answers.goal == GROUP:
@@ -460,8 +528,8 @@ def plan(session: BindSession, data: Situations, answers: Answers) -> list[Plann
         from dudecmd.binds.layout_import import plan_import
 
         return plan_import(session, data, answers)
-    if answers.goal == BASE:
-        return plan_base(session, data, answers)
+    if answers.goal in LOADED and not on_top:
+        return plan_loaded(session, data, answers)
     out: list[Planned] = []
     sits = [s for s in (data.get(sid) for sid in answers.situations) if s is not None]
     voice_only = answers.goal == VOICE_SET

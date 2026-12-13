@@ -975,9 +975,9 @@ class DoneStep(_Step):
             ("What Comes Next",
              "The Keybind Builder hears each press through vJoy, the same way the game "
              "does. Pick your setup and press a button for each action, and it writes the "
-             "binds. Pick **Total Binding** to go through every keybind the game has by "
-             "default, with a toggle, separate buttons, or both wherever the game offers "
-             "them."),
+             "binds. It goes through every keybind the game has by default, with a "
+             "toggle, separate buttons, or both wherever the game offers them. Start "
+             "from the game's defaults, a blank slate, or your own keybinds."),
             ("Using Your Modifier",
              "Hold your Modifier while you press, to give a button its second job. In Star "
              "Citizen it shows as the higher number, such as button 41. Never bind the "

@@ -58,20 +58,13 @@ Left and right modifiers count as different keys, so a single letter can carry a
 
 It's new and still being tested, so it's marked Beta. Open it from the menu: **Tools › Keybind Builder (Beta)**. It asks one question per page, and nothing changes until the last page, where you see every change first.
 
-The first page asks what you'd like to do. **Start Over** has three choices:
+The first page asks how you want to start. Whichever you pick, the builder goes through every keybind the game has by default, part by part, and wherever the game offers a toggle you pick a toggle, separate on and off keys, or both. The only difference is the keys you start with:
 
-- **Start Fresh from the Game's Defaults**: a brand-new set. It goes through what matters most with the game's own keys, and puts back anything you changed by accident.
-- **Total Binding**: the same, but through every keybind the game has by default, in every part of the game. Wherever the game offers a toggle, you pick a toggle, separate on and off keys, or both.
-- **Start from a Layout File**: load a layout as it is, such as one you exported, a friend's, or a copy the builder saved after an earlier run, then add to it. Pick it from the game's **Controls › Mappings** folder (newest first) or with **Choose a File**. From there it goes on like **Fill the Gaps**, with the file's keys as the ones you have. Apply writes the file's keybinds and everything you added. Stick axes in the file aren't brought in yet.
+- **The Game's Defaults**: every keybind the game ships with. Keep them, or change any you like. This also puts back anything you changed by accident.
+- **A Blank Slate**: nothing bound. Press a key or button for each action you want, and the rest stay empty. Only the parts of the game you pick start empty, and mouse buttons stay as they are.
+- **Your Keybinds**: the keybinds you use now, or a layout file, and you add to them. The layout file can be one you exported, a friend's, or a copy the builder saved after an earlier run. Pick it from the game's **Controls › Mappings** folder (newest first) or with **Choose a File**. Apply writes the file's keybinds and everything you added. Sticks are matched by name; if the names differ, you press a button on the stick each set of binds should go to. Stick axes in a file aren't brought in yet.
 
-**Add to Your Keybinds** keeps everything you have and only adds keys:
-
-- **Fill the Gaps** adds keys for what matters most that has none, then the rest if you like.
-- **Add Keys for Voice and the Macro Pad** gives every action with no key a combo nobody presses by accident.
-- **Take Parts of a Layout File** takes the parts of the game you pick (Ship Flight, say) from a layout you exported, and keeps the rest of yours. Each part you take matches the file. Sticks are matched by name; if the names differ, you press a button on the stick each set of binds should go to. Stick axes and curves aren't taken yet.
-- **Add a Whole Group** gives each action in a group like Emotes a key combo, added to your keybinds. The combos share modifier keys you'd never hold by hand (Right Ctrl + Right Shift + Right Alt, say), so they never get in your way.
-
-Pick the parts of the game you want (Ship Flight, On Foot, and so on). Each one starts with what matters most, movement first, with the key it has now. **Change** uses the game's default, a suggested free key, or a key you press. Where the game lets something switch with one key or turn on and off with two, you choose right on its row: **Toggle**, **On & Off**, or **Both**. The rows for the keys you picked appear under it, and go away when you pick something else. Both keeps the one key for your hands and adds on and off, so "gear down" never raises the gear. Operator modes work the same way: one key that cycles through them, a key for each mode, or both. **Change › Reset** puts a row back the way it was. **Everything Else** can give the rest of each part a free combo too.
+Pick the parts of the game you want (Ship Flight, On Foot, and so on); all of them are ticked to start. Each part starts with movement, then everything else, with the key it has now. **Change** uses the game's default, a suggested free key, or a key you press. Where the game lets something switch with one key or turn on and off with two, you choose right on its row: **Toggle**, **On & Off**, or **Both**. The rows for the keys you picked appear under it, and go away when you pick something else. Both keeps the one key for your hands and adds on and off, so "gear down" never raises the gear. Operator modes work the same way: one key that cycles through them, a key for each mode, or both. **Change › Reset** puts a row back the way it was. **Everything Else** can give the rest of each part a free combo too.
 
 Two actions can share a key, like firing missiles and firing guns. You see a warning ("Shared with 2 other actions") that opens to list them, but nothing stops you. Only keys the game or Void Command keeps for itself are refused.
 

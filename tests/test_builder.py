@@ -207,6 +207,38 @@ def _builder(session, config=None):
     return KeybindBuilder(session, config if config is not None else {})
 
 
+def _start(w, goal: str) -> None:
+    """Picks how to start on the first page and goes on. Your Keybinds: as they are."""
+    from dudecmd.ui.keybind_builder import GOALS
+    from dudecmd.ui.widgets.builder import ChoiceCard
+
+    i = [g for g, _t, _d in GOALS].index(goal)
+    w.page().findChildren(ChoiceCard)[i].click()
+    w.next()
+    if goal == B.BASE:
+        w.next()  # the keybinds you use now
+
+
+def _only(w, title: str) -> None:
+    """Ticks just the one part of the game on the Situations page."""
+    from dudecmd.ui.widgets.builder import ChoiceCard
+
+    for c in w.page().findChildren(ChoiceCard):
+        if c.isChecked() != (c.title.text() == title):
+            c.click()
+
+
+def _to_review(w) -> None:
+    from dudecmd.ui.keybind_builder import ReviewPage
+
+    for _ in range(80):
+        if isinstance(w.page(), ReviewPage):
+            return
+        assert w.next_btn.isEnabled(), type(w.page()).__name__
+        w.next()
+    raise AssertionError("never reached the review")
+
+
 def test_builder_footer_order(qapp, make_session):
     w = _builder(make_session())
     foot = w.layout().itemAt(w.layout().count() - 1).layout()
@@ -225,8 +257,9 @@ def test_builder_next_waits_for_an_answer(qapp, make_session):
     from dudecmd.ui.widgets.builder import ChoiceCard
 
     cards = w.page().findChildren(ChoiceCard)
-    cards[3].click()
-    assert w.answers.goal == B.IMPROVE and w.next_btn.isEnabled()
+    assert len(cards) == 3  # the defaults, a blank slate, or your keybinds
+    cards[2].click()
+    assert w.answers.goal == B.BASE and w.next_btn.isEnabled()
 
 
 def test_builder_has_one_primary_per_page(qapp, make_session):
@@ -250,7 +283,7 @@ def test_builder_walks_to_the_review_and_remembers(qapp, make_session, data):
     config = {}
     s = make_session({f"{FLIGHT}/v_space_brake": "b"})
     w = _builder(s, config)
-    w.page().findChildren(ChoiceCard)[0].click()  # Start fresh
+    w.page().findChildren(ChoiceCard)[0].click()  # The Game's Defaults
     w.next()
     assert isinstance(w.page(), SetupPage)
     setup = w.page().findChildren(ChoiceCard)
@@ -258,21 +291,20 @@ def test_builder_walks_to_the_review_and_remembers(qapp, make_session, data):
     setup[0].click()
     w.next()
     assert isinstance(w.page(), SituationsPage)
-    flight = next(c for c in w.page().findChildren(ChoiceCard) if c.title.text() == "Ship Flight")
-    flight.click()
+    _only(w, "Ship Flight")
     w.next()
     assert isinstance(w.page(), EssentialsPage)
     assert config["builder"]["page"] == "essentials:ship_flight"
     titles = [p.title for p in w.pages]
-    assert titles[-1] == "Review" and "Toggle or Separate Keys?" in titles
+    assert titles[-1] == "Review" and "Toggle or Separate Keys?" not in titles  # on the rows
     while not isinstance(w.page(), ReviewPage):
         w.next()
     assert w.next_btn.text() == "Apply" and w.next_btn.isEnabled()
-    assert [(c.action, c.combo) for c in w.changes()] == [("v_space_brake", Combo.parse("x"))]
+    assert ("v_space_brake", Combo.parse("x")) in [(c.action, c.combo) for c in w.changes()]
     # Closed and opened again: back where it was.
     again = _builder(s, config)
     assert isinstance(again.page(), ReviewPage)
-    assert again.answers.goal == B.FRESH
+    assert again.answers.goal == B.TOTAL
 
 
 def test_esc_asks_only_with_answers(qapp, make_session, monkeypatch):
@@ -284,7 +316,7 @@ def test_esc_asks_only_with_answers(qapp, make_session, monkeypatch):
     w.show()
     w.reject()
     assert not asked and not w.isVisible()
-    w = _builder(make_session(), {"builder": {"goal": B.IMPROVE}})
+    w = _builder(make_session(), {"builder": {"goal": B.BASE}})
     w.show()
     w.reject()
     assert asked and w.isVisible()
@@ -377,28 +409,6 @@ def test_voice_phrases_skip_taken_and_close_ones(emote_session, data):
     }
     taken = B.voice_phrases(planned, {"c1": ["salute"]})
     assert "player_emotes/emote_salute" not in taken and len(taken) == 2
-
-
-def test_builder_group_walk(qapp, emote_session):
-    from dudecmd.ui.keybind_builder import GroupPage, LayerPage, ReviewPage
-    from dudecmd.ui.widgets.builder import ChoiceCard
-
-    w = _builder(emote_session)
-    w.page().findChildren(ChoiceCard)[5].click()  # Bind a Whole Group
-    w.next()
-    assert isinstance(w.page(), GroupPage) and w.step.text() == "Step 2 of 4"
-    emotes = next(c for c in w.page().findChildren(ChoiceCard) if c.title.text() == "Emotes")
-    assert "3 without a key" in emotes.text.text()
-    emotes.click()
-    w.next()
-    assert isinstance(w.page(), LayerPage) and w.answers.layer  # the first one is picked
-    w.next()
-    assert isinstance(w.page(), ReviewPage) and len(w.changes()) == 3
-    # Back to the start and another goal: the pages follow, the kept ones survive.
-    w.go(0)
-    w.page().findChildren(ChoiceCard)[3].click()
-    w.next()
-    assert [type(p).__name__ for p in w.pages][:3] == ["GoalPage", "SetupPage", "SituationsPage"]
 
 
 def test_offer_voice_commands_adds_one_each(qapp, emote_session, data, monkeypatch):
@@ -532,9 +542,9 @@ def test_import_takes_only_the_picked_situations(import_session, data, tmp_path)
     assert B.check(import_session, planned) == {}
 
 
-def test_builder_import_walk(qapp, import_session, tmp_path):
+def test_builder_your_keybinds_from_a_file_walk(qapp, import_session, tmp_path):
     from dudecmd.binds.session import MAPPINGS_REL
-    from dudecmd.ui.keybind_builder import FilePage, ReviewPage, SticksPage, TakePage
+    from dudecmd.ui.keybind_builder import FilePage, SetupPage, SticksPage
     from dudecmd.ui.widgets.builder import ChoiceCard
 
     _layout(
@@ -544,21 +554,24 @@ def test_builder_import_walk(qapp, import_session, tmp_path):
     )
     w = _builder(import_session)
     w.stick_hub = FakeHub([])
-    w.page().findChildren(ChoiceCard)[6].click()  # Import a Layout File
+    w.page().findChildren(ChoiceCard)[2].click()  # Your Keybinds
     w.next()
-    assert isinstance(w.page(), FilePage) and not w.next_btn.isEnabled()
-    (card,) = w.page().findChildren(ChoiceCard)
-    assert card.title.text() == "hosas"
-    card.click()
+    assert isinstance(w.page(), FilePage) and w.next_btn.isEnabled()  # yours as they are
+    now, hosas = w.page().findChildren(ChoiceCard)
+    assert now.isChecked() and hosas.title.text() == "hosas"
+    hosas.click()
     w.next()
     assert isinstance(w.page(), SticksPage)  # the file's stick isn't one of mine
     w.next()  # leave it out
-    assert isinstance(w.page(), TakePage)
-    (flight,) = w.page().findChildren(ChoiceCard)
-    assert flight.isChecked() and flight.text.text().startswith("2 changes")
-    assert "1 bind for a stick you left out" in w.page().note.text()
+    assert isinstance(w.page(), SetupPage)
+    w.page().findChildren(ChoiceCard)[0].click()  # Keyboard & Mouse
     w.next()
-    assert isinstance(w.page(), ReviewPage) and len(w.changes()) == 2
+    _only(w, "Ship Flight")
+    w.next()
+    _to_review(w)
+    got = {(c.action, c.device) for c in w.changes()}
+    assert ("v_space_brake", "keyboard") in got
+    assert ("v_afterburner", "joystick") not in got  # the stick left out
 
 
 def test_import_apply_end_to_end(make_channel, tmp_path, monkeypatch):
@@ -588,28 +601,31 @@ def test_import_apply_end_to_end(make_channel, tmp_path, monkeypatch):
     assert out.result.backup.exists()
 
 
-def test_another_file_starts_with_every_part_ticked(qapp, import_session):
+def test_another_file_loads_anew(qapp, import_session):
     from dudecmd.binds.session import MAPPINGS_REL
-    from dudecmd.ui.keybind_builder import ReviewPage, TakePage
+    from dudecmd.ui.keybind_builder import SetupPage
     from dudecmd.ui.widgets.builder import ChoiceCard
 
     m = import_session.channel / MAPPINGS_REL
     _layout(m / "layout_a_exported.xml", _rb(FLIGHT, "v_space_brake", "kb1_b"))
     _layout(m / "layout_b_exported.xml", _rb(FLIGHT, "v_space_brake", "kb1_v"))
     w = _builder(import_session)
-    w.page().findChildren(ChoiceCard)[6].click()
+    w.page().findChildren(ChoiceCard)[2].click()
     w.next()
     files = {c.title.text(): c for c in w.page().findChildren(ChoiceCard)}
     files["a"].click()
     w.next()
-    assert isinstance(w.page(), TakePage) and w.answers.take
+    assert isinstance(w.page(), SetupPage)
     w.previous()
     files["b"].click()
     w.next()
-    assert isinstance(w.page(), TakePage) and w.answers.take and w.next_btn.isEnabled()
+    w.page().findChildren(ChoiceCard)[0].click()
     w.next()
-    assert isinstance(w.page(), ReviewPage)
+    _only(w, "Ship Flight")
+    w.next()
+    _to_review(w)
     assert any(p.new == "V" for p in w.planned())
+    assert not any(p.new == "B" for p in w.planned())
 
 
 # -- which stick is which, by pressing a button on it --
@@ -710,9 +726,9 @@ def test_which_stick_is_which_by_pressing(qapp, import_session):
                    ("030000001d2300000102000000000000", "VKB Gladiator R")])  # fmt: skip
     w = _builder(s)
     w.stick_hub = hub
-    w.page().findChildren(ChoiceCard)[6].click()
+    w.page().findChildren(ChoiceCard)[2].click()  # Your Keybinds
     w.next()
-    w.page().findChildren(ChoiceCard)[0].click()
+    w.page().findChildren(ChoiceCard)[1].click()  # the friend's file
     w.next()
     page = w.page()
     assert isinstance(page, SticksPage) and page.active == 1 and hub.listeners
@@ -725,7 +741,11 @@ def test_which_stick_is_which_by_pressing(qapp, import_session):
     assert not hub.listeners  # all answered: stops listening
     assert "Your stick 1: VKB Gladiator L" in page.rows[1][2].text()
     w.next()
+    w.page().findChildren(ChoiceCard)[0].click()  # Keyboard & Mouse
     w.next()
+    _only(w, "Ship Flight")
+    w.next()
+    _to_review(w)
     changes = {(c.action, c.device, c.instance) for c in w.changes()}
     assert ("v_space_brake", "joystick", 2) in changes
     assert ("v_strafe_back", "joystick", 1) in changes
@@ -767,8 +787,7 @@ def test_hosas_walk_press_clash_swap(qapp, import_session):
     s, hub = _hosas_session(import_session)
     w = _builder(s)
     w.stick_hub = hub
-    w.page().findChildren(ChoiceCard)[3].click()  # Improve My Keybinds
-    w.next()
+    _start(w, B.BASE)
     w.page().findChildren(ChoiceCard)[2].click()  # HOSAS
     w.next()
     page = w.page()
@@ -786,8 +805,7 @@ def test_hosas_walk_press_clash_swap(qapp, import_session):
     assert not hub.listeners
     w.next()
     assert isinstance(w.page(), SituationsPage)
-    sit = w.page().findChildren(ChoiceCard)[0]  # Ship Flight
-    sit.click()
+    _only(w, "Ship Flight")
     w.next()
     page = w.page()
     assert isinstance(page, StickEssentialsPage)
@@ -880,8 +898,7 @@ def test_doubling_card_shows_for_sticks_only(qapp, make_session):
     from dudecmd.ui.widgets.builder import ChoiceCard
 
     w = _builder(make_session())
-    w.page().findChildren(ChoiceCard)[3].click()
-    w.next()
+    _start(w, B.BASE)
     page = w.page()
     assert isinstance(page, SetupPage) and page.card.isHidden()
     page.findChildren(ChoiceCard)[2].click()  # HOSAS
@@ -1006,8 +1023,7 @@ def test_modifier_learned_by_pressing(qapp, import_session):
     hub = FakeHub([(VJOY_GUID, "vJoy Device"), (VJOY_GUID, "vJoy Device")])
     w = _builder(s)
     w.stick_hub = hub
-    w.page().findChildren(ChoiceCard)[3].click()
-    w.next()
+    _start(w, B.BASE)
     w.page().findChildren(ChoiceCard)[2].click()  # HOSAS
     w.next()
     assert isinstance(w.page(), YourSticksPage)
@@ -1337,7 +1353,7 @@ def test_start_from_a_layout_file_loads_it_then_adds_on_top(import_session, data
     assert [p.combo for p in mine] == [Combo.parse("lalt+k")]
 
 
-def test_builder_start_from_a_layout_file_walk(qapp, import_session):
+def test_builder_your_keybinds_loads_a_file_then_adds_on_top(qapp, import_session):
     from dudecmd.binds.session import MAPPINGS_REL
     from dudecmd.ui.keybind_builder import EssentialsPage, FilePage, SetupPage
     from dudecmd.ui.widgets.builder import ChoiceCard
@@ -1348,17 +1364,17 @@ def test_builder_start_from_a_layout_file_walk(qapp, import_session):
     )
     w = _builder(import_session)
     w.stick_hub = FakeHub([])
-    w.page().findChildren(ChoiceCard)[2].click()  # Start from a Layout File
+    w.page().findChildren(ChoiceCard)[2].click()  # Your Keybinds
     w.next()
     assert isinstance(w.page(), FilePage)
-    (card,) = w.page().findChildren(ChoiceCard)
-    card.click()
+    _now, mine = w.page().findChildren(ChoiceCard)
+    mine.click()
     w.next()
-    assert isinstance(w.page(), SetupPage)  # then on as Fill the Gaps does
+    assert isinstance(w.page(), SetupPage)
     assert w.session is not w.origin and w.session.loaded
     w.page().findChildren(ChoiceCard)[0].click()  # Keyboard & Mouse
     w.next()
-    next(c for c in w.page().findChildren(ChoiceCard) if c.title.text() == "Ship Flight").click()
+    _only(w, "Ship Flight")
     w.next()
     page = w.page()
     assert isinstance(page, EssentialsPage)
@@ -1367,3 +1383,42 @@ def test_builder_start_from_a_layout_file_walk(qapp, import_session):
     while w.index < len(w.pages) - 1:
         w.next()
     assert any(c.action == "v_space_brake" for c in w.changes())
+
+
+def test_blank_slate_clears_the_parts_you_pick_then_binds_what_you_press(make_session, data):
+    brake, ready = f"{FLIGHT}/v_space_brake", "spaceship_general/v_flightready"
+    s = make_session({brake: "b"})
+    on = B.blank_session(s, data)
+    covered = [a for a in on.actions if data.of_map(a.action_map)]
+    assert not [b for a in covered for b in a.binds if b.slot == "keyboard"]
+    assert any(b.slot == "mouse" for a in on.actions for b in a.binds)  # mouse buttons stay
+    assert s.by_id[brake].binds  # the player's own session is untouched
+    pick = {brake: {"how": B.OWN, "combo": "lalt+k"}}
+    planned = B.plan(s, data, _answers(B.BLANK, picks=pick))
+    mine = [p for p in planned if p.action.id == brake and p.device == "keyboard"]
+    assert [p.combo for p in mine] == [Combo.parse("lalt+k")]  # what you pressed wins
+    cleared = {p.action.id for p in planned if p.combo is None}
+    assert ready in cleared and brake not in cleared
+    assert all(p.situation == "ship_flight" for p in planned)  # other parts stay as they are
+    assert all(p.new == "Not bound" for p in planned if p.combo is None)
+
+
+def test_builder_blank_slate_walk(qapp, make_session):
+    from dudecmd.ui.keybind_builder import EssentialsPage, SetupPage
+
+    s = make_session({f"{FLIGHT}/v_space_brake": "b"})
+    w = _builder(s)
+    _start(w, B.BLANK)
+    assert isinstance(w.page(), SetupPage) and w.session is not w.origin
+    from dudecmd.ui.widgets.builder import ChoiceCard
+
+    w.page().findChildren(ChoiceCard)[0].click()  # Keyboard & Mouse
+    w.next()
+    _only(w, "Ship Flight")
+    w.next()
+    page = w.page()
+    assert isinstance(page, EssentialsPage)
+    chip, _why = page.chips[f"{FLIGHT}/v_space_brake"]
+    assert chip.text() == "Not bound"  # nothing bound to start
+    _to_review(w)
+    assert any(c.action == "v_space_brake" and c.combo is None for c in w.changes())

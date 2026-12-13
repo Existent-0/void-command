@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from dudecmd.binds import builder as B
-from dudecmd.binds.combo import Combo, layer_label
+from dudecmd.binds.combo import Combo
 from dudecmd.binds.session import BindSession
 from dudecmd.binds.situations import Situation, Situations
 from dudecmd.ui.widgets.builder import (
@@ -37,51 +37,29 @@ from dudecmd.ui.widgets.builder import (
 from dudecmd.ui.widgets.common import label
 
 # The first page asks the big question first: start over, or add to what you have.
-START_OVER = (
-    (
-        B.FRESH,
-        "Start Fresh from the Game's Defaults",
-        "A brand-new set: the game's own keys, then you choose what matters most. Use "
-        "this if your keybinds are a mess.",
-    ),
+# Three ways to start. Each goes through every action the game binds by default, with a
+# toggle, separate on and off keys, or both wherever the game offers them.
+GOALS = (
     (
         B.TOTAL,
-        "Total Binding",
-        "The game's own keys for everything, and every other way the game offers. Pick "
-        "a toggle, separate buttons, or both for landing gear, power, shields, and more.",
+        "The Game's Defaults",
+        "Start with every keybind the game ships with. Change any of them, and pick a "
+        "toggle or separate on and off keys wherever the game offers both.",
+    ),
+    (
+        B.BLANK,
+        "A Blank Slate",
+        "Start with nothing bound, then press a key or button for each action you want. "
+        "Mouse buttons stay as they are.",
     ),
     (
         B.BASE,
-        "Start from a Layout File",
-        "Load a layout as it is, such as one you saved, a friend's, or a copy from an "
-        "earlier run. Then add to it.",
+        "Your Keybinds",
+        "Start with the keybinds you use now, or load a layout file, and add to them.",
     ),
 )
-ADD_TO = (
-    (
-        B.IMPROVE,
-        "Fill the Gaps",
-        "Keep what you have, and add keys for what matters most that has none.",
-    ),
-    (
-        B.VOICE_SET,
-        "Add Keys for Voice and the Macro Pad",
-        "Every action with no key gets a combo nobody presses by accident, so voice "
-        "commands and the Macro Pad can press it for you.",
-    ),
-    (
-        B.GROUP,
-        "Add a Whole Group",
-        "Emotes and the like: each one gets a key combo, added to your keybinds, ready "
-        "for voice commands and the Macro Pad.",
-    ),
-    (
-        B.IMPORT,
-        "Take Parts of a Layout File",
-        "Bring in some parts of the game from a layout you exported, and keep the rest.",
-    ),
-)
-GOALS = START_OVER + ADD_TO
+# Answers saved by an older version: the start that does the same job, or none.
+OLD_GOALS = {B.FRESH: B.TOTAL, B.IMPROVE: B.BASE, B.IMPORT: B.BASE}
 
 SETUPS = (
     (B.KBM, "Keyboard & Mouse", "A keyboard and a mouse, nothing else."),
@@ -224,27 +202,19 @@ def _cards(
 class GoalPage(BuilderPage):
     def __init__(self, wiz: KeybindBuilder) -> None:
         super().__init__(
-            "What Would You Like to Do?",
+            "How Do You Want to Start?",
             "Your keybinds are backed up before anything changes, and nothing changes "
             "until the last page, where you see every change first.",
         )
         self.wiz = wiz
         col = scroll_body(self)  # large text: scrolls rather than squeezing the cards
-        col.addWidget(label("Start Over", "groupTitle"))
-        _cards(self, START_OVER, wiz.answers.goal, self._pick, into=col)
-        col.addSpacing(6)
-        col.addWidget(label("Add to Your Keybinds", "groupTitle"))
-        col.addWidget(label("Everything you have now stays as it is.", "muted"))
-        _cards(self, ADD_TO, wiz.answers.goal, self._pick, into=col)
-        group = card_group(self)  # one choice across both lists
-        for c in self.findChildren(ChoiceCard):
-            group.addButton(c)
+        _cards(self, GOALS, wiz.answers.goal, self._pick, into=col)
         col.addStretch(1)
 
     def _pick(self, goal: str) -> None:
         a = self.wiz.answers
         a.goal = goal
-        if goal == B.TOTAL and not a.situations:  # everything, to start: untick any
+        if goal in B.WALKS and not a.situations:  # everything, to start: untick any
             a.situations = [s.id for s in self.wiz.data.situations if s.essentials]
         self.wiz._rebuild()  # so the step count is right before Next
         self.changed.emit()
@@ -1558,89 +1528,12 @@ class RestPage(BuilderPage):
 
 
 # -- a whole group (B2) --
-class GroupPage(BuilderPage):
-    def __init__(self, wiz: KeybindBuilder) -> None:
-        super().__init__("Which Group?", "Every action in it with no key gets one.")
-        self.wiz = wiz
-        options = []
-        for g in wiz.data.groups:
-            n = len(B.group_actions(wiz.session, wiz.data, g.id))
-            text = f"{g.about} {n} without a key." if n else f"{g.about} All have a key."
-            options.append((g.id, g.name, text))
-        cards = _cards(self, options, wiz.answers.group, self._pick)
-        for gid, card in cards.items():
-            card.setEnabled(bool(B.group_actions(wiz.session, wiz.data, gid)))
-        self.body.addStretch(1)
-
-    def _pick(self, gid: str) -> None:
-        if self.wiz.answers.group != gid:
-            self.wiz.answers.layer = None
-        self.wiz.answers.group = gid
-        self.changed.emit()
-
-    def complete(self) -> bool:
-        return bool(B.group_actions(self.wiz.session, self.wiz.data, self.wiz.answers.group))
-
-
-class LayerPage(BuilderPage):
-    def __init__(self, wiz: KeybindBuilder) -> None:
-        super().__init__(
-            "Which Modifier Keys?",
-            "Each one gets a new key combo, added to the keybinds you already have. The "
-            "combos all use the same modifier keys, ones you'd never hold by hand, so they "
-            "never get in your way. Voice commands and the Macro Pad press them for you.",
-        )
-        self.wiz = wiz
-        self.box = QVBoxLayout()
-        self.body.addLayout(self.box)
-        self.body.addStretch(1)
-        self.built_for = None
-
-    def entering(self) -> None:
-        a = self.wiz.answers
-        if self.built_for == a.group:
-            return
-        self.built_for = a.group
-        _clear(self.box)
-        actions = B.group_actions(self.wiz.session, self.wiz.data, a.group)
-        layers = B.layers_for(self.wiz.session, actions)
-        if a.layer not in {x.text for x in layers}:
-            a.layer = layers[0].text if layers else None
-        options = []
-        for x in layers:
-            mine = (
-                "None of your keybinds use them."
-                if not x.used
-                else f"{x.used} of your keybinds use them."
-            )
-            options.append((x.text, layer_label(x.modifiers), f"Room for {x.free}. {mine}"))
-        grid = QGridLayout()
-        grid.setSpacing(8)
-        group = card_group(self)
-        for i, (key, title, text) in enumerate(options):
-            c = ChoiceCard(title, text)
-            group.addButton(c)
-            c.setChecked(key == a.layer)
-            c.toggled.connect(lambda on, k=key: on and self._pick(k))
-            grid.addWidget(c, i, 0)
-        self.box.addLayout(grid)
-        self.changed.emit()
-
-    def _pick(self, layer: str) -> None:
-        self.wiz.answers.layer = layer
-        self.changed.emit()
-
-    def complete(self) -> bool:
-        return bool(self.wiz.answers.layer)
-
-
-# -- import a layout file (B5) --
 class FilePage(BuilderPage):
     def __init__(self, wiz: KeybindBuilder) -> None:
         super().__init__(
-            "Which Layout File?",
-            "Layouts you export in Star Citizen's keybinding options, and the copies Void "
-            "Command saves after each run, newest first.",
+            "Which Keybinds?",
+            "Start with the keybinds you use now, or a layout file: one you exported in "
+            "Star Citizen, a friend's, or a copy Void Command saved after a run.",
         )
         self.wiz = wiz
         from dudecmd.binds import layout_import as L
@@ -1650,7 +1543,14 @@ class FilePage(BuilderPage):
         self.body.addLayout(self.box)
         self.group = card_group(self)
         self.cards: dict[str, ChoiceCard] = {}
-        for f in L.layout_files(wiz.session.mappings)[:6]:
+        now = ChoiceCard("The Keybinds You Use Now", "As they are in the game.")
+        self.group.addButton(now)
+        now.setChecked(not wiz.answers.layout)
+        now.toggled.connect(lambda on: on and self._pick(""))
+        self.box.addWidget(now)
+        self.cards[""] = now
+        self.box.addWidget(label("Or a Layout File, Newest First", "groupTitle"))
+        for f in L.layout_files(wiz.origin.mappings)[:6]:
             self._add(f)
         if wiz.answers.layout and wiz.answers.layout not in self.cards:
             self._add(Path(wiz.answers.layout))
@@ -1695,9 +1595,14 @@ class FilePage(BuilderPage):
         from dudecmd.binds import layout_import as L
 
         a = self.wiz.answers
-        if a.layout != path:
+        if (a.layout or "") != path:
             a.take, a.devices = [], {}
-        a.layout = path
+        a.layout = path or None
+        if not path:  # the keybinds you use now
+            self.wiz._parsed_path, self.wiz.parsed = None, None
+            self.error.setVisible(False)
+            self.changed.emit()
+            return
         self.wiz._parsed_path = path
         try:
             self.wiz.parsed = L.read_layout(Path(path))
@@ -1709,6 +1614,8 @@ class FilePage(BuilderPage):
         self.changed.emit()
 
     def complete(self) -> bool:
+        if not self.wiz.answers.layout:
+            return True  # the keybinds you use now
         return self.wiz.layout_file() is not None
 
 
@@ -1857,79 +1764,6 @@ class SticksPage(BuilderPage):
         self.changed.emit()
 
 
-class TakePage(BuilderPage):
-    def __init__(self, wiz: KeybindBuilder) -> None:
-        super().__init__(
-            "What Do You Want From It?",
-            "Each part you pick matches the file. Everything else stays as you have it.",
-        )
-        self.wiz = wiz
-        self.grid = QGridLayout()
-        self.grid.setSpacing(8)
-        self.body.addLayout(self.grid)
-        self.note = label("", "muted", wrap=True)
-        self.body.addWidget(self.note)
-        self.body.addStretch(1)
-        self.built_for = None
-
-    def entering(self) -> None:
-        from dudecmd.binds import layout_import as L
-
-        a = self.wiz.answers
-        key = (a.layout, tuple(sorted(a.devices.items())))
-        if key == self.built_for:
-            return
-        # A file you've just picked starts with every part ticked.
-        first = not a.take and (self.built_for is None or self.built_for[0] != a.layout)
-        self.built_for = key
-        _clear(self.grid)
-        parsed = self.wiz.layout_file()
-        inc = L.incoming(
-            self.wiz.session, self.wiz.data, parsed, L.sticks_for(self.wiz.session, parsed, a)
-        )
-        group = card_group(self, exclusive=False)
-        sits = [s for s in self.wiz.data.situations if inc.count(s.id)]
-        if first:
-            a.take = [s.id for s in sits]
-        for i, s in enumerate(sits):
-            n = inc.count(s.id)
-            c = ChoiceCard(s.name, f"{n} change{'s' if n != 1 else ''}. {s.about}")
-            group.addButton(c)
-            c.setChecked(s.id in a.take)
-            c.toggled.connect(lambda on, sid=s.id: self._pick(sid, on))
-            self.grid.addWidget(c, i // 2, i % 2)
-        self.grid.setColumnStretch(0, 1)
-        self.grid.setColumnStretch(1, 1)
-        left = []
-        sk = inc.skipped
-        if sk["axis"]:
-            left.append(_many(sk["axis"], "stick axis", "stick axes") + " (a later update)")
-        if sk["stick"]:
-            left.append(_many(sk["stick"], "bind") + " for a stick you left out")
-        if sk["gone"]:
-            left.append(_many(sk["gone"], "bind") + " for actions the game no longer has")
-        if sk["other"]:
-            left.append(_many(sk["other"], "bind") + " in camera, debug and other menus")
-        if not sits:
-            left.insert(0, "Your keybinds already match this file.")
-        self.note.setText(
-            ("Left out: " + "; ".join(left) + ".") if left and sits else " ".join(left)
-        )
-        self.note.setVisible(bool(left))
-        self.changed.emit()
-
-    def _pick(self, sid: str, on: bool) -> None:
-        take = self.wiz.answers.take
-        if on and sid not in take:
-            take.append(sid)
-        elif not on and sid in take:
-            take.remove(sid)
-        self.changed.emit()
-
-    def complete(self) -> bool:
-        return bool(self.wiz.answers.take)
-
-
 def _clear(lay) -> None:
     """Empty a layout now: hidden at once, deleted when Qt gets to it."""
     while lay.count():
@@ -1961,6 +1795,8 @@ def _right(w: QWidget) -> QHBoxLayout:
 
 
 # -- 7. review --
+
+
 class ReviewPage(BuilderPage):
     apply_text = "Apply"
 
@@ -2063,6 +1899,11 @@ class KeybindBuilder(BuilderShell):
         self.config = config
         self.data = Situations.load()
         self.answers = B.Answers.from_config(config)
+        goal = self.answers.goal
+        if goal is not None and goal not in {g for g, _t, _d in GOALS}:
+            self.answers.goal = OLD_GOALS.get(goal)  # a way to start this version has
+            if self.answers.goal is None:
+                self.answers.page = ""
         self.problems: dict[str, str] = {}
         self.parsed = None
         self._parsed_path = None
@@ -2087,7 +1928,7 @@ class KeybindBuilder(BuilderShell):
     def _rebuild(self) -> None:
         """The pages after Where You'll Use It depend on the answers so far."""
         a = self.answers
-        devices = tuple(sorted(a.devices.items())) if a.goal == B.BASE else ()
+        devices = tuple(sorted(a.devices.items())) if a.goal in B.LOADED else ()
         key = (a.goal, a.setup, tuple(a.situations), a.layout, self._unmatched(), devices)
         if key == self._built_for:
             return
@@ -2096,58 +1937,48 @@ class KeybindBuilder(BuilderShell):
         old = {_key(p): p for p in self.pages}
         if self._use_session():  # the keybinds the pages show changed: build them anew
             old = {}
-        if a.goal == B.BASE:  # the file first, then on as Fill the Gaps does
+        if a.goal == B.BASE:  # which keybinds first: yours as they are, or a file
             pages.append(self._keep(FilePage))
             if key[4]:
                 pages.append(SticksPage(self, list(key[4])))
-        if a.goal == B.IMPORT:
-            pages.append(self._keep(FilePage))
-            if key[4]:
-                pages.append(SticksPage(self, list(key[4])))
-            pages += [self._keep(TakePage), ReviewPage(self)]
-            self.set_pages(pages)
-            return
-        if a.goal == B.GROUP:
-            pages += [self._keep(GroupPage), self._keep(LayerPage), ReviewPage(self)]
-            self.set_pages(pages)
-            return
         pages.append(self._keep(SetupPage))
-        if a.uses_sticks and a.goal != B.VOICE_SET:
+        if a.uses_sticks:
             was = old.get("YourSticksPage")
             pages.append(was if was and was.setup == a.setup else YourSticksPage(self))
             if self._uses_vjoy():
                 pages.append(self._keep(ModifierPage))
         pages.append(self._keep(SituationsPage))
         sits = [self.data.get(s) for s in a.situations]
-        if a.goal != B.VOICE_SET:
-            for s in sits:
-                if a.uses_sticks and s.sticks:
-                    k, kind = f"sticks:{s.id}", StickEssentialsPage
-                else:
-                    k, kind = f"essentials:{s.id}", EssentialsPage
-                pages.append(old.get(k) or kind(self, s))
-                if a.uses_sticks and s.sticks and s.axes:
-                    pages.append(old.get(f"axes:{s.id}") or StickAxesPage(self, s))
-            choices = B.choices_for(self.data, a)
-            if choices:
-                pages.append(ChoicesPage(self, choices))
-            pages.append(RestPage(self))
+        for s in sits:
+            if a.uses_sticks and s.sticks:
+                k, kind = f"sticks:{s.id}", StickEssentialsPage
+            else:
+                k, kind = f"essentials:{s.id}", EssentialsPage
+            pages.append(old.get(k) or kind(self, s))
+            if a.uses_sticks and s.sticks and s.axes:
+                pages.append(old.get(f"axes:{s.id}") or StickAxesPage(self, s))
+        choices = B.choices_for(self.data, a)
+        if choices:
+            pages.append(ChoicesPage(self, choices))
+        pages.append(RestPage(self))
         pages.append(ReviewPage(self))
         self.set_pages(pages)
 
     def _use_session(self) -> bool:
-        """Starting from a layout file, the pages work on a copy with it loaded; any
-        other goal, on the player's own. True when that changed."""
-        from dudecmd.binds import layout_import as L
-
+        """A Blank Slate or Your Keybinds: the pages work on a copy, emptied or with the
+        layout file loaded. The defaults: the player's own. True when that changed."""
         a = self.answers
-        want = (a.layout, tuple(sorted(a.devices.items())))
-        if a.goal != B.BASE or self.layout_file() is None:
+        layout = a.layout if a.goal == B.BASE and self.layout_file() is not None else None
+        want = (a.goal, layout, tuple(sorted(a.devices.items())))
+        if a.goal not in B.LOADED:
             session, self._base_for = self.origin, None
         elif want == self._base_for:
             return False
         else:
-            session, self._base_for = L.base_session(self.origin, self.data, a), want
+            from dataclasses import replace
+
+            start = replace(a, layout=layout)
+            session, self._base_for = B.start_session(self.origin, self.data, start), want
         changed = session is not self.session
         self.session = session
         return changed
@@ -2199,7 +2030,7 @@ class KeybindBuilder(BuilderShell):
     def _unmatched(self) -> tuple[int, ...]:
         from dudecmd.binds import layout_import as L
 
-        if self.answers.goal not in (B.IMPORT, B.BASE) or self.layout_file() is None:
+        if self.answers.goal != B.BASE or self.layout_file() is None:
             return ()
         _m, left = L.match_sticks(self.layout_file().devices, L.my_devices(self.origin))
         return tuple(left)

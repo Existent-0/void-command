@@ -2,6 +2,36 @@
 
 What's new in each version of Void Command, newest first.
 
+## 0.15.4 · December 13, 2026
+
+The Keybind Builder starts three simple ways, sets up sticks on their own, and says exactly what each button does. Mining Signatures stops counting stray HUD numbers.
+
+### Highlights
+
+- **Three ways to start the Keybind Builder.** The Game's Defaults, A Blank Slate, or Your Keybinds (the ones you use now, or a layout file). Wherever the game offers both, every row lets you pick Toggle, On & Off, or Both, and every row has Reset.
+- **Keyboard and sticks kept apart.** A run changes only its own kind of bind, so a stick layout never touches your keyboard binds, and the other way round. Any part of the game can go on a stick, On Foot and EVA included.
+- **Stick rows built around the button.** Click a row's key, then press the button or hat you want. The ⋯ menu has Use the Game Default, Reset, and Unbind. The game's stick defaults go on your main stick.
+- **Shared buttons, noted.** Double binding is allowed. A row that shares a button says so, with Unbind right beside the warning to take the button from the other action.
+- **Mining Signatures ignores stray numbers.** A new value has to read the same twice in the same place. Numbers inside names, numbers on panels like ammo counts, and lines with %, +, or - never count.
+
+### Improvements
+
+- The speed and acceleration limits ask Throttle Lever or Spring-Back Stick.
+- Which Stick Is Which? shows how to identify your stick inputs in Joystick Gremlin's Input Viewer.
+- Change My Keybinds is off while Star Citizen runs, with a warning that says why: the game saves its own keybinds as it closes. It turns back on by itself once the game closes. This covers the Keybind Builder, Suggest a Keybind, and Bind Unbound Actions.
+- Every Keybind Builder run also saves a layout file in Controls/Mappings, so changes waiting for the game to close are never lost.
+- Operator Mode and Master Mode: Cycle, Each Mode, or Both.
+- Flight and driving axes: Axis, Buttons, or Both, and Invert without moving the axis again.
+- The Stick Setup Guide reopens on the step you left. Its first page lists vJoy, Gremlin, and HidHide, so one restart covers all three. Its last page opens the Keybind Builder.
+- Tooltips, menus, and dropdown lists have more room, a visible purple edge, and rounded corners. Long tooltips wrap.
+- The Sequences list keeps its scroll position when it refreshes.
+
+### Fixes
+
+- A row's suggested key could change when you switched between Toggle, On & Off, or Both.
+- With The Game's Defaults and two sticks, the game's buttons were copied to your main stick and also stayed on the other one. They move now.
+- A hat resting off center when a stick connected counted as a press.
+
 ## 0.15.3 · December 12, 2026
 
 The Contract Board reads contract pages in mobiGlas, notes and overlays are easier to handle over the game, and Mining Signatures keeps up and uses less of your PC.

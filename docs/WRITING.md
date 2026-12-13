@@ -74,6 +74,28 @@ The app already sounds the way it should in most places. Copy that voice:
   copied in, added in the order selected". Same for "54 lines, picked at random" (write
   "Plays one of its 54 lines at random").
 
+### Step-by-step guides
+
+Guides that walk someone through setup (the Stick Setup Guide, the Keybind Builder, the
+user guide) follow the owner's own style from the Zoom library's explainers and
+bluepapers:
+
+- **Open with the purpose.** One sentence on what this does, then what you will have when
+  you finish, and about how long it takes.
+- **Before You Begin comes first.** Anything to download, install, or restart goes in a
+  callout above step 1, so nobody restarts twice or finds a missing tool halfway through.
+- **Numbered steps, one action each,** in the imperative: "Click **Apply**." Not "You'll
+  want to apply your changes."
+- **Bold the on-screen labels exactly as the tool shows them.** Menu paths use ›:
+  **Tools › Swap Devices**.
+- **Say what success looks like** under its own heading (It Worked When), and the most
+  common way it goes wrong (If It Doesn't Work), with the fix.
+- **Plain and direct.** Few contractions in the steps, no humor, no exclamation marks.
+  Hedge only where the behavior really varies ("If it asks you to restart").
+- **End by naming the next step,** with a button that goes there.
+- **Long steps keep the check in view.** A status or Check Again button sits in a bar
+  under the page, never at the bottom of a scrolling column.
+
 ## 4. Fixed words
 
 - "Sequences", never "macros". "Commands" are phrases you say.

@@ -17,7 +17,15 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QPixmap
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSizePolicy
+from PySide6.QtWidgets import (
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QSizePolicy,
+    QVBoxLayout,
+    QWidget,
+)
 
 from dudecmd.binds import stick_check as SC
 from dudecmd.binds.devices import sdl_ids
@@ -29,10 +37,12 @@ GREMLIN_URL = "https://whitemagic.github.io/JoystickGremlin/download"
 HIDHIDE_URL = "https://github.com/nefarius/HidHide/releases"
 
 DOUBLING = (
-    "Star Citizen can't use a stick button as a modifier, so a stick only does as much "
-    "as it has buttons. Three free Windows tools fix that: hold one button, and every "
-    "other button does something else while you hold it."
+    "Star Citizen cannot use a stick button as a modifier, so each button does one thing. "
+    "Three free Windows tools change that: hold one button, and every other button does "
+    "something else while you hold it."
 )
+
+SECTION_GAP = 18  # between sections; a heading sits 4 px over its own text (DESIGN.md)
 
 
 class Pic:
@@ -96,71 +106,149 @@ class Picture(QLabel):
         super().resizeEvent(event)
 
 
+def text(t: str, name: str | None = None) -> QLabel:
+    """A line of guide text. **Bold** marks a label on screen, as the tools show it."""
+    import re
+
+    w = label(re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", t), name, wrap=True)
+    w.setTextFormat(Qt.TextFormat.RichText)
+    w.setAccessibleName(t.replace("**", ""))
+    return w
+
+
+def section(into: QVBoxLayout, title: str) -> QVBoxLayout:
+    """A heading with its text close under it; sections sit SECTION_GAP apart."""
+    box = QWidget()
+    v = QVBoxLayout(box)
+    v.setContentsMargins(0, 0, 0, 0)
+    v.setSpacing(4)
+    v.addWidget(label(title, "cardSection"))
+    into.addWidget(box)
+    return v
+
+
+def callout(lines: list[str]) -> QFrame:
+    """What to know before you begin, in a soft box."""
+    box = QFrame()
+    box.setObjectName("tip")
+    v = QVBoxLayout(box)
+    v.setContentsMargins(14, 10, 14, 11)
+    v.setSpacing(6)
+    for t in lines:
+        v.addWidget(text(t))
+    return box
+
+
 class _Step(BuilderPage):
+    """One step: what you'll have, Steps, It Worked When, and If It Doesn't Work, in a
+    column that scrolls. The check (or the step's own buttons) sits in a bar pinned at
+    the bottom, so it never needs finding."""
+
     optional = True  # Skip, for setups Void Command can't see
 
     def __init__(self, guide: StickSetupGuide, title: str, subtitle: str, *,
-                 do: str | tuple, worked: str, mistake: str,
+                 do: tuple = (), worked: str = "", mistake: str = "",
                  link: tuple[str, str] | None = None, checks: bool = True,
-                 pictures: tuple[Pic, ...] = ()) -> None:  # fmt: skip
+                 before: tuple[str, ...] = (), pictures: tuple[Pic, ...] = ()) -> None:  # fmt: skip
         super().__init__(title, subtitle)
         from dudecmd.ui.widgets.builder import scroll_body
 
+        outer = self.body
         self.body = scroll_body(self)  # large text: scrolls rather than squeezing
+        self.body.setSpacing(SECTION_GAP)
         self.guide = guide
         self.checks = checks
-        self.body.addWidget(label("Do this", "cardSection"))
-        parts = list((do,) if isinstance(do, str) else do)  # lines, with pictures between
-        while parts:
-            part = parts.pop(0)
-            if not isinstance(part, Pic):
-                self.body.addWidget(label(part, wrap=True))
-                continue
-            pic = Picture(part)
-            if pic.narrow() and parts and isinstance(parts[0], str):
-                # A narrow window: its numbered lines go beside it, not under it.
-                row = QHBoxLayout()
-                row.setSpacing(16)
-                row.addWidget(pic, 0, Qt.AlignmentFlag.AlignTop)
-                row.addWidget(label(parts.pop(0), wrap=True), 1, Qt.AlignmentFlag.AlignTop)
-                self.body.addLayout(row)
-            else:
-                self.body.addWidget(pic)
-        for pic in pictures:
-            self.body.addWidget(Picture(pic))
+        self._n = 0  # step numbers carry on past pictures
+        if before:
+            v = section(self.body, "Before You Begin")
+            v.addWidget(callout(list(before)))
+        self.do_box = section(self.body, "Steps")
+        self.add(self.do_box, *do, *pictures)
         if link:
             row = QHBoxLayout()
             b = QPushButton(link[0])
             b.clicked.connect(lambda _=False, u=link[1]: QDesktopServices.openUrl(QUrl(u)))
             row.addWidget(b)
             row.addStretch(1)
-            self.body.addLayout(row)
-        self.body.addWidget(label("It worked when", "cardSection"))
-        self.body.addWidget(label(worked, wrap=True))
-        self.body.addWidget(label("Most common mistake", "cardSection"))
-        self.body.addWidget(label(mistake, "muted", wrap=True))
+            self.do_box.addLayout(row)
+        if worked:
+            section(self.body, "It Worked When").addWidget(text(worked))
+        if mistake:
+            section(self.body, "If It Doesn't Work").addWidget(text(mistake, "muted"))
+        self.body.addStretch(1)
+        # The bar: the check, and the buttons that act on it.
+        self.bar = QFrame()
+        self.bar.setObjectName("checkBar")
+        bar = QHBoxLayout(self.bar)
+        bar.setContentsMargins(12, 8, 8, 8)
+        bar.setSpacing(10)
         self.status = label("", "muted", wrap=True)
-        self.ok = not checks
+        self.status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        bar.addWidget(self.status, 1)
+        self.bar_buttons = QHBoxLayout()
+        self.bar_buttons.setSpacing(8)
+        bar.addLayout(self.bar_buttons)
         if checks:
-            row = QHBoxLayout()
             again = QPushButton("Check Again")
             again.clicked.connect(self.check)
-            row.addWidget(self.status, 1)
-            row.addWidget(again)
-            self.body.addLayout(row)
-        self.body.addStretch(1)
+            self.bar_buttons.addWidget(again)
+        outer.addSpacing(8)
+        outer.addWidget(self.bar)
+        self.bar.setVisible(checks)
+        self.ok = not checks
+
+    def add(self, into: QVBoxLayout, *parts) -> None:
+        """Paragraphs (str), numbered steps (a list of str), and pictures, in order. A
+        narrow window's picture gets the steps after it beside it, not under it."""
+        parts = list(parts)
+        while parts:
+            part = parts.pop(0)
+            if isinstance(part, str):
+                into.addWidget(text(part))
+            elif isinstance(part, list):
+                into.addLayout(self._numbered(part))
+            elif isinstance(part, Pic):
+                pic = Picture(part)
+                if pic.narrow() and parts and isinstance(parts[0], list):
+                    row = QHBoxLayout()
+                    row.setSpacing(16)
+                    row.addWidget(pic, 0, Qt.AlignmentFlag.AlignTop)
+                    row.addLayout(self._numbered(parts.pop(0)), 1)
+                    into.addLayout(row)
+                else:
+                    into.addWidget(pic)
+
+    def _numbered(self, steps: list[str]) -> QVBoxLayout:
+        col = QVBoxLayout()
+        col.setSpacing(5)
+        for t in steps:
+            self._n += 1
+            row = QHBoxLayout()
+            row.setSpacing(8)
+            n = label(f"{self._n}.", "muted")
+            n.setMinimumWidth(n.fontMetrics().horizontalAdvance("00."))
+            n.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop)
+            row.addWidget(n, 0, Qt.AlignmentFlag.AlignTop)
+            row.addWidget(text(t), 1)
+            col.addLayout(row)
+        col.addStretch(0)
+        return col
+
+    def say(self, t: str, name: str = "muted") -> None:
+        self.status.setText(t)
+        self.status.setObjectName(name)
+        self.status.style().unpolish(self.status)
+        self.status.style().polish(self.status)
+        self.bar.setVisible(bool(t) or self.checks or self.bar_buttons.count() > 0)
 
     def entering(self) -> None:
         if self.checks:
             self.check()
 
     def check(self) -> None:
-        ok, text = self.test()
+        ok, t = self.test()
         self.ok = ok
-        self.status.setText(("✓ " if ok else "") + text)
-        self.status.setObjectName("okText" if ok else "warnText")
-        self.status.style().unpolish(self.status)
-        self.status.style().polish(self.status)
+        self.say(("✓ " if ok else "") + t, "okText" if ok else "warnText")
         self.changed.emit()
 
     def test(self) -> tuple[bool, str]:
@@ -171,46 +259,67 @@ class _Step(BuilderPage):
 
 
 class IntroStep(BuilderPage):
-    """Before the work: it's optional, it's worth it, and a macro pad is another way."""
+    """Before the work: what you'll have, what to download first (one restart, not
+    three), that your place is kept, and a macro pad as another way."""
 
     def __init__(self, guide: StickSetupGuide) -> None:
         super().__init__(
             "Before You Start",
-            "This setup gives every button on your sticks a second job. It's optional, and "
-            "you can stop at any step.",
+            "This guide sets up your sticks so every button can do two jobs. It takes "
+            "about 30 minutes, and you can stop at any step.",
         )
         from dudecmd.ui.widgets.builder import scroll_body
 
         self.body = scroll_body(self)
-        self.body.addWidget(label("Is it worth it?", "cardSection"))
-        self.body.addWidget(
-            label(
-                "It's the most involved setup in Void Command: three free tools, a profile, "
-                "and a few settings, about half an hour. It can feel like a lot. Almost "
-                "every player who finishes is glad they did. Star Citizen has hundreds of "
-                "binds, and a stick on its own runs out of buttons fast. Hold one button "
-                "and every other button does something else, so far more of the game is "
-                "under your hands.",
-                wrap=True,
+        self.body.setSpacing(SECTION_GAP)
+        section(self.body, "What You Will Have").addWidget(
+            text(
+                "Hold one button on your stick, your Modifier, and every other button gets "
+                "a second bind. Star Citizen has hundreds of binds, so this puts far more "
+                "of the game under your hands."
             )
         )
-        self.body.addWidget(label("You don't have to", "cardSection"))
-        self.body.addWidget(
-            label(
-                "Your sticks keep working as they are. Skip any step that doesn't fit your "
-                "setup, or stop now and come back any time: it's in the menu under Tools, as Stick "
-                "Setup Guide (Beta). It's new, so if a step doesn't match what you see, "
-                "skip it.",
-                wrap=True,
+        section(self.body, "Before You Begin").addWidget(
+            callout(
+                [
+                    "Download and install the three tools below first. vJoy and HidHide "
+                    "each ask for a restart, so install both, then restart your PC once.",
+                    "New sticks? Calibrate them in your stick maker's app before you start, "
+                    "such as **VKBDevCfg** for VKB sticks. Gremlin and Star Citizen read "
+                    "what that calibration reports.",
+                    "Your place is saved. If you close this guide or restart your PC, it "
+                    "opens on the same step.",
+                ]
             )
         )
-        self.body.addWidget(label("Another way to get more binds", "cardSection"))
-        self.body.addWidget(
-            label(
-                "A macro pad, like a Stream Deck. Each key runs a bind or a Sequence, with "
-                "its name on the key, so there's nothing to remember. It works with or "
-                "without this setup. Set it up in Settings › Macro Pad.",
-                wrap=True,
+        need = section(self.body, "What You Need")
+        for name, what, button, url in (
+            ("vJoy", "Makes the virtual sticks that Star Citizen binds to.",
+             "Download vJoy", VJOY_URL),
+            ("Joystick Gremlin", "Reads your real sticks and decides what each button "
+             "sends. It has no installer: you unzip it.", "Download Gremlin", GREMLIN_URL),
+            ("HidHide", "Hides your real sticks from the game, so a press never counts "
+             "twice.", "Download HidHide", HIDHIDE_URL),
+        ):  # fmt: skip
+            box = QFrame()
+            box.setObjectName("builderRow")
+            h = QHBoxLayout(box)
+            h.setContentsMargins(12, 8, 8, 8)
+            h.setSpacing(10)
+            names = QVBoxLayout()
+            names.setSpacing(0)
+            names.addWidget(label(name, "cardTitle"))
+            names.addWidget(label(what, "muted", wrap=True))
+            h.addLayout(names, 1)
+            b = QPushButton(button)
+            b.clicked.connect(lambda _=False, u=url: QDesktopServices.openUrl(QUrl(u)))
+            h.addWidget(b, 0, Qt.AlignmentFlag.AlignVCenter)
+            need.addWidget(box)
+        section(self.body, "Another Way to Get More Binds").addWidget(
+            text(
+                "A macro pad, such as a Stream Deck. Each key runs a bind or a Sequence, "
+                "with its name on the key, so there is nothing to remember. It works with or "
+                "without this setup. Set it up in **Settings › Macro Pad**."
             )
         )
         row = QHBoxLayout()
@@ -227,25 +336,24 @@ class VJoyStep(_Step):
         n = guide.sticks
         super().__init__(
             guide,
-            "Install vJoy",
-            "vJoy makes virtual sticks. Gremlin sends everything to them, and Star Citizen "
-            "binds to those instead of your real sticks. This comes first.",
+            "Set Up vJoy",
+            "vJoy creates the virtual sticks that Gremlin sends your presses to. Star "
+            "Citizen binds to these instead of your real sticks.",
             do=(
-                "Install vJoy, then restart Windows. Open Configure vJoy from the Start "
-                f"menu, and set up {_many(n, 'device')} like this:",
+                f"Open **Configure vJoy** from the Start menu, and set up "
+                f"{_many(n, 'device')} as shown.",
                 Pic(
                     "vjoy_device_1",
                     "Configure vJoy on device 1: every axis ticked, 128 buttons, Continuous "
                     "POV with 4 POVs, then Apply.",
                 ),
-                (
-                    "1. Click the device's tab"
-                    + (" (1 first, then 2)." if n > 1 else " (1).")
-                    + "\n2. Tick every axis.\n"
-                    "3. Number of Buttons: " + _button_counts(n) + "\n"
-                    "4. Pick Continuous, then 4 in the POVs list.\n"
-                    "5. Click Apply. Leave Enable vJoy ticked at the bottom."
-                ),
+                [
+                    "Click the device's tab" + (" (1 first, then 2)." if n > 1 else " (1)."),
+                    "Tick every axis.",
+                    "Set **Number of Buttons** to " + _button_counts(n),
+                    "Select **Continuous**, then **4** in the **POVs** list.",
+                    "Click **Apply**. Leave **Enable vJoy** ticked at the bottom.",
+                ],
                 *(
                     (
                         Pic(
@@ -256,14 +364,16 @@ class VJoyStep(_Step):
                     if n > 1
                     else ()
                 ),
-                "Close Configure vJoy before you start Gremlin. If it asks, restart Windows.",
+                "Close Configure vJoy before you start Gremlin. If it asks you to restart, "
+                "close this guide first. It opens on this step when you come back.",
             ),
             worked=(
-                f"Void Command sees {_many(n, 'vJoy device')}, each with axes. Windows' game "
-                "controllers list (Win+R, joy.cpl) shows them as vJoy Device."
+                f"The check at the bottom shows {_many(n, 'vJoy device')}, each with axes. "
+                "Windows' game controllers list (press Win+R, then type joy.cpl) shows them "
+                "as vJoy Device."
             ),
-            mistake="Leaving the axes off: the device shows up, but nothing can steer.",
-            link=("Open vJoy's Download Page", VJOY_URL),
+            mistake="Leaving the axes unticked. The device appears, but nothing can steer.",
+            link=("Download vJoy", VJOY_URL),
         )
 
     def test(self) -> tuple[bool, str]:
@@ -281,27 +391,29 @@ class GremlinStep(_Step):
     def __init__(self, guide: StickSetupGuide) -> None:
         super().__init__(
             guide,
-            "Install Joystick Gremlin",
+            "Start Joystick Gremlin",
             "Gremlin reads your real sticks and decides what each button sends to vJoy.",
             do=(
-                "1. Download the newest Gremlin. Keep only one Gremlin on your PC.\n"
-                "2. Unzip it somewhere you'll keep it, like your Documents folder.\n"
-                "3. Run it the same way you run Star Citizen. Most players run neither as "
-                "administrator, and that's fine. If you start the game or the RSI Launcher "
-                "as administrator, do the same for Gremlin (and Void Command): right-click "
-                "joystick_gremlin.exe, Properties, Compatibility, tick Run this program as "
-                "an administrator.\n"
-                "4. Start it with your sticks plugged in. The next step writes its profile "
-                "for you."
+                [
+                    "Unzip Gremlin to a folder you will keep, such as Documents. Keep only "
+                    "one copy of Gremlin on your PC.",
+                    "Plug in your sticks, then open **joystick_gremlin.exe**.",
+                    "Run Gremlin the same way you run Star Citizen. Most players run "
+                    "neither as administrator. If you run the game or the RSI Launcher as "
+                    "administrator, do the same for Gremlin and Void Command: right-click "
+                    "**joystick_gremlin.exe**, select **Properties › Compatibility**, and "
+                    "tick **Run this program as an administrator**.",
+                    "Leave Gremlin open. The next step writes its profile for you.",
+                ],
             ),
-            worked="Gremlin is running.",
+            worked="Gremlin is running, and the check at the bottom says so.",
             mistake=(
-                "The game running as administrator and Gremlin not: stick buttons still "
-                "work, but any key presses Gremlin sends never reach the game. "
-                "Two Gremlins installed, an old one and a new one. Later, HidHide lets only "
-                "one of them see your sticks, and it's easy to pick the wrong one."
+                "Running the game as administrator and Gremlin without it. Your stick "
+                "buttons still work, but key presses from Gremlin never reach the game. Two "
+                "copies of Gremlin cause trouble too: HidHide lets only one of them see "
+                "your sticks, and it is easy to pick the wrong one."
             ),
-            link=("Open Gremlin's Download Page", GREMLIN_URL),
+            link=("Download Gremlin", GREMLIN_URL),
         )
 
     def test(self) -> tuple[bool, str]:
@@ -321,27 +433,28 @@ class StarterStep(_Step):
         super().__init__(
             guide,
             "Make a Starter Profile",
-            "Void Command writes a Gremlin profile for your sticks: every button and axis "
-            "sent to vJoy, and a Modifier button that gives every other button a second job "
-            "while you hold it. Button 11 sends 11, or 41 with Modifier held.",
+            "Void Command writes a Gremlin profile for your sticks. Every button and axis "
+            "goes to vJoy, and one button becomes your Modifier: hold it, and button 11 "
+            "sends 41 instead.",
             do=(
-                "Do what each line asks, then Save Profile. In Gremlin, File › Load Profile "
-                "and pick the file. Then click the joystick icon (On, below) to turn it on."
-            ),
-            worked=(
-                "Gremlin shows your buttons in two modes, Base and Modifier, and the status "
-                "at its bottom left no longer says Not Running."
-            ),
-            pictures=(
+                [
+                    "Click **Save Profile** at the bottom once every line above is green.",
+                    "In Gremlin, select **File › Load Profile** and pick the file.",
+                    "Click the joystick icon in Gremlin's toolbar to turn the profile on.",
+                ],
                 Pic(
                     "gremlin_toolbar",
                     "Gremlin's toolbar: Save, the Input Viewer, and the joystick icon that "
                     "turns the profile on.",
                 ),
             ),
-            mistake="Picking a Modifier you also need for something else. It only "
-            "switches modes; it never reaches the game. And Gremlin doesn't save with "
-            "Ctrl+S: use its Save icon after any change.",
+            worked=(
+                "Gremlin shows your buttons in two modes, Base and Modifier, and the status "
+                "at its bottom left no longer reads Not Running."
+            ),
+            mistake="Picking a Modifier you also need for something else. The Modifier "
+            "only switches modes and never reaches the game. Gremlin also does not save "
+            "with Ctrl+S: click its Save icon after any change.",
             checks=False,
         )
         from dudecmd.ui.widgets.stick_listen import StickListener
@@ -362,29 +475,32 @@ class StarterStep(_Step):
         )
         self.picks: dict[str, tuple] = {}  # role -> (GremlinDevice, SdlStick, token)
         self.lines: dict[str, object] = {}
-        at = 2  # right under "Do this"
-        for i, (role, ask) in enumerate(self.roles):
+        asks = QFrame()  # the presses come first: they're the step
+        asks.setObjectName("tip")
+        v = QVBoxLayout(asks)
+        v.setContentsMargins(14, 10, 14, 11)
+        v.setSpacing(6)
+        for role, ask in self.roles:
             line = label(ask, "muted", wrap=True)
-            self.body.insertWidget(at + i, line)
+            v.addWidget(line)
             self.lines[role] = line
-        row = QHBoxLayout()
-        self.again = QPushButton("Start Over")
-        self.again.clicked.connect(self._again)
-        self.save = QPushButton("Save Profile")
-        self.save.clicked.connect(self._save)
-        row.addWidget(self.save)
-        row.addWidget(self.again)
-        row.addStretch(1)
-        self.body.insertLayout(at + len(self.roles), row)
+        self.do_box.insertWidget(1, asks)
         self.note = label(
-            "Buttons past 30 aren't in it (some sticks report far more than they have). "
-            "Add any you need in Gremlin.",
+            "Buttons past 30 are left out, because some sticks report far more than they "
+            "have. Add any you need in Gremlin.",
             "muted",
             wrap=True,
         )
-        self.body.insertWidget(at + len(self.roles) + 1, self.note)
-        self.body.insertWidget(at + len(self.roles) + 2, self.status)  # saved, or what's wrong
-        self.status.hide()  # until there's something to say
+        self.do_box.insertWidget(2, self.note)
+        self.again = QPushButton("Start Over")
+        self.again.clicked.connect(self._again)
+        self.save = QPushButton("Save Profile")
+        self.save.setObjectName("primary")
+        self.save.clicked.connect(self._save)
+        self.bar_buttons.addWidget(self.again)
+        self.bar_buttons.addWidget(self.save)
+        self.bar.show()
+        self.say("Press each button the lines above ask for, then save.")
         self.listener = StickListener(self, hub=guide.hub)
         self.listener.pressed.connect(self._heard)
         self.devices: list = []
@@ -394,9 +510,10 @@ class StarterStep(_Step):
 
         self.devices = GR.devices_from_log(self.guide.gremlin_log())
         if not self.devices:
-            self.status.setText(
+            self.say(
                 "Gremlin hasn't seen your sticks yet. Start it once with them plugged in, "
-                "then come back to this step."
+                "then come back to this step.",
+                "warnText",
             )
             self.status.show()
         if not self.listener.error() and self.devices:
@@ -528,16 +645,13 @@ class StarterStep(_Step):
         try:
             Path(path).write_text(text, encoding="utf-8")
         except OSError as exc:
-            self.status.setText(f"Couldn't save it: {exc}")
-            self.status.setObjectName("warnText")
+            self.say(f"Couldn't save it: {exc}", "warnText")
         else:
-            self.status.setText(
-                f"✓ Saved {Path(path).name}. Open it in Gremlin and turn it on with the "
-                "joystick icon."
+            self.say(
+                f"✓ Saved {Path(path).name} in {Path(path).parent}. Load it in Gremlin, "
+                "then turn it on with the joystick icon.",
+                "okText",
             )
-            self.status.setObjectName("okText")
-        self.status.style().unpolish(self.status)
-        self.status.style().polish(self.status)
         self.status.show()
 
 
@@ -551,48 +665,41 @@ class MatchStep(_Step):
         super().__init__(
             guide,
             "Match the Profile to Your Sticks",
-            "A Gremlin profile remembers each stick by an ID Windows gave it. A profile "
-            "from somewhere else (a download, a friend, your old PC) has its binds on "
-            "sticks with other IDs, so pressing your sticks does nothing. Swap Devices "
-            "moves those binds onto the sticks you have plugged in. The starter profile "
-            "from the last step already matches.",
+            "A Gremlin profile remembers each stick by an ID that Windows assigns. A profile "
+            "from somewhere else (a download, a friend, or your old PC) points at other IDs, "
+            "so your presses do nothing. Swap Devices moves those binds onto your sticks.",
             do=(
-                "Load your profile in Gremlin first. The line above tells you if it needs "
-                "this. Only if it does:",
+                "The starter profile from the last step already matches, so most players "
+                "skip this. Load your profile in Gremlin, then read the check at the bottom. "
+                "Only if it names a device:",
                 Pic("gremlin_tools_menu", "Gremlin's Tools menu, with Swap Devices marked."),
-                "1. In Gremlin, click Tools › Swap Devices.",
+                ["In Gremlin, select **Tools › Swap Devices**."],
                 Pic(
                     "gremlin_swap",
                     "Gremlin's Swap Devices window: From profile device is the left stick "
                     "with 66 actions, To connected device is the same left stick, then Swap "
                     "Bindings.",
                 ),
-                "2. From profile device: pick a stick the line above names. The number "
-                "after it is how many binds it has.\n"
-                "3. To connected device: pick the same stick, the one you have plugged in. "
-                "Left goes to left, right to right.\n"
-                "4. Click Swap Bindings. Gremlin says how many inputs it moved.\n"
-                "5. Do the same for each device the line above names, one at a time.\n"
-                "6. Click Save in Gremlin's toolbar. Without it, you do this again every "
-                "time Gremlin starts.",
+                [
+                    "Under **From profile device**, pick a stick the check names. The number "
+                    "beside it is how many binds it has.",
+                    "Under **To connected device**, pick the same stick, the one you have "
+                    "plugged in. Left goes to left, and right goes to right.",
+                    "Click **Swap Bindings**. Gremlin says how many inputs it moved.",
+                    "Repeat for each device the check names, one at a time.",
+                    "Click **Save** in Gremlin's toolbar. Without saving, you redo this every "
+                    "time Gremlin starts.",
+                ],
             ),
             worked=(
-                "Gremlin says Swapped and a number, and Check Again says the profile "
-                "matches your sticks."
+                "Gremlin says Swapped with a number, and the check at the bottom says the "
+                "profile matches your sticks."
             ),
             mistake=(
-                "Left stick to right stick. From and To should be the same stick. If you "
-                "mixed them up, swap them back the same way."
+                "Swapping the left stick onto the right stick. From and To should be the "
+                "same stick. If you mix them up, swap them back the same way."
             ),
-            checks=False,
         )
-        self.checks = True  # its line goes at the top: it says whether to do this at all
-        row = QHBoxLayout()
-        again = QPushButton("Check Again")
-        again.clicked.connect(self.check)
-        row.addWidget(self.status, 1)
-        row.addWidget(again)
-        self.body.insertLayout(0, row)
 
     def test(self) -> tuple[bool, str]:
         from pathlib import Path
@@ -631,26 +738,28 @@ class WhichButtonStep(_Step):
         super().__init__(
             guide,
             "Which Button Is Which",
-            "Before hiding your sticks, check what each press turns into. Do this any time "
-            "a bind doesn't do what you expect.",
+            "Before you hide your real sticks, check what each press turns into. Come back "
+            "to this any time a bind does something you did not expect.",
             do=(
-                "With the profile on, press a few buttons, then hold Modifier and press "
-                "them again. Each press shows below: the button on your stick, and the vJoy "
-                "button it sent. In Gremlin, the Input Viewer (Viewer, below, or Tools › "
-                "Input Viewer) shows the same for every device. It only updates while its "
-                "window is in front."
-            ),
-            pictures=(
+                [
+                    "With the profile on, press a few buttons.",
+                    "Hold your Modifier and press them again.",
+                    "Read the check at the bottom. It shows the button on your stick and the "
+                    "vJoy button it sent.",
+                ],
+                "Gremlin's **Input Viewer** shows the same for every device. Open it with "
+                "the Viewer icon or **Tools › Input Viewer**. It only updates while its "
+                "window is in front.",
                 Pic(
                     "gremlin_toolbar",
                     "Gremlin's toolbar: Save, the Input Viewer, and the joystick icon that "
                     "turns the profile on.",
                 ),
             ),
-            worked="A press shows on your stick and on vJoy, 30 higher with Modifier held.",
+            worked="Each press shows on your stick and on vJoy, 30 higher with your Modifier held.",
             mistake=(
-                "Nothing from vJoy: the profile is off. Click the joystick icon in Gremlin's "
-                "toolbar."
+                "Nothing arrives from vJoy because the profile is off. Click the joystick "
+                "icon in Gremlin's toolbar."
             ),
         )
         from dudecmd.ui.widgets.stick_listen import StickListener
@@ -663,7 +772,7 @@ class WhichButtonStep(_Step):
     def entering(self) -> None:
         if self.listener.error():
             self.ok = True  # nothing to show here: Gremlin's Input Viewer still works
-            self.status.setText("Void Command can't read sticks here. Use Gremlin's viewer.")
+            self.say("Void Command can't read sticks here. Use Gremlin's Input Viewer.")
             return
         self.listener.start()
         self.check()
@@ -702,45 +811,65 @@ class HidHideStep(_Step):
     def __init__(self, guide: StickSetupGuide) -> None:
         super().__init__(
             guide,
-            "Install HidHide",
-            "HidHide hides your real sticks from every app except the ones you list: "
-            "Gremlin, and your stick maker's software. Star Citizen, and Void Command, then "
-            "see only the vJoy sticks, so a press never counts twice.",
+            "Set Up HidHide",
+            "HidHide hides your real sticks from every app except the ones you list. Star "
+            "Citizen then sees only the vJoy sticks, so a press never counts twice.",
+            before=(
+                "Using a VKB stick? Add **VKBDevCfg.exe** in step 2 below. Without it, the "
+                "VKB Configuration App cannot see your stick once it is hidden.",
+            ),
             do=(
-                "Install HidHide (update it if yours is old), then restart Windows. Open "
-                "HidHide Configuration Client from the Start menu. It opens on Applications:",
+                "Open **HidHide Configuration Client** from the Start menu. It opens on "
+                "**Applications**.",
                 Pic(
                     "hidhide_applications",
                     "HidHide's Applications tab: the plus button, and joystick_gremlin.exe "
                     "in the list. Inverse application cloak stays off.",
                 ),
-                "1. Click + and pick joystick_gremlin.exe.\n"
-                "2. It shows in the list. Add your stick maker's app the same way if you use "
-                "it (VKBDevCfg, Virpil, Thrustmaster TARGET).\n"
-                "Leave Inverse application cloak off. Never add Star Citizen.",
+                [
+                    "Click **+** and pick **joystick_gremlin.exe**.",
+                    "Add your stick maker's app the same way, such as **VKBDevCfg.exe** "
+                    "for VKB sticks, or the Virpil or Thrustmaster app if you use one.",
+                    "Leave **Inverse application cloak** off, and never add Star Citizen.",
+                ],
                 Pic(
                     "hidhide_devices",
                     "HidHide's Devices tab: the real sticks ticked with a red lock, the vJoy "
                     "devices left unticked, and Enable device hiding ticked.",
                 ),
-                "1. Click the Devices tab.\n"
-                "2. Tick your real sticks, throttle and pedals. A red lock shows on each.\n"
-                "3. Tick Enable device hiding.\n"
-                "Leave the vJoy devices unticked (they're called Shaul Eizikovich vJoy - "
-                "Virtual Joystick). Then unplug your sticks and plug them back in, or "
-                "restart Windows.",
+                [
+                    "Click the **Devices** tab.",
+                    "Tick your real sticks, throttle, and pedals. A red lock appears on each.",
+                    "Tick **Enable device hiding**.",
+                    "Leave the vJoy devices unticked. They are listed as Shaul Eizikovich "
+                    "vJoy - Virtual Joystick.",
+                    "Unplug your sticks and plug them back in, or restart your PC.",
+                ],
             ),
             worked=(
-                "Void Command sees the vJoy devices and not your real sticks. In Windows' "
-                "game controllers list (Win+R, joy.cpl), only vJoy devices show."
+                "The check at the bottom shows only vJoy devices. Windows' game controllers "
+                "list (press Win+R, then type joy.cpl) shows only vJoy devices too."
             ),
             mistake=(
-                "Adding Star Citizen to the Applications list: the game sees the real sticks "
-                "again, and every press counts twice. Ticking Enable Device Hiding before "
+                "Adding Star Citizen to the Applications list. The game sees the real sticks "
+                "again, and every press counts twice. Ticking Enable device hiding before "
                 "adding Gremlin hides the sticks from Gremlin too."
             ),
-            link=("Open HidHide's Download Page", HIDHIDE_URL),
+            link=("Download HidHide", HIDHIDE_URL),
         )
+        self.vkb = self.findChild(QFrame, "tip").findChild(QLabel)  # the VKB line
+
+    def entering(self) -> None:
+        names = " ".join(s.name for s in self.guide.seen()) + " " + self.guide.first_seen
+        if "VKB" in names.upper():  # said plainly when the stick is right there
+            self.vkb.setText(
+                "Void Command sees a VKB stick. Add <b>VKBDevCfg.exe</b> in step 2 below. "
+                "Without it, the VKB Configuration App cannot see your stick once it is hidden."
+            )
+            self.vkb.setObjectName("accentText")
+            self.vkb.style().unpolish(self.vkb)
+            self.vkb.style().polish(self.vkb)
+        super().entering()
 
     def test(self) -> tuple[bool, str]:
         real = [s for s in self.guide.seen() if not SC.is_vjoy(s.name, sdl_ids(s.guid))]
@@ -758,12 +887,17 @@ class PressStep(_Step):
         super().__init__(
             guide,
             "Try It",
-            "Turn Gremlin's profile on before starting Star Citizen. If the game was "
-            "running while you hid the sticks, restart it: it only looks for sticks as it "
-            "starts.",
-            do="With Gremlin running and its profile on, press any button on your stick.",
-            worked="The press comes through vJoy, and only through vJoy.",
-            mistake="The game running from before HidHide. Close it and start it again.",
+            "Turn Gremlin's profile on before you start Star Citizen. The game only looks "
+            "for sticks as it starts, so restart it if it was running while you hid them.",
+            do=(
+                [
+                    "Make sure Gremlin is running with its profile on.",
+                    "Press any button on your stick.",
+                ],
+            ),
+            worked="The check at the bottom says the press came through vJoy, and only "
+            "through vJoy.",
+            mistake="Star Citizen still running from before HidHide. Close it and start it again.",
         )
         from dudecmd.ui.widgets.stick_listen import StickListener
 
@@ -774,7 +908,7 @@ class PressStep(_Step):
     def entering(self) -> None:
         if self.listener.error():
             self.ok = False
-            self.status.setText("Void Command can't read sticks here. Skip this step.")
+            self.say("Void Command can't read sticks here. Skip this step.")
             return
         self.listener.start()
         self.check()
@@ -802,39 +936,64 @@ class SwapStep(_Step):
         super().__init__(
             guide,
             "If the Sticks Come Up Swapped",
-            "Windows decides the order, so your left stick can land on the game's second stick.",
+            "Windows decides the order of your sticks, so your left stick can land on the "
+            "game's second stick.",
             do=(
-                "In game, open Keybindings and bind something to a button on your left "
-                "stick. If it shows as Joystick 2, open the console with the ` key (left of "
-                "1) and type: pp_resortdevices joystick 1 2. The game keeps the order "
-                "from then on."
+                [
+                    "In Star Citizen, open **Options › Keybindings** and bind something to a "
+                    "button on your left stick.",
+                    "If it shows as Joystick 2, open the console with the **`** key, left of 1.",
+                    "Type **pp_resortdevices joystick 1 2** and press Enter. The game keeps "
+                    "this order from then on.",
+                ],
             ),
             worked="Your left stick shows as Joystick 1.",
             mistake=(
                 "Swapping js1 and js2 inside a layout file instead. It works until the "
-                "next update, then the binds land on the wrong stick."
+                "next game update, then the binds land on the wrong stick."
             ),
             checks=False,
         )
 
 
 class DoneStep(_Step):
-    apply_text = "Done"
+    """The end: what comes next is binding, and the Keybind Builder does it."""
 
     def __init__(self, guide: StickSetupGuide) -> None:
         super().__init__(
             guide,
             "Ready to Bind",
-            "Bind in game, or let the Keybind Builder do it: it hears your presses through "
-            "vJoy, as the game does.",
-            do=(
-                "Bind with Modifier held for the second job of each button. In game it "
-                "shows as the higher number (button 41)."
-            ),
-            worked="Holding Modifier makes a button do its other job in game.",
-            mistake="Binding the Modifier button itself to something in game.",
+            "Your sticks are set up. Next, bind them: the Keybind Builder does it for you.",
             checks=False,
         )
+        self.apply_text = (
+            "Back to the Keybind Builder" if guide.from_builder else "Open the Keybind Builder"
+        )
+        self.do_box.parentWidget().hide()  # no steps here: what's next instead
+        at = self.body.count() - 1  # before the stretch
+        for title, words in (
+            ("What Comes Next",
+             "The Keybind Builder hears each press through vJoy, the same way the game "
+             "does. Pick your setup and press a button for each action, and it writes the "
+             "binds. Pick **Total Binding** to go through every keybind the game has by "
+             "default, with a toggle, separate buttons, or both wherever the game offers "
+             "them."),
+            ("Using Your Modifier",
+             "Hold your Modifier while you press, to give a button its second job. In Star "
+             "Citizen it shows as the higher number, such as button 41. Never bind the "
+             "Modifier button itself."),
+            ("Come Back Any Time",
+             "This guide is under **Tools › Stick Setup Guide (Beta)**. Run the Keybind Builder "
+             "again later for a deeper pass, such as keys for voice commands."),
+        ):  # fmt: skip
+            box = QWidget()
+            v = QVBoxLayout(box)
+            v.setContentsMargins(0, 0, 0, 0)
+            v.setSpacing(4)
+            v.addWidget(label(title, "cardSection"))
+            v.addWidget(text(words))
+            self.body.insertWidget(at, box)
+            at += 1
 
 
 class BlankSlateStep(_Step):
@@ -848,72 +1007,84 @@ class BlankSlateStep(_Step):
         super().__init__(
             guide,
             "Start From a Blank Slate",
-            "The game comes with its own stick binds, and your old ones may still be there. "
-            "They'd fight your new setup, so start with every stick bind cleared. Your "
-            "keyboard and mouse binds stay as they are.",
+            "Star Citizen ships with its own stick binds, and your old ones may still be "
+            "there. They would fight your new setup, so start with every stick bind "
+            "cleared. Your keyboard and mouse binds stay as they are.",
             do=(
-                "1. Click Make the Blank Slate. It goes straight into the game's layouts "
-                "folder.\n"
-                "2. In Star Citizen: Options › Keybindings › Control Profiles. Click "
-                f"{self.NAME} in the list.\n"
-                "3. When it asks which devices, tick Joystick 1 and Joystick 2 and confirm."
+                [
+                    "Click **Make the Blank Slate** at the bottom. It saves a layout file in "
+                    "your game's **Controls › Mappings** folder.",
+                    "In Star Citizen, open **Options › Keybindings › Control Profiles** and "
+                    f"select **{self.NAME}**.",
+                    "When it asks which devices, tick **Joystick 1** and **Joystick 2**, "
+                    "then confirm.",
+                ],
             ),
             worked=(
-                "Options › Keybindings › Advanced Controls Customization shows no stick "
-                "binds. Your keyboard and mouse still work as before."
+                "**Options › Keybindings › Advanced Controls Customization** shows no stick "
+                "binds, and your keyboard and mouse work as before."
             ),
             mistake=(
-                "Loading it after binding your sticks: it clears those too. Load it first, "
-                "then bind. Your current keybinds are kept as a layout called "
+                "Loading it after binding your sticks, which clears those binds too. Load it "
+                "first, then bind. Your current keybinds are kept as a layout called "
                 "Before_Void_Command if you want them back."
             ),
             checks=False,
         )
-        at = 2  # right under "Do this"
-        row = QHBoxLayout()
         self.make = QPushButton("Make the Blank Slate")
+        self.make.setObjectName("primary")
         self.make.clicked.connect(self._make)
-        row.addWidget(self.make)
-        row.addStretch(1)
-        self.body.insertLayout(at, row)
-        self.saved = label("", "okText", wrap=True)
-        self.saved.hide()
-        self.body.insertWidget(at + 1, self.saved)
-        if guide.service is None:
+        self.folder = QPushButton("Open Folder")
+        self.folder.hide()
+        self.bar_buttons.addWidget(self.folder)
+        self.bar_buttons.addWidget(self.make)
+        self.bar.show()
+        self.saved = self.status  # what was made, and where
+        self.path = None
+        if guide.service is None and guide.session is None:
             self.make.setEnabled(False)
+            self.say("Pick your game folder in Settings first.")
 
-    def _say(self, text: str, ok: bool) -> None:
-        self.saved.setText(text)
-        self.saved.setObjectName("okText" if ok else "warnText")
-        self.saved.style().unpolish(self.saved)
-        self.saved.style().polish(self.saved)
-        self.saved.show()
+    def _say(self, t: str, ok: bool) -> None:
+        self.say(t, "okText" if ok else "warnText")
 
     def _make(self) -> None:
         from dudecmd.binds import builder as B
         from dudecmd.binds.session import LAYOUT
-        from dudecmd.ui.suggest_dialog import session_for
+        from dudecmd.ui.suggest_dialog import open_folder_of, session_for
 
+        session = self.guide.session
         try:
-            session = session_for(self.guide.service)
+            if session is None:
+                session = session_for(self.guide.service)
         except Exception as exc:  # the game folder can't be read
             self._say(f"Couldn't read your keybinds: {exc}", False)
             return
         if session is None:
             self._say("Pick your game folder in Settings first.", False)
             return
-        if session.keep_before() is not None:  # the keybinds as they are, as a layout, once
-            from dudecmd.store.config import save_config
+        if session.keep_before() is not None and self.guide.service is not None:
+            from dudecmd.store.config import save_config  # the keybinds as they are, once
 
             save_config(self.guide.service.config)
         changes = B.clear_stick_defaults(session)
-        out = session.apply(changes, LAYOUT, "Clear every stick bind", layout_name=self.NAME)
+        try:
+            out = session.apply(changes, LAYOUT, "Clear every stick bind", layout_name=self.NAME)
+        except Exception as exc:  # never a silent failure: say what happened
+            self._say(f"Couldn't save the layout file: {exc}", False)
+            return
+        self.path = out.layout
         self._say(
-            f"✓ Made {self.NAME} ({_many(len(changes), 'stick bind')} cleared). Load it in "
-            "the game as above.",
+            f"✓ Saved {out.layout.name} ({_many(len(changes), 'stick bind')} cleared) in "
+            f"{out.layout.parent}. Load it in the game as above.",
             True,
         )
-        self.path = out.layout
+        try:
+            self.folder.clicked.disconnect()
+        except (RuntimeError, TypeError):
+            pass
+        self.folder.clicked.connect(open_folder_of(out.layout))
+        self.folder.show()
 
 
 def _button_counts(n: int) -> str:
@@ -929,11 +1100,19 @@ def _many(n: int, word: str) -> str:
 
 
 class StickSetupGuide(BuilderShell):
-    def __init__(self, sticks: int = 2, parent=None, hub=None, service=None) -> None:
+    def __init__(self, sticks: int = 2, parent=None, hub=None, service=None, *,
+                 config: dict | None = None, session=None,
+                 from_builder: bool = False) -> None:  # fmt: skip
         super().__init__("Stick Setup Guide (Beta)", parent)
         self.sticks = max(1, sticks)
         self.hub = hub
-        self.service = service  # with it, the last step can save a layout file
+        self.service = service  # with it, the blank slate step can save a layout file
+        self.session = session  # or the Keybind Builder's own, when it opened this
+        self.config = config if config is not None else (service.config if service else None)
+        self.from_builder = from_builder
+        self.handoff = False  # finished: open the Keybind Builder next
+        self.first_seen = ""  # stick names at the start, before HidHide hides them
+        self._resume_row()
         self.set_pages(
             [
                 IntroStep(self),
@@ -949,7 +1128,62 @@ class StickSetupGuide(BuilderShell):
                 DoneStep(self),
             ]
         )
+        saved = self.saved_place()
+        self.go(saved)
+        self.resume.setVisible(saved > 0)
+
+    # -- your place, kept across closing and restarting --
+    def _resume_row(self) -> None:
+        self.resume = QWidget()
+        h = QHBoxLayout(self.resume)
+        h.setContentsMargins(0, 2, 0, 0)
+        h.setSpacing(8)
+        h.addWidget(label("Picked up where you left off.", "accentText"))
+        over = QPushButton("Start from the Beginning")
+        over.setObjectName("rowLink")
+        over.setCursor(Qt.CursorShape.PointingHandCursor)
+        over.clicked.connect(self._start_over)
+        h.addWidget(over)
+        h.addStretch(1)
+        self.resume.hide()
+        self.layout().insertWidget(3, self.resume)  # under the subtitle
+
+    def saved_place(self) -> int:
+        if self.config is None:
+            return 0
+        n = int((self.config.get("stick_guide") or {}).get("page", 0) or 0)
+        return n if 0 < n < len(self.pages) else 0
+
+    def _keep_place(self, n: int) -> None:
+        if self.config is None:
+            return
+        if n > 0:
+            self.config["stick_guide"] = {"page": n}
+        else:
+            self.config.pop("stick_guide", None)
+        if self.service is not None:
+            from dudecmd.store.config import save_config
+
+            save_config(self.service.config)
+
+    def _start_over(self) -> None:
+        self.resume.hide()
         self.go(0)
+
+    def went(self, page) -> None:
+        if not self.first_seen:
+            try:
+                self.first_seen = " ".join(s.name for s in self.seen())
+            except Exception:  # no sticks to read here: the VKB note just stays off
+                self.first_seen = " "
+        if self.index != self.saved_place() and self.index > 0:
+            self.resume.hide()
+        self._keep_place(self.index)
+
+    def finish(self) -> None:
+        self._keep_place(0)  # done: next time starts at the beginning
+        self.handoff = True
+        self.accept()
 
     def has_answers(self) -> bool:
         return False  # nothing to lose: closing never asks
@@ -981,7 +1215,9 @@ class StickSetupGuide(BuilderShell):
             return ""
 
 
-def show_stick_guide(parent, sticks: int = 2, service=None) -> None:
+def show_stick_guide(parent, sticks: int = 2, service=None, *, config=None, session=None,
+                     from_builder: bool = False) -> bool:  # fmt: skip
+    """Open the guide. True when the player finished it and wants the Keybind Builder."""
     from dudecmd import system
 
     if not system.IS_WINDOWS:
@@ -990,8 +1226,11 @@ def show_stick_guide(parent, sticks: int = 2, service=None) -> None:
         QMessageBox.information(
             parent,
             "Windows Only",
-            "Joystick Gremlin, vJoy and HidHide are Windows tools, so the Stick Setup "
+            "Joystick Gremlin, vJoy, and HidHide are Windows tools, so the Stick Setup "
             "Guide is only on Windows.",
         )
-        return
-    StickSetupGuide(sticks, parent, service=service).exec()
+        return False
+    g = StickSetupGuide(sticks, parent, service=service, config=config, session=session,
+                        from_builder=from_builder)  # fmt: skip
+    g.exec()
+    return g.handoff

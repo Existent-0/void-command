@@ -130,11 +130,14 @@ Accessibility › Text size scales them all.
   settings are a `Switch`, never a tick box. A list or tip goes full width under the row
   (`below=`). Anything bigger gets its own page, opened from a row with › (`opens=`).
   A group the current choice doesn't use is grayed out (`set_dim`), never hidden.
-- **Keep your place.** A list that is cleared and filled again while someone is using it
-  (removing a step, Set All Timings, a pick that changes a row) keeps its scroll position
-  and selection: wrap the refill in `keep_scroll(list)` from `widgets/common.py`. After a
-  removal, the row that took the removed one's place is selected, so Remove can go again.
-  Tested in `tests/test_sequences.py` (`..._keeps_your_place`).
+- **Keep your place, always.** Any list, tree, or scrolling page that is rebuilt while
+  someone is using it keeps its scroll position and selection. That covers every refresh:
+  a drag and drop (a sequence into a folder), a rename, Undo, removing a row, Set All
+  Timings, and a pick that changes the rows around it. Never jump back to the top. Put the
+  rebuild inside `keep_scroll(view)` from `widgets/common.py`, in the view's own `refresh`
+  so no caller can forget it; it works for lists and plain scroll areas. After a removal,
+  the row that took the removed one's place is selected, so Remove can go again. Tested
+  in `tests/test_sequences.py` (`..._keeps_your_place`).
 - **Reduce motion, everywhere.** Every painted animation checks `MOTION["reduced"]`, and
   every window checks `reduce_motion(config)`. With it on, things jump to where they end up.
 - **Overlays stay on a real screen.** An overlay keeps its saved box only on a screen that

@@ -2591,6 +2591,12 @@ class SequencesTab(QWidget):
         return set(self.service.config["ui"].get("folded_sequence_groups", []))
 
     def refresh(self) -> None:
+        """Rebuild the list where you left it: a drop into a folder, a rename, or an
+        Undo never jumps it back to the top (docs/DESIGN.md, Keep your place)."""
+        with keep_scroll(self.list):
+            self._refill()
+
+    def _refill(self) -> None:
         cur = self.editor.seq.id if self.editor.seq else None
         cs = self.service.commands
         folded = self._folded_groups()

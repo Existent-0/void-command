@@ -624,8 +624,11 @@ class TestTab(QWidget):
         if kind == "stick_guide":
             from dudecmd.ui.stick_guide import show_stick_guide
 
-            show_stick_guide(self, service=self.service)
+            done = show_stick_guide(self, service=self.service)
             self.check_sticks()
+            win = self.window()
+            if done and hasattr(win, "keybind_builder"):  # finished: on to binding
+                win.keybind_builder()
             return
         if kind != "add_phrase":
             return

@@ -1304,3 +1304,36 @@ def test_a_joystick_contract_board_key_starts_the_joystick_watch(service, monkey
     assert started == [True]
     if service.source is not None:
         service.source.stop()
+
+
+def test_dropping_a_sequence_into_a_folder_keeps_your_place(service, qapp):
+    """A drop rebuilds the list, but it stays scrolled where it was (DESIGN.md, Keep
+    your place, always): no jump back to the top."""
+    from dudecmd.ui.bridge import Bridge
+    from dudecmd.ui.sequences_tab import SequencesTab
+
+    tab = SequencesTab(service, Bridge(service))
+    cs = service.commands
+    seqs = [cs.add_sequence(f"Sequence {i:02d}") for i in range(40)]
+    tab.move_to_group([seqs[21]], "Mining")
+    top = [e for e in cs.top_level() if e != ("g", "Mining")]
+    top.insert(21, ("g", "Mining"))  # the folder in the middle, right under Sequence 20
+    cs.set_layout(top)
+    tab.refresh()
+    tab.resize(800, 500)
+    tab.show()
+    qapp.processEvents()
+    bar = tab.list.verticalScrollBar()
+    tab.list.scrollToItem(tab._heading("Mining"), tab.list.ScrollHint.PositionAtCenter)
+    qapp.processEvents()
+    where = bar.value()
+    assert where > 0
+    rows = [(s.id, s.group) for s in cs.sequences]
+    pick = next(i for i, (sid, _g) in enumerate(rows) if sid == seqs[20].id)
+    rows[pick] = (seqs[20].id, "Mining")  # Sequence 20 let go inside the folder
+    tab._moved(rows)
+    for _ in range(5):
+        qapp.processEvents()
+    assert seqs[20].group == "Mining"
+    assert bar.value() == where  # not moved at all: the dropped row was already in view
+    tab.close()

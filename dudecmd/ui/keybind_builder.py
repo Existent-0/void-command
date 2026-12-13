@@ -308,7 +308,13 @@ class SetupPage(BuilderPage):
     def _show_me(self) -> None:
         from dudecmd.ui.stick_guide import show_stick_guide
 
-        show_stick_guide(self, 2 if self.wiz.answers.setup == "hosas" else 1)
+        show_stick_guide(
+            self,
+            2 if self.wiz.answers.setup == "hosas" else 1,
+            config=self.wiz.config,
+            session=self.wiz.session,
+            from_builder=True,  # its last button comes back here
+        )
 
     def _not_now(self) -> None:
         self.card_hidden = True

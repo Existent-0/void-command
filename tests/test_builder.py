@@ -909,7 +909,7 @@ def test_stick_setup_guide_checks_each_step(qapp, monkeypatch, tmp_path):
     assert page.title == "Before You Start" and g.next_btn.isEnabled()
     assert "Stream Deck" in "".join(w.text() for w in page.findChildren(QLabel))
     g.next()
-    assert g.page().title == "Install vJoy" and not g.next_btn.isEnabled()
+    assert g.page().title == "Set Up vJoy" and not g.next_btn.isEnabled()
     assert "No vJoy device" in g.page().status.text()
     hub.table.add(1, VJOY_GUID, "vJoy Device", axes=0)
     g.page().check()
@@ -919,7 +919,7 @@ def test_stick_setup_guide_checks_each_step(qapp, monkeypatch, tmp_path):
     g.page().check()
     assert g.next_btn.isEnabled()
     g.next()
-    assert g.page().title == "Install Joystick Gremlin" and not g.next_btn.isEnabled()
+    assert g.page().title == "Start Joystick Gremlin" and not g.next_btn.isEnabled()
     running["on"] = True
     g.page().check()
     g.next()
@@ -964,7 +964,7 @@ def test_stick_setup_guide_checks_each_step(qapp, monkeypatch, tmp_path):
     assert "vJoy Device: Button 41" in page.status.text() and g.next_btn.isEnabled()
     g.next()
     assert not hub.listeners
-    assert g.page().title == "Install HidHide" and "VKB Gladiator R" in g.page().status.text()
+    assert g.page().title == "Set Up HidHide" and "VKB Gladiator R" in g.page().status.text()
     hub.table.remove(0)  # hidden, unplugged and plugged back in
     g.page().check()
     g.next()
@@ -987,9 +987,9 @@ def test_stick_setup_guide_checks_each_step(qapp, monkeypatch, tmp_path):
     assert g.page().title == "Start From a Blank Slate"
     assert not g.page().make.isEnabled()  # no game folder in this test
     g.next()
-    assert g.next_btn.text() == "Done"
-    g.reject()  # never asks: nothing to lose
-    assert not g.isVisible()
+    assert g.next_btn.text() == "Open the Keybind Builder"
+    g.next()  # the end hands over to the Keybind Builder
+    assert g.handoff and not g.isVisible()
 
 
 def test_modifier_learned_by_pressing(qapp, import_session):
@@ -1271,3 +1271,26 @@ def test_operator_modes_cycle_or_each_and_total_walks_every_default(make_session
     assert f"{FLIGHT}/v_toggle_landing_system" in walk  # a default
     assert f"{FLIGHT}/v_deploy_landing_system" not in walk  # part of its choice's card
     assert "spaceship_general/v_flightready" in B.essential_ids(sit, _answers(B.TOTAL), s)
+
+
+def test_stick_guide_keeps_your_place_and_pins_its_check(qapp):
+    """Closing the guide (or restarting the PC for vJoy) opens it on the same step, and
+    each step's check sits in a bar under the page, never scrolled away."""
+    from dudecmd.ui.stick_guide import HidHideStep, StickSetupGuide
+
+    hub = FakeHub([("030000001d2300000102000000000000", "VKB Gladiator R")])
+    config: dict = {}
+    g = StickSetupGuide(2, hub=hub, config=config)
+    assert g.index == 0 and g.resume.isHidden()
+    g.go(6)
+    assert config["stick_guide"] == {"page": 6}
+    page = g.page()
+    assert isinstance(page, HidHideStep) and "sees a VKB" in page.vkb.text()
+    assert page.bar.isVisibleTo(g) and page.status.parentWidget() is page.bar
+    assert page.bar.parentWidget() is page  # outside the scrolling column
+    g.reject()
+    again = StickSetupGuide(2, hub=hub, config=config)
+    assert again.index == 6 and not again.resume.isHidden()
+    again._start_over()
+    assert again.index == 0 and "stick_guide" not in config
+    again.reject()

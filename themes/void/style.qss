@@ -342,6 +342,13 @@ QScrollBar::handle:horizontal { background: {border}; border-radius: 3px; min-wi
 QScrollBar::handle:hover { background: {muted}; }
 QScrollBar::add-line, QScrollBar::sub-line { height: 0; width: 0; }
 QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
+/* Builder and guide pages: long reading, so the bar shows plainly on its own track. */
+QScrollArea#builderArea QScrollBar:vertical { background: {surface}; width: 12px; margin: 0; border-radius: 6px; }
+QScrollArea#builderArea QScrollBar::handle:vertical { background: {muted}; min-height: 40px; border-radius: 5px; margin: 1px; }
+QScrollArea#builderArea QScrollBar::handle:vertical:hover { background: {accent_light}; }
+/* The guide's check and its buttons, pinned under the page. */
+QFrame#checkBar { background: {surface}; border: 1px solid {border}; border-radius: 8px; }
+QFrame#builderSubRow { background: transparent; border: none; border-top: 1px solid {hairline}; }
 
 QSplitter::handle { background: {background}; }
 QMenu { background: {raised}; border: 1px solid {border}; border-radius: 6px; padding: 4px 0; }

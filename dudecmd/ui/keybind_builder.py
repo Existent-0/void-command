@@ -50,6 +50,12 @@ START_OVER = (
         "The game's own keys for everything, and every other way the game offers. Pick "
         "a toggle, separate buttons, or both for landing gear, power, shields, and more.",
     ),
+    (
+        B.BASE,
+        "Start from a Layout File",
+        "Load a layout as it is, such as one you saved, a friend's, or a copy from an "
+        "earlier run. Then add to it.",
+    ),
 )
 ADD_TO = (
     (
@@ -1633,7 +1639,8 @@ class FilePage(BuilderPage):
     def __init__(self, wiz: KeybindBuilder) -> None:
         super().__init__(
             "Which Layout File?",
-            "Layouts you export in Star Citizen's keybinding options are saved here.",
+            "Layouts you export in Star Citizen's keybinding options, and the copies Void "
+            "Command saves after each run, newest first.",
         )
         self.wiz = wiz
         from dudecmd.binds import layout_import as L
@@ -2050,7 +2057,9 @@ class KeybindBuilder(BuilderShell):
     def __init__(self, session: BindSession, config: dict, *, game_running: bool = False,
                  parent=None) -> None:  # fmt: skip
         super().__init__("Keybind Builder (Beta)", parent)
-        self.session = session
+        self.origin = session  # the player's own keybinds: what Apply changes
+        self.session = session  # or, starting from a layout file, a copy with it loaded
+        self._base_for = None
         self.config = config
         self.data = Situations.load()
         self.answers = B.Answers.from_config(config)
@@ -2078,12 +2087,19 @@ class KeybindBuilder(BuilderShell):
     def _rebuild(self) -> None:
         """The pages after Where You'll Use It depend on the answers so far."""
         a = self.answers
-        key = (a.goal, a.setup, tuple(a.situations), a.layout, self._unmatched())
+        devices = tuple(sorted(a.devices.items())) if a.goal == B.BASE else ()
+        key = (a.goal, a.setup, tuple(a.situations), a.layout, self._unmatched(), devices)
         if key == self._built_for:
             return
         self._built_for = key
         pages: list[BuilderPage] = [self._goal]
         old = {_key(p): p for p in self.pages}
+        if self._use_session():  # the keybinds the pages show changed: build them anew
+            old = {}
+        if a.goal == B.BASE:  # the file first, then on as Fill the Gaps does
+            pages.append(self._keep(FilePage))
+            if key[4]:
+                pages.append(SticksPage(self, list(key[4])))
         if a.goal == B.IMPORT:
             pages.append(self._keep(FilePage))
             if key[4]:
@@ -2119,6 +2135,23 @@ class KeybindBuilder(BuilderShell):
         pages.append(ReviewPage(self))
         self.set_pages(pages)
 
+    def _use_session(self) -> bool:
+        """Starting from a layout file, the pages work on a copy with it loaded; any
+        other goal, on the player's own. True when that changed."""
+        from dudecmd.binds import layout_import as L
+
+        a = self.answers
+        want = (a.layout, tuple(sorted(a.devices.items())))
+        if a.goal != B.BASE or self.layout_file() is None:
+            session, self._base_for = self.origin, None
+        elif want == self._base_for:
+            return False
+        else:
+            session, self._base_for = L.base_session(self.origin, self.data, a), want
+        changed = session is not self.session
+        self.session = session
+        return changed
+
     def _uses_vjoy(self) -> bool:
         from dudecmd.binds import stick_check as SC
         from dudecmd.binds.devices import game_sticks
@@ -2137,7 +2170,9 @@ class KeybindBuilder(BuilderShell):
 
     def _decides(self, page: BuilderPage) -> bool:
         """Answering this page can change which pages come after it."""
-        return page is self._goal or isinstance(page, SituationsPage | SetupPage | FilePage)
+        return page is self._goal or isinstance(
+            page, SituationsPage | SetupPage | FilePage | SticksPage
+        )
 
     def leaving(self, page: BuilderPage) -> None:
         if self._decides(page):
@@ -2164,9 +2199,9 @@ class KeybindBuilder(BuilderShell):
     def _unmatched(self) -> tuple[int, ...]:
         from dudecmd.binds import layout_import as L
 
-        if self.answers.goal != B.IMPORT or self.layout_file() is None:
+        if self.answers.goal not in (B.IMPORT, B.BASE) or self.layout_file() is None:
             return ()
-        _m, left = L.match_sticks(self.layout_file().devices, L.my_devices(self.session))
+        _m, left = L.match_sticks(self.layout_file().devices, L.my_devices(self.origin))
         return tuple(left)
 
     def went(self, page: BuilderPage) -> None:

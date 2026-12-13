@@ -25,6 +25,7 @@ IMPROVE = "improve"  # keep what you have, fill the gaps
 VOICE_SET = "voice"  # a set only voice and the Macro Pad press
 GROUP = "group"  # a whole group (emotes) on one layer
 IMPORT = "import"  # take situations from a layout file
+BASE = "base"  # load a whole layout file as it is, then add to it
 
 KBM = "kbm"
 STICK_SETUPS = ("hotas", "hosas", "hosam", "hotam")
@@ -434,6 +435,22 @@ def holding(session: BindSession, planned: list[Planned]):
             session.occupancy.remove(combo, a)
 
 
+def plan_base(session: BindSession, data: Situations, answers: Answers) -> list[Planned]:
+    """Start from a Layout File: the whole file as it is, then what the player added on
+    top, as Fill the Gaps would add it to the file's keybinds. `session` may be the
+    player's own or the copy with the file loaded (the builder's pages use that one)."""
+    from dataclasses import replace
+
+    from dudecmd.binds.layout_import import base_session
+
+    on = session if getattr(session, "loaded", None) is not None else None
+    on = on or base_session(session, data, answers)
+    added = plan(on, data, replace(answers, goal=IMPROVE))
+    mine = {(p.action.id, p.device, p.instance) for p in added}
+    kept = [p for p in on.loaded if (p.action.id, p.device, p.instance) not in mine]
+    return kept + added
+
+
 def plan(session: BindSession, data: Situations, answers: Answers) -> list[Planned]:
     """Everything the answers change, in situation order. Suggestions never reuse a key
     another planned change already has."""
@@ -443,6 +460,8 @@ def plan(session: BindSession, data: Situations, answers: Answers) -> list[Plann
         from dudecmd.binds.layout_import import plan_import
 
         return plan_import(session, data, answers)
+    if answers.goal == BASE:
+        return plan_base(session, data, answers)
     out: list[Planned] = []
     sits = [s for s in (data.get(sid) for sid in answers.situations) if s is not None]
     voice_only = answers.goal == VOICE_SET

@@ -227,3 +227,36 @@ def plan_import(session: BindSession, data: Situations, answers: Answers) -> lis
         if s.id in answers.take:
             out.extend(inc.by_situation.get(s.id, []))
     return out
+
+
+def base_session(session: BindSession, data: Situations, answers: Answers) -> BindSession:
+    """A copy of the player's session with the whole layout file loaded, as if it were
+    their keybinds: the builder adds to it from there. `loaded` is what loading it
+    changes, and `origin` the player's own session. Unreadable: their own, unchanged."""
+    import copy
+    from dataclasses import replace
+
+    from dudecmd.binds.occupancy import Occupancy
+    from dudecmd.binds.suggest import Suggester
+
+    origin = getattr(session, "origin", None) or session
+    every = replace(answers, take=[s.id for s in data.situations])
+    loaded = plan_import(origin, data, every)
+    actions = copy.deepcopy(origin.actions)
+    by_id = {a.id: a for a in actions}
+    for p in loaded:
+        a = by_id.get(p.action.id)
+        if a is None:
+            continue
+        a.binds = [b for b in a.binds if not (b.slot == p.device and b.instance == p.instance)]
+        if p.combo is not None:
+            mods = sorted(p.combo.modifiers)
+            a.binds.append(Bind(p.device, p.instance, p.combo.key, mods, source="user"))
+    out = copy.copy(origin)
+    out.actions = actions
+    out.by_id = by_id
+    out.occupancy = Occupancy.build(actions)
+    out.suggester = Suggester(actions, out.occupancy, out.reserved, out.contexts)
+    out.origin = origin
+    out.loaded = loaded
+    return out

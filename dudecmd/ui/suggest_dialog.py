@@ -144,8 +144,8 @@ class SuggestDialog(QDialog):
         if game_running:
             lay.addWidget(
                 label(
-                    "Star Citizen is running. Close it before you change your keybinds, or "
-                    "save a layout file instead.",
+                    "Void Command cannot write to the game's active keybinds while the game "
+                    "is running. Close the game before proceeding.",
                     "muted",
                     wrap=True,
                 )
@@ -251,9 +251,9 @@ class SuggestDialog(QDialog):
         return f"Added {n} keybind{'s' if n != 1 else ''}"
 
 
-GAME_OPEN = (
-    "⚠ Star Citizen is running. Close the game first: it saves its own keybinds as it "
-    "closes and would undo these changes. A layout file is safe to save now."
+GAME_OPEN = (  # the owner's wording
+    "⚠ Void Command cannot write to the game's active keybinds while the game is "
+    "running. Close the game before proceeding."
 )
 
 

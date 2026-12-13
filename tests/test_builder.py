@@ -225,7 +225,7 @@ def test_builder_next_waits_for_an_answer(qapp, make_session):
     from dudecmd.ui.widgets.builder import ChoiceCard
 
     cards = w.page().findChildren(ChoiceCard)
-    cards[2].click()
+    cards[3].click()
     assert w.answers.goal == B.IMPROVE and w.next_btn.isEnabled()
 
 
@@ -384,7 +384,7 @@ def test_builder_group_walk(qapp, emote_session):
     from dudecmd.ui.widgets.builder import ChoiceCard
 
     w = _builder(emote_session)
-    w.page().findChildren(ChoiceCard)[4].click()  # Bind a Whole Group
+    w.page().findChildren(ChoiceCard)[5].click()  # Bind a Whole Group
     w.next()
     assert isinstance(w.page(), GroupPage) and w.step.text() == "Step 2 of 4"
     emotes = next(c for c in w.page().findChildren(ChoiceCard) if c.title.text() == "Emotes")
@@ -396,7 +396,7 @@ def test_builder_group_walk(qapp, emote_session):
     assert isinstance(w.page(), ReviewPage) and len(w.changes()) == 3
     # Back to the start and another goal: the pages follow, the kept ones survive.
     w.go(0)
-    w.page().findChildren(ChoiceCard)[2].click()
+    w.page().findChildren(ChoiceCard)[3].click()
     w.next()
     assert [type(p).__name__ for p in w.pages][:3] == ["GoalPage", "SetupPage", "SituationsPage"]
 
@@ -544,7 +544,7 @@ def test_builder_import_walk(qapp, import_session, tmp_path):
     )
     w = _builder(import_session)
     w.stick_hub = FakeHub([])
-    w.page().findChildren(ChoiceCard)[5].click()  # Import a Layout File
+    w.page().findChildren(ChoiceCard)[6].click()  # Import a Layout File
     w.next()
     assert isinstance(w.page(), FilePage) and not w.next_btn.isEnabled()
     (card,) = w.page().findChildren(ChoiceCard)
@@ -597,7 +597,7 @@ def test_another_file_starts_with_every_part_ticked(qapp, import_session):
     _layout(m / "layout_a_exported.xml", _rb(FLIGHT, "v_space_brake", "kb1_b"))
     _layout(m / "layout_b_exported.xml", _rb(FLIGHT, "v_space_brake", "kb1_v"))
     w = _builder(import_session)
-    w.page().findChildren(ChoiceCard)[5].click()
+    w.page().findChildren(ChoiceCard)[6].click()
     w.next()
     files = {c.title.text(): c for c in w.page().findChildren(ChoiceCard)}
     files["a"].click()
@@ -710,7 +710,7 @@ def test_which_stick_is_which_by_pressing(qapp, import_session):
                    ("030000001d2300000102000000000000", "VKB Gladiator R")])  # fmt: skip
     w = _builder(s)
     w.stick_hub = hub
-    w.page().findChildren(ChoiceCard)[5].click()
+    w.page().findChildren(ChoiceCard)[6].click()
     w.next()
     w.page().findChildren(ChoiceCard)[0].click()
     w.next()
@@ -767,7 +767,7 @@ def test_hosas_walk_press_clash_swap(qapp, import_session):
     s, hub = _hosas_session(import_session)
     w = _builder(s)
     w.stick_hub = hub
-    w.page().findChildren(ChoiceCard)[2].click()  # Improve My Keybinds
+    w.page().findChildren(ChoiceCard)[3].click()  # Improve My Keybinds
     w.next()
     w.page().findChildren(ChoiceCard)[2].click()  # HOSAS
     w.next()
@@ -880,7 +880,7 @@ def test_doubling_card_shows_for_sticks_only(qapp, make_session):
     from dudecmd.ui.widgets.builder import ChoiceCard
 
     w = _builder(make_session())
-    w.page().findChildren(ChoiceCard)[2].click()
+    w.page().findChildren(ChoiceCard)[3].click()
     w.next()
     page = w.page()
     assert isinstance(page, SetupPage) and page.card.isHidden()
@@ -1006,7 +1006,7 @@ def test_modifier_learned_by_pressing(qapp, import_session):
     hub = FakeHub([(VJOY_GUID, "vJoy Device"), (VJOY_GUID, "vJoy Device")])
     w = _builder(s)
     w.stick_hub = hub
-    w.page().findChildren(ChoiceCard)[2].click()
+    w.page().findChildren(ChoiceCard)[3].click()
     w.next()
     w.page().findChildren(ChoiceCard)[2].click()  # HOSAS
     w.next()
@@ -1316,3 +1316,54 @@ def test_switching_a_choice_never_moves_a_suggested_key(make_session, data):
                 assert e.suggested == seen[e.action.id], e.action.label
             seen[e.action.id] = e.suggested
     assert any(v is not None for v in seen.values())
+
+
+def test_start_from_a_layout_file_loads_it_then_adds_on_top(import_session, data, tmp_path):
+    """The whole file comes in as it is; what the player picks goes on top of it, and
+    where both change the same key, the player's pick wins."""
+    from dudecmd.binds import layout_import as L
+
+    path = _layout(tmp_path / "base.xml", _rb(FLIGHT, "v_space_brake", "kb1_b"))
+    a = B.Answers(goal=B.BASE, setup=B.KBM, situations=["ship_flight"], layout=path)
+    on = L.base_session(import_session, data, a)
+    brake = f"{FLIGHT}/v_space_brake"
+    assert B.kbm_text(on.action(brake)) == "B"  # the pages see the file's keys
+    assert B.kbm_text(import_session.action(brake)) != "B"  # the player's own: untouched
+    planned = B.plan(import_session, data, a)
+    assert any(p.action.id == brake and p.combo == Combo.parse("b") for p in planned)
+    a.set_pick(brake, B.OWN, Combo.parse("lalt+k"))  # changed again, on top of the file
+    planned = B.plan(on, data, a)
+    mine = [p for p in planned if p.action.id == brake and p.device == "keyboard"]
+    assert [p.combo for p in mine] == [Combo.parse("lalt+k")]
+
+
+def test_builder_start_from_a_layout_file_walk(qapp, import_session):
+    from dudecmd.binds.session import MAPPINGS_REL
+    from dudecmd.ui.keybind_builder import EssentialsPage, FilePage, SetupPage
+    from dudecmd.ui.widgets.builder import ChoiceCard
+
+    _layout(
+        import_session.channel / MAPPINGS_REL / "layout_mine_exported.xml",
+        _rb(FLIGHT, "v_space_brake", "kb1_b"),
+    )
+    w = _builder(import_session)
+    w.stick_hub = FakeHub([])
+    w.page().findChildren(ChoiceCard)[2].click()  # Start from a Layout File
+    w.next()
+    assert isinstance(w.page(), FilePage)
+    (card,) = w.page().findChildren(ChoiceCard)
+    card.click()
+    w.next()
+    assert isinstance(w.page(), SetupPage)  # then on as Fill the Gaps does
+    assert w.session is not w.origin and w.session.loaded
+    w.page().findChildren(ChoiceCard)[0].click()  # Keyboard & Mouse
+    w.next()
+    next(c for c in w.page().findChildren(ChoiceCard) if c.title.text() == "Ship Flight").click()
+    w.next()
+    page = w.page()
+    assert isinstance(page, EssentialsPage)
+    chip, _why = page.chips[f"{FLIGHT}/v_space_brake"]
+    assert chip.text() == "B"  # the file's key, shown as the one you have
+    while w.index < len(w.pages) - 1:
+        w.next()
+    assert any(c.action == "v_space_brake" for c in w.changes())

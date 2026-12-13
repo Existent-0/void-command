@@ -130,3 +130,4 @@ Read it out loud as if you were telling a friend in voice chat. Then:
 3. Would the player know what to do next?
 4. Does it match the words already on screen around it?
 5. Does anything in section 2 appear? Rewrite it.
+6. A button or menu item: read it cold, with nothing else on screen. Would a player know exactly what clicking it does, and to what? "Press a New One" fails; "Swap With Flight Ready" and "Use the Game Default (Stick 2: Button 1)" pass. An item that does what clicking something else already does shouldn't be there at all.

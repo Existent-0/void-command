@@ -842,8 +842,11 @@ def _more_button(name: str, on_click) -> QPushButton:
     b.setObjectName("moreButton")
     b.setCursor(Qt.CursorShape.PointingHandCursor)
     b.setAccessibleName(f"More for {name}")
-    b.setToolTip("The game's default, Reset, and more")
+    b.setToolTip("The game's default, Reset, and Unbind")
     b.clicked.connect(on_click)
+    keep = b.sizePolicy()
+    keep.setRetainSizeWhenHidden(True)  # keys line up whether or not a row has a menu
+    b.setSizePolicy(keep)
     return b
 
 
@@ -988,13 +991,14 @@ class StickEssentialsPage(_Listening):
     def items(self, aid: str) -> list:
         """What the row's menu offers right now."""
         w, a = self.wiz, self.wiz.answers
-        out: list = [("Press a New One", lambda: self._listen(aid))]
+        out: list = []  # clicking the key listens: the menu has the rest
         d = B.stick_default(w.session, a, aid)
         if d is not None and self._now(aid) != self._text(*d):
             out.append((f"Use the Game Default ({self._text(*d)})", lambda: self._default(aid)))
         shared = B.press_shares(w.session, a, w.data).get(aid)
         if shared and a.press(aid) is not None:
-            out.append(("Swap: Only This One Has It", lambda: self._swap(aid)))
+            who = shared[0] if len(shared) == 1 else f"the {len(shared)} Others"
+            out.append((f"Swap With {who}", lambda: self._swap(aid)))
         started = (a.picks.get(aid) or {}).get("stick", {}).get("default")
         if a.press(aid) is not None and not started:
             out.append(("Reset", lambda: self._reset(aid)))
@@ -1083,6 +1087,7 @@ class StickEssentialsPage(_Listening):
         r.status.setVisible(bool(msg))
         _restyle(r.status, name)
         r.note.set(problem if not live and not note else [])
+        r.more.setVisible(bool(self.items(aid)))  # nothing to offer: no menu
 
     def _listen(self, aid: str) -> None:
         was, self.active = self.active, aid
@@ -1263,7 +1268,7 @@ class StickAxesPage(_Listening):
     def press_items(self, aid: str) -> list:
         """What a button row's menu offers right now."""
         w, a = self.wiz, self.wiz.answers
-        out: list = [("Press a New One", lambda: self._listen_press(aid))]
+        out: list = []  # clicking the key listens: the menu has the rest
         d = B.stick_default(w.session, a, aid)
         if d is not None and self._press_now(aid) != B.stick_text(*d, a.modifier):
             text = B.stick_text(*d, a.modifier)
@@ -1328,6 +1333,7 @@ class StickAxesPage(_Listening):
         _restyle(r.status, name)
         shares = B.press_shares(self.wiz.session, a, self.wiz.data)
         r.note.set(shares.get(aid, []) if not live and not note else [])
+        r.more.setVisible(bool(self.press_items(aid)))
 
     def _listen_press(self, aid: str) -> None:
         was = self.active
@@ -1406,7 +1412,7 @@ class StickAxesPage(_Listening):
     def items(self, aid: str) -> list:
         """What an axis row's menu offers right now."""
         got = self._answer(aid)
-        out: list = [("Move a New One", lambda: self._listen(aid))]
+        out: list = []  # clicking the key listens: the menu has the rest
         if got is not None:
             word = "Don't Invert" if got[2] else "Invert"
             out.append((word, lambda: self._flip(aid, not got[2])))
@@ -1489,6 +1495,7 @@ class StickAxesPage(_Listening):
         r.status.setText(msg)
         r.status.setVisible(bool(msg))
         _restyle(r.status, name)
+        r.more.setVisible(bool(self.items(aid)))
 
     def _meter(self, stick, off: float) -> None:
         from dudecmd.binds.axes import MOVED

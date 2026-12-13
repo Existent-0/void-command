@@ -828,7 +828,7 @@ def test_hosas_walk_press_clash_swap(qapp, import_session):
     row = page.widgets[brake]
     assert row.key.text() == "Stick 2: Button 3"
     note = row.note
-    swap = _menu(page.items(brake)).get("Swap: Only This One Has It")
+    swap = _menu(page.items(brake)).get("Swap With V Flightready")
     assert "Shared with V Flightready" in note.head.text() and swap is not None
     assert w.next_btn.isEnabled()  # sharing is allowed
     swap()  # Flight Ready gives it up (the brake had nothing to give back)
@@ -1526,6 +1526,10 @@ def test_sticks_start_on_the_games_defaults_or_offer_them(qapp, import_session):
     assert row.key.text() == "Stick 2: Button 9" and not row.status.text()
     assert "Use the Game Default (Stick 2: Button 9)" not in _menu(page.items(brake))
     assert "Reset" in _menu(page.items(brake))
+    assert set(_menu(page.items(brake))) == {
+        "Reset",
+        "Unbind",
+    }  # nothing that clicking the key does
     _to_review(w)
     got = {(c.action, c.device, c.instance, c.combo.game_text() if c.combo else None)
            for c in w.changes()}  # fmt: skip

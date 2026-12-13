@@ -508,7 +508,7 @@ Changes are saved as you go, so there's no need to press Save unless you want to
 
 **A macro pad button shows a warning.** Click the button in the macro pad's app to see why in the panel under it. Usually Void Command isn't running, **Allow Macro Pad buttons** is off in Settings › Macro Pad, or the Sequence is turned off.
 
-**Mining Signatures never shows up.** Check that **Mining Signatures** is on in Settings › Overlays and that the game is in Borderless or Windowed mode. It only reads while Star Citizen is the active window, and only values that match a real scan.
+**Mining Signatures never shows up.** Check that **Mining Signatures** is on in Settings › Overlays and that the game is in Borderless or Windowed mode. It only reads while Star Citizen is the active window, and only values that match a real scan. It reads only the game's yellow scan readout, and a new value shows once it's been read twice in the same place, about a third of a second apart.
 
 **Commands feel slow.** Try the Light speech model in Settings › Voice, and run the Speed Test to compare.
 

@@ -22,8 +22,15 @@ It passes the value on every time it sees it, then
 says once when it's gone (`on_gone`): Mining Signatures stays up while the scan does, and
 fades 2 seconds after it goes.
 
-The game shows one scan at a time. If more than one number fits, yellow text wins, then
-the tallest.
+The game shows one scan at a time. If more than one number fits, the tallest wins.
+
+What counts, so a stray number on the HUD never shows as a scan:
+- The game draws the scan value in yellow. Text in any other color is never a scan.
+- A value that isn't up yet must be read twice, close together and in about the same
+  place, before it shows. The first read locks on, so the second comes a third of a
+  second later. Distances, speeds, and timers change from pass to pass and never get
+  past this; a scan value holds still.
+- A percentage or a signed number ("12%", "+4,000") is never a scan.
 """
 
 from __future__ import annotations
@@ -63,6 +70,9 @@ IDLE_CHECK_S = 0.5  # how often it looks whether the game is in front again
 FINDER_SIDE = 1920  # the finder's picture size; small HUD numbers need the detail
 NUMBER_SHAPE = 6.0  # wider than this many times its height: a sentence, not a value
 SURE = 0.6  # less sure than this of a read: ignore it
+CONFIRM_S = 3.0  # a new value's second read counts if it comes within this long
+CONFIRM_PX = 120  # and lands within this far of the first (plus the value's own height)
+YELLOW_SHARE = 0.05  # this much of a crop in the scan's yellow: the text is yellow
 
 MISSING = (
     "Optical character recognition can't start: its files are missing. Reinstall Void Command."
@@ -93,6 +103,7 @@ class ScreenReader:
         self._started = 0.0
         self._shown = None  # the scan it last passed on
         self._new: tuple[int, int] = (0, 0)  # (a different value, times read in a row)
+        self._first: tuple[int, float, float, float] | None = None  # (value, x, y, when)
         self._search_next = False  # a locked pass found nothing: search the next one
         self._track: tuple[float, float, float] | None = None  # (x, y, when) last read, px
         self._velocity = (0.0, 0.0)  # how the value moves on screen, px a second
@@ -177,9 +188,27 @@ class ScreenReader:
             return True
         scan, box = found
         self.lock = _lock_around(box, area, size, self._lead(box, area, size, now))
-        self._seen, self._search_next = now, False
+        self._search_next = False
+        if not self._showing and not self._confirmed(scan, box, area, size, now):
+            return True  # seen once: locked on, and read again next pass to be sure
+        self._seen = now
         self.on_scan(self._steady(scan))  # every time: it keeps Mining Signatures up
         self._showing = True
+        return True
+
+    def _confirmed(self, scan, box, area, size, now: float) -> bool:
+        """A value that isn't up yet shows on its second read: the same number, soon
+        after, in about the same place. A HUD number that changes never gets there."""
+        full_w, full_h = size
+        x = box[0] + box[2] / 2 + area[0] * full_w
+        y = box[1] + box[3] / 2 + area[1] * full_h
+        first, self._first = self._first, (scan.value, x, y, now)
+        if first is None or first[0] != scan.value or now - first[3] > CONFIRM_S:
+            return False
+        near = CONFIRM_PX + box[3]
+        if abs(x - first[1]) > near or abs(y - first[2]) > near:
+            return False
+        self._first = None
         return True
 
     def _lead(self, box, area, size, now: float) -> tuple[float, float]:
@@ -226,8 +255,9 @@ class ScreenReader:
             self.on_gone()
 
     def scan_in(self, image):
-        """(the scan value in a picture, where it is), or None. If more than one number is
-        a real scan value, yellow text wins, then the tallest, then the surest read."""
+        """(the scan value in a picture, where it is), or None. Only yellow text counts,
+        and never a percentage or a signed number. If more than one number is a real scan
+        value, the tallest wins, then the surest read."""
         from dudecmd.ocr.engine import NUMBERS
 
         boxes = [b for b in self._engine.find(image, FINDER_SIDE) if b[2] <= NUMBER_SHAPE * b[3]]
@@ -238,14 +268,16 @@ class ScreenReader:
         best = None
         known = self._shown.value if self._showing and self._shown is not None else None
         for box, crop, line in zip(boxes, crops, lines, strict=False):
-            if line.score < SURE_KNOWN:
-                continue
+            if line.score < SURE_KNOWN or any(c in line.text for c in "%+-"):
+                continue  # unsure, or a percentage or a change ("+4,000"): not a scan
+            if not _yellow(crop):
+                continue  # the game's scan value is yellow; the rest of the HUD isn't
             for value in signatures.numbers_in(line.text):
                 if line.score < SURE and value != known:
                     continue  # unsure, and not the value already up
                 if not signatures.identify(value):
                     continue
-                rank = (_yellow(crop), box[3], line.score)
+                rank = (box[3], line.score)
                 if best is None or rank > best[0]:
                     best = (rank, value, box)
         if best is None:
@@ -255,15 +287,17 @@ class ScreenReader:
 
 
 def _yellow(crop) -> bool:
-    """Is the text in this crop yellow? Its brightest pixels are the letters."""
+    """Is the text in this crop yellow? Enough of its pixels are the scan's yellow (red
+    and green well above blue), wherever they fall: a bright sky or planet behind the
+    letters doesn't hide them, and white or blue HUD text never passes."""
     import numpy as np
 
     px = crop.reshape(-1, 3).astype(np.int16)
     if not len(px):
         return False
-    bright = px[px.sum(axis=1) >= np.percentile(px.sum(axis=1), 85)]
-    r, g, b = bright.mean(axis=0)
-    return bool(min(r, g) - b > 40 and r > 120 and g > 100)
+    r, g, b = px[:, 0], px[:, 1], px[:, 2]
+    yellow = (r > 140) & (g > 110) & (g >= r * 0.55) & (np.minimum(r, g) - b > 40)
+    return bool(yellow.mean() >= YELLOW_SHARE)
 
 
 def _lock_around(box, area, size, lead=(0.0, 0.0)) -> tuple[float, float, float, float]:

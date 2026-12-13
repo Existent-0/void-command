@@ -206,6 +206,11 @@ class FakeEngine:
         return [Line(t, s) for t, s in self.texts[: len(crops)]]
 
 
+def _hud(h: int, w: int):
+    """A picture of the game where every line of text is the scan's yellow (RGB)."""
+    return np.full((h, w, 3), (240, 200, 40), np.uint8)
+
+
 def test_the_reader_reads_nothing_unless_the_game_is_in_front(monkeypatch):
     from dudecmd import system
     from dudecmd.ocr.reader import ScreenReader
@@ -228,7 +233,7 @@ def test_the_reader_finds_scan_values_and_skips_sentences(monkeypatch):
     from dudecmd.ocr import reader
     from dudecmd.ocr.engine import NUMBERS
 
-    picture = np.zeros((100, 400, 3), np.uint8)
+    picture = _hud(100, 400)
     monkeypatch.setattr(
         system, "grab_game_window", lambda hide=(), area=None: (picture, (0, 0), (400, 200))
     )
@@ -238,6 +243,8 @@ def test_the_reader_finds_scan_values_and_skips_sentences(monkeypatch):
     r = reader.ScreenReader(got.append, engine=fake, on_gone=lambda: gone.append(1))
     assert r.read_once() is True
     assert fake.allowed == NUMBERS
+    assert got == []  # read once: not shown until it's read again
+    r.read_once()
     assert [s.value for s in got] == [6340]  # the sentence is skipped
     r.read_once()  # still there: sent again, which keeps Mining Signatures up
     assert len(got) == 2 and not gone
@@ -256,7 +263,7 @@ def test_one_misread_doesnt_swap_the_value(monkeypatch):
     from dudecmd import system
     from dudecmd.ocr import reader
 
-    picture = np.zeros((100, 400, 3), np.uint8)
+    picture = _hud(100, 400)
     monkeypatch.setattr(
         system, "grab_game_window", lambda hide=(), area=None: (picture, (0, 0), (400, 200))
     )
@@ -264,6 +271,7 @@ def test_one_misread_doesnt_swap_the_value(monkeypatch):
     fake = FakeEngine([(10, 10, 60, 20)], [("6,340", 0.95)])
     r = reader.ScreenReader(got.append, engine=fake)
     r.read_once()
+    r.read_once()  # read twice: shown
     fake.texts = [("7,080", 0.95)]  # misread once (or the start of a new scan)
     r.read_once()
     fake.texts = [("6,340", 0.95)]
@@ -279,7 +287,7 @@ def test_the_reader_passes_one_scan_the_biggest_number_on_screen(monkeypatch):
     from dudecmd import system
     from dudecmd.ocr import reader
 
-    picture = np.zeros((200, 400, 3), np.uint8)
+    picture = _hud(200, 400)
     monkeypatch.setattr(
         system, "grab_game_window", lambda hide=(), area=None: (picture, (0, 0), (400, 200))
     )
@@ -288,11 +296,12 @@ def test_the_reader_passes_one_scan_the_biggest_number_on_screen(monkeypatch):
     texts = [("4,300", 0.99), ("12,000", 0.9), ("123", 0.99)]
     r = reader.ScreenReader(got.append, engine=FakeEngine(boxes, texts))
     r.read_once()
+    r.read_once()
     assert [s.value for s in got] == [12000]
     assert [m.text for m in got[0].matches][0] == "Debris × 6"
 
 
-def test_yellow_text_wins_over_bigger_white_text(monkeypatch):
+def test_only_yellow_text_is_a_scan(monkeypatch):
     from dudecmd import system
     from dudecmd.ocr import reader
 
@@ -304,9 +313,17 @@ def test_yellow_text_wins_over_bigger_white_text(monkeypatch):
     )
     got = []
     boxes = [(10, 10, 60, 14), (10, 40, 90, 32)]
-    r = reader.ScreenReader(got.append, engine=FakeEngine(boxes, [("6,340", 0.9), ("4,300", 0.99)]))
+    fake = FakeEngine(boxes, [("6,340", 0.9), ("4,300", 0.99)])
+    r = reader.ScreenReader(got.append, engine=fake)
+    r.read_once()
     r.read_once()
     assert [s.value for s in got] == [6340]
+    fake.boxes, fake.texts = [(10, 40, 90, 32)], [("4,300", 0.99)]  # only the white one
+    got.clear()
+    r2 = reader.ScreenReader(got.append, engine=fake)
+    for _ in range(3):
+        r2.read_once()
+    assert got == []  # big and sure, but white: HUD text, never a scan
 
 
 def test_the_reader_searches_the_top_middle_then_locks_on(monkeypatch):
@@ -314,13 +331,15 @@ def test_the_reader_searches_the_top_middle_then_locks_on(monkeypatch):
     from dudecmd.ocr import reader
 
     areas = []
-    picture = np.zeros((300, 600, 3), np.uint8)
+    picture = _hud(400, 700)
 
     def grab(hide=(), area=None):
         areas.append(area)
         return picture, (0, 0), (3440, 1440)
 
     monkeypatch.setattr(system, "grab_game_window", grab)
+    # The fake finds the value at the same spot in every picture, the lock's included.
+    monkeypatch.setattr(reader, "CONFIRM_PX", 10**6)
     fake = FakeEngine([(500, 300, 80, 24)], [("6,340", 0.95)])
     r = reader.ScreenReader(lambda s: None, engine=fake)
     r.read_once()
@@ -553,13 +572,14 @@ def _moving_reader(monkeypatch, at):
     from dudecmd.ocr import reader
 
     areas = []
-    picture = np.zeros((300, 600, 3), np.uint8)
+    picture = _hud(400, 700)
 
     def grab(hide=(), area=None):
         areas.append(area)
         return picture, (0, 0), (3440, 1440)
 
     monkeypatch.setattr(system, "grab_game_window", grab)
+    monkeypatch.setattr(reader, "CONFIRM_PX", 10**6)  # the same spot in every picture
 
     class Moving(FakeEngine):
         def find(self, image, side=1920):
@@ -599,6 +619,7 @@ def test_a_less_sure_read_of_the_value_showing_still_counts(monkeypatch):
     at = [(500, 300)]
     r, fake, areas, got = _moving_reader(monkeypatch, at)
     r.read_once()
+    r.read_once()  # read twice: shown
     fake.texts = [("6,340", reader.SURE_KNOWN + 0.05)]
     r.read_once()
     assert [s.value for s in got] == [6340, 6340]
@@ -635,3 +656,70 @@ def test_in_an_armistice_zone_the_search_is_seldom_until_a_scan_turns_up():
     assert r.search_every(1025.0) == reader.PASS_EVERY_S
     calm[0] = False
     assert r.search_every(1010.0 + 500) == reader.QUIET_EVERY_S
+
+
+def test_a_new_value_shows_only_once_read_twice_in_the_same_place(monkeypatch):
+    """A HUD number that changes (a distance, a speed) never shows: each pass reads a
+    different value. A scan value holds still, so its second read shows it. Percentages
+    and signed numbers never count."""
+    from dudecmd import system
+    from dudecmd.ocr import reader
+
+    picture = _hud(300, 600)
+    monkeypatch.setattr(
+        system, "grab_game_window", lambda hide=(), area=None: (picture, (0, 0), (600, 300))
+    )
+    monkeypatch.setattr(reader, "CONFIRM_PX", 10**6)  # the fake reads one spot
+    got = []
+    fake = FakeEngine([(10, 10, 60, 20)], [("8,000", 0.99)])
+    r = reader.ScreenReader(got.append, engine=fake)
+    for distance in ("8,000", "6,000", "4,000", "2,000"):  # counting down: never the same
+        fake.texts = [(distance, 0.99)]
+        r.read_once()
+    assert got == []
+    for text in ("12%", "+4,000", "-4,000"):
+        fake.texts = [(text, 0.99)]
+        r.read_once()
+        r.read_once()
+    assert got == []
+    fake.texts = [("6,340", 0.95)]
+    r.read_once()
+    assert got == []
+    r.read_once()
+    assert [s.value for s in got] == [6340]
+
+
+def test_a_second_read_somewhere_else_is_a_different_number(monkeypatch):
+    from dudecmd import system
+    from dudecmd.ocr import reader
+
+    picture = _hud(300, 600)
+    monkeypatch.setattr(
+        system, "grab_game_window", lambda hide=(), area=None: (picture, (0, 0), (600, 300))
+    )
+    got = []
+    fake = FakeEngine([(10, 10, 60, 20)], [("6,340", 0.95)])
+    r = reader.ScreenReader(got.append, engine=fake)
+    r._search_next = True  # read the whole area both times, as a search does
+    r.read_once()
+    fake.boxes = [(10 + reader.CONFIRM_PX + 200, 200, 60, 20)]  # far away: not the same one
+    r._search_next = True
+    r.read_once()
+    assert got == []
+
+
+def test_yellow_is_the_letters_not_the_brightest_pixels():
+    from dudecmd.ocr.reader import _yellow
+
+    crop = np.full((20, 80, 3), (250, 250, 250), np.uint8)  # a bright sky behind it
+    crop[6:14, 10:70:3] = (240, 200, 40)  # thin yellow strokes
+    assert _yellow(crop)
+    crop[6:14, 10:70:3] = (250, 235, 185)  # a paler yellow, washed out by the sky
+    assert _yellow(crop)
+    crop[6:14, 10:70:3] = (230, 235, 240)  # the same, in white HUD text
+    assert not _yellow(crop)
+    crop[6:14, 10:70:3] = (250, 245, 215)  # warm white: still not the scan's yellow
+    assert not _yellow(crop)
+    crop = np.zeros((20, 80, 3), np.uint8)
+    crop[6:14, 10:70:3] = (90, 200, 255)  # blue HUD text
+    assert not _yellow(crop)

@@ -356,8 +356,14 @@ def run_devices(answers: Answers) -> tuple[str, ...]:
 
 
 def offered(data: Situations, answers: Answers) -> list[str]:
-    """The parts of the game a run covers: with sticks, the ones you fly, drive, or crew
-    (On Foot and the menus stay on the keyboard); every part otherwise."""
+    """The parts of the game a run can cover: every one, keyboard or sticks. On Foot on a
+    stick is the player's call."""
+    return [s.id for s in data.situations if s.essentials]
+
+
+def first_parts(data: Situations, answers: Answers) -> list[str]:
+    """The parts ticked to start: with sticks, the ones you fly, drive, or crew; every
+    part otherwise. Any of the others is a tick away."""
     return [s.id for s in data.situations if s.essentials and (s.sticks or not answers.uses_sticks)]
 
 
@@ -593,8 +599,8 @@ def plan(
     # 1. Essentials, as picked.
     if not voice_only:
         for sit in sits:
-            if answers.uses_sticks and sit.sticks:
-                continue  # the stick does these; the keyboard stays as it is
+            if answers.uses_sticks:
+                continue  # the sticks do these; the keyboard stays as it is
             moves = hold_moves(session, sit, answers)
             for e in essentials(session, sit, answers):
                 if e.action.id in moves:

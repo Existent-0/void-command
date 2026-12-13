@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "_note": "Spec 6.3 step 4, B0. What matters most in each situation, in order: movement first. Keyboard and mouse only for now (B1); axes come with sticks (B3, B4). 'choices' are the actions the game offers both as one toggle and as separate on and off actions, or as a toggle and a hold (step 7). 'everyday' ones are offered by every goal; Total Binding offers them all. Checked by tools/check_situations.py. 'movement' lists the essentials a stick does with its axes (B4); a stick setup binds the rest to buttons and hats. 'sticks' are the situations a stick setup covers; the others stay on keyboard and mouse.",
+  "_note": "Spec 6.3 step 4, B0. What matters most in each situation, in order: movement first. Keyboard and mouse only for now (B1); axes come with sticks (B3, B4). 'choices' are the actions the game offers both as one toggle and as separate on and off actions, or as a toggle and a hold (step 7). 'everyday' ones are offered by every goal; Total Binding offers them all. Checked by tools/check_situations.py. 'movement' lists the essentials a stick does with its axes (B4); a stick setup binds the rest to buttons and hats. 'sticks' are the seat situations a stick setup ticks to start; the player can tick any other too.",
   "essentials": {
     "ship_flight": [
       "spaceship_movement/v_strafe_forward",

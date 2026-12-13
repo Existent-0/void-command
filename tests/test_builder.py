@@ -1450,9 +1450,10 @@ def test_keyboard_and_sticks_are_kept_apart(make_session, data):
     assert planned and all(p.device == "joystick" for p in planned)
     assert any(p.action.id == brake and p.combo is None for p in planned)
     assert all(p.device in ("keyboard", "mouse") for p in B.plan(s, data, kbm))
-    parts = B.offered(data, sticks)
-    assert "ship_flight" in parts and "on_foot" not in parts  # On Foot stays on the keyboard
-    assert "on_foot" in B.offered(data, kbm)
+    assert "on_foot" in B.offered(data, sticks)  # On Foot on a stick: the player's call
+    first = B.first_parts(data, sticks)
+    assert "ship_flight" in first and "on_foot" not in first  # the seat parts, to start
+    assert "on_foot" in B.first_parts(data, kbm)
 
 
 def test_the_games_stick_defaults_go_on_your_main_stick(make_session):
@@ -1487,7 +1488,9 @@ def test_sticks_start_on_the_games_defaults_or_offer_them(qapp, import_session):
         hub.press(1, "button1")
         qapp.processEvents()
         w.next()
-        assert isinstance(w.page(), SituationsPage) and "on_foot" not in w.page().cards
+        page = w.page()
+        assert isinstance(page, SituationsPage) and "on_foot" in page.cards
+        assert not page.cards["on_foot"].isChecked()  # a tick away
         _only(w, "Ship Flight")
         w.next()
         assert isinstance(w.page(), StickEssentialsPage)
@@ -1515,3 +1518,22 @@ def test_sticks_start_on_the_games_defaults_or_offer_them(qapp, import_session):
            for c in w.changes()}  # fmt: skip
     assert ("v_space_brake", "joystick", 2, "button9") in got
     assert all(c.device == "joystick" for c in w.changes())  # the keyboard stays as it is
+
+
+def test_on_foot_can_go_on_a_stick(qapp, import_session):
+    from dudecmd.ui.keybind_builder import StickEssentialsPage
+    from dudecmd.ui.widgets.builder import ChoiceCard
+
+    s, hub = _hosas_session(import_session)
+    w = _builder(s)
+    w.stick_hub = hub
+    _start(w, B.BLANK)
+    w.page().findChildren(ChoiceCard)[2].click()  # HOSAS
+    w.next()
+    hub.press(0, "button1")
+    hub.press(1, "button1")
+    qapp.processEvents()
+    w.next()
+    _only(w, "On Foot")
+    w.next()
+    assert isinstance(w.page(), StickEssentialsPage) and w.page().sit.id == "on_foot"

@@ -217,7 +217,7 @@ class GoalPage(BuilderPage):
             a.forget_defaults()  # the game's stick defaults belong to The Game's Defaults
         a.goal = goal
         if goal in B.WALKS and not a.situations:  # everything, to start: untick any
-            a.situations = B.offered(self.wiz.data, a)
+            a.situations = B.first_parts(self.wiz.data, a)
         self.wiz._rebuild()  # so the step count is right before Next
         self.changed.emit()
 
@@ -584,8 +584,8 @@ class SituationsPage(BuilderPage):
             "Where You'll Use It",
             "Pick every part of the game you want keybinds for. Movement comes first in each one."
             if not wiz.answers.uses_sticks
-            else "Pick every part of the game you want on your sticks. On Foot, EVA, Social, "
-            "and the menus stay on the keyboard.",
+            else "Pick every part of the game you want on your sticks. The seat parts are "
+            "ticked to start; tick On Foot, EVA, or any other if you want those on a stick too.",
         )
         self.wiz = wiz
         grid = QGridLayout()
@@ -2025,7 +2025,7 @@ class KeybindBuilder(BuilderShell):
         kind = a.uses_sticks
         if a.goal in B.WALKS and kind != self._kind_for:  # keyboard or sticks: their parts
             if self._kind_for is not None or not a.situations:
-                a.situations = B.offered(self.data, a)
+                a.situations = B.first_parts(self.data, a)
             self._kind_for = kind
         allowed = B.offered(self.data, a)
         a.situations = [sid for sid in a.situations if sid in allowed]
@@ -2051,12 +2051,12 @@ class KeybindBuilder(BuilderShell):
         pages.append(was if was and was.sticks == kind else SituationsPage(self))
         sits = [self.data.get(s) for s in a.situations]
         for s in sits:
-            if a.uses_sticks and s.sticks:
+            if a.uses_sticks:
                 k, kind = f"sticks:{s.id}", StickEssentialsPage
             else:
                 k, kind = f"essentials:{s.id}", EssentialsPage
             pages.append(old.get(k) or kind(self, s))
-            if a.uses_sticks and s.sticks and s.axes:
+            if a.uses_sticks and s.axes:
                 pages.append(old.get(f"axes:{s.id}") or StickAxesPage(self, s))
         choices = B.choices_for(self.data, a)
         if choices and not a.uses_sticks:

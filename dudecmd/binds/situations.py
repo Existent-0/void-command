@@ -64,7 +64,7 @@ class Situation:
     essentials: tuple[str, ...] = ()
     choices: tuple[Choice, ...] = ()
     movement: tuple[str, ...] = ()  # essentials a stick does with axes (B4)
-    sticks: bool = False  # a stick setup covers it; otherwise keyboard and mouse
+    sticks: bool = False  # a seat part: ticked to start for a stick setup (any part can be)
     axes: tuple = ()  # AxisIntent: what a stick setup asks the player to move (B4)
 
     @property

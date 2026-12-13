@@ -828,7 +828,7 @@ def test_hosas_walk_press_clash_swap(qapp, import_session):
     row = page.widgets[brake]
     assert row.key.text() == "Stick 2: Button 3"
     note = row.note
-    swap = _menu(page.items(brake)).get("Remove It From V Flightready")
+    swap = _menu(page.items(brake)).get("Unbind V Flightready From Stick 2: Button 3")
     assert "Shared with V Flightready" in note.head.text() and swap is not None
     assert w.next_btn.isEnabled()  # sharing is allowed
     swap()  # Flight Ready gives it up (the brake had nothing to give back)
@@ -1476,6 +1476,27 @@ def test_the_games_stick_defaults_go_on_your_main_stick(make_session):
     hosas.set_press("x/y", 1, "button1")
     hosas.forget_defaults()  # a pressed one stays
     assert hosas.press(brake) is None and hosas.press("x/y") == (1, "button1")
+
+
+def test_the_games_stick_defaults_move_to_your_main_stick_not_copy(make_session):
+    brake, boost = f"{FLIGHT}/v_space_brake", f"{FLIGHT}/v_afterburner"
+    s = make_session()
+    for aid in (brake,):  # the game's own Stick 1 default, and the player has it too
+        s.defaults[aid].binds.append(Bind("joystick", 1, "button9"))
+        s.action(aid).binds.append(Bind("joystick", 1, "button9"))
+    data = Situations.load()
+    a = B.Answers(goal=B.TOTAL, setup="hosas", situations=["ship_flight"],
+                  sticks={"left": 1, "right": 2})  # fmt: skip
+    a.set_press(brake, *B.stick_default(s, a, brake), default=True)
+    assert B.stick_input(s, a, brake, 1) == "" and B.stick_input(s, a, brake, 2) == "button9"
+    got = {(p.action.id, p.instance, p.combo.key if p.combo else None)
+           for p in B.plan(s, data, a)}  # fmt: skip
+    assert (brake, 2, "button9") in got and (brake, 1, None) in got  # moved, not copied
+    a.set_press(boost, 1, "button9")  # the left stick's button 9 is free now
+    assert boost not in B.press_shares(s, a, data)
+    mine = B.Answers(goal=B.BASE, setup="hosas", sticks={"left": 1, "right": 2})
+    mine.set_press(brake, 2, "button9")
+    assert B.stick_input(s, mine, brake, 1) == "button9"  # your own keybinds stay put
 
 
 def test_sticks_start_on_the_games_defaults_or_offer_them(qapp, import_session):

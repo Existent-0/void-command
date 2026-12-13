@@ -18,6 +18,7 @@ SCALES = (100, 125, 150, 175, 200)
 TEXT_SIZES = {"normal": 1.0, "large": 1.15, "larger": 1.3}
 TOOLTIP_DELAYS = {"quick": 300, "normal": 750, "slow": 1600}
 TOOLTIP_STAY_MS = 60_000
+ROUNDED_POPUPS = ("QTipLabel", "QMenu", "QComboBoxPrivateContainer")  # rounded, on a clear window
 TOOLTIP_WIDTH = 340  # px: a long tooltip wraps here instead of running on in one line
 
 # Plain black, white and bright colors with strong contrast against each other.
@@ -285,7 +286,7 @@ def install_tooltips(app, config: dict) -> None:
     staying until the mouse moves away if asked."""
     from PySide6.QtCore import QEvent, QObject, Qt
     from PySide6.QtGui import QFontMetrics
-    from PySide6.QtWidgets import QStyleFactory, QToolTip
+    from PySide6.QtWidgets import QComboBox, QStyledItemDelegate, QStyleFactory, QToolTip
 
     a = access(config)
     delay = TOOLTIP_DELAYS.get(a.get("tooltip_delay", "normal"), 750)
@@ -298,9 +299,15 @@ def install_tooltips(app, config: dict) -> None:
 
             def eventFilter(self, obj, event):  # noqa: N802 - Qt override
                 kind = event.type()
-                if kind == polish and obj.metaObject().className() == "QTipLabel":
-                    # Clear behind the tooltip, so its rounded corners show the page.
+                if kind == polish and any(map(obj.inherits, ROUNDED_POPUPS)):
+                    # Clear behind tooltips and menus, so their rounded corners show the
+                    # page, and no square shadow.
                     obj.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+                    obj.setWindowFlag(Qt.WindowType.NoDropShadowWindowHint)
+                elif kind == polish and isinstance(obj, QComboBox):
+                    # The styled delegate, so the list's items take the rounded highlight.
+                    if not isinstance(obj.itemDelegate(), QStyledItemDelegate):
+                        obj.setItemDelegate(QStyledItemDelegate(obj))
                 elif kind == tooltip:
                     text = obj.toolTip() if hasattr(obj, "toolTip") else ""
                     if not text:

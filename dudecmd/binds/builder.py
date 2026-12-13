@@ -387,6 +387,24 @@ def stick_default(
     return None
 
 
+def moved_default(session: BindSession, answers: Answers, aid: str) -> Bind | None:
+    """The Game's Defaults with the answer on another stick than Stick 1: the game's own
+    Stick 1 button or hat for this action, which moves off Stick 1 rather than staying
+    there as a copy. None when there's nothing to move."""
+    press = answers.press(aid)
+    if answers.goal not in DEFAULTS or press is None or press[0] == 1:
+        return None
+    d = session.defaults.get(aid)
+    game = [b.input for b in (d.binds if d else []) if b.slot == "joystick" and b.instance == 1]
+    return next((b for b in stick_binds(session.action(aid), 1) if b.input in game), None)
+
+
+def kept_binds(session: BindSession, answers: Answers, a: Action, instance: int) -> list[Bind]:
+    """The action's binds on that stick that stay: all of them, less a default that moves."""
+    moved = moved_default(session, answers, a.id) if instance == 1 else None
+    return [b for b in stick_binds(a, instance) if b is not moved]
+
+
 def first_pick(goal: str | None, e: Essential) -> str:
     """What each essential starts on. Fresh: the game's default. Improve: what you have.
     Nothing bound: the suggestion."""
@@ -807,7 +825,8 @@ def stick_input(session: BindSession, answers: Answers, aid: str, instance: int)
     press = answers.press(aid)
     if press is not None and press[0] == instance:
         return press[1]
-    now = stick_binds(session.action(aid), instance)
+    a = session.action(aid)
+    now = kept_binds(session, answers, a, instance) if a is not None else []
     return now[0].input if now else ""
 
 
@@ -1007,9 +1026,13 @@ def planned_presses(session: BindSession, data: Situations, answers: Answers) ->
             continue
         inst, token = press
         now = stick_binds(a, inst)
+        sit = data.of_map(a.action_map)
+        moved = moved_default(session, answers, aid)
+        if moved is not None:  # the game's Stick 1 default goes, not just gets a copy
+            out.append(Planned(sit.id if sit else "", a, stick_text(1, moved.input), None,
+                               "Moved off", "joystick", 1))  # fmt: skip
         if [b.input for b in now] == ([token] if token else []):
             continue
-        sit = data.of_map(a.action_map)
         out.append(
             Planned(
                 sit.id if sit else "",
@@ -1101,7 +1124,7 @@ def stick_users(
         if press is not None and press[0] == instance:
             has = press[1] == token  # the press replaces what it had on this stick
         else:
-            has = any(b.input == token for b in stick_binds(other, instance))
+            has = any(b.input == token for b in kept_binds(session, answers, other, instance))
         if not has:
             continue
         if data is not None and data.of_map(other.action_map) is not mine:

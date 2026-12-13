@@ -131,10 +131,15 @@ QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {
 }
 QSpinBox::up-arrow:off, QSpinBox::down-arrow:off,
 QDoubleSpinBox::up-arrow:off, QDoubleSpinBox::down-arrow:off { image: none; }
+/* A dropdown's list: the same edge as menus and tooltips, and a rounded highlight. */
 QComboBox QAbstractItemView {
-    background: {raised}; border: 1px solid {border}; selection-background-color: {accent_tint};
-    selection-color: #FFFFFF;
+    background: {raised}; border: 1px solid {accent_deep}; border-radius: 6px; padding: 4px;
+    outline: none; selection-background-color: {accent_tint}; selection-color: #FFFFFF;
 }
+QComboBox { combobox-popup: 0; }  /* the list opens below the box, as a plain list */
+QComboBoxPrivateContainer { background: transparent; border: none; padding: 0; margin: 0; }
+QComboBox QAbstractItemView::item { padding: 5px 10px; border-radius: 4px; min-height: 18px; }
+QComboBox QAbstractItemView::item:selected { background: {accent_tint}; color: #FFFFFF; }
 
 /* Buttons */
 QPushButton, QToolButton {
@@ -354,10 +359,14 @@ QFrame#checkBar { background: {surface}; border: 1px solid {border}; border-radi
 QFrame#builderSubRow { background: transparent; border: none; border-top: 1px solid {hairline}; }
 
 QSplitter::handle { background: {background}; }
-QMenu { background: {raised}; border: 1px solid {border}; border-radius: 6px; padding: 4px 0; }
-QMenu::item { padding: 5px 16px; min-width: 180px; }
-QMenu::separator { height: 1px; background: {border}; margin: 4px 10px; }
-QMenu::item:selected { background: {accent_tint}; }
+/* Menus match tooltips: the purple edge, rounded (access.py clears the window behind),
+   and each item's highlight rounded inside it. */
+QMenu {
+    background: {raised}; border: 1px solid {accent_deep}; border-radius: 8px; padding: 5px;
+}
+QMenu::item { padding: 6px 14px; min-width: 170px; border-radius: 4px; }
+QMenu::separator { height: 1px; background: {border}; margin: 4px 8px; }
+QMenu::item:selected { background: {accent_tint}; color: #FFFFFF; }
 QMenu#columnsMenu::item:disabled { color: {muted}; font-size: 8pt; padding: 5px 18px 3px 12px; }
 QMenu#columnsMenu::item { min-width: 130px; padding: 6px 18px 6px 10px; }
 QMenu#columnsMenu::indicator { width: 14px; height: 14px; margin-left: 8px; }

@@ -1005,10 +1005,10 @@ class StickEssentialsPage(_Listening):
         if shared and press is not None:  # the button's shared: take it from the others
             who = shared[0] if len(shared) == 1 else f"the {len(shared)} Others"
             back = B.swap_back(w.session, aid, press[0])
-            if back and back != press[1]:
-                words = f"Give {who} {self._text(press[0], back)} Instead"
+            if back and back != press[1]:  # they take the one this action had
+                words = f"Move {who} to {self._text(press[0], back)}"
             else:
-                words = f"Remove It From {who}"
+                words = f"Unbind {who} From {self._text(*press)}"
             out.append((words, lambda: self._swap(aid)))
         started = (a.picks.get(aid) or {}).get("stick", {}).get("default")
         if a.press(aid) is not None and not started:

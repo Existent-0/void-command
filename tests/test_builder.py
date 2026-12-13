@@ -1610,3 +1610,24 @@ def test_the_shared_warning_unbinds_one_other_or_all(qapp):
     assert gone == ["a", "b", "a"]
     note.offer([])
     assert note.fix.isHidden()
+
+
+def test_stick_pages_explain_gremlin_and_double_binding(qapp, import_session):
+    from PySide6.QtWidgets import QLabel
+
+    import dudecmd.ui.keybind_builder as KB
+
+    s, hub = _hosas_session(import_session)
+    conf = {"builder": {"goal": B.TOTAL, "setup": "hosas", "situations": ["ship_flight"],
+                        "sticks": {"left": 1, "right": 2}}}  # fmt: skip
+    w = KB.KeybindBuilder(s, conf)
+    w.stick_hub = hub
+
+    def texts(page):
+        return " ".join(x.text() for x in page.findChildren(QLabel))
+
+    first = next(p for p in w.pages if isinstance(p, KB.YourSticksPage))
+    assert "Tools › Input Viewer" in texts(first) and "Joystick Gremlin" in texts(first)
+    for cls in (KB.StickEssentialsPage, KB.StickAxesPage):
+        page = next(p for p in w.pages if isinstance(p, cls))
+        assert KB.DOUBLE_BINDING in texts(page)

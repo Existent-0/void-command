@@ -71,6 +71,20 @@ SETUPS = (
     ("gamepad", "Gamepad", "A controller, like an Xbox pad."),
 )
 LATER = "Gamepads come in a later update."
+# The owner's wording, as written.
+DOUBLE_BINDING = (
+    "Double binding is supported but may cause issues if improperly configured. Instances "
+    "of double binding are noted and are not necessary to resolve unless it interferes "
+    "with gameplay."
+)
+GREMLIN_CHECK = (
+    "Open Joystick Gremlin and click <b>Tools › Input Viewer</b>, or the Viewer icon in "
+    "its toolbar.",
+    "Keep the Input Viewer in front. It only updates while its window is active.",
+    "Press a button, and it lights up. Move a stick or throttle, and its bar shows where "
+    "that axis is now.",
+    "It lists your real sticks and vJoy, so you can see what each press turns into.",
+)
 
 CHOICE_TEXT = (
     (B.TOGGLE, "Toggle", "One key switches it"),
@@ -403,6 +417,8 @@ class YourSticksPage(_Listening):
         self.body.addWidget(
             label("Nothing happens? Pick from the list instead.", "muted", wrap=True)
         )
+        self.body.addSpacing(6)
+        self.body.addWidget(_gremlin_card())
         self.body.addStretch(1)
         for role, _ in self.roles:
             self._show(role)
@@ -849,6 +865,42 @@ def _more_button(name: str, on_click) -> QPushButton:
     return b
 
 
+def _gremlin_card() -> QFrame:
+    """How to check presses and axes in Gremlin's Input Viewer, for when something's off."""
+    card = QFrame()
+    card.setObjectName("tip")
+    v = QVBoxLayout(card)
+    v.setContentsMargins(12, 10, 12, 10)
+    v.setSpacing(4)
+    v.addWidget(label("Check Your Sticks in Joystick Gremlin", "cardTitle"))
+    v.addWidget(
+        label(
+            "If a press doesn't show here, or a bind does something you didn't expect:",
+            "muted",
+            wrap=True,
+        )  # fmt: skip
+    )
+    for n, line in enumerate(GREMLIN_CHECK, 1):
+        step = label(f"{n}. {line}", wrap=True)
+        step.setTextFormat(Qt.TextFormat.RichText)
+        v.addWidget(step)
+    v.addWidget(
+        label(
+            "If Gremlin sees a press and Void Command doesn't, pick the stick from the list.",
+            "muted",
+            wrap=True,
+        )  # fmt: skip
+    )
+    card.setAccessibleName("Check your sticks in Joystick Gremlin")
+    return card
+
+
+def _double_binding_notice() -> QLabel:
+    notice = label("⚠ " + DOUBLE_BINDING, "notice", wrap=True)
+    notice.setAccessibleName(DOUBLE_BINDING)
+    return notice
+
+
 def _unbind_offers(wiz: KeybindBuilder, aid: str, unbind) -> list:
     """For a shared button's warning: (name, take the button from it) per other action."""
     a, act = wiz.answers, wiz.session.action(aid)
@@ -916,6 +968,7 @@ class StickEssentialsPage(_Listening):
         self.sit = sit
         self.active: str | None = None
         self.maps = B.stick_maps(wiz.session)
+        self.body.addWidget(_double_binding_notice())  # stays put above the rows
         self.rows = scroll_body(self)
         self.widgets: dict[str, tuple] = {}
         self.built: tuple | None = None
@@ -1172,6 +1225,7 @@ class StickAxesPage(_Listening):
         self.sit = sit
         self.watch = AxisWatch()
         self.active: str | None = None
+        self.body.addWidget(_double_binding_notice())  # stays put above the rows
         self.rows = scroll_body(self)
         self.widgets: dict[str, tuple] = {}
         self.built = False

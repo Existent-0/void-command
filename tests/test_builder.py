@@ -225,6 +225,11 @@ def _past_file(w) -> None:
         w.next()
 
 
+def _menu(items: list) -> dict:
+    """A stick row's menu, by its words."""
+    return {text: do for text, do in items}
+
+
 def _only(w, title: str) -> None:
     """Ticks just the one part of the game on the Situations page."""
     from dudecmd.ui.widgets.builder import ChoiceCard
@@ -820,12 +825,13 @@ def test_hosas_walk_press_clash_swap(qapp, import_session):
     page._listen(brake)
     hub.press(1, "button3")  # the right stick's button 3: Flight Ready has it
     qapp.processEvents()
-    status, chip, swap, *_ = page.widgets[brake]
-    assert chip.text() == "Stick 2: Button 3"
-    note = page.widgets[brake][6]
-    assert "Shared with V Flightready" in note.head.text() and not swap.isHidden()
+    row = page.widgets[brake]
+    assert row.key.text() == "Stick 2: Button 3"
+    note = row.note
+    swap = _menu(page.items(brake)).get("Swap: Only This One Has It")
+    assert "Shared with V Flightready" in note.head.text() and swap is not None
     assert w.next_btn.isEnabled()  # sharing is allowed
-    swap.click()  # Flight Ready gives it up (the brake had nothing to give back)
+    swap()  # Flight Ready gives it up (the brake had nothing to give back)
     assert not B.check_presses(s, w.answers) and note.isHidden()
     assert w.answers.press("spaceship_general/v_flightready") == (2, "")
     page._listen(f"{FLIGHT}/v_toggle_landing_system")
@@ -1094,13 +1100,14 @@ def test_axes_by_moving_them(qapp, import_session):
     hub.move(1, 1, 0.3, 0.0)  # pitch returning to the middle isn't an answer
     hub.move(1, 1, -0.6)  # and moving it again is "Pitch already"
     qapp.processEvents()
-    assert "Pitch already" in page.widgets[roll][0].text() and w.answers.axis(roll) is None
+    assert "Pitch already" in page.widgets[roll].status.text() and w.answers.axis(roll) is None
     hub.move(1, 5, 0.0, -0.8)  # twist left for "roll right": inverted
     qapp.processEvents()
     assert w.answers.axis(roll) == (2, "rotz", True)
-    assert page.widgets[roll][1].text() == "Stick 2: Z rotation (twist), inverted"
-    assert page.widgets[roll][0].text() == "✓ Twisted left to roll right"
-    assert page.widgets[pitch][0].text() == "✓ Pulled back to raise the nose"
+    assert page.widgets[roll].key.text() == "Stick 2: Z rotation (twist), inverted"
+    assert page.widgets[roll].status.text() == "✓ Twisted left to roll right"
+    assert page.widgets[pitch].status.text() == "✓ Pulled back to raise the nose"
+    assert "Don't Invert" in _menu(page.items(roll))  # it's read inverted: the menu undoes it
     assert page.active is None and not hub.axis_listeners
     got = [c for p in B.plan(s, w.data, w.answers) for c in p.changes()]
     assert OptionChange("joystick", 2, "flight_move_roll", invert=True, action="v_roll") in got
@@ -1144,8 +1151,8 @@ def test_axes_lever_or_spring_and_the_list(qapp, import_session):
     hub.error = "no SDL"
     listless = StickAxesPage(w, w.data.get("ship_flight"))
     listless.entering()
-    pick = listless.widgets[ab][5]
-    assert pick is not None and not pick.isHidden() and listless.widgets[ab][2].isHidden()
+    pick = listless.widgets[ab].pick
+    assert pick is not None and not pick.isHidden() and not listless.widgets[ab].key.isEnabled()
     pick.setCurrentIndex(pick.findText("Stick 2: Y axis, inverted"))
     assert w.answers.axis(rel) == (2, "y", True)
 
@@ -1407,7 +1414,7 @@ def test_blank_slate_clears_the_parts_you_pick_then_binds_what_you_press(make_se
     cleared = {p.action.id for p in planned if p.combo is None}
     assert ready in cleared and brake not in cleared
     assert all(p.situation == "ship_flight" for p in planned)  # other parts stay as they are
-    assert all(p.new == "Not bound" for p in planned if p.combo is None)
+    assert all(p.new == "Unbound" for p in planned if p.combo is None)
     sit = data.get("ship_flight")  # every row still offers the game's own key, and the
     rows = {e.action.id: e for e in B.essentials(on, sit, _answers(B.BLANK))}  # walk is whole
     assert rows[brake].now == "" and rows[brake].default == "X"
@@ -1430,7 +1437,7 @@ def test_builder_blank_slate_walk(qapp, make_session):
     page = w.page()
     assert isinstance(page, EssentialsPage)
     chip, _why = page.chips[f"{FLIGHT}/v_space_brake"]
-    assert chip.text() == "Not bound"  # nothing bound to start
+    assert chip.text() == "Unbound"  # nothing bound to start
     _to_review(w)
     assert any(c.action == "v_space_brake" and c.combo is None for c in w.changes())
 
@@ -1498,26 +1505,37 @@ def test_sticks_start_on_the_games_defaults_or_offer_them(qapp, import_session):
 
     _start(w, B.TOTAL)
     page = to_flight()
-    _st, chip, _sw, _pr, _a, reset, _n, default = page.widgets[brake]
-    assert chip.text() == "Stick 2: Button 9"  # the game's own, on your right stick
-    assert reset.isHidden() and default.isHidden()
+    row = page.widgets[brake]
+    assert row.key.text() == "Stick 2: Button 9"  # the game's own, on your right stick
+    menu = _menu(page.items(brake))
+    assert "Reset" not in menu and not [t for t in menu if t.startswith("Use the Game")]
     w.answers.set_press(brake, 1, "button4")
     page._reset(brake)  # back to where it started: the game's
-    assert chip.text() == "Stick 2: Button 9"
+    assert row.key.text() == "Stick 2: Button 9"
 
     w.go(0)
     _start(w, B.BLANK)
     assert w.answers.press(brake) is None  # the defaults went with The Game's Defaults
     page = to_flight()
-    _st, chip, _sw, _pr, _a, reset, _n, default = page.widgets[brake]
-    assert chip.text() == "Not on a stick" and not default.isHidden()
-    default.click()
-    assert chip.text() == "Stick 2: Button 9" and default.isHidden()
+    page.left()  # stop listening, to see the row at rest
+    row = page.widgets[brake]
+    assert row.key.text() == "Unbound" and row.status.text() == "Game default: Stick 2: Button 9"
+    row.key.click()  # the key is the button: click it, then press
+    assert page.active == brake and row.key.text() == "Listening"
+    _menu(page.items(brake))["Use the Game Default (Stick 2: Button 9)"]()
+    assert row.key.text() == "Stick 2: Button 9" and not row.status.text()
+    assert "Use the Game Default (Stick 2: Button 9)" not in _menu(page.items(brake))
+    assert "Reset" in _menu(page.items(brake))
     _to_review(w)
     got = {(c.action, c.device, c.instance, c.combo.game_text() if c.combo else None)
            for c in w.changes()}  # fmt: skip
     assert ("v_space_brake", "joystick", 2, "button9") in got
     assert all(c.device == "joystick" for c in w.changes())  # the keyboard stays as it is
+    page = next(p for p in w.pages if isinstance(p, StickEssentialsPage))
+    _menu(page.items(brake))["Unbind"]()
+    assert page.widgets[brake].key.text() == "Unbound"
+    again = B.plan(w.session, w.data, w.answers)
+    assert not any(p.action.id == brake for p in again)  # blank: nothing to undo
 
 
 def test_on_foot_can_go_on_a_stick(qapp, import_session):

@@ -264,7 +264,7 @@ class RecordDialog(QDialog):
             return f"Let go of {r.press.name}" if r.kind == LET_GO else GENERIC_TEXT
         if r.kind == LET_GO and r.partner is not None and r.partner.choices:
             return f"Let go of {r.partner.choices[0][0].label}"
-        return r.choices[0][0].label if r.usable else "Not bound in Star Citizen"
+        return r.choices[0][0].label if r.usable else "Unbound in Star Citizen"
 
     @staticmethod
     def _let_go_name(r: recorder.Recorded, combo: QComboBox) -> str:

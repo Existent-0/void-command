@@ -578,4 +578,21 @@ QLabel#keyChip {
     padding: 2px 8px; color: {text};
 }
 QLabel#keyChip[none="true"] { color: {muted}; }
+/* A stick row's key is its button: click it, then press. The menu sits beside it. */
+QPushButton#keyButton {
+    background: {raised}; border: 1px solid {border}; border-radius: 6px;
+    padding: 5px 14px; color: {text}; font-weight: 600; min-width: 150px;
+}
+QPushButton#keyButton:hover { border-color: {accent}; }
+QPushButton#keyButton:focus { border-color: {accent_light}; }
+QPushButton#keyButton[none="true"] {
+    background: transparent; border-style: dashed; color: {muted}; font-weight: 400;
+}
+QPushButton#keyButton[live="true"] { border: 2px solid {accent}; color: {accent_light}; }
+QPushButton#keyButton:disabled { color: {muted}; }
+QPushButton#moreButton {
+    background: transparent; border: none; color: {muted}; padding: 2px 8px;
+    min-width: 0; font-size: 16px;
+}
+QPushButton#moreButton:hover, QPushButton#moreButton:focus { background: {raised}; color: {text}; border-radius: 5px; }
 QLabel#accentText { color: {accent_light}; }

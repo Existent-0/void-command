@@ -548,7 +548,7 @@ def blank_session(
         for device, instance in sorted(slots):
             old = ", ".join(bind_text(b) for b in a.binds
                             if b.slot == device and b.instance == instance)  # fmt: skip
-            loaded.append(Planned(sit.id, a, old, None, CLEARED, device, instance, "Not bound"))
+            loaded.append(Planned(sit.id, a, old, None, CLEARED, device, instance, "Unbound"))
     return loaded_session(origin, loaded)
 
 
@@ -700,7 +700,7 @@ def _planned_hold(session: BindSession, answers: Answers, c: Choice, ans: str,
             moved.append(Planned(c.situation, h, "", combo, "Hold instead", b.device,
                                  b.instance, text if b.device != "keyboard" else ""))  # fmt: skip
             moved.append(Planned(c.situation, t, text, None, "Hold instead", b.device,
-                                 b.instance, "Not bound"))  # fmt: skip
+                                 b.instance, "Unbound"))  # fmt: skip
     if not moved and not kbm_binds(h):
         with holding(session, out):
             pick = session.plan([h], HANDS)[0]

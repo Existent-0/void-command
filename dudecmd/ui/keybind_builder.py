@@ -43,6 +43,12 @@ START_OVER = (
         "A brand-new set: the game's own keys, then you choose what matters most. Use "
         "this if your keybinds are a mess.",
     ),
+    (
+        B.TOTAL,
+        "Total Binding",
+        "The game's own keys for everything, and every other way the game offers. Pick "
+        "a toggle, separate buttons, or both for landing gear, power, shields, and more.",
+    ),
 )
 ADD_TO = (
     (
@@ -81,9 +87,9 @@ SETUPS = (
 LATER = "Gamepads come in a later update."
 
 CHOICE_TEXT = (
-    (B.TOGGLE, "One Button", "One key switches it."),
-    (B.SEPARATE, "On and Off", "Separate keys, so you always know which it does."),
-    (B.BOTH, "Both", "One key for your hands, and separate ones for voice and the Macro Pad."),
+    (B.TOGGLE, "Toggle", "One key switches it"),
+    (B.SEPARATE, "On & Off", "Separate keys, so you always know which it does"),
+    (B.BOTH, "Both", "One key for your hands, and separate ones for voice and the Macro Pad"),
 )
 REST_TEXT = (
     (B.SUGGEST_REST, "Suggest the Rest", "Free combos for voice and the Macro Pad."),
@@ -95,6 +101,63 @@ HOW_TEXT = {
     B.SUGGESTED: "Suggested",
     B.OWN: "Your key",
 }
+
+
+def choice_options(c) -> tuple:
+    """The ways a choice can work, for its segmented switch."""
+    if c.is_hold:
+        return (
+            (B.TOGGLE, "Toggle", "One press turns it on, the next turns it off"),
+            (B.HOLD, "Hold", "On only while you hold the button"),
+            (B.BOTH, "Both", "A toggle and a hold, each on its own button"),
+        )
+    return (
+        (B.TOGGLE, "Toggle", "One button switches it"),
+        (B.SEPARATE, f"{c.on_word} & {c.off_word}",
+         "A button for each, so you always know which it does"),
+        (B.BOTH, "Both", "The toggle, and a button for each"),
+    )  # fmt: skip
+
+
+def title_case(name: str) -> str:
+    """ "PIP precision lines" -> "PIP Precision Lines" (acronyms stay as they are)."""
+    return " ".join(w if w[:1].isupper() else w.capitalize() for w in name.split())
+
+
+def choose(answers: B.Answers, c, how: str) -> None:
+    """Answer a choice. Stick presses on actions it no longer binds are dropped, so a
+    button pressed for the toggle doesn't stay on it after picking Deploy & Retract."""
+    answers.choices[c.toggle] = how
+    for aid in set(c.ids) - set(B.choice_ids(c, how)):
+        (answers.picks.get(aid) or {}).pop("stick", None)
+
+
+def choice_block(c, how: str, on_pick, rows: list[QWidget]) -> QFrame:
+    """One card for a choice: its name and a Toggle | On & Off | Both switch on top, and
+    a row for each button that answer needs under it. Picking adds or takes away rows."""
+    from dudecmd.ui.suggest_dialog import _segments
+
+    box = QFrame()
+    box.setObjectName("builderRow")
+    box.setAccessibleName(title_case(c.name))
+    v = QVBoxLayout(box)
+    v.setContentsMargins(0, 0, 0, 0)
+    v.setSpacing(0)
+    head = QHBoxLayout()
+    head.setContentsMargins(12, 8, 8, 8)
+    head.setSpacing(10)
+    head.addWidget(label(title_case(c.name), "cardTitle"), 1)
+    seg, group, buttons = _segments(choice_options(c), on_pick)
+    box._group = group  # keep the group alive with the card
+    for b in buttons.values():
+        b.setAccessibleName(f"{title_case(c.name)}: {b.text().replace('&&', '&')}")
+    buttons.get(how, buttons[B.TOGGLE]).setChecked(True)
+    head.addLayout(seg)
+    v.addLayout(head)
+    for r in rows:
+        r.setObjectName("builderSubRow")
+        v.addWidget(r)
+    return box
 
 
 def _cards(
@@ -139,7 +202,10 @@ class GoalPage(BuilderPage):
         col.addStretch(1)
 
     def _pick(self, goal: str) -> None:
-        self.wiz.answers.goal = goal
+        a = self.wiz.answers
+        a.goal = goal
+        if goal == B.TOTAL and not a.situations:  # everything, to start: untick any
+            a.situations = [s.id for s in self.wiz.data.situations if s.essentials]
         self.wiz._rebuild()  # so the step count is right before Next
         self.changed.emit()
 
@@ -505,16 +571,25 @@ class SituationsPage(BuilderPage):
         grid.setSpacing(8)
         group = card_group(self, exclusive=False)
         sits = [s for s in wiz.data.situations if s.essentials]
+        self.cards: dict[str, ChoiceCard] = {}
         for i, s in enumerate(sits):
             c = ChoiceCard(s.name, s.about)
             group.addButton(c)
             c.setChecked(s.id in wiz.answers.situations)
             c.toggled.connect(lambda on, sid=s.id: self._pick(sid, on))
             grid.addWidget(c, i // 2, i % 2)
+            self.cards[s.id] = c
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
         self.body.addLayout(grid)
         self.body.addStretch(1)
+
+    def entering(self) -> None:
+        """The goal can pick them (Total Binding picks all): show what's picked."""
+        for sid, c in self.cards.items():
+            c.blockSignals(True)
+            c.setChecked(sid in self.wiz.answers.situations)
+            c.blockSignals(False)
 
     def _pick(self, sid: str, on: bool) -> None:
         chosen = self.wiz.answers.situations
@@ -533,7 +608,7 @@ class SituationsPage(BuilderPage):
 # -- 4. essentials, one page per situation --
 class EssentialsPage(BuilderPage):
     def __init__(self, wiz: KeybindBuilder, sit: Situation) -> None:
-        keep = wiz.answers.goal == B.FRESH
+        keep = wiz.answers.goal in B.DEFAULTS
         super().__init__(
             f"{sit.name}: What Matters Most",
             (
@@ -547,14 +622,41 @@ class EssentialsPage(BuilderPage):
         self.rows = scroll_body(self)
         self.items: list[B.Essential] = []
         self.chips: dict[str, tuple] = {}
+        self.built: tuple | None = None
 
     def entering(self) -> None:
-        if self.items:
-            return
-        self.items = B.essentials(self.wiz.session, self.sit)
-        for e in self.items:
-            self.rows.addWidget(self._row(e))
-        self.rows.addStretch(1)
+        if self.built != tuple(B.essential_ids(self.sit, self.wiz.answers)):
+            self._fill()
+
+    def _fill(self) -> None:
+        """The rows, choices as answered. Refilling keeps your place (DESIGN.md)."""
+        from dudecmd.ui.widgets.common import keep_scroll
+
+        self.built = tuple(B.essential_ids(self.sit, self.wiz.answers))
+        with keep_scroll(self.scroll_area):
+            _clear(self.rows)
+            self.chips = {}
+            self.items = B.essentials(self.wiz.session, self.sit, self.wiz.answers)
+            by_id = {e.action.id: e for e in self.items}
+            for aid in self.sit.essentials:
+                c = B.choice_of(self.sit, aid)
+                if c is None:
+                    if aid in by_id:
+                        self.rows.addWidget(self._row(by_id[aid]))
+                    continue
+                how = self.wiz.answers.choices.get(c.toggle, B.TOGGLE)
+                subs = [self._row(by_id[x]) for x in B.choice_ids(c, how) if x in by_id]
+                self.rows.addWidget(choice_block(c, how, lambda k, c=c: self._choose(c, k), subs))
+            self.rows.addStretch(1)
+
+    def _choose(self, c, how: str) -> None:
+        from PySide6.QtCore import QTimer
+
+        if self.wiz.answers.choices.get(c.toggle, B.TOGGLE) == how:
+            return  # the switch showing the answer it already has, as the card is built
+        choose(self.wiz.answers, c, how)
+        QTimer.singleShot(0, self, self._fill)  # not inside the switch's own click
+        self.changed.emit()
 
     def _row(self, e: B.Essential) -> QFrame:
         box = QFrame()
@@ -611,6 +713,9 @@ class EssentialsPage(BuilderPage):
 
     def _menu(self, e: B.Essential, button: QPushButton) -> None:
         m = QMenu(self)
+        if self.wiz.answers.pick(e.action.id)[0] is not None:
+            m.addAction("Reset", lambda: self._reset(e))
+            m.addSeparator()
         if e.now:
             m.addAction(f"Keep {e.now}", lambda: self._set(e, B.KEEP))
         if e.default and not e.same_as_default:
@@ -622,6 +727,14 @@ class EssentialsPage(BuilderPage):
 
     def _set(self, e: B.Essential, how: str, combo: Combo | None = None) -> None:
         self.wiz.answers.set_pick(e.action.id, how, combo)
+        self._show(e)
+        self.changed.emit()
+
+    def _reset(self, e: B.Essential) -> None:
+        """Back to where this row started: the game's key (Start Fresh) or yours."""
+        p = self.wiz.answers.picks.get(e.action.id) or {}
+        p.pop("how", None)
+        p.pop("combo", None)
         self._show(e)
         self.changed.emit()
 
@@ -681,14 +794,20 @@ class StickEssentialsPage(_Listening):
         self.maps = B.stick_maps(wiz.session)
         self.rows = scroll_body(self)
         self.widgets: dict[str, tuple] = {}
-        self.built = False
+        self.built: tuple | None = None
 
     def _sticks(self) -> list[int]:
         return sorted(set(self.wiz.answers.sticks.values()))
 
-    def entering(self) -> None:
-        if not self.built:
-            self.built = True
+    def _fill(self) -> None:
+        """A row per button, choices as answered: landing gear is one row, Deploy and
+        Retract, or all three. Refilling keeps your place (DESIGN.md)."""
+        from dudecmd.ui.widgets.common import keep_scroll
+
+        self.built = tuple(B.button_ids(self.sit, self.wiz.answers))
+        with keep_scroll(self.scroll_area):
+            _clear(self.rows)
+            self.widgets = {}
             if self.sit.movement:
                 self.rows.addWidget(
                     label(
@@ -697,11 +816,45 @@ class StickEssentialsPage(_Listening):
                         wrap=True,
                     )
                 )
+            reset = QPushButton("Reset All")
+            reset.setObjectName("rowLink")
+            reset.setCursor(Qt.CursorShape.PointingHandCursor)
+            reset.setToolTip("Put every button on this page back the way it was")
+            reset.clicked.connect(self._reset_all)
+            self.rows.addLayout(_right(reset))
             for aid in self.sit.button_essentials:
-                a = self.wiz.session.action(aid)
-                if a is not None:
-                    self.rows.addWidget(self._row(a))
+                c = B.choice_of(self.sit, aid)
+                if c is None:
+                    a = self.wiz.session.action(aid)
+                    if a is not None:
+                        self.rows.addWidget(self._row(a))
+                    continue
+                how = self.wiz.answers.choices.get(c.toggle, B.TOGGLE)
+                acts = [self.wiz.session.action(x) for x in B.choice_ids(c, how)]
+                subs = [self._row(a) for a in acts if a is not None]
+                self.rows.addWidget(choice_block(c, how, lambda k, c=c: self._choose(c, k), subs))
             self.rows.addStretch(1)
+
+    def _choose(self, c, how: str) -> None:
+        from PySide6.QtCore import QTimer
+
+        if self.wiz.answers.choices.get(c.toggle, B.TOGGLE) == how:
+            return  # the switch showing the answer it already has, as the card is built
+        choose(self.wiz.answers, c, how)
+
+        def refill() -> None:
+            self._fill()
+            self.active = next((x for x in self.widgets if not self._now(x)), None)
+            if self.active and not self.listener.error():
+                self.listener.start()
+            self._show_all()
+
+        QTimer.singleShot(0, self, refill)  # not inside the switch's own click
+        self.changed.emit()
+
+    def entering(self) -> None:
+        if self.built != tuple(B.button_ids(self.sit, self.wiz.answers)):
+            self._fill()
         if not self.can_listen():
             for w in self.widgets.values():
                 w[3].setEnabled(False)
@@ -719,12 +872,31 @@ class StickEssentialsPage(_Listening):
         swap.setAccessibleName(f"Swap with the action that has it for {a.label}")
         swap.clicked.connect(lambda _=False, aid=a.id: self._swap(aid))
         h.addWidget(swap)
+        reset = QPushButton("Reset")
+        reset.setAccessibleName(f"Put {a.label} back the way it was")
+        reset.setToolTip("Put this button back the way it was")
+        reset.clicked.connect(lambda _=False, aid=a.id: self._reset(aid))
+        h.addWidget(reset)
         press = QPushButton("Press")
         press.setAccessibleName(f"Press a button for {a.label}")
         press.clicked.connect(lambda _=False, aid=a.id: self._listen(aid))
         h.addWidget(press)
-        self.widgets[a.id] = (status, chip, swap, press, a)
+        self.widgets[a.id] = (status, chip, swap, press, a, reset)
         return box
+
+    def _reset(self, aid: str) -> None:
+        """Forget the press: the action keeps the stick bind it had before."""
+        (self.wiz.answers.picks.get(aid) or {}).pop("stick", None)
+        self._show_all()
+        self.changed.emit()
+
+    def _reset_all(self) -> None:
+        for aid in self.widgets:
+            (self.wiz.answers.picks.get(aid) or {}).pop("stick", None)
+        self.active = None
+        self.listener.stop()
+        self._show_all()
+        self.changed.emit()
 
     def _now(self, aid: str) -> str:
         parts = []
@@ -742,7 +914,8 @@ class StickEssentialsPage(_Listening):
             self._show(aid, problems=problems)
 
     def _show(self, aid: str, note: str = "", problems: dict | None = None) -> None:
-        status, chip, swap, press, a = self.widgets[aid]
+        status, chip, swap, press, a, reset = self.widgets[aid]
+        reset.setVisible(self.wiz.answers.press(aid) is not None and self.active != aid)
         text = self._now(aid)
         chip.setText(text or "Not on a stick")
         chip.setProperty("none", not text)
@@ -909,6 +1082,11 @@ class StickAxesPage(_Listening):
             h.addWidget(how)
         chip = tag("", "keyChip")
         h.addWidget(chip)
+        reset = QPushButton("Reset")
+        reset.setAccessibleName(f"Put the axis for {x.name} back the way it was")
+        reset.setToolTip("Put this axis back the way it was")
+        reset.clicked.connect(lambda _=False, aid=a.id: self._reset(aid))
+        h.addWidget(reset)
         move = QPushButton("Move")
         move.setAccessibleName(f"Move the axis you want for {x.name}")
         move.clicked.connect(lambda _=False, aid=a.id: self._listen(aid))
@@ -924,8 +1102,19 @@ class StickAxesPage(_Listening):
                         pick.addItem(B.axis_text(inst, t, inv), (inst, t, inv))
             pick.currentIndexChanged.connect(lambda _i, aid=a.id: self._picked(aid))
             h.addWidget(pick)
-        self.widgets[a.id] = (status, chip, move, a, x, pick)
+        self.widgets[a.id] = (status, chip, move, a, x, pick, reset)
         return box
+
+    def _reset(self, aid: str) -> None:
+        """Forget the move: the action keeps the axis it had before."""
+        self.wiz.answers.clear_axis(self._target(aid))
+        w = self.widgets[aid]
+        if w[5] is not None:
+            w[5].blockSignals(True)
+            w[5].setCurrentIndex(0)
+            w[5].blockSignals(False)
+        self._show(aid)
+        self.changed.emit()
 
     def _now(self, aid: str) -> str:
         got = self._answer(aid)
@@ -942,7 +1131,8 @@ class StickAxesPage(_Listening):
     def _show(self, aid: str, note: str = "") -> None:
         from dudecmd.binds.axes import move_words
 
-        status, chip, move, a, x, _pick = self.widgets[aid]
+        status, chip, move, a, x, _pick, reset = self.widgets[aid]
+        reset.setVisible(self._answer(aid) is not None and self.active != aid)
         text = self._now(aid)
         chip.setText(text or "Not on a stick")
         chip.setProperty("none", not text)
@@ -1050,16 +1240,25 @@ class StickAxesPage(_Listening):
 
 # -- 5. one button or two --
 class ChoicesPage(BuilderPage):
+    """The choices that aren't on the essentials pages (those are answered on their own
+    rows): VTOL, door locks, and for Total Binding every other one the game offers."""
+
     def __init__(self, wiz: KeybindBuilder, choices) -> None:
         super().__init__(
-            "One Button or Two?",
-            "The game lets some things switch with one key, or turn on and off with "
-            "separate keys. Separate keys suit voice: “gear down” never raises it.",
+            "Toggle or Separate Keys?",
+            "The game lets these switch with one key, or turn on and off with separate "
+            "keys. Separate keys suit voice: “gear down” never raises it.",
         )
         self.wiz = wiz
         rows = scroll_body(self)
-        for c in choices:
-            rows.addWidget(self._row(c))
+        sits = list(dict.fromkeys(c.situation for c in choices))
+        for sid in sits:
+            if len(sits) > 1:
+                sit = wiz.data.get(sid)
+                rows.addWidget(label(sit.name if sit else sid, "groupTitle"))
+            for c in (c for c in choices if c.situation == sid):
+                rows.addWidget(self._row(c))
+            rows.addSpacing(6)
         rows.addStretch(1)
 
     def _row(self, c) -> QFrame:
@@ -1067,24 +1266,22 @@ class ChoicesPage(BuilderPage):
 
         box = QFrame()
         box.setObjectName("builderRow")
-        v = QVBoxLayout(box)
-        v.setContentsMargins(12, 8, 12, 10)
-        v.setSpacing(6)
-        v.addWidget(label(c.name, "cardTitle"))
-        seg, group, buttons = _segments(
-            [
-                (k, t if k != B.SEPARATE else f"{c.on_word} and {c.off_word}", tip)
-                for k, t, tip in CHOICE_TEXT
-            ],
-            lambda k, c=c: self._pick(c, k),
-        )
+        h = QHBoxLayout(box)
+        h.setContentsMargins(12, 8, 8, 8)
+        h.setSpacing(10)
+        h.addWidget(label(title_case(c.name), "cardTitle"), 1)
+        options = choice_options(c) if c.is_hold else [
+            (k, t if k != B.SEPARATE else f"{c.on_word} & {c.off_word}", tip)
+            for k, t, tip in CHOICE_TEXT
+        ]  # fmt: skip
+        seg, group, buttons = _segments(options, lambda k, c=c: self._pick(c, k))
         box._group = group  # keep the group alive with the row
-        v.addLayout(seg)
+        h.addLayout(seg)
         buttons[self.wiz.answers.choices.get(c.toggle, B.TOGGLE)].setChecked(True)
         return box
 
     def _pick(self, c, k: str) -> None:
-        self.wiz.answers.choices[c.toggle] = k
+        choose(self.wiz.answers, c, k)
         self.changed.emit()
 
 
@@ -1125,7 +1322,7 @@ class RestPage(BuilderPage):
             v.addLayout(seg)
             for b in buttons.values():
                 b.setEnabled(n > 0)
-            buttons[self.wiz.answers.rest.get(sid, B.LEAVE)].setChecked(True)
+            buttons[B.rest_answer(self.wiz.answers, sid)].setChecked(True)
             self.rows.addWidget(box)
         self.rows.addStretch(1)
 
@@ -1529,6 +1726,13 @@ def _left(w: QWidget) -> QHBoxLayout:
     return h
 
 
+def _right(w: QWidget) -> QHBoxLayout:
+    h = QHBoxLayout()
+    h.addStretch(1)
+    h.addWidget(w)
+    return h
+
+
 # -- 7. review --
 class ReviewPage(BuilderPage):
     apply_text = "Apply"
@@ -1770,7 +1974,7 @@ def build_keybinds(parent, service):
     from dudecmd.binds.session import LAYOUT
     from dudecmd.binds.writer import WriteError
     from dudecmd.store.config import save_config
-    from dudecmd.ui.suggest_dialog import HowDialog, Told, session_for, undo_for
+    from dudecmd.ui.suggest_dialog import HowDialog, Told, open_folder_of, session_for, undo_for
 
     QGuiApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
     try:
@@ -1788,7 +1992,7 @@ def build_keybinds(parent, service):
     changes = dlg.changes()
     if not changes:
         return None
-    how = HowDialog(parent, default_name="Void Command Builder")
+    how = HowDialog(parent, default_name="Void Command Builder", folder=session.mappings)
     if how.exec() != QDialog.DialogCode.Accepted or how.how() is None:
         return None
     n = len(changes)
@@ -1805,8 +2009,10 @@ def build_keybinds(parent, service):
     also = f" Added {added} voice command{'s' if added != 1 else ''}." if added else ""
     if out.how == LAYOUT:
         return Told(
-            f"Saved {out.layout.name} with {many}. Load it in Star Citizen's keybinding "
-            f"options.{also}"
+            f"Saved {out.layout.name} with {many}, in {out.layout.parent}. In Star Citizen, "
+            f"load it from Options › Keybindings › Control Profiles.{also}",
+            open_folder_of(out.layout),
+            "Open Folder",
         )
     if out.how == "queued":
         return Told(f"{many.capitalize()} change when Star Citizen closes.{also}", undo)

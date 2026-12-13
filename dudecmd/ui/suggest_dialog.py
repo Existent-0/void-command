@@ -4,6 +4,7 @@ how to add it (Jakob's call: ask every time), change the keybinds or save a layo
 from __future__ import annotations
 
 from collections.abc import Callable
+from pathlib import Path
 from typing import NamedTuple
 
 from PySide6.QtCore import Qt
@@ -253,7 +254,7 @@ class SuggestDialog(QDialog):
 class HowDialog(QDialog):
     """Ask every time: change the keybinds, or save a layout file."""
 
-    def __init__(self, parent=None, default_name: str = "Void Command") -> None:
+    def __init__(self, parent=None, default_name: str = "Void Command", folder=None) -> None:
         super().__init__(parent)
         self.setWindowTitle("Add Keybind")
         self.setMinimumWidth(480)
@@ -279,6 +280,10 @@ class HowDialog(QDialog):
                 self.name.setPlaceholderText("Layout name")
                 self.name.textChanged.connect(self._update)
                 bl.addWidget(self.name)
+                if folder is not None:  # say where it goes, so it can be found later
+                    where = label(f"Saved in {Path(folder)}", "muted", wrap=True)
+                    where.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+                    bl.addWidget(where)
             lay.addWidget(box)
         buttons = QDialogButtonBox()
         self.ok = buttons.addButton("Add", QDialogButtonBox.ButtonRole.AcceptRole)
@@ -548,6 +553,19 @@ class Told(NamedTuple):
 
     text: str
     undo: Callable[[], str] | None = None
+    button: str = "Undo"  # what the button beside the message says
+
+
+def open_folder_of(path: Path) -> Callable[[], None]:
+    """A button action that opens the folder a file was saved in."""
+
+    def go() -> None:
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(Path(path).parent)))
+
+    return go
 
 
 def undo_for(service, session: BindSession, out, changes) -> Callable[[], str] | None:

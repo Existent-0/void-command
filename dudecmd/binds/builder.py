@@ -20,6 +20,7 @@ from dudecmd.importer.model import KEYBOARD, MOUSE, Action, Bind
 
 # What are you building?
 FRESH = "fresh"  # start from the game's defaults
+TOTAL = "total"  # the game's defaults, and every other way the game offers (choices)
 IMPROVE = "improve"  # keep what you have, fill the gaps
 VOICE_SET = "voice"  # a set only voice and the Macro Pad press
 GROUP = "group"  # a whole group (emotes) on one layer
@@ -54,10 +55,12 @@ SUGGESTED = "suggested"
 OWN = "own"
 PRESSED = "stick"  # a stick button or hat the player pressed
 
-# Toggle or separate on and off
+# Toggle or separate on and off (or a hold)
 TOGGLE = "toggle"
 SEPARATE = "separate"
 BOTH = "both"
+HOLD = "hold"
+DEFAULTS = (FRESH, TOTAL)  # goals that start from the game's own keys
 
 # Everything else in a situation
 SUGGEST_REST = "suggest"
@@ -231,8 +234,38 @@ class Essential:
         return not mouse_only(self.action)
 
 
-def essentials(session: BindSession, sit: Situation) -> list[Essential]:
-    actions = [session.action(aid) for aid in sit.essentials]
+def choice_of(sit: Situation, aid: str) -> Choice | None:
+    """The choice an essential is the toggle of (landing gear), or None."""
+    return next((c for c in sit.choices if c.toggle == aid), None)
+
+
+def choice_ids(c: Choice, answer: str) -> tuple[str, ...]:
+    """The actions a choice binds for this answer: the toggle, the pair, or both."""
+    if c.is_hold:
+        return {HOLD: (c.hold,), BOTH: (c.toggle, c.hold)}.get(answer, (c.toggle,))
+    return {SEPARATE: (c.on, c.off), BOTH: (c.toggle, c.on, c.off)}.get(answer, (c.toggle,))
+
+
+def essential_ids(sit: Situation, answers: Answers | None = None) -> list[str]:
+    """The situation's essentials, with each choice as the player answered it: landing
+    gear is one row, Deploy and Retract, or all three."""
+    out: list[str] = []
+    for aid in sit.essentials:
+        c = choice_of(sit, aid)
+        ans = answers.choices.get(aid, TOGGLE) if answers is not None and c else TOGGLE
+        out.extend(choice_ids(c, ans) if c else (aid,))
+    return out
+
+
+def button_ids(sit: Situation, answers: Answers | None = None) -> list[str]:
+    """What a stick setup binds to buttons and hats here, choices answered."""
+    return [a for a in essential_ids(sit, answers) if a not in sit.movement]
+
+
+def essentials(
+    session: BindSession, sit: Situation, answers: Answers | None = None
+) -> list[Essential]:
+    actions = [session.action(aid) for aid in essential_ids(sit, answers)]
     actions = [a for a in actions if a is not None]
     need = [a for a in actions if key_combo(a) is None and not mouse_only(a)]
     free = dict(zip([a.id for a in need], session.plan(need, HANDS), strict=True))
@@ -249,7 +282,7 @@ def first_pick(goal: str | None, e: Essential) -> str:
     Nothing bound: the suggestion."""
     if not e.can_change:
         return KEEP
-    if goal == FRESH and e.default:
+    if goal in DEFAULTS and e.default:
         return DEFAULT
     if not e.now:
         return SUGGESTED if e.suggested else KEEP
@@ -294,13 +327,26 @@ class Planned:
 FROM_FILE = "From the file"
 
 
-def choices_for(data: Situations, answers: Answers) -> list[Choice]:
+def choices_for(data: Situations, answers: Answers, *, essential: bool = False) -> list[Choice]:
+    """The choices for the picked situations: every one for Total Binding, the everyday
+    ones otherwise. The essentials' own choices are answered on their rows, so only the
+    rest come here, unless `essential` asks for those."""
     out = []
     for sid in answers.situations:
         sit = data.get(sid)
-        if sit is not None:
-            out.extend(sit.choices)
+        if sit is None:
+            continue
+        for c in sit.choices:
+            if (c.toggle in sit.essentials) != essential:
+                continue
+            if answers.goal == TOTAL or c.everyday or essential:
+                out.append(c)
     return out
+
+
+def rest_answer(answers: Answers, sid: str) -> str:
+    """Total Binding suggests the rest unless told not to; the others leave them."""
+    return answers.rest.get(sid, SUGGEST_REST if answers.goal == TOTAL else LEAVE)
 
 
 def rest_actions(session: BindSession, sit: Situation, taken: set[str]) -> list[Action]:
@@ -344,7 +390,7 @@ def plan(session: BindSession, data: Situations, answers: Answers) -> list[Plann
         for sit in sits:
             if answers.uses_sticks and sit.sticks:
                 continue  # the stick does these; the keyboard stays as it is
-            for e in essentials(session, sit):
+            for e in essentials(session, sit, answers):
                 how, combo = answers.pick(e.action.id)
                 how = how or first_pick(answers.goal, e)
                 new: Combo | None
@@ -374,11 +420,17 @@ def plan(session: BindSession, data: Situations, answers: Answers) -> list[Plann
     # 2. Separate on and off actions, where asked for. Both: the pair goes on the Voice &
     # Macro Pad layer, so voice can say "gear down" without ever raising it.
     taken = {p.action.id for p in out}
-    for c in choices_for(data, answers):
+    others = choices_for(data, answers)
+    if voice_only:  # no rows to answer them on: every pair goes on the voice layer
+        others += choices_for(data, answers, essential=True)
+    for c in others:
         ans = answers.choices.get(c.toggle, TOGGLE)
         if voice_only:
             ans = BOTH
         if ans == TOGGLE:
+            continue
+        if c.is_hold:
+            out += _planned_hold(session, answers, c, ans, out, taken)
             continue
         purpose = HANDS if ans == SEPARATE else VOICE
         pair = [session.action(c.on), session.action(c.off)]
@@ -393,7 +445,7 @@ def plan(session: BindSession, data: Situations, answers: Answers) -> list[Plann
 
     # 3. Everything else, on the Voice & Macro Pad layer.
     for sit in sits:
-        ans = SUGGEST_REST if voice_only else answers.rest.get(sit.id, LEAVE)
+        ans = SUGGEST_REST if voice_only else rest_answer(answers, sit.id)
         if ans != SUGGEST_REST:
             continue
         rest = rest_actions(session, sit, taken)
@@ -404,6 +456,37 @@ def plan(session: BindSession, data: Situations, answers: Answers) -> list[Plann
                 out.append(Planned(sit.id, a, "", s.combo, "Voice & Macro Pad"))
                 taken.add(a.id)
     return out
+
+
+def _planned_hold(session: BindSession, answers: Answers, c: Choice, ans: str,
+                  out: list[Planned], taken: set[str]) -> list[Planned]:  # fmt: skip
+    """Hold: the toggle's keys, buttons and mouse buttons move to the hold action (right
+    mouse holds Precision Targeting instead of switching it). Both: the toggle keeps its
+    own, and the hold gets a free key."""
+    t, h = session.action(c.toggle), session.action(c.hold)
+    if t is None or h is None or h.id in taken or t.id in taken:
+        return []
+    moved: list[Planned] = []
+    if ans == HOLD:
+        for b in t.binds:
+            if not b.input.strip() or b.device not in ("keyboard", "mouse", "joystick"):
+                continue
+            if b.device == "joystick" and answers.press(h.id):
+                continue  # a button pressed for the hold on the stick page wins
+            combo = Combo.from_bind(b) or Combo(frozenset(m.lower() for m in b.modifiers),
+                                                b.input.lower())  # fmt: skip
+            text = bind_text(b) if b.device != "joystick" else stick_text(b.instance, b.input)
+            moved.append(Planned(c.situation, h, "", combo, "Hold instead", b.device,
+                                 b.instance, text if b.device != "keyboard" else ""))  # fmt: skip
+            moved.append(Planned(c.situation, t, text, None, "Hold instead", b.device,
+                                 b.instance, "Not bound"))  # fmt: skip
+    if not moved and not kbm_binds(h):
+        with holding(session, out):
+            pick = session.plan([h], HANDS)[0]
+        if pick is not None:
+            moved.append(Planned(c.situation, h, "", pick.combo, "Suggested"))
+    taken.update(p.action.id for p in moved)
+    return moved
 
 
 def check(session: BindSession, planned: list[Planned]) -> dict[str, str]:

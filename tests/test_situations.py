@@ -10,7 +10,7 @@ def _known(s: Situations) -> dict[str, set[str]]:
     known: dict[str, set[str]] = {m: set() for sit in s.situations for m in sit.maps}
     known.update({m: set() for m in s.left_out})
     for sit in s.situations:
-        for aid in list(sit.essentials) + [a for c in sit.choices for a in (c.toggle, c.on, c.off)]:
+        for aid in list(sit.essentials) + [a for c in sit.choices for a in c.ids]:
             m, _, name = aid.partition("/")
             known[m].add(name)
     return known

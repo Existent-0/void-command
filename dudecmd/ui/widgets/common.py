@@ -608,8 +608,8 @@ class keep_scroll:  # noqa: N801 - used like a function: `with keep_scroll(view)
         def put_back() -> None:
             view.verticalScrollBar().setValue(v)
             view.horizontalScrollBar().setValue(h)
-            cur = view.currentIndex()
-            if cur.isValid():  # ...unless the picked row would be off screen
+            cur = view.currentIndex() if hasattr(view, "currentIndex") else None
+            if cur is not None and cur.isValid():  # ...unless the picked row is off screen
                 view.scrollTo(cur, view.ScrollHint.EnsureVisible)
 
         put_back()

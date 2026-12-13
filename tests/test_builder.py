@@ -69,8 +69,10 @@ def _game(mine: dict[str, str]) -> tuple[list[Action], list[Action]]:
 
 @pytest.fixture
 def make_session(tmp_path):
-    def make(mine: dict[str, str] | None = None) -> BindSession:
+    def make(mine: dict[str, str] | None = None, extra: tuple = ()) -> BindSession:
         actions, base = _game(mine or {})
+        actions += copy.deepcopy(list(extra))
+        base += list(extra)
         config = {"push_to_talk": {"triggers": ["capslock"]}, "behavior": {"abort_hotkeys": []}}
         return BindSession(tmp_path / "LIVE", actions, base, config)
 
@@ -140,10 +142,10 @@ def test_your_own_key_and_its_clash(make_session, data):
 
 def test_both_puts_the_on_and_off_pair_on_the_voice_layer(make_session, data):
     s = make_session()
-    a = _answers(B.IMPROVE, choices={f"{FLIGHT}/v_toggle_landing_system": B.BOTH})
+    a = _answers(B.IMPROVE, choices={f"{FLIGHT}/v_vtol_toggle": B.BOTH})
     planned = B.plan(s, data, a)
     names = {p.action.name: p for p in planned}
-    deploy, retract = names["v_deploy_landing_system"], names["v_retract_landing_system"]
+    deploy, retract = names["v_vtol_on"], names["v_vtol_off"]
     assert deploy.why == retract.why == "Voice & Macro Pad"
     assert deploy.combo != retract.combo
     assert deploy.combo.modifiers and retract.combo.modifiers
@@ -224,7 +226,7 @@ def test_builder_next_waits_for_an_answer(qapp, make_session):
     from dudecmd.ui.widgets.builder import ChoiceCard
 
     cards = w.page().findChildren(ChoiceCard)
-    cards[1].click()
+    cards[2].click()
     assert w.answers.goal == B.IMPROVE and w.next_btn.isEnabled()
 
 
@@ -263,7 +265,7 @@ def test_builder_walks_to_the_review_and_remembers(qapp, make_session, data):
     assert isinstance(w.page(), EssentialsPage)
     assert config["builder"]["page"] == "essentials:ship_flight"
     titles = [p.title for p in w.pages]
-    assert titles[-1] == "Review" and "One Button or Two?" in titles
+    assert titles[-1] == "Review" and "Toggle or Separate Keys?" in titles
     while not isinstance(w.page(), ReviewPage):
         w.next()
     assert w.next_btn.text() == "Apply" and w.next_btn.isEnabled()
@@ -383,7 +385,7 @@ def test_builder_group_walk(qapp, emote_session):
     from dudecmd.ui.widgets.builder import ChoiceCard
 
     w = _builder(emote_session)
-    w.page().findChildren(ChoiceCard)[3].click()  # Bind a Whole Group
+    w.page().findChildren(ChoiceCard)[4].click()  # Bind a Whole Group
     w.next()
     assert isinstance(w.page(), GroupPage) and w.step.text() == "Step 2 of 4"
     emotes = next(c for c in w.page().findChildren(ChoiceCard) if c.title.text() == "Emotes")
@@ -395,7 +397,7 @@ def test_builder_group_walk(qapp, emote_session):
     assert isinstance(w.page(), ReviewPage) and len(w.changes()) == 3
     # Back to the start and another goal: the pages follow, the kept ones survive.
     w.go(0)
-    w.page().findChildren(ChoiceCard)[1].click()
+    w.page().findChildren(ChoiceCard)[2].click()
     w.next()
     assert [type(p).__name__ for p in w.pages][:3] == ["GoalPage", "SetupPage", "SituationsPage"]
 
@@ -543,7 +545,7 @@ def test_builder_import_walk(qapp, import_session, tmp_path):
     )
     w = _builder(import_session)
     w.stick_hub = FakeHub([])
-    w.page().findChildren(ChoiceCard)[4].click()  # Import a Layout File
+    w.page().findChildren(ChoiceCard)[5].click()  # Import a Layout File
     w.next()
     assert isinstance(w.page(), FilePage) and not w.next_btn.isEnabled()
     (card,) = w.page().findChildren(ChoiceCard)
@@ -596,7 +598,7 @@ def test_another_file_starts_with_every_part_ticked(qapp, import_session):
     _layout(m / "layout_a_exported.xml", _rb(FLIGHT, "v_space_brake", "kb1_b"))
     _layout(m / "layout_b_exported.xml", _rb(FLIGHT, "v_space_brake", "kb1_v"))
     w = _builder(import_session)
-    w.page().findChildren(ChoiceCard)[4].click()
+    w.page().findChildren(ChoiceCard)[5].click()
     w.next()
     files = {c.title.text(): c for c in w.page().findChildren(ChoiceCard)}
     files["a"].click()
@@ -709,7 +711,7 @@ def test_which_stick_is_which_by_pressing(qapp, import_session):
                    ("030000001d2300000102000000000000", "VKB Gladiator R")])  # fmt: skip
     w = _builder(s)
     w.stick_hub = hub
-    w.page().findChildren(ChoiceCard)[4].click()
+    w.page().findChildren(ChoiceCard)[5].click()
     w.next()
     w.page().findChildren(ChoiceCard)[0].click()
     w.next()
@@ -766,7 +768,7 @@ def test_hosas_walk_press_clash_swap(qapp, import_session):
     s, hub = _hosas_session(import_session)
     w = _builder(s)
     w.stick_hub = hub
-    w.page().findChildren(ChoiceCard)[1].click()  # Improve My Keybinds
+    w.page().findChildren(ChoiceCard)[2].click()  # Improve My Keybinds
     w.next()
     w.page().findChildren(ChoiceCard)[2].click()  # HOSAS
     w.next()
@@ -803,8 +805,11 @@ def test_hosas_walk_press_clash_swap(qapp, import_session):
     page._listen(f"{FLIGHT}/v_toggle_landing_system")
     hub.press(0, "hat1_up")
     qapp.processEvents()
-    while not isinstance(w.page(), ReviewPage):
+    for _ in range(20):
+        if isinstance(w.page(), ReviewPage):
+            break
         w.next()
+    assert isinstance(w.page(), ReviewPage), type(w.page()).__name__
     got = {(c.action, c.device, c.instance, c.combo.game_text() if c.combo else None)
            for c in w.changes()}  # fmt: skip
     assert ("v_space_brake", "joystick", 2, "button3") in got
@@ -874,7 +879,7 @@ def test_doubling_card_shows_for_sticks_only(qapp, make_session):
     from dudecmd.ui.widgets.builder import ChoiceCard
 
     w = _builder(make_session())
-    w.page().findChildren(ChoiceCard)[1].click()
+    w.page().findChildren(ChoiceCard)[2].click()
     w.next()
     page = w.page()
     assert isinstance(page, SetupPage) and page.card.isHidden()
@@ -1000,7 +1005,7 @@ def test_modifier_learned_by_pressing(qapp, import_session):
     hub = FakeHub([(VJOY_GUID, "vJoy Device"), (VJOY_GUID, "vJoy Device")])
     w = _builder(s)
     w.stick_hub = hub
-    w.page().findChildren(ChoiceCard)[1].click()
+    w.page().findChildren(ChoiceCard)[2].click()
     w.next()
     w.page().findChildren(ChoiceCard)[2].click()  # HOSAS
     w.next()
@@ -1118,3 +1123,64 @@ def test_axes_lever_or_spring_and_the_list(qapp, import_session):
     assert pick is not None and not pick.isHidden() and listless.widgets[ab][2].isHidden()
     pick.setCurrentIndex(pick.findText("Stick 2: Y axis, inverted"))
     assert w.answers.axis(rel) == (2, "y", True)
+
+
+def test_an_essential_choice_adds_or_takes_away_rows(data):
+    """Landing gear is an essential: its answer decides the rows, so Deploy & Retract
+    replace the toggle, and Both shows all three."""
+    sit = data.get("ship_flight")
+    gear = f"{FLIGHT}/v_toggle_landing_system"
+    pair = [f"{FLIGHT}/v_deploy_landing_system", f"{FLIGHT}/v_retract_landing_system"]
+    ids = lambda how: B.essential_ids(sit, _answers(B.FRESH, choices={gear: how}))  # noqa: E731
+    assert gear in ids(B.TOGGLE) and not set(pair) & set(ids(B.TOGGLE))
+    assert gear not in ids(B.SEPARATE) and set(pair) <= set(ids(B.SEPARATE))
+    both = ids(B.BOTH)
+    assert both.index(gear) + 1 == both.index(pair[0])  # together, in the toggle's place
+
+
+def test_both_on_an_essential_gives_your_hands_all_three(make_session, data):
+    s = make_session()
+    gear = f"{FLIGHT}/v_toggle_landing_system"
+    planned = B.plan(s, data, _answers(B.IMPROVE, choices={gear: B.BOTH}))
+    names = {p.action.name: p for p in planned}
+    assert names["v_deploy_landing_system"].why == "Suggested"
+    assert names["v_retract_landing_system"].why == "Suggested"
+    assert B.check(s, planned) == {}
+
+
+def test_hold_moves_the_toggles_mouse_button_to_the_hold(make_session, data):
+    s = make_session(extra=(_act("spaceship_view/v_ads_toggle", Bind("mouse", 1, "mouse2")),
+                            _act("spaceship_view/v_ads_hold")))  # fmt: skip
+    ads = "spaceship_view/v_ads_toggle"
+    a = _answers(B.TOTAL, choices={ads: B.HOLD})
+    planned = [p for p in B.plan(s, data, a) if p.action.id.startswith("spaceship_view/")]
+    hold = next(p for p in planned if p.action.name == "v_ads_hold")
+    off = next(p for p in planned if p.action.name == "v_ads_toggle")
+    assert (hold.device, hold.combo.key, hold.new) == ("mouse", "mouse2", "Right Mouse")
+    assert (off.device, off.combo, off.old) == ("mouse", None, "Right Mouse")
+    # Both: the toggle keeps right mouse, the hold gets a free key.
+    both = B.plan(s, data, _answers(B.TOTAL, choices={ads: B.BOTH}))
+    assert [p.action.name for p in both if p.action.id.startswith("spaceship_view/")] == [
+        "v_ads_hold"
+    ]
+
+
+def test_total_binding_offers_every_choice_and_suggests_the_rest(data):
+    total = {c.name for c in B.choices_for(data, _answers(B.TOTAL))}
+    fresh = {c.name for c in B.choices_for(data, _answers(B.FRESH))}
+    assert {"VTOL", "Speed limiter", "E.S.P."} <= total
+    assert "VTOL" in fresh and "Speed limiter" not in fresh
+    assert "Landing gear" not in total  # answered on its own rows
+    assert B.rest_answer(_answers(B.TOTAL), "ship_flight") == B.SUGGEST_REST
+    assert B.rest_answer(_answers(B.FRESH), "ship_flight") == B.LEAVE
+
+
+def test_picking_another_way_drops_the_old_buttons_press(data):
+    from dudecmd.ui.keybind_builder import choose
+
+    c = B.choice_of(data.get("ship_flight"), f"{FLIGHT}/v_toggle_landing_system")
+    a = _answers(B.FRESH)
+    a.set_press(c.toggle, 1, "button5")
+    a.set_press(c.on, 1, "button6")
+    choose(a, c, B.SEPARATE)
+    assert a.press(c.toggle) is None and a.press(c.on) == (1, "button6")

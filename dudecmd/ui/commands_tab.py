@@ -574,7 +574,7 @@ class CommandEditor(FitScroll):
         if told is not None:
             win = self.window()
             if hasattr(win, "show_undoable"):
-                win.show_undoable(told.text, told.undo)
+                win.show_undoable(told.text, told.undo, told.button)
             else:
                 self.service.message(told.text)
         self._show_suggest(self.action)
@@ -1243,7 +1243,7 @@ class CommandsTab(QWidget):
             return
         win = self.window()
         if hasattr(win, "show_undoable"):
-            win.show_undoable(told.text, told.undo)
+            win.show_undoable(told.text, told.undo, told.button)
         else:
             self.service.message(told.text)
         self.editor.show_action(self.editor.action_id)

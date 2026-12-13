@@ -313,6 +313,7 @@ class _Column(QWidget):
 def scroll_body(page: BuilderPage) -> QVBoxLayout:
     """A scrolling column for long pages (the essentials, the review)."""
     area = QScrollArea()
+    area.setObjectName("builderArea")  # a scroll bar you can see (style.qss)
     area.setWidgetResizable(True)
     area.setFrameShape(QScrollArea.Shape.NoFrame)
     area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -323,6 +324,7 @@ def scroll_body(page: BuilderPage) -> QVBoxLayout:
     lay.setSpacing(6)
     area.setWidget(inner)
     page.body.addWidget(area, 1)
+    page.scroll_area = area
     return lay
 
 

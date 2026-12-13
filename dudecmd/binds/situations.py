@@ -2,7 +2,8 @@
 
 A **situation** is where you are in the game (Ship Flight, On Foot), mapped to the game's
 action maps. **Essentials** are what matters most in each, in order. A **choice** is an
-action the game offers both as one toggle and as separate on and off actions.
+action the game offers both as one toggle and as separate on and off actions (or as
+a hold).
 
 The data lives in situations.json and essentials.json, checked against the game's
 defaultProfile.xml by tools/check_situations.py.
@@ -21,13 +22,28 @@ HERE = Path(__file__).parent
 
 @dataclass(frozen=True)
 class Choice:
+    """Something the game lets you work two ways. Pair: one toggle, or separate on and
+    off actions (landing gear: toggle, or deploy and retract). Hold: a toggle, or an action
+    that's on only while you hold it (E.S.P.)."""
+
     situation: str
     name: str  # "Landing gear"
     toggle: str  # action ids: "spaceship_movement/v_toggle_landing_system"
-    on: str
-    off: str
+    on: str = ""
+    off: str = ""
     on_word: str = "On"  # "Deploy"
     off_word: str = "Off"  # "Retract"
+    hold: str = ""  # a hold choice's hold action (no on or off)
+    everyday: bool = False  # offered by every goal; the rest only by Total Binding
+
+    @property
+    def is_hold(self) -> bool:
+        return bool(self.hold)
+
+    @property
+    def ids(self) -> tuple[str, ...]:
+        """Every action it can bind, the toggle first."""
+        return tuple(a for a in (self.toggle, self.on, self.off, self.hold) if a)
 
 
 @dataclass(frozen=True)
@@ -118,7 +134,7 @@ class Situations:
         # An essential may come from another situation's map (scan mode is in
         # seat_general, which Ship Flight owns), but it has to be in one.
         for s in self.situations:
-            for aid in list(s.essentials) + [a for c in s.choices for a in (c.toggle, c.on, c.off)]:
+            for aid in list(s.essentials) + [a for c in s.choices for a in c.ids]:
                 if aid.split("/")[0] not in seen:
                     out.append(f"{s.id}: {aid} is in no situation's maps")
             for x in s.axes:
@@ -141,9 +157,7 @@ class Situations:
             for m in sorted((set(seen) | self.left_out) - set(known)):
                 out.append(f"{m}: not in the game any more")
             for s in self.situations:
-                ids_used = list(s.essentials) + [
-                    a for c in s.choices for a in (c.toggle, c.on, c.off)
-                ]
+                ids_used = list(s.essentials) + [a for c in s.choices for a in c.ids]
                 for aid in ids_used:
                     m, _, name = aid.partition("/")
                     if m in known and name not in known[m]:

@@ -689,7 +689,7 @@ class MainWindow(QMainWindow):
         told = build_keybinds(self, self.service)
         if told is None:
             return
-        self.show_undoable(told.text, told.undo)
+        self.show_undoable(told.text, told.undo, told.button)
         self.commands_tab.editor.show_action(self.commands_tab.editor.action_id)
 
     def stick_guide(self) -> None:

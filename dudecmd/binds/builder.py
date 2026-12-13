@@ -294,12 +294,26 @@ def button_ids(
     return [a for a in essential_ids(sit, answers, session) if a not in sit.movement]
 
 
+def every_id(
+    sit: Situation, answers: Answers | None = None, session: BindSession | None = None
+) -> list[str]:
+    """Every row any answer could show: each choice as if Both were picked."""
+    out: list[str] = []
+    for aid in base_ids(sit, answers, session):
+        c = choice_of(sit, aid)
+        out.extend(choice_ids(c, BOTH) if c else (aid,))
+    return out
+
+
 def essentials(
     session: BindSession, sit: Situation, answers: Answers | None = None
 ) -> list[Essential]:
+    """The rows as answered. Free keys are handed out over every row any answer could
+    show, so switching Toggle, On & Off, and Both never moves a row's suggested key."""
     actions = [session.action(aid) for aid in essential_ids(sit, answers, session)]
     actions = [a for a in actions if a is not None]
-    need = [a for a in actions if key_combo(a) is None and not mouse_only(a)]
+    every = [session.action(aid) for aid in dict.fromkeys(every_id(sit, answers, session))]
+    need = [a for a in every if a is not None and key_combo(a) is None and not mouse_only(a)]
     free = dict(zip([a.id for a in need], session.plan(need, HANDS), strict=True))
     out = []
     for a in actions:

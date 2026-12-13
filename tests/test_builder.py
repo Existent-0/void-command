@@ -1294,3 +1294,25 @@ def test_stick_guide_keeps_your_place_and_pins_its_check(qapp):
     again._start_over()
     assert again.index == 0 and "stick_guide" not in config
     again.reject()
+
+
+def test_switching_a_choice_never_moves_a_suggested_key(make_session, data):
+    """Each Mode, then Both: every row that shows in both keeps the same suggested key,
+    and no two rows are offered the same one."""
+    sit = data.get("ship_flight")
+    op = B.choice_of(sit, "seat_general/v_operator_mode_cycle_forward")
+    have = {a.id for a in make_session().actions}
+    s = make_session(extra=tuple(_act(x) for x in B.choice_ids(op, B.BOTH) if x not in have))
+    seen: dict[str, object] = {}
+    for how in (B.TOGGLE, B.SEPARATE, B.BOTH, B.TOGGLE):
+        a = _answers(B.FRESH)
+        for c in sit.choices:
+            a.choices[c.toggle] = how
+        es = B.essentials(s, sit, a)
+        offered = [e.suggested for e in es if e.suggested is not None]
+        assert len(offered) == len(set(offered))
+        for e in es:
+            if e.action.id in seen:
+                assert e.suggested == seen[e.action.id], e.action.label
+            seen[e.action.id] = e.suggested
+    assert any(v is not None for v in seen.values())

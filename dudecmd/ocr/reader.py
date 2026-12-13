@@ -22,10 +22,11 @@ It passes the value on every time it sees it, then
 says once when it's gone (`on_gone`): Mining Signatures stays up while the scan does, and
 fades 2 seconds after it goes.
 
-The game shows one scan at a time. If more than one number fits, the tallest wins.
+The game shows one scan at a time. If more than one number fits, yellow text wins, then
+the tallest. Yellow only breaks ties: the readout's color depends on the ship (it isn't
+always yellow), so color alone never rules a number out.
 
 What counts, so a stray number on the HUD never shows as a scan:
-- The game draws the scan value in yellow. Text in any other color is never a scan.
 - A value that isn't up yet must be read twice, close together and in about the same
   place, before it shows. The first read locks on, so the second comes a third of a
   second later. Distances, speeds, and timers change from pass to pass and never get
@@ -255,9 +256,9 @@ class ScreenReader:
             self.on_gone()
 
     def scan_in(self, image):
-        """(the scan value in a picture, where it is), or None. Only yellow text counts,
-        and never a percentage or a signed number. If more than one number is a real scan
-        value, the tallest wins, then the surest read."""
+        """(the scan value in a picture, where it is), or None. Never a percentage or a
+        signed number. If more than one number is a real scan value, yellow text wins,
+        then the tallest, then the surest read."""
         from dudecmd.ocr.engine import NUMBERS
 
         boxes = [b for b in self._engine.find(image, FINDER_SIDE) if b[2] <= NUMBER_SHAPE * b[3]]
@@ -270,14 +271,12 @@ class ScreenReader:
         for box, crop, line in zip(boxes, crops, lines, strict=False):
             if line.score < SURE_KNOWN or any(c in line.text for c in "%+-"):
                 continue  # unsure, or a percentage or a change ("+4,000"): not a scan
-            if not _yellow(crop):
-                continue  # the game's scan value is yellow; the rest of the HUD isn't
             for value in signatures.numbers_in(line.text):
                 if line.score < SURE and value != known:
                     continue  # unsure, and not the value already up
                 if not signatures.identify(value):
                     continue
-                rank = (box[3], line.score)
+                rank = (_yellow(crop), box[3], line.score)
                 if best is None or rank > best[0]:
                     best = (rank, value, box)
         if best is None:

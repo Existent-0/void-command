@@ -301,7 +301,9 @@ def test_the_reader_passes_one_scan_the_biggest_number_on_screen(monkeypatch):
     assert [m.text for m in got[0].matches][0] == "Debris × 6"
 
 
-def test_only_yellow_text_is_a_scan(monkeypatch):
+def test_yellow_text_wins_but_any_color_can_be_a_scan(monkeypatch):
+    """The readout's color depends on the ship: yellow wins a tie, but a white value
+    alone still counts."""
     from dudecmd import system
     from dudecmd.ocr import reader
 
@@ -321,9 +323,9 @@ def test_only_yellow_text_is_a_scan(monkeypatch):
     fake.boxes, fake.texts = [(10, 40, 90, 32)], [("4,300", 0.99)]  # only the white one
     got.clear()
     r2 = reader.ScreenReader(got.append, engine=fake)
-    for _ in range(3):
+    for _ in range(2):
         r2.read_once()
-    assert got == []  # big and sure, but white: HUD text, never a scan
+    assert [x.value for x in got] == [4300]  # white, alone: still a scan
 
 
 def test_the_reader_searches_the_top_middle_then_locks_on(monkeypatch):

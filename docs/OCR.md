@@ -70,16 +70,16 @@ Mineable and FPS Mineable.
   in `signatures.py`): small salvage fields are far more common than that many gem
   deposits at once. Past it, every option shows, Debris first. Only 24,000, 28,000,
   and 30,000 do that.
-- Only yellow text counts: the game's scan readout is yellow, and the rest of the HUD
-  isn't. `_yellow` asks whether enough of a crop's pixels are that yellow
-  (`YELLOW_SHARE`), so a bright sky behind the letters doesn't hide them.
 - A value that isn't up yet shows on its second read, within `CONFIRM_S` and within
   `CONFIRM_PX` of the first. The first read locks on, so the second comes about a third
   of a second later. HUD numbers that change from pass to pass (distances, speeds,
   timers) never get past this.
 - A line with %, +, or - is never a scan.
 - The game shows one scan at a time, so the reader passes one value a pass. If more than
-  one number is a real scan value, the tallest wins.
+  one number is a real scan value, yellow text wins, then the tallest. Color never rules
+  a number out: the readout is yellow in some ships and other colors in others.
+  `_yellow` judges the letters' own pixels (`YELLOW_SHARE`), so a bright sky behind
+  them doesn't hide the yellow.
 - It only looks where the game shows scans: the middle third across, the top half down
   (`SEARCH_AREA`). Once it finds a value it locks on to a small box around it and reads
   that. A locked pass that finds nothing makes the next pass search the whole area

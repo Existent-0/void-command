@@ -14,6 +14,7 @@ from __future__ import annotations
 import ctypes
 import logging
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -21,6 +22,9 @@ log = logging.getLogger(__name__)
 
 POLL_S = 0.008  # ~125 Hz while something listens: a press within 8 ms, half the CPU of 250
 IDLE_S = 0.1  # nothing listening: just keep SDL's device list current
+# Right after a stick opens, Windows reports where each hat rests (vJoy can rest on up):
+# that is never a press.
+HAT_SETTLE_S = 0.5
 
 
 @dataclass(frozen=True)
@@ -325,6 +329,7 @@ class JoystickHub:
         self.table = DeviceTable()
         handles: dict[int, object] = {}
         hats: dict[tuple[int, int], int] = {}
+        opened: dict[int, float] = {}  # instance id -> when it opened
 
         def open_device(index: int) -> None:
             j = sdl2.SDL_JoystickOpen(index)
@@ -340,8 +345,11 @@ class JoystickHub:
             handles[iid] = j
             pad = bool(sdl2.SDL_IsGameController(index))
             axes = sdl2.SDL_JoystickNumAxes(j)
-            buttons, hats = sdl2.SDL_JoystickNumButtons(j), sdl2.SDL_JoystickNumHats(j)
-            self.table.add(iid, buf.value.decode(), name, path, axes, pad, buttons, hats)
+            buttons, n_hats = sdl2.SDL_JoystickNumButtons(j), sdl2.SDL_JoystickNumHats(j)
+            for h in range(n_hats):  # where each hat rests is not a press
+                hats[(iid, h)] = sdl2.SDL_JoystickGetHat(j, h)
+            opened[iid] = time.monotonic()
+            self.table.add(iid, buf.value.decode(), name, path, axes, pad, buttons, n_hats)
 
         for i in range(sdl2.SDL_NumJoysticks()):
             open_device(i)
@@ -361,7 +369,8 @@ class JoystickHub:
                     elif t == sdl2.SDL_JOYHATMOTION:
                         key = (event.jhat.which, event.jhat.hat)
                         old, hats[key] = hats.get(key, 0), event.jhat.value
-                        if self.input_listeners:
+                        settling = time.monotonic() - opened.get(key[0], 0.0) < HAT_SETTLE_S
+                        if self.input_listeners and not settling:
                             for token, down in hat_changes(old, event.jhat.value, key[1]):
                                 self._emit_input(key[0], token, down)
                     elif t == sdl2.SDL_JOYAXISMOTION:

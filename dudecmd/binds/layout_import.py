@@ -242,4 +242,7 @@ def base_session(session: BindSession, data: Situations, answers: Answers) -> Bi
     if answers.layout:
         every = replace(answers, take=[s.id for s in data.situations])
         loaded = plan_import(origin, data, every)
-    return loaded_session(origin, loaded)
+    from dudecmd.binds.builder import run_devices
+
+    devices = run_devices(answers)  # a keyboard run loads the file's keys, a stick run its sticks
+    return loaded_session(origin, [p for p in loaded if p.device in devices])

@@ -50,6 +50,12 @@ ROLE_NAMES = {
     "right": "Right stick",
 }
 
+# Keyboard and sticks are kept apart: a run changes only its own kind of bind.
+KBM_DEVICES = ("keyboard", "mouse")
+STICK_DEVICES = ("joystick",)
+# The game ships one stick's defaults (its stick 1): they go on your main stick.
+MAIN_ROLES = ("stick", "right", "throttle", "left")
+
 # Each essential
 KEEP = "keep"
 DEFAULT = "default"
@@ -140,15 +146,29 @@ class Answers:
         p = self.picks.setdefault(aid, {})
         p.update(how=how, combo=combo.game_text() if combo else None)
 
-    def set_press(self, aid: str, instance: int, token: str) -> None:
-        """A stick input for this action ("" clears that stick's slot)."""
+    def set_press(self, aid: str, instance: int, token: str, *, default: bool = False) -> None:
+        """A stick input for this action ("" clears that stick's slot). `default`: the
+        game's own, put there by The Game's Defaults rather than pressed."""
         self.picks.setdefault(aid, {})
         self.picks[aid]["stick"] = {"instance": int(instance), "input": token}
+        if default:
+            self.picks[aid]["stick"]["default"] = True
 
-    def set_axis(self, aid: str, instance: int, token: str, invert: bool) -> None:
+    def set_axis(
+        self, aid: str, instance: int, token: str, invert: bool, *, default: bool = False
+    ) -> None:
         """An axis for this action, and whether the game should read it inverted."""
         self.picks.setdefault(aid, {})
         self.picks[aid]["axis"] = {"instance": int(instance), "input": token, "invert": invert}
+        if default:
+            self.picks[aid]["axis"]["default"] = True
+
+    def forget_defaults(self) -> None:
+        """Drop the stick inputs The Game's Defaults put in, keeping what was pressed."""
+        for p in self.picks.values():
+            for k in ("stick", "axis"):
+                if (p.get(k) or {}).get("default"):
+                    p.pop(k)
 
     def clear_axis(self, aid: str) -> None:
         (self.picks.get(aid) or {}).pop("axis", None)
@@ -329,6 +349,38 @@ def essentials(
     return out
 
 
+def run_devices(answers: Answers) -> tuple[str, ...]:
+    """What a run may change: stick binds with a stick setup, keys and mouse buttons
+    otherwise. Making a stick layout never touches the keyboard, and the other way round."""
+    return STICK_DEVICES if answers.uses_sticks else KBM_DEVICES
+
+
+def offered(data: Situations, answers: Answers) -> list[str]:
+    """The parts of the game a run covers: with sticks, the ones you fly, drive, or crew
+    (On Foot and the menus stay on the keyboard); every part otherwise."""
+    return [s.id for s in data.situations if s.essentials and (s.sticks or not answers.uses_sticks)]
+
+
+def main_stick(answers: Answers) -> int | None:
+    return next((answers.sticks[r] for r in MAIN_ROLES if r in answers.sticks), None)
+
+
+def stick_default(
+    session: BindSession, answers: Answers, aid: str, *, axis: bool = False
+) -> tuple[int, str] | None:
+    """The game's own stick button, hat (or with `axis`, axis) for this action, on your
+    main stick: (instance, input). None when the game has none."""
+    d = session.defaults.get(aid)
+    inst = main_stick(answers)
+    if d is None or inst is None:
+        return None
+    for b in d.binds:
+        if b.slot == "joystick" and b.instance == 1 and b.input.strip():
+            if (b.input in AXIS_WORDS) == axis:
+                return inst, b.input
+    return None
+
+
 def first_pick(goal: str | None, e: Essential) -> str:
     """What each essential starts on. Fresh: the game's default. Improve: what you have.
     Nothing bound: the suggestion."""
@@ -470,21 +522,23 @@ def loaded_session(origin: BindSession, loaded: list[Planned]) -> BindSession:
     return out
 
 
-BLANK_DEVICES = (KEYBOARD, "joystick", "gamepad")  # mouse buttons stay as they are
 CLEARED = "Cleared"
 
 
-def blank_session(session: BindSession, data: Situations) -> BindSession:
-    """A Blank Slate: every keyboard, stick, and gamepad bind cleared in the parts of the
-    game the builder covers (the plan keeps only the parts picked). Mouse buttons stay,
-    as everywhere in the builder."""
+def blank_session(
+    session: BindSession, data: Situations, devices: tuple[str, ...] = (KEYBOARD,)
+) -> BindSession:
+    """A Blank Slate: the keyboard, or the sticks, cleared in the parts of the game the
+    builder covers (the plan keeps only the parts picked). The other kind stays as it is,
+    and mouse buttons always do."""
     origin = getattr(session, "origin", None) or session
+    clear = [d for d in devices if d != "mouse"]
     loaded: list[Planned] = []
     for a in origin.actions:
         sit = data.of_map(a.action_map)
         if sit is None:
             continue
-        slots = {(b.slot, b.instance) for b in a.binds if b.slot in BLANK_DEVICES}
+        slots = {(b.slot, b.instance) for b in a.binds if b.slot in clear}
         for device, instance in sorted(slots):
             old = ", ".join(bind_text(b) for b in a.binds
                             if b.slot == device and b.instance == instance)  # fmt: skip
@@ -498,7 +552,7 @@ def start_session(session: BindSession, data: Situations, answers: Answers) -> B
     if getattr(session, "loaded", None) is not None:
         return session
     if answers.goal == BLANK:
-        return blank_session(session, data)
+        return blank_session(session, data, run_devices(answers))
     from dudecmd.binds.layout_import import base_session
 
     return base_session(session, data, answers)
@@ -511,7 +565,9 @@ def plan_loaded(session: BindSession, data: Situations, answers: Answers) -> lis
     on = start_session(session, data, answers)
     added = plan(on, data, answers, on_top=True)
     mine = {(p.action.id, p.device, p.instance) for p in added}
-    kept = [p for p in on.loaded if (p.action.id, p.device, p.instance) not in mine]
+    devices = run_devices(answers)
+    kept = [p for p in on.loaded
+            if (p.action.id, p.device, p.instance) not in mine and p.device in devices]  # fmt: skip
     if answers.goal == BLANK:  # only the parts of the game you picked start empty
         kept = [p for p in kept if p.situation in answers.situations]
     return kept + added
@@ -613,7 +669,8 @@ def plan(
             if s is not None:
                 out.append(Planned(sit.id, a, "", s.combo, "Voice & Macro Pad"))
                 taken.add(a.id)
-    return out
+    devices = run_devices(answers)
+    return [p for p in out if p.device in devices]
 
 
 def _planned_hold(session: BindSession, answers: Answers, c: Choice, ans: str,

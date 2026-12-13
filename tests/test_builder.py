@@ -208,15 +208,21 @@ def _builder(session, config=None):
 
 
 def _start(w, goal: str) -> None:
-    """Picks how to start on the first page and goes on. Your Keybinds: as they are."""
+    """Picks how to start on the first page and goes on."""
     from dudecmd.ui.keybind_builder import GOALS
     from dudecmd.ui.widgets.builder import ChoiceCard
 
     i = [g for g, _t, _d in GOALS].index(goal)
     w.page().findChildren(ChoiceCard)[i].click()
     w.next()
-    if goal == B.BASE:
-        w.next()  # the keybinds you use now
+
+
+def _past_file(w) -> None:
+    """Your Keybinds asks which: the ones you use now, as they are."""
+    from dudecmd.ui.keybind_builder import FilePage
+
+    if isinstance(w.page(), FilePage):
+        w.next()
 
 
 def _only(w, title: str) -> None:
@@ -554,24 +560,22 @@ def test_builder_your_keybinds_from_a_file_walk(qapp, import_session, tmp_path):
     )
     w = _builder(import_session)
     w.stick_hub = FakeHub([])
-    w.page().findChildren(ChoiceCard)[2].click()  # Your Keybinds
+    _start(w, B.BASE)
+    assert isinstance(w.page(), SetupPage)
+    w.page().findChildren(ChoiceCard)[0].click()  # Keyboard & Mouse
     w.next()
     assert isinstance(w.page(), FilePage) and w.next_btn.isEnabled()  # yours as they are
     now, hosas = w.page().findChildren(ChoiceCard)
     assert now.isChecked() and hosas.title.text() == "hosas"
     hosas.click()
     w.next()
-    assert isinstance(w.page(), SticksPage)  # the file's stick isn't one of mine
-    w.next()  # leave it out
-    assert isinstance(w.page(), SetupPage)
-    w.page().findChildren(ChoiceCard)[0].click()  # Keyboard & Mouse
-    w.next()
+    assert not isinstance(w.page(), SticksPage)  # a keyboard run takes no stick binds
     _only(w, "Ship Flight")
     w.next()
     _to_review(w)
     got = {(c.action, c.device) for c in w.changes()}
     assert ("v_space_brake", "keyboard") in got
-    assert ("v_afterburner", "joystick") not in got  # the stick left out
+    assert ("v_afterburner", "joystick") not in got  # the file's stick binds stay out
 
 
 def test_import_apply_end_to_end(make_channel, tmp_path, monkeypatch):
@@ -603,23 +607,22 @@ def test_import_apply_end_to_end(make_channel, tmp_path, monkeypatch):
 
 def test_another_file_loads_anew(qapp, import_session):
     from dudecmd.binds.session import MAPPINGS_REL
-    from dudecmd.ui.keybind_builder import SetupPage
+    from dudecmd.ui.keybind_builder import SituationsPage
     from dudecmd.ui.widgets.builder import ChoiceCard
 
     m = import_session.channel / MAPPINGS_REL
     _layout(m / "layout_a_exported.xml", _rb(FLIGHT, "v_space_brake", "kb1_b"))
     _layout(m / "layout_b_exported.xml", _rb(FLIGHT, "v_space_brake", "kb1_v"))
     w = _builder(import_session)
-    w.page().findChildren(ChoiceCard)[2].click()
+    _start(w, B.BASE)
+    w.page().findChildren(ChoiceCard)[0].click()  # Keyboard & Mouse
     w.next()
     files = {c.title.text(): c for c in w.page().findChildren(ChoiceCard)}
     files["a"].click()
     w.next()
-    assert isinstance(w.page(), SetupPage)
+    assert isinstance(w.page(), SituationsPage)
     w.previous()
     files["b"].click()
-    w.next()
-    w.page().findChildren(ChoiceCard)[0].click()
     w.next()
     _only(w, "Ship Flight")
     w.next()
@@ -726,7 +729,12 @@ def test_which_stick_is_which_by_pressing(qapp, import_session):
                    ("030000001d2300000102000000000000", "VKB Gladiator R")])  # fmt: skip
     w = _builder(s)
     w.stick_hub = hub
-    w.page().findChildren(ChoiceCard)[2].click()  # Your Keybinds
+    _start(w, B.BASE)
+    w.page().findChildren(ChoiceCard)[2].click()  # HOSAS
+    w.next()
+    hub.press(0, "button1")  # left
+    hub.press(1, "button1")  # right
+    qapp.processEvents()
     w.next()
     w.page().findChildren(ChoiceCard)[1].click()  # the friend's file
     w.next()
@@ -740,8 +748,6 @@ def test_which_stick_is_which_by_pressing(qapp, import_session):
     assert w.answers.devices == {"1": 2, "2": 1} and page.active is None
     assert not hub.listeners  # all answered: stops listening
     assert "Your stick 1: VKB Gladiator L" in page.rows[1][2].text()
-    w.next()
-    w.page().findChildren(ChoiceCard)[0].click()  # Keyboard & Mouse
     w.next()
     _only(w, "Ship Flight")
     w.next()
@@ -804,6 +810,7 @@ def test_hosas_walk_press_clash_swap(qapp, import_session):
     assert w.answers.sticks == {"left": 1, "right": 2} and w.next_btn.isEnabled()
     assert not hub.listeners
     w.next()
+    _past_file(w)
     assert isinstance(w.page(), SituationsPage)
     _only(w, "Ship Flight")
     w.next()
@@ -1047,6 +1054,7 @@ def test_modifier_learned_by_pressing(qapp, import_session):
     assert B.stick_text(2, "button41", 30) == "Stick 2: Button 41 (11 + Modifier)"
     assert B.stick_text(2, "button11", 30) == "Stick 2: Button 11"
     page._none()
+    _past_file(w)
     assert w.answers.modifier == 0 and isinstance(w.page(), SituationsPage)
 
 
@@ -1364,16 +1372,15 @@ def test_builder_your_keybinds_loads_a_file_then_adds_on_top(qapp, import_sessio
     )
     w = _builder(import_session)
     w.stick_hub = FakeHub([])
-    w.page().findChildren(ChoiceCard)[2].click()  # Your Keybinds
+    _start(w, B.BASE)
+    assert isinstance(w.page(), SetupPage)
+    w.page().findChildren(ChoiceCard)[0].click()  # Keyboard & Mouse
     w.next()
     assert isinstance(w.page(), FilePage)
     _now, mine = w.page().findChildren(ChoiceCard)
     mine.click()
     w.next()
-    assert isinstance(w.page(), SetupPage)
     assert w.session is not w.origin and w.session.loaded
-    w.page().findChildren(ChoiceCard)[0].click()  # Keyboard & Mouse
-    w.next()
     _only(w, "Ship Flight")
     w.next()
     page = w.page()
@@ -1401,6 +1408,10 @@ def test_blank_slate_clears_the_parts_you_pick_then_binds_what_you_press(make_se
     assert ready in cleared and brake not in cleared
     assert all(p.situation == "ship_flight" for p in planned)  # other parts stay as they are
     assert all(p.new == "Not bound" for p in planned if p.combo is None)
+    sit = data.get("ship_flight")  # every row still offers the game's own key, and the
+    rows = {e.action.id: e for e in B.essentials(on, sit, _answers(B.BLANK))}  # walk is whole
+    assert rows[brake].now == "" and rows[brake].default == "X"
+    assert len(rows) == len(B.essentials(s, sit, _answers(B.TOTAL)))
 
 
 def test_builder_blank_slate_walk(qapp, make_session):
@@ -1422,3 +1433,85 @@ def test_builder_blank_slate_walk(qapp, make_session):
     assert chip.text() == "Not bound"  # nothing bound to start
     _to_review(w)
     assert any(c.action == "v_space_brake" and c.combo is None for c in w.changes())
+
+
+def test_keyboard_and_sticks_are_kept_apart(make_session, data):
+    brake = f"{FLIGHT}/v_space_brake"
+    s = make_session({brake: "b"})
+    s.by_id[brake].binds.append(Bind("joystick", 2, "button3"))
+    kbm = _answers(B.BLANK)
+    sticks = B.Answers(goal=B.BLANK, setup="hosas", situations=["ship_flight"],
+                       sticks={"left": 1, "right": 2})  # fmt: skip
+    keys = B.blank_session(s, data, B.run_devices(kbm))
+    assert [b.slot for b in keys.by_id[brake].binds] == ["joystick"]  # the sticks stay
+    stick = B.blank_session(s, data, B.run_devices(sticks))
+    assert [b.slot for b in stick.by_id[brake].binds] == ["keyboard"]  # the keys stay
+    planned = B.plan(s, data, sticks)
+    assert planned and all(p.device == "joystick" for p in planned)
+    assert any(p.action.id == brake and p.combo is None for p in planned)
+    assert all(p.device in ("keyboard", "mouse") for p in B.plan(s, data, kbm))
+    parts = B.offered(data, sticks)
+    assert "ship_flight" in parts and "on_foot" not in parts  # On Foot stays on the keyboard
+    assert "on_foot" in B.offered(data, kbm)
+
+
+def test_the_games_stick_defaults_go_on_your_main_stick(make_session):
+    brake = f"{FLIGHT}/v_space_brake"
+    s = make_session()
+    s.defaults[brake].binds.append(Bind("joystick", 1, "button9"))
+    hosas = B.Answers(setup="hosas", sticks={"left": 1, "right": 2})
+    assert B.stick_default(s, hosas, brake) == (2, "button9")  # the right stick
+    hotas = B.Answers(setup="hotas", sticks={"stick": 3, "throttle": 1})
+    assert B.stick_default(s, hotas, brake) == (3, "button9")
+    assert B.stick_default(s, hosas, brake, axis=True) is None
+    hosas.set_press(brake, 2, "button9", default=True)
+    hosas.set_press("x/y", 1, "button1")
+    hosas.forget_defaults()  # a pressed one stays
+    assert hosas.press(brake) is None and hosas.press("x/y") == (1, "button1")
+
+
+def test_sticks_start_on_the_games_defaults_or_offer_them(qapp, import_session):
+    from dudecmd.ui.keybind_builder import SituationsPage, StickEssentialsPage
+    from dudecmd.ui.widgets.builder import ChoiceCard
+
+    s, hub = _hosas_session(import_session)
+    brake = f"{FLIGHT}/v_space_brake"
+    s.defaults[brake].binds.append(Bind("joystick", 1, "button9"))
+    w = _builder(s)
+    w.stick_hub = hub
+
+    def to_flight():
+        w.page().findChildren(ChoiceCard)[2].click()  # HOSAS
+        w.next()
+        hub.press(0, "button1")
+        hub.press(1, "button1")
+        qapp.processEvents()
+        w.next()
+        assert isinstance(w.page(), SituationsPage) and "on_foot" not in w.page().cards
+        _only(w, "Ship Flight")
+        w.next()
+        assert isinstance(w.page(), StickEssentialsPage)
+        return w.page()
+
+    _start(w, B.TOTAL)
+    page = to_flight()
+    _st, chip, _sw, _pr, _a, reset, _n, default = page.widgets[brake]
+    assert chip.text() == "Stick 2: Button 9"  # the game's own, on your right stick
+    assert reset.isHidden() and default.isHidden()
+    w.answers.set_press(brake, 1, "button4")
+    page._reset(brake)  # back to where it started: the game's
+    assert chip.text() == "Stick 2: Button 9"
+
+    w.go(0)
+    _start(w, B.BLANK)
+    assert w.answers.press(brake) is None  # the defaults went with The Game's Defaults
+    page = to_flight()
+    _st, chip, _sw, _pr, _a, reset, _n, default = page.widgets[brake]
+    assert chip.text() == "Not on a stick" and not default.isHidden()
+    default.click()
+    assert chip.text() == "Stick 2: Button 9" and default.isHidden()
+    _to_review(w)
+    got = {(c.action, c.device, c.instance, c.combo.game_text() if c.combo else None)
+           for c in w.changes()}  # fmt: skip
+    assert ("v_space_brake", "joystick", 2, "button9") in got
+    assert all(c.device == "joystick" for c in w.changes())  # the keyboard stays as it is

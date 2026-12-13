@@ -213,9 +213,11 @@ class GoalPage(BuilderPage):
 
     def _pick(self, goal: str) -> None:
         a = self.wiz.answers
+        if a.goal != goal:
+            a.forget_defaults()  # the game's stick defaults belong to The Game's Defaults
         a.goal = goal
         if goal in B.WALKS and not a.situations:  # everything, to start: untick any
-            a.situations = [s.id for s in self.wiz.data.situations if s.essentials]
+            a.situations = B.offered(self.wiz.data, a)
         self.wiz._rebuild()  # so the step count is right before Next
         self.changed.emit()
 
@@ -580,13 +582,18 @@ class SituationsPage(BuilderPage):
     def __init__(self, wiz: KeybindBuilder) -> None:
         super().__init__(
             "Where You'll Use It",
-            "Pick every part of the game you want keybinds for. Movement comes first in each one.",
+            "Pick every part of the game you want keybinds for. Movement comes first in each one."
+            if not wiz.answers.uses_sticks
+            else "Pick every part of the game you want on your sticks. On Foot, EVA, Social, "
+            "and the menus stay on the keyboard.",
         )
         self.wiz = wiz
         grid = QGridLayout()
         grid.setSpacing(8)
         group = card_group(self, exclusive=False)
-        sits = [s for s in wiz.data.situations if s.essentials]
+        self.sticks = wiz.answers.uses_sticks
+        allowed = B.offered(wiz.data, wiz.answers)
+        sits = [s for s in wiz.data.situations if s.id in allowed]
         self.cards: dict[str, ChoiceCard] = {}
         for i, s in enumerate(sits):
             c = ChoiceCard(s.name, s.about)
@@ -810,6 +817,30 @@ def _stick_row(title: str) -> tuple[QFrame, QHBoxLayout, QLabel]:
     return box, h, status
 
 
+def _default_button(name: str, on_click) -> QPushButton:
+    b = QPushButton("Default")
+    b.setAccessibleName(f"Use the game's default for {name}")
+    b.setToolTip("Use the button, hat, or axis the game has for this by default")
+    b.clicked.connect(on_click)
+    return b
+
+
+def _fill_defaults(wiz: KeybindBuilder, presses=(), axes=()) -> None:
+    """The Game's Defaults: rows nobody has answered start on the game's own stick
+    input, on your main stick. Pressing or moving replaces it; Reset comes back to it."""
+    a = wiz.answers
+    if a.goal != B.TOTAL:
+        return
+    for aid in presses:
+        d = B.stick_default(wiz.session, a, aid)
+        if d is not None and a.press(aid) is None:
+            a.set_press(aid, *d, default=True)
+    for aid in axes:
+        d = B.stick_default(wiz.session, a, aid, axis=True)
+        if d is not None and a.axis(aid) is None:
+            a.set_axis(aid, *d, False, default=True)
+
+
 class StickEssentialsPage(_Listening):
     """A stick setup's essentials: the player presses the button or hat they want for
     each, and the press is the answer. Clashes show at once, with a Swap."""
@@ -840,6 +871,7 @@ class StickEssentialsPage(_Listening):
 
         w = self.wiz
         self.built = tuple(B.button_ids(self.sit, w.answers, w.session))
+        _fill_defaults(w, presses=self.built)
         with keep_scroll(self.scroll_area):
             _clear(self.rows)
             self.widgets = {}
@@ -912,6 +944,8 @@ class StickEssentialsPage(_Listening):
         swap.setToolTip("Give this button to this action only. The others get its old one")
         swap.clicked.connect(lambda _=False, aid=a.id: self._swap(aid))
         h.addWidget(swap)
+        default = _default_button(a.label, lambda _=False, aid=a.id: self._default(aid))
+        h.addWidget(default)
         reset = QPushButton("Reset")
         reset.setAccessibleName(f"Put {a.label} back the way it was")
         reset.setToolTip("Put this button back the way it was")
@@ -921,18 +955,31 @@ class StickEssentialsPage(_Listening):
         press.setAccessibleName(f"Press a button for {a.label}")
         press.clicked.connect(lambda _=False, aid=a.id: self._listen(aid))
         h.addWidget(press)
-        self.widgets[a.id] = (status, chip, swap, press, a, reset, box.note)
+        self.widgets[a.id] = (status, chip, swap, press, a, reset, box.note, default)
         return box
 
+    def _default(self, aid: str) -> None:
+        d = B.stick_default(self.wiz.session, self.wiz.answers, aid)
+        if d is None:
+            return
+        if self.active == aid:
+            self.active = None
+            self.listener.stop()
+        self.wiz.answers.set_press(aid, *d)
+        self._show_all()
+        self.changed.emit()
+
     def _reset(self, aid: str) -> None:
-        """Forget the press: the action keeps the stick bind it had before."""
+        """Back to where the row started: the bind it had, or the game's default."""
         (self.wiz.answers.picks.get(aid) or {}).pop("stick", None)
+        _fill_defaults(self.wiz, presses=[aid])
         self._show_all()
         self.changed.emit()
 
     def _reset_all(self) -> None:
         for aid in self.widgets:
             (self.wiz.answers.picks.get(aid) or {}).pop("stick", None)
+        _fill_defaults(self.wiz, presses=list(self.widgets))
         self.active = None
         self.listener.stop()
         self._show_all()
@@ -954,8 +1001,12 @@ class StickEssentialsPage(_Listening):
             self._show(aid, problems=problems)
 
     def _show(self, aid: str, note: str = "", problems: dict | None = None) -> None:
-        status, chip, swap, press, a, reset, shared = self.widgets[aid]
-        reset.setVisible(self.wiz.answers.press(aid) is not None and self.active != aid)
+        status, chip, swap, press, a, reset, shared, default = self.widgets[aid]
+        got = self.wiz.answers.press(aid)
+        started = (self.wiz.answers.picks.get(aid) or {}).get("stick", {}).get("default")
+        reset.setVisible(got is not None and not started and self.active != aid)
+        d = B.stick_default(self.wiz.session, self.wiz.answers, aid)
+        default.setVisible(d is not None and got != d)  # listening too: or the game's
         text = self._now(aid)
         chip.setText(text or "Not on a stick")
         chip.setProperty("none", not text)
@@ -1086,6 +1137,12 @@ class StickAxesPage(_Listening):
         from dudecmd.ui.widgets.common import keep_scroll
 
         self.built = True
+        ways = {x.action: self.way(x) for x in self.sit.axes}
+        _fill_defaults(
+            self.wiz,
+            presses=[b for x in self.sit.axes if ways[x.action] != AXIS for b in x.buttons],
+            axes=[x.action for x in self.sit.axes if ways[x.action] != BUTTONS],
+        )
         with keep_scroll(self.scroll_area):
             _clear(self.rows)
             self.widgets, self.presses = {}, {}
@@ -1142,6 +1199,8 @@ class StickAxesPage(_Listening):
         box, h, status = _stick_row(a.label)
         chip = tag("", "keyChip")
         h.addWidget(chip)
+        default = _default_button(a.label, lambda _=False, aid=a.id: self._default_press(aid))
+        h.addWidget(default)
         reset = QPushButton("Reset")
         reset.setAccessibleName(f"Put {a.label} back the way it was")
         reset.setToolTip("Put this button back the way it was")
@@ -1151,8 +1210,19 @@ class StickAxesPage(_Listening):
         press.setAccessibleName(f"Press a button for {a.label}")
         press.clicked.connect(lambda _=False, aid=a.id: self._listen_press(aid))
         h.addWidget(press)
-        self.presses[a.id] = (status, chip, press, reset, a, box.note)
+        self.presses[a.id] = (status, chip, press, reset, a, box.note, default)
         return box
+
+    def _default_press(self, aid: str) -> None:
+        d = B.stick_default(self.wiz.session, self.wiz.answers, aid)
+        if d is None:
+            return
+        if self.active_press == aid:
+            self.active_press = None
+            self.listener.stop()
+        self.wiz.answers.set_press(aid, *d)
+        self._show_press(aid)
+        self.changed.emit()
 
     def _press_now(self, aid: str) -> str:
         w = self.wiz
@@ -1163,7 +1233,7 @@ class StickAxesPage(_Listening):
         )
 
     def _show_press(self, aid: str, note: str = "") -> None:
-        status, chip, press, reset, a, shared = self.presses[aid]
+        status, chip, press, reset, a, shared, default = self.presses[aid]
         text = self._press_now(aid)
         chip.setText(text or "Not on a stick")
         chip.setProperty("none", not text)
@@ -1176,7 +1246,11 @@ class StickAxesPage(_Listening):
         _restyle(status, "warnText" if note else "accentText")
         shares = B.press_shares(self.wiz.session, self.wiz.answers, self.wiz.data)
         shared.set(shares.get(aid, []) if not live and not note else [])
-        reset.setVisible(self.wiz.answers.press(aid) is not None and not live)
+        got = self.wiz.answers.press(aid)
+        started = (self.wiz.answers.picks.get(aid) or {}).get("stick", {}).get("default")
+        reset.setVisible(got is not None and not started and not live)
+        d = B.stick_default(self.wiz.session, self.wiz.answers, aid)
+        default.setVisible(d is not None and got != d)
         press.setText("Listening" if live else "Press")
 
     def _listen_press(self, aid: str) -> None:
@@ -1192,6 +1266,7 @@ class StickAxesPage(_Listening):
 
     def _reset_press(self, aid: str) -> None:
         (self.wiz.answers.picks.get(aid) or {}).pop("stick", None)
+        _fill_defaults(self.wiz, presses=[aid])
         self._show_press(aid)
         self.changed.emit()
 
@@ -1234,6 +1309,8 @@ class StickAxesPage(_Listening):
             h.addWidget(how)
         chip = tag("", "keyChip")
         h.addWidget(chip)
+        default = _default_button(x.name, lambda _=False, aid=a.id: self._default_axis(aid))
+        h.addWidget(default)
         reset = QPushButton("Reset")
         reset.setAccessibleName(f"Put the axis for {x.name} back the way it was")
         reset.setToolTip("Put this axis back the way it was")
@@ -1260,8 +1337,19 @@ class StickAxesPage(_Listening):
                         pick.addItem(B.axis_text(inst, t, inv), (inst, t, inv))
             pick.currentIndexChanged.connect(lambda _i, aid=a.id: self._picked(aid))
             h.addWidget(pick)
-        self.widgets[a.id] = (status, chip, move, a, x, pick, reset, flip)
+        self.widgets[a.id] = (status, chip, move, a, x, pick, reset, flip, default)
         return box
+
+    def _default_axis(self, aid: str) -> None:
+        d = B.stick_default(self.wiz.session, self.wiz.answers, self._target(aid), axis=True)
+        if d is None:
+            return
+        if self.active == aid:
+            self.active = None
+            self.listener.stop_axes()
+        self.wiz.answers.set_axis(self._target(aid), *d, False)
+        self._show(aid)
+        self.changed.emit()
 
     def _flip(self, aid: str, on: bool) -> None:
         got = self._answer(aid)
@@ -1272,8 +1360,9 @@ class StickAxesPage(_Listening):
         self.changed.emit()
 
     def _reset(self, aid: str) -> None:
-        """Forget the move: the action keeps the axis it had before."""
+        """Forget the move: back to the axis it had, or the game's default."""
         self.wiz.answers.clear_axis(self._target(aid))
+        _fill_defaults(self.wiz, axes=[self._target(aid)])
         w = self.widgets[aid]
         if w[5] is not None:
             w[5].blockSignals(True)
@@ -1297,9 +1386,12 @@ class StickAxesPage(_Listening):
     def _show(self, aid: str, note: str = "") -> None:
         from dudecmd.binds.axes import move_words
 
-        status, chip, move, a, x, _pick, reset, flip = self.widgets[aid]
+        status, chip, move, a, x, _pick, reset, flip, default = self.widgets[aid]
         got = self._answer(aid)
-        reset.setVisible(got is not None and self.active != aid)
+        started = (self.wiz.answers.picks.get(self._target(aid)) or {}).get("axis", {})
+        reset.setVisible(got is not None and not started.get("default") and self.active != aid)
+        d = B.stick_default(self.wiz.session, self.wiz.answers, self._target(aid), axis=True)
+        default.setVisible(d is not None and (got is None or got[:2] != d))
         flip.setVisible(got is not None and self.active != aid)
         flip.blockSignals(True)
         flip.setChecked(bool(got and got[2]))
@@ -1916,6 +2008,7 @@ class KeybindBuilder(BuilderShell):
         self._fixed = [self._goal]
         self._kept: dict[str, BuilderPage] = {}
         self._built_for = None
+        self._kind_for: bool | None = None
         self._rebuild()
         start = next((i for i, p in enumerate(self.pages) if _key(p) == self.answers.page), 0)
         # Reopening goes back to where you were, but never past a page that needs an answer.
@@ -1929,6 +2022,13 @@ class KeybindBuilder(BuilderShell):
         """The pages after Where You'll Use It depend on the answers so far."""
         a = self.answers
         devices = tuple(sorted(a.devices.items())) if a.goal in B.LOADED else ()
+        kind = a.uses_sticks
+        if a.goal in B.WALKS and kind != self._kind_for:  # keyboard or sticks: their parts
+            if self._kind_for is not None or not a.situations:
+                a.situations = B.offered(self.data, a)
+            self._kind_for = kind
+        allowed = B.offered(self.data, a)
+        a.situations = [sid for sid in a.situations if sid in allowed]
         key = (a.goal, a.setup, tuple(a.situations), a.layout, self._unmatched(), devices)
         if key == self._built_for:
             return
@@ -1937,17 +2037,18 @@ class KeybindBuilder(BuilderShell):
         old = {_key(p): p for p in self.pages}
         if self._use_session():  # the keybinds the pages show changed: build them anew
             old = {}
-        if a.goal == B.BASE:  # which keybinds first: yours as they are, or a file
-            pages.append(self._keep(FilePage))
-            if key[4]:
-                pages.append(SticksPage(self, list(key[4])))
         pages.append(self._keep(SetupPage))
         if a.uses_sticks:
             was = old.get("YourSticksPage")
             pages.append(was if was and was.setup == a.setup else YourSticksPage(self))
             if self._uses_vjoy():
                 pages.append(self._keep(ModifierPage))
-        pages.append(self._keep(SituationsPage))
+        if a.goal == B.BASE:  # which keybinds: yours as they are, or a file
+            pages.append(self._keep(FilePage))
+            if key[4]:
+                pages.append(SticksPage(self, list(key[4])))
+        was = old.get("SituationsPage")  # keyboard and sticks cover different parts
+        pages.append(was if was and was.sticks == kind else SituationsPage(self))
         sits = [self.data.get(s) for s in a.situations]
         for s in sits:
             if a.uses_sticks and s.sticks:
@@ -1958,9 +2059,10 @@ class KeybindBuilder(BuilderShell):
             if a.uses_sticks and s.sticks and s.axes:
                 pages.append(old.get(f"axes:{s.id}") or StickAxesPage(self, s))
         choices = B.choices_for(self.data, a)
-        if choices:
+        if choices and not a.uses_sticks:
             pages.append(ChoicesPage(self, choices))
-        pages.append(RestPage(self))
+        if not a.uses_sticks:  # free key combos: a keyboard run's
+            pages.append(RestPage(self))
         pages.append(ReviewPage(self))
         self.set_pages(pages)
 
@@ -1969,7 +2071,7 @@ class KeybindBuilder(BuilderShell):
         layout file loaded. The defaults: the player's own. True when that changed."""
         a = self.answers
         layout = a.layout if a.goal == B.BASE and self.layout_file() is not None else None
-        want = (a.goal, layout, tuple(sorted(a.devices.items())))
+        want = (a.goal, layout, tuple(sorted(a.devices.items())), a.uses_sticks)
         if a.goal not in B.LOADED:
             session, self._base_for = self.origin, None
         elif want == self._base_for:
@@ -2030,7 +2132,9 @@ class KeybindBuilder(BuilderShell):
     def _unmatched(self) -> tuple[int, ...]:
         from dudecmd.binds import layout_import as L
 
-        if self.answers.goal != B.BASE or self.layout_file() is None:
+        if self.answers.goal != B.BASE or not self.answers.uses_sticks:
+            return ()  # a keyboard run takes no stick binds from the file
+        if self.layout_file() is None:
             return ()
         _m, left = L.match_sticks(self.layout_file().devices, L.my_devices(self.origin))
         return tuple(left)

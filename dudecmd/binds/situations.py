@@ -35,15 +35,24 @@ class Choice:
     off_word: str = "Off"  # "Retract"
     hold: str = ""  # a hold choice's hold action (no on or off)
     everyday: bool = False  # offered by every goal; the rest only by Total Binding
+    also: tuple[str, ...] = ()  # goes with the toggle: Previous Operator Mode
+    each: tuple[str, ...] = ()  # an each choice: one action per mode (Set Guns Mode)
 
     @property
     def is_hold(self) -> bool:
         return bool(self.hold)
 
     @property
+    def is_each(self) -> bool:
+        """Cycle through modes, or a button for each mode (operator modes)."""
+        return bool(self.each)
+
+    @property
     def ids(self) -> tuple[str, ...]:
         """Every action it can bind, the toggle first."""
-        return tuple(a for a in (self.toggle, self.on, self.off, self.hold) if a)
+        return tuple(
+            a for a in (self.toggle, *self.also, self.on, self.off, self.hold, *self.each) if a
+        )
 
 
 @dataclass(frozen=True)
@@ -84,7 +93,10 @@ class Situations:
     def load(cls, folder: Path = HERE) -> Situations:
         s = json.loads((folder / "situations.json").read_text(encoding="utf-8"))
         e = json.loads((folder / "essentials.json").read_text(encoding="utf-8"))
-        choices = [Choice(**c) for c in e.get("choices", [])]
+        choices = [
+            Choice(**{k: tuple(v) if isinstance(v, list) else v for k, v in c.items()})
+            for c in e.get("choices", [])
+        ]
         out = [
             Situation(
                 d["id"],
@@ -95,7 +107,10 @@ class Situations:
                 tuple(c for c in choices if c.situation == d["id"]),
                 tuple(e.get("movement", {}).get(d["id"], [])),
                 d["id"] in e.get("sticks", []),
-                tuple(AxisIntent(**x) for x in e.get("axes", {}).get(d["id"], [])),
+                tuple(
+                    AxisIntent(**{k: tuple(v) if isinstance(v, list) else v for k, v in x.items()})
+                    for x in e.get("axes", {}).get(d["id"], [])
+                ),
             )
             for d in s["situations"]
         ]
@@ -140,6 +155,9 @@ class Situations:
             for x in s.axes:
                 if x.relative and x.relative.split("/")[0] != x.action.split("/")[0]:
                     out.append(f"{s.id}: axis {x.action} and its relative are in two maps")
+                for bid in x.buttons:
+                    if bid.split("/")[0] not in seen:
+                        out.append(f"{s.id}: axis button {bid} is in no situation's maps")
                 if x.action.split("/")[0] not in seen:
                     out.append(f"{s.id}: axis {x.action} is in no situation's maps")
                 if not s.sticks:

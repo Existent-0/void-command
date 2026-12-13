@@ -132,12 +132,11 @@ def test_your_own_key_and_its_clash(make_session, data):
     a.set_pick(f"{FLIGHT}/v_space_brake", B.OWN, Combo.parse("n"))  # landing gear has N
     planned = B.plan(s, data, a)
     assert planned[0].new == "N"
-    assert B.check(s, planned) == {
-        f"{FLIGHT}/v_space_brake": "Already used by V Toggle Landing System"
-    }
+    assert B.check(s, planned) == {}  # sharing a key is allowed: a warning, not a block
+    assert B.shared(s, planned) == {f"{FLIGHT}/v_space_brake": ["V Toggle Landing System"]}
     # Moving landing gear off N in the same plan frees it.
     a.set_pick(f"{FLIGHT}/v_toggle_landing_system", B.OWN, Combo.parse("j"))
-    assert B.check(s, B.plan(s, data, a)) == {}
+    assert B.shared(s, B.plan(s, data, a)) == {}
 
 
 def test_both_puts_the_on_and_off_pair_on_the_voice_layer(make_session, data):
@@ -798,9 +797,11 @@ def test_hosas_walk_press_clash_swap(qapp, import_session):
     qapp.processEvents()
     status, chip, swap, *_ = page.widgets[brake]
     assert chip.text() == "Stick 2: Button 3"
-    assert "V Flightready has it too" in status.text() and not swap.isHidden()
+    note = page.widgets[brake][6]
+    assert "Shared with V Flightready" in note.head.text() and not swap.isHidden()
+    assert w.next_btn.isEnabled()  # sharing is allowed
     swap.click()  # Flight Ready gives it up (the brake had nothing to give back)
-    assert not B.check_presses(s, w.answers)
+    assert not B.check_presses(s, w.answers) and note.isHidden()
     assert w.answers.press("spaceship_general/v_flightready") == (2, "")
     page._listen(f"{FLIGHT}/v_toggle_landing_system")
     hub.press(0, "hat1_up")
@@ -1166,11 +1167,12 @@ def test_hold_moves_the_toggles_mouse_button_to_the_hold(make_session, data):
 
 
 def test_total_binding_offers_every_choice_and_suggests_the_rest(data):
-    total = {c.name for c in B.choices_for(data, _answers(B.TOTAL))}
+    total = {c.name for c in B.choices_for(data, _answers(B.TOTAL), essential=True)}
     fresh = {c.name for c in B.choices_for(data, _answers(B.FRESH))}
-    assert {"VTOL", "Speed limiter", "E.S.P."} <= total
+    assert {"VTOL", "Speed limiter", "E.S.P.", "Landing gear", "Operator mode"} <= total
     assert "VTOL" in fresh and "Speed limiter" not in fresh
-    assert "Landing gear" not in total  # answered on its own rows
+    assert "Landing gear" not in fresh  # answered on its own rows
+    assert B.choices_for(data, _answers(B.TOTAL)) == []  # all on rows: no page for them
     assert B.rest_answer(_answers(B.TOTAL), "ship_flight") == B.SUGGEST_REST
     assert B.rest_answer(_answers(B.FRESH), "ship_flight") == B.LEAVE
 
@@ -1184,3 +1186,88 @@ def test_picking_another_way_drops_the_old_buttons_press(data):
     a.set_press(c.on, 1, "button6")
     choose(a, c, B.SEPARATE)
     assert a.press(c.toggle) is None and a.press(c.on) == (1, "button6")
+
+
+def test_shared_keys_are_a_warning_that_folds_open(qapp):
+    from dudecmd.ui.widgets.builder import SharedNote
+
+    n = SharedNote()
+    n.set(["Fire Weapons"])
+    assert n.head.text() == "⚠ Shared with Fire Weapons" and not n.head.isCheckable()
+    n.set(["Fire Weapons", "Fire Missiles", "Scan"])
+    assert n.head.text() == "⚠ Shared with 3 other actions" and n.list.isHidden()
+    n.head.click()
+    assert not n.list.isHidden() and "Fire Missiles" in n.list.text()
+    n.set([])
+    assert n.isHidden()
+
+
+def test_every_run_keeps_a_layout_copy_in_mappings(make_channel, tmp_path, monkeypatch):
+    """Changes made while the game runs wait for it to close; the copy can be loaded at
+    once from Control Profiles, so a run is never lost."""
+    from dudecmd.ui.keybind_builder import save_copy
+
+    monkeypatch.setenv("DUDECMD_HOME", str(tmp_path / "home"))
+    config = {"push_to_talk": {"triggers": ["capslock"]}, "behavior": {"abort_hotkeys": []}}
+    s = BindSession.build(make_channel(), config, cache_root=tmp_path / "cache")
+    a = B.Answers(goal=B.IMPROVE, setup="hosas", situations=[], sticks={"left": 1, "right": 2})
+    aid = next(x.id for x in s.actions if x.action_map == "ship_general")
+    a.set_press(aid, 2, "hat1_up")
+    changes = [p.change() for p in B.plan(s, Situations.load(), a)]
+    path = save_copy(s, changes)
+    assert path is not None and path.parent == s.mappings
+    assert path.name.startswith("layout_Void_Command_Builder_") and "js2_hat1_up" in (
+        path.read_text(encoding="utf-8")
+    )
+
+
+def test_an_axis_can_be_two_buttons_instead(qapp, import_session):
+    """Strafe up and down on a hat, for sticks with no spare axis: Buttons swaps the axis
+    row for two press rows, and the press is the answer (confirm by input)."""
+    from dataclasses import replace
+
+    from dudecmd.ui.keybind_builder import BUTTONS, StickAxesPage
+
+    s, hub = _hosas_session(import_session)
+    for name in ("v_strafe_vertical", "v_strafe_up", "v_strafe_down"):
+        a = replace(_act(f"spaceship_movement/{name}"), option_group="flight_move_strafe_vertical")
+        s.actions.append(a)
+        s.by_id[a.id] = a
+    w = _builder(s)
+    w.stick_hub = hub
+    w.answers.goal, w.answers.setup = B.IMPROVE, "hosas"
+    w.answers.sticks = {"left": 1, "right": 2}
+    page = StickAxesPage(w, w.data.get("ship_flight"))
+    page.entering()
+    vert = next(x for x in page.sit.axes if x.action.endswith("v_strafe_vertical"))
+    assert vert.action in page.widgets and not page.presses
+    page._way(vert, BUTTONS)
+    qapp.processEvents()
+    up, down = vert.buttons
+    assert vert.action not in page.widgets and set(page.presses) >= {up, down}
+    page._listen_press(up)
+    hub.press(0, "hat1_up")
+    qapp.processEvents()
+    assert w.answers.press(up) == (1, "hat1_up") and page.active_press == down
+    hub.press(0, "hat1_down")
+    qapp.processEvents()
+    assert w.answers.press(down) == (1, "hat1_down")
+    got = {(p.action.name, p.new) for p in B.plan(s, w.data, w.answers)}
+    assert ("v_strafe_up", "Stick 1: Hat 1 Up") in got
+    page._reset_press(up)
+    assert w.answers.press(up) is None
+
+
+def test_operator_modes_cycle_or_each_and_total_walks_every_default(make_session, data):
+    sit = data.get("ship_flight")
+    op = B.choice_of(sit, "seat_general/v_operator_mode_cycle_forward")
+    assert op is not None and op.is_each and op.everyday
+    assert B.choice_ids(op, B.TOGGLE) == (op.toggle, "seat_general/v_operator_mode_cycle_back")
+    assert "seat_general/v_set_guns_mode" in B.choice_ids(op, B.SEPARATE)
+    assert len(B.choice_ids(op, B.BOTH)) == 2 + len(op.each)
+    s = make_session()
+    walk = B.walk_ids(s, sit)
+    assert walk[: len(sit.essentials)] == list(sit.essentials)
+    assert f"{FLIGHT}/v_toggle_landing_system" in walk  # a default
+    assert f"{FLIGHT}/v_deploy_landing_system" not in walk  # part of its choice's card
+    assert "spaceship_general/v_flightready" in B.essential_ids(sit, _answers(B.TOTAL), s)

@@ -241,31 +241,63 @@ def choice_of(sit: Situation, aid: str) -> Choice | None:
 
 def choice_ids(c: Choice, answer: str) -> tuple[str, ...]:
     """The actions a choice binds for this answer: the toggle, the pair, or both."""
+    one = (c.toggle, *c.also)
     if c.is_hold:
-        return {HOLD: (c.hold,), BOTH: (c.toggle, c.hold)}.get(answer, (c.toggle,))
-    return {SEPARATE: (c.on, c.off), BOTH: (c.toggle, c.on, c.off)}.get(answer, (c.toggle,))
+        return {HOLD: (c.hold,), BOTH: (*one, c.hold)}.get(answer, one)
+    if c.is_each:
+        return {SEPARATE: c.each, BOTH: (*one, *c.each)}.get(answer, one)
+    return {SEPARATE: (c.on, c.off), BOTH: (*one, c.on, c.off)}.get(answer, one)
 
 
-def essential_ids(sit: Situation, answers: Answers | None = None) -> list[str]:
+def walk_ids(session: BindSession, sit: Situation) -> list[str]:
+    """Total Binding: what matters most first, then every other action here that the
+    game binds by default or offers another way to work, in the game's own order."""
+    parts = {a for c in sit.choices for a in c.ids if a != c.toggle}
+    out = list(sit.essentials)
+    seen = set(out) | parts
+    toggles = {c.toggle for c in sit.choices}
+    for a in session.actions:
+        if a.action_map not in sit.maps or a.id in seen or not a.label_key:
+            continue
+        if a.id in toggles or kbm_binds(session.default(a.id)):
+            out.append(a.id)
+            seen.add(a.id)
+    return out
+
+
+def base_ids(
+    sit: Situation, answers: Answers | None = None, session: BindSession | None = None
+) -> list[str]:
+    """The rows before choices are answered: the essentials, or the whole walk."""
+    if answers is not None and answers.goal == TOTAL and session is not None:
+        return walk_ids(session, sit)
+    return list(sit.essentials)
+
+
+def essential_ids(
+    sit: Situation, answers: Answers | None = None, session: BindSession | None = None
+) -> list[str]:
     """The situation's essentials, with each choice as the player answered it: landing
     gear is one row, Deploy and Retract, or all three."""
     out: list[str] = []
-    for aid in sit.essentials:
+    for aid in base_ids(sit, answers, session):
         c = choice_of(sit, aid)
         ans = answers.choices.get(aid, TOGGLE) if answers is not None and c else TOGGLE
         out.extend(choice_ids(c, ans) if c else (aid,))
     return out
 
 
-def button_ids(sit: Situation, answers: Answers | None = None) -> list[str]:
+def button_ids(
+    sit: Situation, answers: Answers | None = None, session: BindSession | None = None
+) -> list[str]:
     """What a stick setup binds to buttons and hats here, choices answered."""
-    return [a for a in essential_ids(sit, answers) if a not in sit.movement]
+    return [a for a in essential_ids(sit, answers, session) if a not in sit.movement]
 
 
 def essentials(
     session: BindSession, sit: Situation, answers: Answers | None = None
 ) -> list[Essential]:
-    actions = [session.action(aid) for aid in essential_ids(sit, answers)]
+    actions = [session.action(aid) for aid in essential_ids(sit, answers, session)]
     actions = [a for a in actions if a is not None]
     need = [a for a in actions if key_combo(a) is None and not mouse_only(a)]
     free = dict(zip([a.id for a in need], session.plan(need, HANDS), strict=True))
@@ -327,6 +359,19 @@ class Planned:
 FROM_FILE = "From the file"
 
 
+def hold_moves(session: BindSession, sit: Situation, answers: Answers) -> dict[str, str]:
+    """Hold actions answered on their rows that take the toggle's own binds: hold id ->
+    what moves ("Right Mouse"). Their rows show that, and the plan moves them."""
+    out = {}
+    for c in sit.choices:
+        if c.is_hold and answers.choices.get(c.toggle) == HOLD:
+            t = session.action(c.toggle)
+            text = kbm_text(t) or stick_now(t, (1, 2, 3, 4))
+            if text:
+                out[c.hold] = text
+    return out
+
+
 def choices_for(data: Situations, answers: Answers, *, essential: bool = False) -> list[Choice]:
     """The choices for the picked situations: every one for Total Binding, the everyday
     ones otherwise. The essentials' own choices are answered on their rows, so only the
@@ -335,6 +380,9 @@ def choices_for(data: Situations, answers: Answers, *, essential: bool = False) 
     for sid in answers.situations:
         sit = data.get(sid)
         if sit is None:
+            continue
+        if answers.goal == TOTAL:  # the walk has every choice on its own rows
+            out.extend(sit.choices if essential else ())
             continue
         for c in sit.choices:
             if (c.toggle in sit.essentials) != essential:
@@ -390,7 +438,10 @@ def plan(session: BindSession, data: Situations, answers: Answers) -> list[Plann
         for sit in sits:
             if answers.uses_sticks and sit.sticks:
                 continue  # the stick does these; the keyboard stays as it is
+            moves = hold_moves(session, sit, answers)
             for e in essentials(session, sit, answers):
+                if e.action.id in moves:
+                    continue  # the toggle's own binds move to it, below
                 how, combo = answers.pick(e.action.id)
                 how = how or first_pick(answers.goal, e)
                 new: Combo | None
@@ -423,6 +474,12 @@ def plan(session: BindSession, data: Situations, answers: Answers) -> list[Plann
     others = choices_for(data, answers)
     if voice_only:  # no rows to answer them on: every pair goes on the voice layer
         others += choices_for(data, answers, essential=True)
+    else:  # a Hold answered on its row still moves the toggle's binds
+        others += [
+            c
+            for c in choices_for(data, answers, essential=True)
+            if c.is_hold and answers.choices.get(c.toggle) == HOLD
+        ]
     for c in others:
         ans = answers.choices.get(c.toggle, TOGGLE)
         if voice_only:
@@ -490,33 +547,76 @@ def _planned_hold(session: BindSession, answers: Answers, c: Choice, ans: str,
 
 
 def check(session: BindSession, planned: list[Planned]) -> dict[str, str]:
-    """Action id -> why its key can't be used: two planned actions that clash, or a key
-    the player chose that something else already has (and keeps)."""
+    """Action id -> why its key can't be used at all: a key the game or Windows keeps for
+    itself. Sharing a key with another action is allowed (Fire Missiles and Fire Weapons
+    on the same trigger): `shared` lists those, as a warning."""
     out = {}
-    seen: dict[Combo, list[Planned]] = {}
+    for p in planned:
+        if p.combo is None or p.device != "keyboard" or p.why != "Your key":
+            continue
+        why = session.reserved.why(p.combo)
+        if why:
+            out[p.action.id] = why
+    return out
+
+
+def shared(
+    session: BindSession,
+    planned: list[Planned],
+    answers: Answers | None = None,
+    data: Situations | None = None,
+) -> dict[str, list[str]]:
+    """Action id -> every other action that will have the same key or stick button where
+    both can be live. A warning, never a block: the player may want them together."""
+    out: dict[str, list[str]] = {}
     moved = {p.action.id for p in planned}
+    seen: dict[Combo, list[Planned]] = {}
     for p in planned:
         if p.combo is None or p.device != "keyboard" or p.why in (FROM_FILE, "Default"):
             continue  # the file's keys and the game's own defaults are theirs to share
-        for q in seen.get(p.combo, []):
-            if session.contexts is None or session.contexts.can_clash(
-                p.action.action_map, q.action.action_map
-            ):
-                out[p.action.id] = f"{q.action.label} has it too"
-                break
+        names = [
+            q.action.label
+            for q in seen.get(p.combo, [])
+            if session.contexts is None
+            or session.contexts.can_clash(p.action.action_map, q.action.action_map)
+        ]
+        users = session.occupancy.clashes(
+            p.combo, p.action.action_map, session.contexts, ignore=p.action.id
+        )
+        names += [u.label for u in users if u.action_id not in moved]
+        for q in seen.get(p.combo, []):  # and the other way round
+            if q.action.label in names:
+                out.setdefault(q.action.id, []).append(p.action.label)
         seen.setdefault(p.combo, []).append(p)
-        if p.why == "Your key" and p.action.id not in out:
-            why = session.reserved.why(p.combo)
-            users = session.occupancy.clashes(
-                p.combo, p.action.action_map, session.contexts, ignore=p.action.id
-            )
-            users = [u for u in users if u.action_id not in moved]
-            if why:
-                out[p.action.id] = why
-            elif users:
-                more = f" and {len(users) - 1} more" if len(users) > 1 else ""
-                out[p.action.id] = f"Already used by {users[0].label}{more}"
+        if names:
+            out.setdefault(p.action.id, []).extend(names)
+    if answers is not None:
+        for aid, names in press_shares(session, answers, data).items():
+            out.setdefault(aid, []).extend(n for n in names if n not in out.get(aid, []))
     return out
+
+
+def press_shares(
+    session: BindSession, answers: Answers, data: Situations | None = None
+) -> dict[str, list[str]]:
+    """Action id -> the other actions on the same stick button, for the presses."""
+    out = {}
+    for aid in answers.picks:
+        press = answers.press(aid)
+        a = session.action(aid)
+        if press is None or a is None or not press[1]:
+            continue
+        users = stick_users(session, answers, a, *press, data)
+        if users:
+            out[aid] = [u.label for u in users]
+    return out
+
+
+def shared_text(names: list[str]) -> str:
+    """ "Shared with Fire Weapons", or "Shared with 3 other actions"."""
+    if len(names) == 1:
+        return f"Shared with {names[0]}"
+    return f"Shared with {len(names)} other actions"
 
 
 def check_presses(

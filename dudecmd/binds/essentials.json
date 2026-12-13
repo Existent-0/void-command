@@ -22,6 +22,8 @@
       "spaceship_movement/v_ifcs_vector_decoupling_toggle",
       "spaceship_movement/v_ifcs_throttle_swap_mode",
       "spaceship_general/v_flightready",
+      "seat_general/v_operator_mode_cycle_forward",
+      "spaceship_movement/v_master_mode_cycle_long",
       "lights_controller/v_lights"
     ],
     "ship_combat": [
@@ -110,6 +112,34 @@
     "menus": []
   },
   "choices": [
+    {
+      "situation": "ship_flight",
+      "name": "Operator mode",
+      "toggle": "seat_general/v_operator_mode_cycle_forward",
+      "also": [
+        "seat_general/v_operator_mode_cycle_back"
+      ],
+      "each": [
+        "seat_general/v_set_flight_mode",
+        "seat_general/v_set_guns_mode",
+        "seat_general/v_set_missile_mode",
+        "seat_general/v_set_scan_mode",
+        "seat_general/v_set_quantum_mode",
+        "seat_general/v_set_mining_mode",
+        "seat_general/v_set_salvage_mode"
+      ],
+      "everyday": true
+    },
+    {
+      "situation": "ship_flight",
+      "name": "Master mode",
+      "toggle": "spaceship_movement/v_master_mode_cycle_long",
+      "each": [
+        "spaceship_movement/v_master_mode_set_nav",
+        "spaceship_movement/v_master_mode_set_scm"
+      ],
+      "everyday": true
+    },
     {
       "situation": "ship_flight",
       "name": "Landing gear",
@@ -409,32 +439,56 @@
       {
         "action": "spaceship_movement/v_pitch",
         "name": "Pitch",
-        "toward": "raise the nose"
+        "toward": "raise the nose",
+        "buttons": [
+          "spaceship_movement/v_pitch_up",
+          "spaceship_movement/v_pitch_down"
+        ]
       },
       {
         "action": "spaceship_movement/v_yaw",
         "name": "Yaw",
-        "toward": "turn the nose right"
+        "toward": "turn the nose right",
+        "buttons": [
+          "spaceship_movement/v_yaw_right",
+          "spaceship_movement/v_yaw_left"
+        ]
       },
       {
         "action": "spaceship_movement/v_roll",
         "name": "Roll",
-        "toward": "roll right"
+        "toward": "roll right",
+        "buttons": [
+          "spaceship_movement/v_roll_right",
+          "spaceship_movement/v_roll_left"
+        ]
       },
       {
         "action": "spaceship_movement/v_strafe_longitudinal",
         "name": "Throttle",
-        "toward": "go forward"
+        "toward": "go forward",
+        "buttons": [
+          "spaceship_movement/v_strafe_forward",
+          "spaceship_movement/v_strafe_back"
+        ]
       },
       {
         "action": "spaceship_movement/v_strafe_lateral",
         "name": "Strafe left / right",
-        "toward": "slide right"
+        "toward": "slide right",
+        "buttons": [
+          "spaceship_movement/v_strafe_right",
+          "spaceship_movement/v_strafe_left"
+        ]
       },
       {
         "action": "spaceship_movement/v_strafe_vertical",
         "name": "Strafe up / down",
-        "toward": "rise"
+        "toward": "rise",
+        "buttons": [
+          "spaceship_movement/v_strafe_up",
+          "spaceship_movement/v_strafe_down"
+        ]
       },
       {
         "action": "spaceship_movement/v_ifcs_speed_limiter_abs",
@@ -453,12 +507,20 @@
       {
         "action": "vehicle_driver/v_move",
         "name": "Drive",
-        "toward": "drive forward"
+        "toward": "drive forward",
+        "buttons": [
+          "vehicle_driver/v_move_forward",
+          "vehicle_driver/v_move_back"
+        ]
       },
       {
         "action": "vehicle_driver/v_yaw",
         "name": "Steer",
-        "toward": "turn right"
+        "toward": "turn right",
+        "buttons": [
+          "vehicle_driver/v_yaw_right",
+          "vehicle_driver/v_yaw_left"
+        ]
       }
     ],
     "turrets": [

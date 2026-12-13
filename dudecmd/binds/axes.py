@@ -29,6 +29,7 @@ class AxisIntent:
     name: str  # "Pitch"
     toward: str  # the positive end, to finish "Move it the way that should ..."
     relative: str = ""  # the action for a spring-centred axis, where the game has one
+    buttons: tuple[str, ...] = ()  # the same on two buttons or a hat: (up, down)
 
 
 # Which way a move went, in the player's words, for each sign. SDL reads a stick pushed

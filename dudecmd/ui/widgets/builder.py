@@ -332,3 +332,50 @@ def tag(text: str, name: str = "muted") -> QLabel:
     w = label(text, name)
     w.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
     return w
+
+
+class SharedNote(QWidget):
+    """A warning that folds: "⚠ Shared with 3 other actions", with an arrow that opens
+    the whole list. Sharing a key is allowed; this only says so."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        from PySide6.QtWidgets import QToolButton
+
+        super().__init__(parent)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(2)
+        self.head = QToolButton()
+        self.head.setObjectName("sharedToggle")
+        self.head.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.head.setArrowType(Qt.ArrowType.RightArrow)
+        self.head.setCheckable(True)
+        self.head.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.head.toggled.connect(self._open)
+        self.list = label("", "muted", wrap=True)
+        self.list.setContentsMargins(18, 0, 0, 0)
+        self.list.hide()
+        lay.addWidget(self.head, 0, Qt.AlignmentFlag.AlignLeft)
+        lay.addWidget(self.list)
+        self.hide()
+
+    def set(self, names: list[str], head: str = "") -> None:
+        from dudecmd.binds.builder import shared_text
+
+        self.setVisible(bool(names))
+        if not names:
+            return
+        self.head.setText("⚠ " + (head or shared_text(names)))
+        self.head.setAccessibleName(self.head.text())
+        self.list.setText("\n".join(names))
+        one = len(names) == 1 and not head  # the name is already in the line
+        self.head.setArrowType(
+            Qt.ArrowType.NoArrow if one else
+            Qt.ArrowType.DownArrow if self.head.isChecked() else Qt.ArrowType.RightArrow
+        )  # fmt: skip
+        self.head.setCheckable(not one)  # never grayed out: the warning stays readable
+        self.list.setVisible(self.head.isChecked() and not one)
+
+    def _open(self, on: bool) -> None:
+        self.head.setArrowType(Qt.ArrowType.DownArrow if on else Qt.ArrowType.RightArrow)
+        self.list.setVisible(on)

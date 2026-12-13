@@ -644,7 +644,7 @@ def plan(
                     continue
                 out.append(Planned(sit.id, e.action, e.now, new, why))
 
-    # 1b. Stick buttons and hats, as pressed (any action: a Swap moves another one).
+    # 1b. Stick buttons and hats, as pressed (any action: unbinding the others changes them).
     if answers.uses_sticks and not voice_only:
         out += planned_presses(session, data, answers)
         out += planned_axes(session, data, answers)
@@ -830,7 +830,7 @@ def stick_input(session: BindSession, answers: Answers, aid: str, instance: int)
     return now[0].input if now else ""
 
 
-def swap(
+def unbind_others(
     session: BindSession,
     answers: Answers,
     aid: str,
@@ -838,19 +838,11 @@ def swap(
     token: str,
     data: Situations | None = None,
 ) -> None:
-    """Give this action the stick input; whatever had it takes this action's old one."""
+    """Give this action the stick input alone: every other action that had it is unbound."""
     a = session.action(aid)
-    old = swap_back(session, aid, instance)
     for other in stick_users(session, answers, a, instance, token, data):
-        answers.set_press(other.id, instance, old if old != token else "")
+        answers.set_press(other.id, instance, "")
     answers.set_press(aid, instance, token)
-
-
-def swap_back(session: BindSession, aid: str, instance: int) -> str:
-    """The button or hat this action had on that stick before it was pressed: what a
-    Swap gives the others ("" for none)."""
-    now = [b.input for b in stick_binds(session.action(aid), instance) if b.input]
-    return now[0] if now else ""
 
 
 # -- a whole group on one layer (B2) --

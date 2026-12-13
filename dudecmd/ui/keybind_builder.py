@@ -892,7 +892,7 @@ def _fill_defaults(wiz: KeybindBuilder, presses=(), axes=()) -> None:
 
 class StickEssentialsPage(_Listening):
     """A stick setup's essentials: the player presses the button or hat they want for
-    each, and the press is the answer. Clashes show at once, with a Swap."""
+    each, and the press is the answer. Clashes show at once."""
 
     optional = True
 
@@ -1004,12 +1004,8 @@ class StickEssentialsPage(_Listening):
         press = a.press(aid)
         if shared and press is not None:  # the button's shared: take it from the others
             who = shared[0] if len(shared) == 1 else f"the {len(shared)} Others"
-            back = B.swap_back(w.session, aid, press[0])
-            if back and back != press[1]:  # they take the one this action had
-                words = f"Move {who} to {self._text(press[0], back)}"
-            else:
-                words = f"Unbind {who} From {self._text(*press)}"
-            out.append((words, lambda: self._swap(aid)))
+            words = f"Unbind {who} From {self._text(*press)}"
+            out.append((words, lambda: self._unbind_others(aid)))
         started = (a.picks.get(aid) or {}).get("stick", {}).get("default")
         if a.press(aid) is not None and not started:
             out.append(("Reset", lambda: self._reset(aid)))
@@ -1135,12 +1131,12 @@ class StickEssentialsPage(_Listening):
         self._show_all()
         self.changed.emit()
 
-    def _swap(self, aid: str) -> None:
+    def _unbind_others(self, aid: str) -> None:
         press = self.wiz.answers.press(aid)
         if press is None:
             return
-        B.swap(self.wiz.session, self.wiz.answers, aid, *press, self.wiz.data)
-        # Anything the swap left without a stick input is next.
+        B.unbind_others(self.wiz.session, self.wiz.answers, aid, *press, self.wiz.data)
+        # Anything that left without a stick input is next.
         self.active = next((x for x in self.widgets if not self._now(x)), None)
         if self.active:
             self.listener.start()
@@ -2037,7 +2033,9 @@ class ReviewPage(BuilderPage):
                 self.rows.addWidget(self._row(p))
         if by_sit.get(""):
             self.rows.addSpacing(4)
-            self.rows.addWidget(label(f"Moved by a Swap ({len(by_sit[''])})", "section"))
+            self.rows.addWidget(
+                label(f"Unbound From a Shared Button ({len(by_sit[''])})", "section")
+            )
             for p in by_sit[""]:
                 self.rows.addWidget(self._row(p))
         self.rows.addStretch(1)

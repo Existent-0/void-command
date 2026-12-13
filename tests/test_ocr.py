@@ -193,17 +193,29 @@ def test_numbers_come_out_of_a_line_however_they_are_written():
 
 
 class FakeEngine:
-    def __init__(self, boxes, texts):
-        self.boxes, self.texts = boxes, texts
+    """Finds `boxes` and reads `texts` (digits allowed only). Read again with letters
+    allowed, a line reads as `words` (the same as `texts` when not given)."""
+
+    def __init__(self, boxes, texts, words=None):
+        self.boxes, self.texts, self.words = boxes, texts, words
         self.finds = 0
+        self._crops = []
 
     def find(self, image, max_side=1920):
         self.finds += 1
         return self.boxes
 
     def read_lines(self, crops, allowed=None):
-        self.allowed = allowed
-        return [Line(t, s) for t, s in self.texts[: len(crops)]]
+        if allowed is not None:  # the digits-only read of every line
+            self.allowed = allowed
+            self._crops = list(crops)
+            return [Line(t, s) for t, s in self.texts[: len(crops)]]
+        words = self.words or self.texts
+        out = []
+        for crop in crops:  # letters allowed: only the lines left over
+            i = next(i for i, c in enumerate(self._crops) if c is crop)
+            out.append(Line(*words[i]))
+        return out
 
 
 def _hud(h: int, w: int):
@@ -287,12 +299,12 @@ def test_the_reader_passes_one_scan_the_biggest_number_on_screen(monkeypatch):
     from dudecmd import system
     from dudecmd.ocr import reader
 
-    picture = _hud(200, 400)
+    picture = _hud(400, 400)
     monkeypatch.setattr(
-        system, "grab_game_window", lambda hide=(), area=None: (picture, (0, 0), (400, 200))
+        system, "grab_game_window", lambda hide=(), area=None: (picture, (0, 0), (400, 400))
     )
     got = []
-    boxes = [(10, 10, 60, 14), (10, 40, 90, 32), (10, 90, 60, 14)]  # the middle one is big
+    boxes = [(10, 10, 60, 14), (10, 150, 90, 32), (10, 300, 60, 14)]  # the middle one is big
     texts = [("4,300", 0.99), ("12,000", 0.9), ("123", 0.99)]
     r = reader.ScreenReader(got.append, engine=FakeEngine(boxes, texts))
     r.read_once()
@@ -307,20 +319,20 @@ def test_yellow_text_wins_but_any_color_can_be_a_scan(monkeypatch):
     from dudecmd import system
     from dudecmd.ocr import reader
 
-    picture = np.zeros((200, 400, 3), np.uint8)
+    picture = np.zeros((300, 400, 3), np.uint8)
     picture[10:24, 10:70] = (240, 200, 40)  # yellow letters (RGB)
-    picture[40:72, 10:100] = (235, 235, 235)  # bigger, but white
+    picture[200:232, 10:100] = (235, 235, 235)  # bigger, but white
     monkeypatch.setattr(
-        system, "grab_game_window", lambda hide=(), area=None: (picture, (0, 0), (400, 200))
+        system, "grab_game_window", lambda hide=(), area=None: (picture, (0, 0), (400, 300))
     )
     got = []
-    boxes = [(10, 10, 60, 14), (10, 40, 90, 32)]
+    boxes = [(10, 10, 60, 14), (10, 200, 90, 32)]
     fake = FakeEngine(boxes, [("6,340", 0.9), ("4,300", 0.99)])
     r = reader.ScreenReader(got.append, engine=fake)
     r.read_once()
     r.read_once()
     assert [s.value for s in got] == [6340]
-    fake.boxes, fake.texts = [(10, 40, 90, 32)], [("4,300", 0.99)]  # only the white one
+    fake.boxes, fake.texts = [(10, 200, 90, 32)], [("4,300", 0.99)]  # only the white one
     got.clear()
     r2 = reader.ScreenReader(got.append, engine=fake)
     for _ in range(2):
@@ -725,3 +737,51 @@ def test_yellow_is_the_letters_not_the_brightest_pixels():
     crop = np.zeros((20, 80, 3), np.uint8)
     crop[6:14, 10:70:3] = (90, 200, 255)  # blue HUD text
     assert not _yellow(crop)
+
+
+def test_a_number_inside_a_name_is_not_a_scan(monkeypatch):
+    """AX-4000-RT reads as 4000 when only digits are allowed. Read again with letters,
+    it's a name: not a scan."""
+    from dudecmd import system
+    from dudecmd.ocr import reader
+
+    picture = _hud(300, 600)
+    monkeypatch.setattr(
+        system, "grab_game_window", lambda hide=(), area=None: (picture, (0, 0), (600, 300))
+    )
+    monkeypatch.setattr(reader, "CONFIRM_PX", 10**6)
+    got = []
+    fake = FakeEngine([(10, 10, 120, 20)], [("4000", 0.99)], words=[("AX-4000-RT", 0.95)])
+    r = reader.ScreenReader(got.append, engine=fake)
+    for _ in range(3):
+        r.read_once()
+    assert got == []
+    fake.words = [("4,000", 0.95)]  # the same number on its own
+    r.read_once()
+    r.read_once()
+    assert [s.value for s in got] == [4000]
+
+
+def test_numbers_grouped_together_are_a_panel_not_a_scan(monkeypatch):
+    """Ammo counts sit in a column of numbers. Any one of them can land on a scan value
+    as it counts down, but a number with others close around it never counts."""
+    from dudecmd import system
+    from dudecmd.ocr import reader
+
+    picture = _hud(400, 600)
+    monkeypatch.setattr(
+        system, "grab_game_window", lambda hide=(), area=None: (picture, (0, 0), (600, 400))
+    )
+    monkeypatch.setattr(reader, "CONFIRM_PX", 10**6)
+    got = []
+    column = [(400, 100, 60, 20), (400, 126, 60, 20), (400, 152, 60, 20)]
+    fake = FakeEngine(column, [("4,000", 0.99), ("1,200", 0.99), ("900", 0.99)])
+    r = reader.ScreenReader(got.append, engine=fake)
+    for _ in range(3):
+        r.read_once()
+    assert got == []
+    far = [(10, 10, 60, 20), (400, 300, 60, 20)]  # the same numbers, far apart
+    fake.boxes, fake.texts = far, [("4,000", 0.99), ("900", 0.99)]
+    r.read_once()
+    r.read_once()
+    assert [s.value for s in got] == [4000]

@@ -32,6 +32,9 @@ What counts, so a stray number on the HUD never shows as a scan:
   second later. Distances, speeds, and timers change from pass to pass and never get
   past this; a scan value holds still.
 - A percentage or a signed number ("12%", "+4,000") is never a scan.
+- The value stands alone. A number with letters on its line is part of a name
+  ("AX-4000-RT"), and a number with other numbers close around it is part of a panel
+  (ammo counts on the weapons display). The scan value has neither.
 """
 
 from __future__ import annotations
@@ -74,6 +77,7 @@ SURE = 0.6  # less sure than this of a read: ignore it
 CONFIRM_S = 3.0  # a new value's second read counts if it comes within this long
 CONFIRM_PX = 120  # and lands within this far of the first (plus the value's own height)
 YELLOW_SHARE = 0.05  # this much of a crop in the scan's yellow: the text is yellow
+NEIGHBOR_GAP = 2.5  # another number nearer than this many text heights: part of a panel
 
 MISSING = (
     "Optical character recognition can't start: its files are missing. Reinstall Void Command."
@@ -256,7 +260,8 @@ class ScreenReader:
             self.on_gone()
 
     def scan_in(self, image):
-        """(the scan value in a picture, where it is), or None. Never a percentage or a
+        """(the scan value in a picture, where it is), or None. It stands alone: no
+        letters on its line, no other numbers close by, and never a percentage or a
         signed number. If more than one number is a real scan value, yellow text wins,
         then the tallest, then the surest read."""
         from dudecmd.ocr.engine import NUMBERS
@@ -266,23 +271,47 @@ class ScreenReader:
             return None
         crops = [image[y : y + h, x : x + w] for x, y, w, h in boxes]
         lines = self._engine.read_lines(crops, NUMBERS)
-        best = None
+        numbers = [b for b, line in zip(boxes, lines, strict=False) if _has_digits(line.text)]
         known = self._shown.value if self._showing and self._shown is not None else None
+        found = []  # (rank, value, box, crop)
         for box, crop, line in zip(boxes, crops, lines, strict=False):
             if line.score < SURE_KNOWN or any(c in line.text for c in "%+-"):
                 continue  # unsure, or a percentage or a change ("+4,000"): not a scan
-            for value in signatures.numbers_in(line.text):
-                if line.score < SURE and value != known:
-                    continue  # unsure, and not the value already up
-                if not signatures.identify(value):
-                    continue
-                rank = (_yellow(crop), box[3], line.score)
-                if best is None or rank > best[0]:
-                    best = (rank, value, box)
-        if best is None:
+            values = [v for v in signatures.numbers_in(line.text) if signatures.identify(v)]
+            values = [v for v in values if line.score >= SURE or v == known]
+            if len(signatures.numbers_in(line.text)) != 1 or not values:
+                continue  # no scan value, or more than one number on the line
+            if any(other is not box and _near(box, other) for other in numbers):
+                continue  # other numbers close around it: a panel, like ammo counts
+            found.append(((_yellow(crop), box[3], line.score), values[0], box, crop))
+        if not found:
             return None
-        _rank, value, box = best
+        # Read the few that are left again, letters allowed: a number inside a name
+        # ("AX-4000-RT") reads as digits alone when only digits are allowed.
+        words = self._engine.read_lines([f[3] for f in found], None)
+        alone = [f for f, w in zip(found, words, strict=False) if not _has_letters(w.text)]
+        if not alone:
+            return None
+        _rank, value, box, _crop = max(alone, key=lambda f: f[0])
         return signatures.Scan(value, tuple(signatures.identify(value))), box
+
+
+def _has_digits(text: str) -> bool:
+    return any(c.isdigit() for c in text)
+
+
+def _has_letters(text: str) -> bool:
+    return any(c.isalpha() for c in text) or "-" in text
+
+
+def _near(a, b) -> bool:
+    """Is box b close around box a: within NEIGHBOR_GAP of a's height, on any side?"""
+    ax, ay, aw, ah = a
+    bx, by, bw, bh = b
+    gap_x = max(0, max(ax, bx) - min(ax + aw, bx + bw))
+    gap_y = max(0, max(ay, by) - min(ay + ah, by + bh))
+    reach = NEIGHBOR_GAP * ah
+    return gap_x < reach and gap_y < reach
 
 
 def _yellow(crop) -> bool:

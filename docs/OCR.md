@@ -75,6 +75,11 @@ Mineable and FPS Mineable.
   of a second later. HUD numbers that change from pass to pass (distances, speeds,
   timers) never get past this.
 - A line with %, +, or - is never a scan.
+- The value stands alone. A line with more than one number doesn't count. A candidate
+  with another number within `NEIGHBOR_GAP` of its own height, on any side, is part of
+  a panel (ammo counts) and doesn't count. The few candidates left are read again with
+  letters allowed: a number inside a name ("AX-4000-RT" reads as 4000 with digits only)
+  has letters or a dash, and doesn't count.
 - The game shows one scan at a time, so the reader passes one value a pass. If more than
   one number is a real scan value, yellow text wins, then the tallest. Color never rules
   a number out: the readout is yellow in some ships and other colors in others.

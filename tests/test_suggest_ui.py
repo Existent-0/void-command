@@ -73,7 +73,7 @@ def test_a_taken_key_of_your_own_is_explained(qapp, session):
 def test_how_asks_every_time_with_nothing_picked(qapp):
     from dudecmd.ui.suggest_dialog import HowDialog
 
-    how = HowDialog()
+    how = HowDialog(running=lambda: False)
     assert how.how() is None and not how.ok.isEnabled()
     how.buttons[LAYOUT].setChecked(True)
     assert how.ok.isEnabled() and how.name.isEnabled()
@@ -81,6 +81,27 @@ def test_how_asks_every_time_with_nothing_picked(qapp):
     assert not how.ok.isEnabled()
     how.buttons[DIRECT].setChecked(True)
     assert how.ok.isEnabled() and not how.name.isEnabled()
+
+
+def test_how_refuses_to_change_keybinds_while_the_game_runs(qapp):
+    """Star Citizen saves its own copy as it closes, so Change My Keybinds is off while
+    it runs (a layout file is still fine), and comes back on once it closes."""
+    from dudecmd.ui.suggest_dialog import HowDialog
+
+    game = {"open": False}
+    how = HowDialog(running=lambda: game["open"])
+    how.buttons[DIRECT].setChecked(True)
+    game["open"] = True  # started while the dialog was open
+    how.accept()
+    assert how.result() == 0 and how.how() is None  # not accepted, nothing picked
+    assert not how.buttons[DIRECT].isEnabled() and how.game_note.isVisibleTo(how)
+    assert not how.ok.isEnabled()
+    how.buttons[LAYOUT].setChecked(True)
+    assert how.ok.isEnabled()  # a layout file is safe now
+    game["open"] = False
+    how.check_game()  # the timer does this every 2 seconds
+    assert how.buttons[DIRECT].isEnabled() and not how.game_note.isVisibleTo(how)
+    how._watch.stop()
 
 
 def test_bind_many_picks_voiced_actions_then_plans_distinct_keys(qapp, session):

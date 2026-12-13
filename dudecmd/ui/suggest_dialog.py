@@ -144,8 +144,8 @@ class SuggestDialog(QDialog):
         if game_running:
             lay.addWidget(
                 label(
-                    "Star Citizen is running. If you change your keybinds, it's added when "
-                    "the game closes.",
+                    "Star Citizen is running. Close it before you change your keybinds, or "
+                    "save a layout file instead.",
                     "muted",
                     wrap=True,
                 )
@@ -251,11 +251,26 @@ class SuggestDialog(QDialog):
         return f"Added {n} keybind{'s' if n != 1 else ''}"
 
 
-class HowDialog(QDialog):
-    """Ask every time: change the keybinds, or save a layout file."""
+GAME_OPEN = (
+    "⚠ Star Citizen is running. Close the game first: it saves its own keybinds as it "
+    "closes and would undo these changes. A layout file is safe to save now."
+)
 
-    def __init__(self, parent=None, default_name: str = "Void Command", folder=None) -> None:
+
+class HowDialog(QDialog):
+    """Ask every time: change the keybinds, or save a layout file. While Star Citizen is
+    running, changing the keybinds is off (the game writes over them as it closes); it
+    comes back on by itself once the game closes."""
+
+    def __init__(self, parent=None, default_name: str = "Void Command", folder=None,
+                 running: Callable[[], bool] | None = None) -> None:  # fmt: skip
         super().__init__(parent)
+        if running is None:
+            from dudecmd import system
+
+            running = system.game_running
+        self._running = running
+        self.game_open = False
         self.setWindowTitle("Add Keybind")
         self.setMinimumWidth(480)
         lay = QVBoxLayout(self)
@@ -275,6 +290,10 @@ class HowDialog(QDialog):
             self.buttons[key] = rb
             bl.addWidget(rb)
             bl.addWidget(label(text, "muted", wrap=True))
+            if key == DIRECT:
+                self.game_note = label(GAME_OPEN, "warnText", wrap=True)
+                self.game_note.hide()
+                bl.addWidget(self.game_note)
             if key == LAYOUT:
                 self.name = QLineEdit(default_name)
                 self.name.setPlaceholderText("Layout name")
@@ -293,10 +312,36 @@ class HowDialog(QDialog):
         buttons.rejected.connect(self.reject)
         lay.addStretch(1)
         lay.addWidget(buttons)
-        self._update()
+        self.check_game()
+        from PySide6.QtCore import QTimer
+
+        self._watch = QTimer(self)  # the game closing turns it back on, no click needed
+        self._watch.setInterval(2000)
+        self._watch.timeout.connect(self.check_game)
+        self._watch.start()
 
     def how(self) -> str | None:
         return next((k for k, b in self.buttons.items() if b.isChecked()), None)
+
+    def check_game(self) -> None:
+        try:
+            self.game_open = bool(self._running())
+        except Exception:  # can't tell: the writer checks again before it writes
+            self.game_open = False
+        direct = self.buttons[DIRECT]
+        if self.game_open and direct.isChecked():
+            self.group.setExclusive(False)
+            direct.setChecked(False)
+            self.group.setExclusive(True)
+        direct.setEnabled(not self.game_open)
+        self.game_note.setVisible(self.game_open)
+        self._update()
+
+    def accept(self) -> None:
+        self.check_game()  # the game may have started while this was open
+        if self.how() is None:
+            return
+        super().accept()
 
     def _update(self, *_args) -> None:
         how = self.how()
@@ -487,13 +532,11 @@ class BindManyDialog(QDialog):
 
 def bind_many(parent, service, actions: list[Action], voiced: set[str]) -> Told | None:
     """Bind Unbound Actions, start to finish. None if the player canceled."""
-    from dudecmd import system
     from dudecmd.binds.writer import WriteError
 
     session = session_for(service)
     if session is None:
         return Told("Pick your Star Citizen folder first, in Settings › General.")
-    running = system.game_running()
     dlg = BindManyDialog(session, actions, voiced, parent)
     if dlg.exec() != QDialog.DialogCode.Accepted:
         return None
@@ -504,8 +547,8 @@ def bind_many(parent, service, actions: list[Action], voiced: set[str]) -> Told 
     if how.exec() != QDialog.DialogCode.Accepted or how.how() is None:
         return None
     try:
-        out = session.apply(changes, how.how(), dlg.summary(), layout_name=how.name.text(),
-                            game_running=running)  # fmt: skip
+        out = session.apply(changes, how.how(), dlg.summary(),
+                            layout_name=how.name.text())  # checks the game again  # fmt: skip
     except (WriteError, OSError) as exc:
         return Told(f"Couldn't add the keybinds. {exc}")
     n = _binds(changes)
@@ -614,8 +657,8 @@ def suggest_keybind(parent, service, action: Action) -> Told | None:
     changes = dlg.changes()
     keys = ", ".join(c.combo.label() for c in changes if c.combo)
     try:
-        out = session.apply(changes, how.how(), dlg.summary(), layout_name=how.name.text(),
-                            game_running=running)  # fmt: skip
+        out = session.apply(changes, how.how(), dlg.summary(),
+                            layout_name=how.name.text())  # checks the game again  # fmt: skip
     except (WriteError, OSError) as exc:
         return Told(f"Couldn't add the keybind. {exc}")
     undo = undo_for(service, session, out, changes)

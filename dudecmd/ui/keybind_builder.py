@@ -1121,7 +1121,7 @@ class StickAxesPage(_Listening):
                     self.rows.addWidget(self._row(x, a))
                     continue
                 way = self.way(x)
-                subs = [self._row(x, a)] if way in (AXIS, B.BOTH) else []
+                subs = [self._row(x, a, "Axis")] if way in (AXIS, B.BOTH) else []
                 if way in (BUTTONS, B.BOTH):
                     acts = [self.wiz.session.action(b) for b in x.buttons]
                     subs += [self._press_row(b) for b in acts if b is not None]
@@ -1239,10 +1239,11 @@ class StickAxesPage(_Listening):
         for aid in self.presses:
             self._show_press(aid)
 
-    def _row(self, x, a) -> QFrame:
+    def _row(self, x, a, title: str = "") -> QFrame:
+        """An axis row. Inside its card the card already names it, so the row says Axis."""
         from dudecmd.binds.axes import AXIS_NAMES
 
-        box, h, status = _stick_row(x.name)
+        box, h, status = _stick_row(title or x.name)
         if x.relative:
             how = QComboBox()
             how.addItems(self.HOW)
@@ -2235,7 +2236,7 @@ def build_keybinds(parent, service):
     many = f"{n} keybind{'s' if n != 1 else ''}"
     try:
         out = session.apply(changes, how.how(), f"Keybind Builder: {many}",
-                            layout_name=how.name.text(), game_running=running)  # fmt: skip
+                            layout_name=how.name.text())  # checks the game again  # fmt: skip
     except (WriteError, OSError) as exc:
         return Told(f"Couldn't change the keybinds. {exc}")
     copy = None

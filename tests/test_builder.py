@@ -828,7 +828,7 @@ def test_hosas_walk_press_clash_swap(qapp, import_session):
     row = page.widgets[brake]
     assert row.key.text() == "Stick 2: Button 3"
     note = row.note
-    swap = _menu(page.items(brake)).get("Swap With V Flightready")
+    swap = _menu(page.items(brake)).get("Remove It From V Flightready")
     assert "Shared with V Flightready" in note.head.text() and swap is not None
     assert w.next_btn.isEnabled()  # sharing is allowed
     swap()  # Flight Ready gives it up (the brake had nothing to give back)
@@ -1559,3 +1559,15 @@ def test_on_foot_can_go_on_a_stick(qapp, import_session):
     _only(w, "On Foot")
     w.next()
     assert isinstance(w.page(), StickEssentialsPage) and w.page().sit.id == "on_foot"
+
+
+def test_a_swap_gives_the_other_action_your_old_button(make_session, data):
+    brake, ready = f"{FLIGHT}/v_space_brake", "spaceship_general/v_flightready"
+    s = make_session()
+    s.by_id[brake].binds.append(Bind("joystick", 2, "button5"))
+    s.by_id[ready].binds.append(Bind("joystick", 2, "button3"))
+    a = B.Answers(setup="hosas", sticks={"left": 1, "right": 2}, situations=["ship_flight"])
+    a.set_press(brake, 2, "button3")
+    assert B.swap_back(s, brake, 2) == "button5"
+    B.swap(s, a, brake, 2, "button3", data)
+    assert a.press(brake) == (2, "button3") and a.press(ready) == (2, "button5")

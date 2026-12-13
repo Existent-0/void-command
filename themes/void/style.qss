@@ -9,8 +9,11 @@
 QMainWindow, QDialog, QWizard, QWizardPage { background: {background}; }
 QWidget#central { background: {background}; }
 
+/* Tooltips: room around the words, an edge you can see, and the app's rounded corners
+   (access.py makes the window behind them clear, and wraps long ones). */
 QToolTip {
-    background: {raised}; color: {text}; border: 1px solid {border}; padding: 4px;
+    background: {raised}; color: {text}; border: 1px solid {accent_deep};
+    border-radius: 6px; padding: 6px 10px;
 }
 
 /* Panels */

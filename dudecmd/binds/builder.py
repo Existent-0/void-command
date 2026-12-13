@@ -820,11 +820,18 @@ def swap(
     data: Situations | None = None,
 ) -> None:
     """Give this action the stick input; whatever had it takes this action's old one."""
-    old = stick_input(session, answers, aid, instance)
     a = session.action(aid)
+    old = swap_back(session, aid, instance)
     for other in stick_users(session, answers, a, instance, token, data):
         answers.set_press(other.id, instance, old if old != token else "")
     answers.set_press(aid, instance, token)
+
+
+def swap_back(session: BindSession, aid: str, instance: int) -> str:
+    """The button or hat this action had on that stick before it was pressed: what a
+    Swap gives the others ("" for none)."""
+    now = [b.input for b in stick_binds(session.action(aid), instance) if b.input]
+    return now[0] if now else ""
 
 
 # -- a whole group on one layer (B2) --

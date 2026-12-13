@@ -996,9 +996,15 @@ class StickEssentialsPage(_Listening):
         if d is not None and self._now(aid) != self._text(*d):
             out.append((f"Use the Game Default ({self._text(*d)})", lambda: self._default(aid)))
         shared = B.press_shares(w.session, a, w.data).get(aid)
-        if shared and a.press(aid) is not None:
+        press = a.press(aid)
+        if shared and press is not None:  # the button's shared: take it from the others
             who = shared[0] if len(shared) == 1 else f"the {len(shared)} Others"
-            out.append((f"Swap With {who}", lambda: self._swap(aid)))
+            back = B.swap_back(w.session, aid, press[0])
+            if back and back != press[1]:
+                words = f"Give {who} {self._text(press[0], back)} Instead"
+            else:
+                words = f"Remove It From {who}"
+            out.append((words, lambda: self._swap(aid)))
         started = (a.picks.get(aid) or {}).get("stick", {}).get("default")
         if a.press(aid) is not None and not started:
             out.append(("Reset", lambda: self._reset(aid)))

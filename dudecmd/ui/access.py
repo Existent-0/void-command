@@ -18,6 +18,7 @@ SCALES = (100, 125, 150, 175, 200)
 TEXT_SIZES = {"normal": 1.0, "large": 1.15, "larger": 1.3}
 TOOLTIP_DELAYS = {"quick": 300, "normal": 750, "slow": 1600}
 TOOLTIP_STAY_MS = 60_000
+TOOLTIP_WIDTH = 340  # px: a long tooltip wraps here instead of running on in one line
 
 # Plain black, white and bright colors with strong contrast against each other.
 HIGH_CONTRAST = {
@@ -263,42 +264,64 @@ def qt_palette(colors: dict[str, str]):
 # -- tooltips --------------------------------------------------------------------------------------
 
 
+def tooltip_text(text: str, metrics=None) -> str:
+    """A tooltip as shown: a long one wraps at TOOLTIP_WIDTH (Qt only wraps rich text, so
+    it becomes a one-cell table that wide); short ones and rich ones stay as they are."""
+    import html
+
+    if not text or text.lstrip().startswith("<"):
+        return text
+    wide = metrics.horizontalAdvance(text) if metrics is not None else len(text) * 7
+    if wide <= TOOLTIP_WIDTH:
+        return text
+    body = html.escape(text).replace("\n", "<br>")
+    cell = f'<td width="{TOOLTIP_WIDTH}">{body}</td>'
+    return f'<table cellspacing="0" cellpadding="0"><tr>{cell}</tr></table>'
+
+
 def install_tooltips(app, config: dict) -> None:
     """The app's look on every system (Qt's Fusion style, so Windows 11 doesn't add its
-    own spacing to lists), and the tooltip settings:
-    slower tooltips, and tooltips that stay until the mouse moves away."""
-    from PySide6.QtCore import QEvent, QObject
+    own spacing to lists), and tooltips: rounded, long ones wrapped, slower if asked, and
+    staying until the mouse moves away if asked."""
+    from PySide6.QtCore import QEvent, QObject, Qt
+    from PySide6.QtGui import QFontMetrics
     from PySide6.QtWidgets import QStyleFactory, QToolTip
 
     a = access(config)
     delay = TOOLTIP_DELAYS.get(a.get("tooltip_delay", "normal"), 750)
-    stay = bool(a.get("tooltips_stay"))
     state = getattr(app, "_access_tooltips", None)
     if state is None:
-        tooltip = QEvent.Type.ToolTip
+        tooltip, polish = QEvent.Type.ToolTip, QEvent.Type.Polish
 
         class Filter(QObject):
-            # Installed only while "tooltips stay" is on, so it costs nothing otherwise.
+            stay = False
+
             def eventFilter(self, obj, event):  # noqa: N802 - Qt override
-                if event.type() == tooltip:
+                kind = event.type()
+                if kind == polish and obj.metaObject().className() == "QTipLabel":
+                    # Clear behind the tooltip, so its rounded corners show the page.
+                    obj.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+                elif kind == tooltip:
                     text = obj.toolTip() if hasattr(obj, "toolTip") else ""
-                    if text:
-                        QToolTip.showText(event.globalPos(), text, obj, obj.rect(), TOOLTIP_STAY_MS)
-                        return True
+                    if not text:
+                        return False
+                    shown = tooltip_text(text, QFontMetrics(QToolTip.font()))
+                    if shown == text and not self.stay:
+                        return False  # Qt shows it as it is
+                    ms = TOOLTIP_STAY_MS if self.stay else -1
+                    QToolTip.showText(event.globalPos(), shown, obj, obj.rect(), ms)
+                    return True
                 return False
 
         # Fusion as it is: a Python style subclass would be called for everything drawn.
         style = QStyleFactory.create("Fusion")
         app.setStyle(style)
-        state = app._access_tooltips = [style, Filter(app), False]
-    style, filt, installed = state
+        filt = Filter(app)
+        app.installEventFilter(filt)
+        state = app._access_tooltips = [style, filt]
+    style, filt = state
     app.styleHints().setToolTipWakeUpDelay(delay)
-    if stay != installed:
-        if stay:
-            app.installEventFilter(filt)
-        else:
-            app.removeEventFilter(filt)
-        state[2] = stay
+    filt.stay = bool(a.get("tooltips_stay"))
 
 
 # -- screen readers --------------------------------------------------------------------------------

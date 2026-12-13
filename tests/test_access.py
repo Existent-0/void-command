@@ -480,3 +480,28 @@ def test_color_vision_swaps_the_status_colors(qapp):  # noqa: F811
     assert (
         hc.palette["success"] == "#648FFF" and hc.palette["background"] != th.palette["background"]
     )
+
+
+def test_long_tooltips_wrap_and_short_ones_stay_as_they_are(qapp):  # noqa: F811
+    from PySide6.QtGui import QFontMetrics
+    from PySide6.QtWidgets import QToolTip
+
+    from dudecmd.ui.access import TOOLTIP_WIDTH, tooltip_text
+
+    m = QFontMetrics(QToolTip.font())
+    assert tooltip_text("Copy", m) == "Copy"
+    assert tooltip_text("<b>Bold</b> already", m) == "<b>Bold</b> already"
+    long = "Stays where you leave it: a throttle lever. Springs back to the middle: a stick & more."
+    shown = tooltip_text(long, m)
+    assert f'width="{TOOLTIP_WIDTH}"' in shown and "&amp; more" in shown  # wrapped, and safe
+    assert tooltip_text("", m) == ""
+
+
+def test_tooltip_settings_change_without_a_restart(qapp):  # noqa: F811
+    from dudecmd.ui.access import install_tooltips
+
+    install_tooltips(qapp, {"access": {"tooltips_stay": True, "tooltip_delay": "slow"}})
+    _style, filt = qapp._access_tooltips
+    assert filt.stay and qapp.styleHints().toolTipWakeUpDelay() == 1600
+    install_tooltips(qapp, {})
+    assert not filt.stay and qapp.styleHints().toolTipWakeUpDelay() == 750

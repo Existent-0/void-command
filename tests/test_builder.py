@@ -829,7 +829,7 @@ def test_hosas_walk_press_clash_swap(qapp, import_session):
     assert row.key.text() == "Stick 2: Button 3"
     note = row.note
     assert "Shared with V Flightready" in note.head.text()
-    assert note.fix.isVisibleTo(page) and note.fix.text() == "Unbind From V Flightready"
+    assert note.fix.isVisibleTo(page) and note.fix.text() == "Unbind"
     assert not [t for t in _menu(page.items(brake)) if "Flightready" in t]  # beside it only
     assert w.next_btn.isEnabled()  # sharing is allowed
     note.fix.click()  # Flight Ready gives it up, right from the warning
@@ -1600,7 +1600,7 @@ def test_the_shared_warning_unbinds_one_other_or_all(qapp):
     note = SharedNote()
     note.set(["Boost", "Autoland"])
     note.offer([("Boost", lambda: gone.append("b")), ("Autoland", lambda: gone.append("a"))])
-    assert note.fix.text() == "Unbind From Others"  # never ends in an ellipsis
+    assert note.fix.text() == "Unbind"  # one word; the menu names each
     items = _menu(note.fix_items())
     assert list(items) == ["Unbind From Boost", "Unbind From Autoland", "Unbind From Both"]
     items["Unbind From Autoland"]()

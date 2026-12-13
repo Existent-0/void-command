@@ -355,7 +355,7 @@ class SharedNote(QWidget):
         self.list = label("", "muted", wrap=True)
         self.list.setContentsMargins(18, 0, 0, 0)
         self.list.hide()
-        self.fix = QPushButton()  # "Unbind From Boost", beside the warning it answers
+        self.fix = QPushButton("Unbind")  # beside the warning it answers
         self.fix.setObjectName("sharedFix")
         self.fix.setCursor(Qt.CursorShape.PointingHandCursor)
         self.fix.clicked.connect(self._fix)
@@ -378,14 +378,16 @@ class SharedNote(QWidget):
         self.fix.setVisible(bool(offers))
         if offers:
             many = len(offers) > 1
-            self.fix.setText("Unbind From Others" if many else f"Unbind From {offers[0][0]}")
             self.fix.setToolTip(
-                "Pick which ones lose this button" if many
-                else f"{offers[0][0]} loses this button; this action keeps it"
+                "Pick which of the others loses this button" if many
+                else f"Take this button away from {offers[0][0]}"
             )  # fmt: skip
+            self.fix.setAccessibleName(
+                "Unbind the others from this button" if many else f"Unbind {offers[0][0]}"
+            )
 
     def fix_items(self) -> list:
-        """What "Unbind From Others" opens: each by name, then all of them."""
+        """What Unbind opens when several share the button: each by name, then all."""
         out = [(f"Unbind From {name}", do) for name, do in self.offers]
         n = len(self.offers)
         out += [None, ("Unbind From Both" if n == 2 else f"Unbind From All {n}", self._all)]

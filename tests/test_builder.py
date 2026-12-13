@@ -1526,10 +1526,9 @@ def test_sticks_start_on_the_games_defaults_or_offer_them(qapp, import_session):
     assert row.key.text() == "Stick 2: Button 9" and not row.status.text()
     assert "Use the Game Default (Stick 2: Button 9)" not in _menu(page.items(brake))
     assert "Reset" in _menu(page.items(brake))
-    assert set(_menu(page.items(brake))) == {
-        "Reset",
-        "Unbind",
-    }  # nothing that clicking the key does
+    menu = set(_menu(page.items(brake)))
+    assert menu == {"Reset", "Unbind"}  # nothing that clicking the key does
+    assert row.more.toolTip() == "Reset\nUnbind"  # the ⋯ says what's in it
     _to_review(w)
     got = {(c.action, c.device, c.instance, c.combo.game_text() if c.combo else None)
            for c in w.changes()}  # fmt: skip

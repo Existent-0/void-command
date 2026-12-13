@@ -491,7 +491,7 @@ def test_long_tooltips_wrap_and_short_ones_stay_as_they_are(qapp):  # noqa: F811
     m = QFontMetrics(QToolTip.font())
     assert tooltip_text("Copy", m) == "Copy"
     assert tooltip_text("<b>Bold</b> already", m) == "<b>Bold</b> already"
-    long = "Stays where you leave it: a throttle lever. Springs back to the middle: a stick & more."
+    long = "With a throttle lever, the speed limit sits wherever you leave the lever & more."
     shown = tooltip_text(long, m)
     assert f'width="{TOOLTIP_WIDTH}"' in shown and "&amp; more" in shown  # wrapped, and safe
     assert tooltip_text("", m) == ""

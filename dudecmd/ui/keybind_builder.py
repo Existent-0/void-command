@@ -842,12 +842,17 @@ def _more_button(name: str, on_click) -> QPushButton:
     b.setObjectName("moreButton")
     b.setCursor(Qt.CursorShape.PointingHandCursor)
     b.setAccessibleName(f"More for {name}")
-    b.setToolTip("The game's default, Reset, and Unbind")
     b.clicked.connect(on_click)
     keep = b.sizePolicy()
     keep.setRetainSizeWhenHidden(True)  # keys line up whether or not a row has a menu
     b.setSizePolicy(keep)
     return b
+
+
+def _menu_tip(more: QPushButton, items: list) -> None:
+    """The ⋯ shows only with something in it, and its tooltip lists exactly that."""
+    more.setVisible(bool(items))
+    more.setToolTip("\n".join(text for text, _do in items))
 
 
 def _show_key(key: QPushButton, text: str, live: bool, word: str = "Listening") -> None:
@@ -1093,7 +1098,7 @@ class StickEssentialsPage(_Listening):
         r.status.setVisible(bool(msg))
         _restyle(r.status, name)
         r.note.set(problem if not live and not note else [])
-        r.more.setVisible(bool(self.items(aid)))  # nothing to offer: no menu
+        _menu_tip(r.more, self.items(aid))  # nothing to offer: no menu
 
     def _listen(self, aid: str) -> None:
         was, self.active = self.active, aid
@@ -1151,7 +1156,7 @@ class StickAxesPage(_Listening):
     read it inverted, so both habits (pull back or push forward for nose up) just work."""
 
     optional = True
-    HOW = ("Stays where you leave it", "Springs back to the middle")
+    HOW = ("Throttle Lever", "Spring-Back Stick")
 
     def __init__(self, wiz: KeybindBuilder, sit: Situation) -> None:
         super().__init__(
@@ -1339,7 +1344,7 @@ class StickAxesPage(_Listening):
         _restyle(r.status, name)
         shares = B.press_shares(self.wiz.session, a, self.wiz.data)
         r.note.set(shares.get(aid, []) if not live and not note else [])
-        r.more.setVisible(bool(self.press_items(aid)))
+        _menu_tip(r.more, self.press_items(aid))
 
     def _listen_press(self, aid: str) -> None:
         was = self.active
@@ -1386,10 +1391,11 @@ class StickAxesPage(_Listening):
         if x.relative:
             how = QComboBox()
             how.addItems(self.HOW)
-            how.setAccessibleName(f"How the axis for {x.name} behaves")
+            how.setAccessibleName(f"Is the axis for {x.name} a throttle lever or a stick?")
             how.setToolTip(
-                "Stays where you leave it: a throttle lever. Springs back to the middle: "
-                "a stick, where pushing changes it and letting go holds it."
+                f"With a throttle lever, the {x.name.lower()} sits wherever you leave the "
+                "lever. With a stick that springs back to the middle, pushing raises or "
+                "lowers it, and letting go keeps it there."
             )
             spring = bool((self.wiz.answers.picks.get(a.id) or {}).get("relative"))
             how.setCurrentIndex(1 if spring else 0)
@@ -1501,7 +1507,7 @@ class StickAxesPage(_Listening):
         r.status.setText(msg)
         r.status.setVisible(bool(msg))
         _restyle(r.status, name)
-        r.more.setVisible(bool(self.items(aid)))
+        _menu_tip(r.more, self.items(aid))
 
     def _meter(self, stick, off: float) -> None:
         from dudecmd.binds.axes import MOVED

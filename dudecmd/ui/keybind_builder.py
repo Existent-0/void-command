@@ -695,8 +695,8 @@ class EssentialsPage(BuilderPage):
         names.setSpacing(0)
         names.addWidget(label(e.action.label, "cardTitle"))
         was = []
-        if e.now and not e.same_as_default:
-            was.append(f"Game default: {e.default or 'none'}")
+        if not e.now and e.default:  # a hint while unbound; once bound, the key says it
+            was.append(f"Game default: {e.default}")
         if not e.can_change:
             was.append("Mouse buttons stay as they are")
         sub = tag(" · ".join(was))
@@ -1090,7 +1090,7 @@ class StickEssentialsPage(_Listening):
             msg, name = note, "warnText"
         elif live:
             msg, name = "Press the button or hat you want.", "accentText"
-        elif d is not None and text != self._text(*d):
+        elif d is not None and not text:  # a hint while unbound; once bound, the key says it
             msg, name = f"Game default: {self._text(*d)}", "muted"
         else:
             msg, name = "", "muted"
@@ -1337,7 +1337,7 @@ class StickAxesPage(_Listening):
             msg, name = note, "warnText"
         elif live:
             msg, name = "Press the button or hat you want.", "accentText"
-        elif d is not None and text != B.stick_text(*d, a.modifier):
+        elif d is not None and not text:
             msg, name = f"Game default: {B.stick_text(*d, a.modifier)}", "muted"
         else:
             msg, name = "", "muted"
@@ -1513,7 +1513,7 @@ class StickAxesPage(_Listening):
             words = move_words(got[1], got[2])
             msg = f"✓ {words.capitalize() if words else 'Moved'} to {x.toward}"
             name = "okText"
-        elif d is not None and self._now(aid) != B.axis_text(*d):
+        elif d is not None and not self._now(aid):
             msg, name = f"Game default: {B.axis_text(*d)}", "muted"
         else:
             msg, name = "", "muted"

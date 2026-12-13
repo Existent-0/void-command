@@ -1532,6 +1532,8 @@ def test_sticks_start_on_the_games_defaults_or_offer_them(qapp, import_session):
     menu = _menu(page.items(brake))
     assert "Reset" not in menu and not [t for t in menu if t.startswith("Use the Game")]
     w.answers.set_press(brake, 1, "button4")
+    page._show(brake)
+    assert row.key.text() == "Stick 1: Button 4" and not row.status.text()  # yours: no hint
     page._reset(brake)  # back to where it started: the game's
     assert row.key.text() == "Stick 2: Button 9"
 

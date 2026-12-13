@@ -81,9 +81,12 @@ GREMLIN_CHECK = (
     "Open Joystick Gremlin and click <b>Tools › Input Viewer</b>, or the Viewer icon in "
     "its toolbar.",
     "Keep the Input Viewer in front. It only updates while its window is active.",
-    "Press a button, and it lights up. Move a stick or throttle, and its bar shows where "
-    "that axis is now.",
-    "It lists your real sticks and vJoy, so you can see what each press turns into.",
+    "<b>Buttons:</b> press one, and its number lights up while you hold it. That's the "
+    "button number the game and Void Command use.",
+    "<b>Axes:</b> move a stick, throttle, or slider, and its bar shows the axis's current "
+    "position as it moves. The bar that follows your hand is that axis.",
+    "Check your real sticks and the vJoy devices both, to see which vJoy input each "
+    "button and axis turns into.",
 )
 
 CHOICE_TEXT = (
@@ -872,13 +875,15 @@ def _gremlin_card() -> QFrame:
     v = QVBoxLayout(card)
     v.setContentsMargins(12, 10, 12, 10)
     v.setSpacing(4)
-    v.addWidget(label("Check Your Sticks in Joystick Gremlin", "cardTitle"))
+    v.addWidget(label("Identify Your Stick Inputs in Joystick Gremlin", "cardTitle"))
     v.addWidget(
         label(
-            "If a press doesn't show here, or a bind does something you didn't expect:",
+            "Gremlin's Input Viewer shows every button press and each axis's current "
+            "position, live. Use it to find out which input is which, or when a press "
+            "doesn't show here or a bind does something you didn't expect:",
             "muted",
             wrap=True,
-        )  # fmt: skip
+        )
     )
     for n, line in enumerate(GREMLIN_CHECK, 1):
         step = label(f"{n}. {line}", wrap=True)
@@ -891,7 +896,7 @@ def _gremlin_card() -> QFrame:
             wrap=True,
         )  # fmt: skip
     )
-    card.setAccessibleName("Check your sticks in Joystick Gremlin")
+    card.setAccessibleName("Identify your stick inputs in Joystick Gremlin")
     return card
 
 

@@ -1,5 +1,6 @@
-"""The screen reader: runs only while it's turned on (Settings › Screen Reading) and only
-reads while Star Citizen is the active window.
+"""The screen reader: runs only while it's turned on (Settings › Screen Reading), only
+reads while Star Citizen is the active window, and only counts a scan while the HUD shows
+scanning mode (SCN under SCM or NAV, left of the crosshair: see mode.py).
 
 One background thread. Each pass grabs part of the game window, finds the short lines of
 text (numbers, not sentences), reads them as numbers, and passes the mining scan value to
@@ -27,6 +28,9 @@ the tallest. Yellow only breaks ties: the readout's color depends on the ship (i
 always yellow), so color alone never rules a number out.
 
 What counts, so a stray number on the HUD never shows as a scan:
+- The HUD is in scanning mode. On foot, or in another mode, nothing is read at all but
+  the mode label, about once a second. Once the label is found, a small box around it is
+  read, like the scan value's.
 - A value that isn't up yet must be read twice, close together and in about the same
   place, before it shows. The first read locks on, so the second comes a third of a
   second later. Distances, speeds, and timers change from pass to pass and never get
@@ -45,7 +49,7 @@ import time
 from collections.abc import Callable
 
 from dudecmd import system
-from dudecmd.ocr import signatures
+from dudecmd.ocr import mode, signatures
 
 log = logging.getLogger(__name__)
 
@@ -78,6 +82,12 @@ CONFIRM_S = 3.0  # a new value's second read counts if it comes within this long
 CONFIRM_PX = 120  # and lands within this far of the first (plus the value's own height)
 YELLOW_SHARE = 0.05  # this much of a crop in the scan's yellow: the text is yellow
 NEIGHBOR_GAP = 2.5  # another number nearer than this many text heights: part of a panel
+MODE_EVERY_S = 1.0  # look at the mode label at most this often
+# The label wasn't found (a flicker, a glance away): scanning mode counts for this long
+# after it was last seen. A label that reads another mode ends it at once.
+MODE_HOLD_S = 3.0
+MODE_PAD = (1.5, 1.5)  # the label's lock box: its width and height times this on each side
+MODE_MIN_PX = (80, 50)  # but at least this much on each side
 
 MISSING = (
     "Optical character recognition can't start: its files are missing. Reinstall Void Command."
@@ -112,6 +122,10 @@ class ScreenReader:
         self._search_next = False  # a locked pass found nothing: search the next one
         self._track: tuple[float, float, float] | None = None  # (x, y, when) last read, px
         self._velocity = (0.0, 0.0)  # how the value moves on screen, px a second
+        self.mode_lock: tuple[float, float, float, float] | None = None  # the label's box
+        self._mode_checked = float("-inf")  # when it last looked at the mode label
+        self._mode_seen = float("-inf")  # when the label last read SCN
+        self._label_seen = float("-inf")  # when it last found the label at all
         self.passes = 0
         self.last_pass_ms = 0.0
 
@@ -167,6 +181,15 @@ class ScreenReader:
 
     def read_once(self) -> bool:
         """One pass. False when there was nothing to read (the game isn't in front)."""
+        scanning = self.scanning_mode(time.monotonic())
+        if scanning is None:
+            self._gone()
+            return False
+        if not scanning:  # no scan can count: let the one showing fade, and look no further
+            self.lock = None
+            self._first = None
+            self._gone(time.monotonic())
+            return True
         locked = self.lock is not None and not self._search_next
         area = self.lock if locked else SEARCH_AREA
         grabbed = system.grab_game_window(tuple(self.hide()), area)
@@ -200,6 +223,31 @@ class ScreenReader:
         self.on_scan(self._steady(scan))  # every time: it keeps Mining Signatures up
         self._showing = True
         return True
+
+    def scanning_mode(self, now: float) -> bool | None:
+        """Is the HUD in scanning mode? None when the game isn't in front. Looks at the
+        label at most once every MODE_EVERY_S; in between, the last answer stands."""
+        if now - self._mode_checked >= MODE_EVERY_S:
+            self._mode_checked = now
+            areas = [self.mode_lock, mode.AREA] if self.mode_lock is not None else [mode.AREA]
+            label = None
+            for area in areas:  # the label's box first, then the whole area if it moved
+                grabbed = system.grab_game_window(tuple(self.hide()), area)
+                if grabbed is None:
+                    return None
+                image, _origin, size = grabbed
+                label = mode.find_label(self._engine, image, FINDER_SIDE)
+                if label is not None:
+                    break
+            if label is not None:
+                self._label_seen = now
+                self.mode_lock = _lock_around(
+                    label.box, area, size, pad=MODE_PAD, least=MODE_MIN_PX
+                )
+                self._mode_seen = now if label.mode == mode.SCANNING else float("-inf")
+            elif self.mode_lock is not None and now - self._label_seen > LET_GO_S:
+                self.mode_lock = None
+        return now - self._mode_seen < MODE_HOLD_S
 
     def _confirmed(self, scan, box, area, size, now: float) -> bool:
         """A value that isn't up yet shows on its second read: the same number, soon
@@ -328,7 +376,9 @@ def _yellow(crop) -> bool:
     return bool(yellow.mean() >= YELLOW_SHARE)
 
 
-def _lock_around(box, area, size, lead=(0.0, 0.0)) -> tuple[float, float, float, float]:
+def _lock_around(
+    box, area, size, lead=(0.0, 0.0), pad=LOCK_PAD, least=LOCK_MIN_PX
+) -> tuple[float, float, float, float]:
     """A box around where the value was, as fractions of the window. Moving, it's moved
     on by `lead` (px) and grown by as much, so the value is still inside next pass."""
     full_w, full_h = size
@@ -338,8 +388,8 @@ def _lock_around(box, area, size, lead=(0.0, 0.0)) -> tuple[float, float, float,
     y += max(0, min(full_h - 1, round(area[1] * full_h)))
     dx, dy = lead
     x, y = x + dx, y + dy
-    pad_x = max(LOCK_MIN_PX[0], LOCK_PAD[0] * w) + abs(dx)
-    pad_y = max(LOCK_MIN_PX[1], LOCK_PAD[1] * h) + abs(dy)
+    pad_x = max(least[0], pad[0] * w) + abs(dx)
+    pad_y = max(least[1], pad[1] * h) + abs(dy)
     left, top = max(0.0, x - pad_x), max(0.0, y - pad_y)
     right, bottom = min(full_w, x + w + pad_x), min(full_h, y + h + pad_y)
     return (left / full_w, top / full_h, (right - left) / full_w, (bottom - top) / full_h)

@@ -192,6 +192,15 @@ def test_numbers_come_out_of_a_line_however_they_are_written():
 # -- the screen reader ---------------------------------------------------------------------
 
 
+@pytest.fixture(autouse=True)
+def _scanning_mode(monkeypatch):
+    """These tests are about the scan value: the HUD is in scanning mode throughout.
+    test_scan_mode.py tests the mode label."""
+    from dudecmd.ocr import reader
+
+    monkeypatch.setattr(reader.ScreenReader, "scanning_mode", lambda self, now: True)
+
+
 class FakeEngine:
     """Finds `boxes` and reads `texts` (digits allowed only). Read again with letters
     allowed, a line reads as `words` (the same as `texts` when not given)."""

@@ -14,11 +14,12 @@ reads a small box around it, and searches the whole area again whenever the box 
 up empty.
 
 The backup: in scanning mode the HUD also shows the scan angle (90°, 45°, 22°, 11°, 5°
-or 2°) under a fan-shaped icon, below and right of the label. Once the label has read
-SCN, the reader notes where that angle is. If the label then can't be read (a bright
-sky behind it), scanning mode lasts as long as an angle still shows in that spot. The
-angle never starts scanning mode on its own: the same numbers turn up elsewhere on the
-HUD, and its degree sign doesn't read reliably.
+or 2°) under a fan-shaped icon, below and right of the label. While the label reads
+SCN, the reader keeps track of where that angle is. If the label then can't be read (a
+bright sky behind it), scanning mode lasts as long as an angle still shows in that spot,
+whichever angle it is. The angle never starts scanning mode on its own: the same numbers
+turn up elsewhere on the HUD, and its degree sign doesn't read reliably. The pitch
+ladder right of it has numbers too, but smaller, and they're never taken for it.
 """
 
 from __future__ import annotations
@@ -39,7 +40,13 @@ BELOW = (0.4, 2.5)
 LINED_UP = 1.0
 SAME_SIZE = (0.6, 1.6)
 ANGLES = frozenset({"90", "45", "22", "11", "5", "2"})
-DEGREE_READS = "°º%08o"  # the degree sign reads as any of these, or not at all
+DEGREE_READS = "°º%089o"  # the degree sign reads as any of these, or not at all
+# The angle's digits are about as tall as a label word: from this many times its height
+# to this many. The pitch ladder's numbers next to it are smaller (0.5 to 0.75).
+ANGLE_SIZE = (0.8, 1.3)
+# Once its spot is known, the angle's center stays within this many of its heights. The
+# pitch ladder's nearest number is about two away.
+ANGLE_NEAR = 1.5
 # Where the angle sits from the label's top left, in the label's word heights: this far
 # right and this far down.
 ANGLE_RIGHT = (2.0, 22.0)
@@ -97,11 +104,21 @@ def angle_of(text: str) -> str | None:
     return None
 
 
-def find_angle(engine, image, side: int = 1920) -> tuple[int, int, int, int] | None:
+def find_angle(
+    engine, image, height: float, near: tuple[float, float] | None = None, side: int = 1920
+) -> tuple[int, int, int, int] | None:
     """The box of the scan angle in a picture, or None: a short line that reads as one
-    of the angles, read with every character allowed, so "-5" on the pitch ladder isn't
-    taken for 5°. More than one: the surest."""
-    boxes = [b for b in engine.find(image, side) if b[2] <= WORD_SHAPE * b[3]]
+    of the angles, about `height` tall (a label word's height, or the angle's own). It's
+    read with every character allowed, so "-5" on the pitch ladder isn't taken for 5°,
+    and the ladder's numbers are too small anyway. Given `near`, the angle's last center
+    in this picture's pixels: the nearest one close to it. Otherwise: the surest."""
+    low, high = ANGLE_SIZE[0] * height, ANGLE_SIZE[1] * height
+    boxes = [
+        b for b in engine.find(image, side) if b[2] <= WORD_SHAPE * b[3] and low <= b[3] <= high
+    ]
+    if near is not None:
+        reach = ANGLE_NEAR * height
+        boxes = [b for b in boxes if max(_off(b, near)) <= reach]
     if not boxes:
         return None
     lines = engine.read_lines([image[y : y + h, x : x + w] for x, y, w, h in boxes], None)
@@ -110,7 +127,17 @@ def find_angle(engine, image, side: int = 1920) -> tuple[int, int, int, int] | N
         for box, line in zip(boxes, lines, strict=False)
         if line.score >= SURE and angle_of(line.text)
     ]
-    return max(found)[1] if found else None
+    if not found:
+        return None
+    if near is not None:
+        return min(found, key=lambda f: sum(_off(f[1], near)))[1]
+    return max(found, key=lambda f: f[0])[1]
+
+
+def _off(box, point) -> tuple[float, float]:
+    """How far (px) a box's center is from a point, across and down."""
+    x, y, w, h = box
+    return abs(x + w / 2 - point[0]), abs(y + h / 2 - point[1])
 
 
 def _stacked(top, low) -> bool:

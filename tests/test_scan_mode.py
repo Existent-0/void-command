@@ -133,12 +133,19 @@ def test_nothing_is_read_while_the_game_isnt_in_front(monkeypatch):
 
 def _label_picture():
     """SCM over SCN in the HUD's cyan, drawn on a dark sky, as the game shows it."""
-    from PySide6.QtGui import QColor, QFont, QImage, QPainter
+    from pathlib import Path
 
+    from PySide6.QtGui import QColor, QFont, QFontDatabase, QImage, QPainter
+
+    # The app's own font: the offscreen tests have no system fonts.
+    fonts = Path(__file__).resolve().parents[1] / "themes" / "void" / "fonts"
+    family = QFontDatabase.applicationFontFamilies(
+        QFontDatabase.addApplicationFont(str(fonts / "Lato-Regular.ttf"))
+    )[0]
     img = QImage(640, 360, QImage.Format.Format_RGB888)
     img.fill(QColor("#14232b"))
     p = QPainter(img)
-    f = QFont("Consolas")
+    f = QFont(family)
     f.setPixelSize(15)
     f.setBold(True)
     p.setFont(f)
@@ -163,29 +170,44 @@ def test_the_models_read_the_mode_label():
 
 
 def test_the_angle_reads_with_or_without_its_degree_sign():
-    for text in ("90", "90°", "90%", "900", "45º", "2", "22o"):
+    for text in ("90", "90°", "90%", "900", "909", "45º", "2", "22o"):
         assert mode.angle_of(text), text
     for text in ("-5", "-5L", "120", "50.", "9", "4,000", "SCN"):
         assert mode.angle_of(text) is None, text
 
 
+class _Reads:
+    """An engine that finds these (box, text, score) lines."""
+
+    def __init__(self, lines):
+        self.lines = lines
+
+    def find(self, image, max_side=1920):
+        return [box for box, _t, _s in self.lines]
+
+    def read_lines(self, crops, allowed=None):
+        assert allowed is None  # every character, so "-5" reads as "-5"
+        by_size = {(b[2], b[3]): (t, s) for b, t, s in self.lines}
+        return [Line(*by_size[c.shape[1], c.shape[0]]) for c in crops]
+
+
 def test_the_angle_found_is_the_surest_and_never_the_pitch_ladder():
     picture = np.zeros((200, 300, 3), np.uint8)
-
-    class Reads:
-        def __init__(self, lines):
-            self.lines = lines
-
-        def find(self, image, max_side=1920):
-            return [box for box, _t, _s in self.lines]
-
-        def read_lines(self, crops, allowed=None):
-            assert allowed is None  # every character, so "-5" reads as "-5"
-            return [Line(t, s) for _b, t, s in self.lines]
-
     lines = [((10, 10, 20, 12), "-5L", 0.99), ((60, 60, 30, 14), "90%", 0.9)]
-    assert mode.find_angle(Reads(lines), picture) == (60, 60, 30, 14)
-    assert mode.find_angle(Reads(lines[:1]), picture) is None
+    assert mode.find_angle(_Reads(lines), picture, 14) == (60, 60, 30, 14)
+    assert mode.find_angle(_Reads(lines[:1]), picture, 14) is None
+    # The ladder's "-5" with its minus cut off reads "5", but it's too small.
+    ladder = [((100, 50, 9, 8), "5", 1.0), ((60, 60, 30, 14), "90", 0.8)]
+    assert mode.find_angle(_Reads(ladder), picture, 14) == (60, 60, 30, 14)
+
+
+def test_once_its_spot_is_known_the_angle_is_the_one_there_whichever_it_is():
+    picture = np.zeros((200, 300, 3), np.uint8)
+    lines = [((60, 60, 16, 14), "5°", 0.8), ((150, 60, 30, 14), "45", 1.0)]
+    # Changed from 90° to 5°: narrower, about the same center.
+    assert mode.find_angle(_Reads(lines), picture, 14, near=(75, 67)) == (60, 60, 16, 14)
+    # Nothing near the spot: not there, even with another angle-like number elsewhere.
+    assert mode.find_angle(_Reads(lines[1:]), picture, 14, near=(75, 67)) is None
 
 
 def _scripted(monkeypatch, clock):
@@ -203,10 +225,12 @@ def _scripted(monkeypatch, clock):
     def label(engine, image, side=1920):
         return mode.Label((20, 20, 40, 40), hud["label"], 20) if hud["label"] else None
 
+    def angle(engine, image, height, near=None, side=1920):
+        hud["looks"] = hud.get("looks", 0) + 1
+        return (30, 30, 30, 14) if hud["angle"] else None
+
     monkeypatch.setattr(mode, "find_label", label)
-    monkeypatch.setattr(
-        mode, "find_angle", lambda e, i, s=1920: (30, 30, 30, 14) if hud["angle"] else None
-    )
+    monkeypatch.setattr(mode, "find_angle", angle)
     return reader.ScreenReader(lambda s: None, engine=object()), hud
 
 
@@ -238,3 +262,17 @@ def test_another_mode_drops_the_angle_at_once(monkeypatch):
     hud["label"] = None  # the angle in the same spot doesn't bring it back
     clock[0] += reader.MODE_EVERY_S
     assert r.scanning_mode(clock[0]) is False
+
+
+def test_the_angle_is_followed_while_the_label_reads(monkeypatch):
+    clock = [100.0]
+    r, hud = _scripted(monkeypatch, clock)
+    r.scanning_mode(clock[0])
+    for _ in range(3):  # each label read checks the angle too, so its spot stays current
+        looks = hud["looks"]
+        clock[0] += reader.MODE_EVERY_S
+        assert r.scanning_mode(clock[0])
+        assert hud["looks"] == looks + 1
+    hud["angle"] = False  # lost from its spot: looked for near the label again
+    clock[0] += reader.MODE_EVERY_S
+    assert r.scanning_mode(clock[0]) and hud["looks"] == looks + 3

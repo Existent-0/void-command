@@ -129,6 +129,7 @@ class ScreenReader:
         # The scan angle's box, noted once the label reads SCN: while scanning mode lasts,
         # an angle there keeps it going when the label can't be read.
         self.angle_lock: tuple[float, float, float, float] | None = None
+        self._angle = (0.0, 0.0, 0.0)  # its center and height, in window pixels
         self.passes = 0
         self.last_pass_ms = 0.0
 
@@ -199,13 +200,13 @@ class ScreenReader:
         if grabbed is None:
             self._gone()  # the game isn't in front: the scan isn't on screen either
             return False
-        image, _origin, size = grabbed
+        image, _start, size = grabbed
         t = time.perf_counter()
         found = self.scan_in(image)
         if found is None and locked:  # it moved out of the box: look for it now
             again = system.grab_game_window(tuple(self.hide()), SEARCH_AREA)
             if again is not None:
-                image, _origin, size = again
+                image, _start, size = again
                 area = SEARCH_AREA
                 found = self.scan_in(image)
         self.last_pass_ms = (time.perf_counter() - t) * 1000
@@ -238,7 +239,7 @@ class ScreenReader:
                 grabbed = system.grab_game_window(tuple(self.hide()), area)
                 if grabbed is None:
                     return None
-                image, _origin, size = grabbed
+                image, _start, size = grabbed
                 label = mode.find_label(self._engine, image, FINDER_SIDE)
                 if label is not None:
                     break
@@ -249,11 +250,14 @@ class ScreenReader:
                 )
                 if label.mode == mode.SCANNING:
                     self._mode_seen = now
-                    if self.angle_lock is None:
+                    # Keep the angle's spot current while the label reads: it moves with
+                    # your head, and changes width with the angle. Lost: look near the
+                    # label again.
+                    if self.angle_lock is None or not self._angle_still_there():
                         self._note_angle(label, area, size)
                 else:
                     self._mode_seen = float("-inf")
-                    self.angle_lock = None
+                    self._drop_angle()
             else:
                 if self.mode_lock is not None and now - self._label_seen > LET_GO_S:
                     self.mode_lock = None
@@ -261,14 +265,13 @@ class ScreenReader:
                     self._mode_seen = now
         scanning = now - self._mode_seen < MODE_HOLD_S
         if not scanning:
-            self.angle_lock = None  # the backup only carries on scanning mode, never starts it
+            self._drop_angle()  # the backup only carries on scanning mode, never starts it
         return scanning
 
     def _note_angle(self, label, area, size) -> None:
         """Find the scan angle near the label and note where it is."""
         full_w, full_h = size
-        ox = max(0, min(full_w - 1, round(area[0] * full_w)))
-        oy = max(0, min(full_h - 1, round(area[1] * full_h)))
+        ox, oy = _origin(area, size)
         x, y, w, h = label.angle_area()
         left, top = max(0, ox + x), max(0, oy + y)
         right, bottom = min(full_w, ox + x + w), min(full_h, oy + y + h)
@@ -278,22 +281,35 @@ class ScreenReader:
         grabbed = system.grab_game_window(tuple(self.hide()), where)
         if grabbed is None:
             return
-        image, _origin, size = grabbed
-        box = mode.find_angle(self._engine, image, FINDER_SIDE)
+        image, _start, size = grabbed
+        box = mode.find_angle(self._engine, image, label.word_h, side=FINDER_SIDE)
         if box is not None:
-            self.angle_lock = _lock_around(box, where, size, pad=MODE_PAD, least=MODE_MIN_PX)
+            self._keep_angle(box, where, size)
 
     def _angle_still_there(self) -> bool:
-        """Does an angle still show where it was noted? It follows small moves."""
+        """Does an angle still show where it was? Any of them: it may have changed. It
+        follows small moves."""
         grabbed = system.grab_game_window(tuple(self.hide()), self.angle_lock)
         if grabbed is None:
             return False
-        image, _origin, size = grabbed
-        box = mode.find_angle(self._engine, image, FINDER_SIDE)
+        image, _start, size = grabbed
+        ox, oy = _origin(self.angle_lock, size)
+        cx, cy, h = self._angle
+        box = mode.find_angle(self._engine, image, h, near=(cx - ox, cy - oy), side=FINDER_SIDE)
         if box is None:
             return False
-        self.angle_lock = _lock_around(box, self.angle_lock, size, pad=MODE_PAD, least=MODE_MIN_PX)
+        self._keep_angle(box, self.angle_lock, size)
         return True
+
+    def _keep_angle(self, box, area, size) -> None:
+        ox, oy = _origin(area, size)
+        x, y, w, h = box
+        self._angle = (ox + x + w / 2, oy + y + h / 2, h)
+        self.angle_lock = _lock_around(box, area, size, pad=MODE_PAD, least=MODE_MIN_PX)
+
+    def _drop_angle(self) -> None:
+        self.angle_lock = None
+        self._angle = (0.0, 0.0, 0.0)
 
     def _confirmed(self, scan, box, area, size, now: float) -> bool:
         """A value that isn't up yet shows on its second read: the same number, soon
@@ -428,10 +444,9 @@ def _lock_around(
     """A box around where the value was, as fractions of the window. Moving, it's moved
     on by `lead` (px) and grown by as much, so the value is still inside next pass."""
     full_w, full_h = size
+    ox, oy = _origin(area, size)
     x, y, w, h = box
-    # Where the grabbed area started in the window, the same way the grab worked it out.
-    x += max(0, min(full_w - 1, round(area[0] * full_w)))
-    y += max(0, min(full_h - 1, round(area[1] * full_h)))
+    x, y = x + ox, y + oy
     dx, dy = lead
     x, y = x + dx, y + dy
     pad_x = max(least[0], pad[0] * w) + abs(dx)
@@ -439,3 +454,12 @@ def _lock_around(
     left, top = max(0.0, x - pad_x), max(0.0, y - pad_y)
     right, bottom = min(full_w, x + w + pad_x), min(full_h, y + h + pad_y)
     return (left / full_w, top / full_h, (right - left) / full_w, (bottom - top) / full_h)
+
+
+def _origin(area, size) -> tuple[int, int]:
+    """Where a grabbed area starts in the window (px), the same way the grab works it out."""
+    full_w, full_h = size
+    return (
+        max(0, min(full_w - 1, round(area[0] * full_w))),
+        max(0, min(full_h - 1, round(area[1] * full_h))),
+    )

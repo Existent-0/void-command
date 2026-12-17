@@ -109,14 +109,15 @@ def test_the_label_is_looked_at_about_once_a_second_and_locked_on(monkeypatch):
     clock = [100.0]
     r, fake, areas, got, gone = _reader(monkeypatch, [SCM, SCN], clock)
     r.scanning_mode(clock[0])
-    assert areas == [mode.AREA] and r.mode_lock is not None
+    assert areas[0] == mode.AREA and r.mode_lock is not None
+    first = len(areas)  # and a look for the scan angle near the label
     clock[0] += 0.3
     r.scanning_mode(clock[0])
-    assert len(areas) == 1  # too soon: the last answer stands
+    assert len(areas) == first  # too soon: the last answer stands
     held = r.mode_lock
     clock[0] += reader.MODE_EVERY_S
     r.scanning_mode(clock[0])
-    assert areas[1:] == [held]  # then just the box around the label
+    assert areas[first] == held and mode.AREA not in areas[first:]  # just the label's box
     left, top, w, h = held
     assert w < 0.1 and h < 0.15
 
@@ -159,3 +160,81 @@ def test_the_models_read_the_mode_label():
     _app = QApplication.instance() or QApplication([])
     label = mode.find_label(engine.Ocr(), _label_picture())
     assert label is not None and label.mode == "SCN"
+
+
+def test_the_angle_reads_with_or_without_its_degree_sign():
+    for text in ("90", "90°", "90%", "900", "45º", "2", "22o"):
+        assert mode.angle_of(text), text
+    for text in ("-5", "-5L", "120", "50.", "9", "4,000", "SCN"):
+        assert mode.angle_of(text) is None, text
+
+
+def test_the_angle_found_is_the_surest_and_never_the_pitch_ladder():
+    picture = np.zeros((200, 300, 3), np.uint8)
+
+    class Reads:
+        def __init__(self, lines):
+            self.lines = lines
+
+        def find(self, image, max_side=1920):
+            return [box for box, _t, _s in self.lines]
+
+        def read_lines(self, crops, allowed=None):
+            assert allowed is None  # every character, so "-5" reads as "-5"
+            return [Line(t, s) for _b, t, s in self.lines]
+
+    lines = [((10, 10, 20, 12), "-5L", 0.99), ((60, 60, 30, 14), "90%", 0.9)]
+    assert mode.find_angle(Reads(lines), picture) == (60, 60, 30, 14)
+    assert mode.find_angle(Reads(lines[:1]), picture) is None
+
+
+def _scripted(monkeypatch, clock):
+    """A reader whose label and angle are what `hud` says: {"label": "SCN", "GUN" or None,
+    "angle": True or False}."""
+    from dudecmd import system
+
+    hud = {"label": "SCN", "angle": True}
+    picture = np.zeros((100, 100, 3), np.uint8)
+    monkeypatch.setattr(
+        system, "grab_game_window", lambda hide=(), area=None: (picture, (0, 0), (3440, 1440))
+    )
+    monkeypatch.setattr(reader.time, "monotonic", lambda: clock[0])
+
+    def label(engine, image, side=1920):
+        return mode.Label((20, 20, 40, 40), hud["label"], 20) if hud["label"] else None
+
+    monkeypatch.setattr(mode, "find_label", label)
+    monkeypatch.setattr(
+        mode, "find_angle", lambda e, i, s=1920: (30, 30, 30, 14) if hud["angle"] else None
+    )
+    return reader.ScreenReader(lambda s: None, engine=object()), hud
+
+
+def test_the_angle_keeps_scanning_mode_on_while_the_label_cant_be_read(monkeypatch):
+    clock = [100.0]
+    r, hud = _scripted(monkeypatch, clock)
+    assert r.scanning_mode(clock[0]) and r.angle_lock is not None  # noted with the label
+    hud["label"] = None  # a bright sky behind the label
+    for _ in range(4):  # for as long as the angle still shows
+        clock[0] += reader.MODE_HOLD_S
+        assert r.scanning_mode(clock[0])
+    hud["angle"] = False  # now neither: scanning mode ends after the hold
+    clock[0] += reader.MODE_EVERY_S
+    assert r.scanning_mode(clock[0])
+    clock[0] += reader.MODE_HOLD_S
+    assert r.scanning_mode(clock[0]) is False and r.angle_lock is None
+    hud["angle"] = True  # an angle alone never starts it again
+    clock[0] += reader.MODE_EVERY_S
+    assert r.scanning_mode(clock[0]) is False
+
+
+def test_another_mode_drops_the_angle_at_once(monkeypatch):
+    clock = [100.0]
+    r, hud = _scripted(monkeypatch, clock)
+    r.scanning_mode(clock[0])
+    hud["label"] = "GUN"
+    clock[0] += reader.MODE_EVERY_S
+    assert r.scanning_mode(clock[0]) is False and r.angle_lock is None
+    hud["label"] = None  # the angle in the same spot doesn't bring it back
+    clock[0] += reader.MODE_EVERY_S
+    assert r.scanning_mode(clock[0]) is False

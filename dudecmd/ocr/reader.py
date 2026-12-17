@@ -126,6 +126,9 @@ class ScreenReader:
         self._mode_checked = float("-inf")  # when it last looked at the mode label
         self._mode_seen = float("-inf")  # when the label last read SCN
         self._label_seen = float("-inf")  # when it last found the label at all
+        # The scan angle's box, noted once the label reads SCN: while scanning mode lasts,
+        # an angle there keeps it going when the label can't be read.
+        self.angle_lock: tuple[float, float, float, float] | None = None
         self.passes = 0
         self.last_pass_ms = 0.0
 
@@ -244,10 +247,53 @@ class ScreenReader:
                 self.mode_lock = _lock_around(
                     label.box, area, size, pad=MODE_PAD, least=MODE_MIN_PX
                 )
-                self._mode_seen = now if label.mode == mode.SCANNING else float("-inf")
-            elif self.mode_lock is not None and now - self._label_seen > LET_GO_S:
-                self.mode_lock = None
-        return now - self._mode_seen < MODE_HOLD_S
+                if label.mode == mode.SCANNING:
+                    self._mode_seen = now
+                    if self.angle_lock is None:
+                        self._note_angle(label, area, size)
+                else:
+                    self._mode_seen = float("-inf")
+                    self.angle_lock = None
+            else:
+                if self.mode_lock is not None and now - self._label_seen > LET_GO_S:
+                    self.mode_lock = None
+                if self.angle_lock is not None and self._angle_still_there():
+                    self._mode_seen = now
+        scanning = now - self._mode_seen < MODE_HOLD_S
+        if not scanning:
+            self.angle_lock = None  # the backup only carries on scanning mode, never starts it
+        return scanning
+
+    def _note_angle(self, label, area, size) -> None:
+        """Find the scan angle near the label and note where it is."""
+        full_w, full_h = size
+        ox = max(0, min(full_w - 1, round(area[0] * full_w)))
+        oy = max(0, min(full_h - 1, round(area[1] * full_h)))
+        x, y, w, h = label.angle_area()
+        left, top = max(0, ox + x), max(0, oy + y)
+        right, bottom = min(full_w, ox + x + w), min(full_h, oy + y + h)
+        if right - left < 8 or bottom - top < 8:
+            return
+        where = (left / full_w, top / full_h, (right - left) / full_w, (bottom - top) / full_h)
+        grabbed = system.grab_game_window(tuple(self.hide()), where)
+        if grabbed is None:
+            return
+        image, _origin, size = grabbed
+        box = mode.find_angle(self._engine, image, FINDER_SIDE)
+        if box is not None:
+            self.angle_lock = _lock_around(box, where, size, pad=MODE_PAD, least=MODE_MIN_PX)
+
+    def _angle_still_there(self) -> bool:
+        """Does an angle still show where it was noted? It follows small moves."""
+        grabbed = system.grab_game_window(tuple(self.hide()), self.angle_lock)
+        if grabbed is None:
+            return False
+        image, _origin, size = grabbed
+        box = mode.find_angle(self._engine, image, FINDER_SIDE)
+        if box is None:
+            return False
+        self.angle_lock = _lock_around(box, self.angle_lock, size, pad=MODE_PAD, least=MODE_MIN_PX)
+        return True
 
     def _confirmed(self, scan, box, area, size, now: float) -> bool:
         """A value that isn't up yet shows on its second read: the same number, soon

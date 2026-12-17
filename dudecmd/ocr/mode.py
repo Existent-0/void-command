@@ -12,6 +12,13 @@ Where it looks: the label moves with your head and differs a little from ship to
 so it's searched for across the middle of the window (AREA). The screen reader then
 reads a small box around it, and searches the whole area again whenever the box comes
 up empty.
+
+The backup: in scanning mode the HUD also shows the scan angle (90°, 45°, 22°, 11°, 5°
+or 2°) under a fan-shaped icon, below and right of the label. Once the label has read
+SCN, the reader notes where that angle is. If the label then can't be read (a bright
+sky behind it), scanning mode lasts as long as an angle still shows in that spot. The
+angle never starts scanning mode on its own: the same numbers turn up elsewhere on the
+HUD, and its degree sign doesn't read reliably.
 """
 
 from __future__ import annotations
@@ -31,12 +38,27 @@ SURE = 0.6  # less sure than this of a word: ignore it
 BELOW = (0.4, 2.5)
 LINED_UP = 1.0
 SAME_SIZE = (0.6, 1.6)
+ANGLES = frozenset({"90", "45", "22", "11", "5", "2"})
+DEGREE_READS = "°º%08o"  # the degree sign reads as any of these, or not at all
+# Where the angle sits from the label's top left, in the label's word heights: this far
+# right and this far down.
+ANGLE_RIGHT = (2.0, 22.0)
+ANGLE_DOWN = (1.0, 12.0)
 
 
 @dataclass
 class Label:
     box: tuple[int, int, int, int]  # both words together, in the picture's pixels
     mode: str  # the lower word: "SCN", "GUN", "MIS" and so on
+    word_h: int = 0  # one word's height, in the picture's pixels
+
+    def angle_area(self) -> tuple[int, int, int, int]:
+        """Where the scan angle can be, from the label: (x, y, w, h), picture pixels."""
+        x, y, _w, _h = self.box
+        h = self.word_h or self.box[3] // 2
+        left, top = x + ANGLE_RIGHT[0] * h, y + ANGLE_DOWN[0] * h
+        right, bottom = x + ANGLE_RIGHT[1] * h, y + ANGLE_DOWN[1] * h
+        return (round(left), round(top), round(right - left), round(bottom - top))
 
 
 def find_label(engine, image, side: int = 1920) -> Label | None:
@@ -58,11 +80,37 @@ def find_label(engine, image, side: int = 1920) -> Label | None:
         for low, lower in words:
             if low is top or not _stacked(top, low):
                 continue
-            label = Label(_union(top, low), lower)
+            label = Label(_union(top, low), lower, max(top[3], low[3]))
             if lower == SCANNING:
                 return label
             found = found or label
     return found
+
+
+def angle_of(text: str) -> str | None:
+    """The scan angle a read says ("90" from "90°", "90%" or "900"), or None."""
+    t = text.strip()
+    if t in ANGLES:
+        return t
+    if len(t) >= 2 and t[-1] in DEGREE_READS and t[:-1] in ANGLES:
+        return t[:-1]
+    return None
+
+
+def find_angle(engine, image, side: int = 1920) -> tuple[int, int, int, int] | None:
+    """The box of the scan angle in a picture, or None: a short line that reads as one
+    of the angles, read with every character allowed, so "-5" on the pitch ladder isn't
+    taken for 5°. More than one: the surest."""
+    boxes = [b for b in engine.find(image, side) if b[2] <= WORD_SHAPE * b[3]]
+    if not boxes:
+        return None
+    lines = engine.read_lines([image[y : y + h, x : x + w] for x, y, w, h in boxes], None)
+    found = [
+        (line.score, box)
+        for box, line in zip(boxes, lines, strict=False)
+        if line.score >= SURE and angle_of(line.text)
+    ]
+    return max(found)[1] if found else None
 
 
 def _stacked(top, low) -> bool:

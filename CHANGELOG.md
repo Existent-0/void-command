@@ -2,6 +2,19 @@
 
 What's new in each version of Void Command, newest first.
 
+## 0.15.5 · December 17, 2026
+
+Mining Signatures shows scans only while your ship is in scanning mode.
+
+### Highlights
+
+- **Mining Signatures reads only in scanning mode.** A scan shows only while your HUD's mode label reads SCN under SCM or NAV. Numbers on screen while you're on foot or in another mode no longer show up as scans. Signatures from hand mining on foot no longer show.
+- **Tell me how it goes.** Mining Signatures shouldn't show false positives any more, but I want to make sure it isn't failing to work while you're out mining and scanning. If it misses scans, works only some of the time, or stops working, tell me (Existent_0).
+
+### Fixes
+
+- If the label can't be read for a moment, like against a bright sky, the scan angle under the fan-shaped icon keeps scanning mode on, whichever angle you're using.
+
 ## 0.15.4 · December 13, 2026
 
 The Keybind Builder starts three simple ways, sets up sticks on their own, and says exactly what each button does. Mining Signatures stops counting stray HUD numbers.

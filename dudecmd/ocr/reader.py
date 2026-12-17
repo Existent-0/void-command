@@ -88,6 +88,9 @@ MODE_EVERY_S = 1.0  # look at the mode label at most this often
 MODE_HOLD_S = 3.0
 MODE_PAD = (1.5, 1.5)  # the label's lock box: its width and height times this on each side
 MODE_MIN_PX = (80, 50)  # but at least this much on each side
+# In scanning mode with the angle's spot not known yet, look for it across the whole
+# area at most this often: it takes as long as a search for the label.
+ANGLE_EVERY_S = 5.0
 
 MISSING = (
     "Optical character recognition can't start: its files are missing. Reinstall Void Command."
@@ -130,6 +133,7 @@ class ScreenReader:
         # an angle there keeps it going when the label can't be read.
         self.angle_lock: tuple[float, float, float, float] | None = None
         self._angle = (0.0, 0.0, 0.0)  # its center and height, in window pixels
+        self._angle_looked = float("-inf")  # when it last looked for the angle everywhere
         self.passes = 0
         self.last_pass_ms = 0.0
 
@@ -251,10 +255,11 @@ class ScreenReader:
                 if label.mode == mode.SCANNING:
                     self._mode_seen = now
                     # Keep the angle's spot current while the label reads: it moves with
-                    # your head, and changes width with the angle. Lost: look near the
-                    # label again.
-                    if self.angle_lock is None or not self._angle_still_there():
-                        self._note_angle(label, area, size)
+                    # your head, and changes width with the angle. Lost: look again.
+                    held = self.angle_lock is not None and self._angle_still_there()
+                    if not held and now - self._angle_looked >= ANGLE_EVERY_S:
+                        self._angle_looked = now
+                        self._note_angle()
                 else:
                     self._mode_seen = float("-inf")
                     self._drop_angle()
@@ -268,23 +273,16 @@ class ScreenReader:
             self._drop_angle()  # the backup only carries on scanning mode, never starts it
         return scanning
 
-    def _note_angle(self, label, area, size) -> None:
-        """Find the scan angle near the label and note where it is."""
-        full_w, full_h = size
-        ox, oy = _origin(area, size)
-        x, y, w, h = label.angle_area()
-        left, top = max(0, ox + x), max(0, oy + y)
-        right, bottom = min(full_w, ox + x + w), min(full_h, oy + y + h)
-        if right - left < 8 or bottom - top < 8:
-            return
-        where = (left / full_w, top / full_h, (right - left) / full_w, (bottom - top) / full_h)
-        grabbed = system.grab_game_window(tuple(self.hide()), where)
+    def _note_angle(self) -> None:
+        """Find the scan angle, by its degree sign, and note where it is."""
+        self._drop_angle()
+        grabbed = system.grab_game_window(tuple(self.hide()), mode.AREA)
         if grabbed is None:
             return
         image, _start, size = grabbed
-        box = mode.find_angle(self._engine, image, label.word_h, side=FINDER_SIDE)
+        box = mode.find_angle(self._engine, image, side=FINDER_SIDE)
         if box is not None:
-            self._keep_angle(box, where, size)
+            self._keep_angle(box, mode.AREA, size)
 
     def _angle_still_there(self) -> bool:
         """Does an angle still show where it was? Any of them: it may have changed. It

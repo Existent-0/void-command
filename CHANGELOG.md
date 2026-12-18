@@ -8,7 +8,7 @@ Macro Pad key art now uses only icons Void Command is allowed to ship.
 
 ### Highlights
 
-- **Licensed game icons, plus new Void Command designs.** Star Citizen icons on Macro Pad keys now come only from the set Cloud Imperium Games licenses for community tools. Keys the set doesn't cover get new Void Command designs: MFD screens, targeting, on-foot weapons and gear, zoom, chat, and more. Some keys look a little different.
+- **Licensed game icons, plus new Void Command designs.** Macro Pad keys now use Star Citizen icons from the set Cloud Imperium Games licenses for community tools wherever the set has one, including the icon CIG picked for each action it covers. Keys the set doesn't cover get new Void Command designs: MFD screens, targeting, on-foot weapons and gear, zoom, chat, and more. Some keys look a little different.
 
 ### Improvements
 

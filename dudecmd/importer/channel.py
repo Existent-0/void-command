@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import xml.etree.ElementTree as ET
 from dataclasses import asdict, dataclass, field
@@ -10,11 +11,14 @@ from pathlib import Path
 
 from dudecmd.importer import cryxml
 from dudecmd.importer.actionmaps import parse_actionmaps
+from dudecmd.importer.icons import extract_icons
 from dudecmd.importer.localization import DEFAULT_LANGUAGE, Labels, parse_global_ini, read_language
 from dudecmd.importer.merge import merge
 from dudecmd.importer.model import ActionIndex
 from dudecmd.importer.p4k import P4kArchive, P4kError, fingerprint
 from dudecmd.importer.profile import parse_profile
+
+log = logging.getLogger(__name__)
 
 P4K_NAME = "Data.p4k"
 ACTIONMAPS_REL = Path("user/client/0/Profiles/default/actionmaps.xml")
@@ -138,6 +142,10 @@ def import_channel(
     language = read_language(channel)
     cache_dir = (cache_root or default_cache_root()) / channel.name
     extracted = extract_game_data(channel, language, cache_dir)
+    try:
+        extract_icons(channel / P4K_NAME, cache_root)
+    except (OSError, P4kError) as exc:  # keys still draw, with their captions only
+        log.warning("Couldn't read the key icons from the game files: %s", exc)
 
     profile = parse_profile(ET.fromstring(extracted.profile_xml))
     labels = Labels(parse_global_ini(extracted.global_ini) if extracted.global_ini else {})

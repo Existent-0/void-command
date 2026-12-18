@@ -162,9 +162,11 @@ Voice packs
   Beeps, Cockpit and Radio: synthesised by tools/make_tone_packs.py. CC0.
 
 Star Citizen
-  Void Command is an unofficial fan-made tool, not affiliated with or endorsed by Cloud
-  Imperium Games or Roberts Space Industries. Star Citizen, Roberts Space Industries and
-  Cloud Imperium are trademarks of Cloud Imperium Rights LLC. No game files are included.
+  Void Command is an unofficial fan-made tool, not affiliated with, endorsed by, or
+  supported by Cloud Imperium Games or Roberts Space Industries. Star Citizen, Roberts
+  Space Industries and Cloud Imperium are trademarks of Cloud Imperium Rights LLC. No game
+  files or artwork are included: the HUD icons on Macro Pad keys are read from the
+  player's own Data.p4k on their PC.
 """
 
 LICENSE_FILE = re.compile(r"(^|/)(LICEN[CS]E|COPYING|NOTICE|AUTHORS)[^/]*$", re.IGNORECASE)

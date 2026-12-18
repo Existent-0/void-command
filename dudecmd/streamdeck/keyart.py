@@ -2,8 +2,10 @@
 and a badge for how (toggle, hold, step up, ...), in Void Command's colors.
 
 assets/keyart/keys.txt says which picture goes with which keybind. The glyphs are Star
-Citizen's own HUD icons (assets/keyart/game) where the game has one, and Void Command's
-(VOID below) where it doesn't. Sequences get a key with their name on it.
+Citizen's own HUD icons where the game has one, and Void Command's (VOID below) where it
+doesn't. Void Command doesn't ship the game's icons: they're read from the player's own
+Data.p4k when keybinds are imported (importer/icons.py). Until then, or without a game
+folder, those keys show their caption only. Sequences get a key with their name on it.
 
 Pictures are drawn on request for the plug-in and kept, so each is only drawn once.
 Drawing only uses QImage and QPainter, which work off the UI thread.
@@ -332,6 +334,9 @@ def fingerprint() -> str:
                 h.update(f.read_bytes())
             except OSError:
                 pass
+        from dudecmd.importer.icons import stamp
+
+        h.update(stamp().encode())
         _fingerprint = h.hexdigest()[:12]
     return _fingerprint
 
@@ -345,6 +350,15 @@ def keys() -> dict[str, Key]:
             log.warning("Macro Pad key pictures aren't available: %s", exc)
             _keys = {}
     return _keys
+
+
+def reload() -> None:
+    """Draw keys again from now on: the game's icons may have changed (a new import)."""
+    global _fingerprint
+    with _lock:
+        _fingerprint = None
+        _cache.clear()
+        _raw_cache.clear()
 
 
 def has_key(keybind_id: str) -> bool:
@@ -371,10 +385,9 @@ def _svg(name: str) -> bytes:
         return (
             f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">{body}</svg>'.encode()
         )
-    path = _root() / "game" / f"{name}.svg"
-    if path.parent.resolve() != (_root() / "game").resolve():
-        raise FileNotFoundError(name)  # a name with a folder in it
-    return path.read_bytes()
+    from dudecmd.importer.icons import read_icon
+
+    return read_icon(name)
 
 
 def _bounds(img):

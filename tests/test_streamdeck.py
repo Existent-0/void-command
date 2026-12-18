@@ -434,13 +434,14 @@ def _key_lines():
     return [ln for ln in text.splitlines() if ln.strip() and not ln.startswith("#")]
 
 
-def test_every_key_picture_line_is_complete_and_its_glyph_is_there():
+def test_every_key_picture_line_is_complete_and_its_glyph_is_known():
+    from dudecmd.importer import icons
     from dudecmd.streamdeck import keyart
 
     lines = _key_lines()
     keys = keyart.parse("\n".join(lines))
     assert len(keys) == len(lines) > 650  # every line reads, and no keybind twice
-    game = keyart._root() / "game"
+    game = icons.wanted()
     for kid, k in keys.items():
         amap, _, name = kid.partition("/")
         assert amap and name and " " not in kid, kid
@@ -448,11 +449,22 @@ def test_every_key_picture_line_is_complete_and_its_glyph_is_there():
         if glyph.startswith("void:"):
             assert glyph[5:] in keyart.VOID, kid
         else:
-            assert (game / f"{glyph}.svg").is_file(), kid
+            assert glyph in game, kid  # icons.txt says where it is in Data.p4k
         assert k.chip in keyart.CHIPS or k.chip.isdigit() or not k.chip, kid
         assert k.caption and len(k.caption) <= 18 and k.caption.strip() == k.caption, kid
     used = {k.glyph.partition("+")[0].partition("@")[0] for k in keys.values()}
-    assert {f.stem for f in game.glob("*.svg")} <= used  # no icon shipped for nothing
+    assert set(game) <= used  # no icon read for nothing
+    assert all(p.startswith("Data/UI/Textures/Vector/") for p in game.values())
+
+
+def test_no_game_artwork_is_shipped():
+    """The game's icons come from the player's own Data.p4k, never from Void Command."""
+    from dudecmd.streamdeck import keyart
+
+    root = keyart._root().parent.parent
+    shipped = [p for p in (root / "assets").rglob("*.svg") if "keyart" in p.parts]
+    assert shipped == []
+    assert not (keyart._root() / "game").exists()
 
 
 def test_toggle_families_have_matching_on_and_off_keys():
@@ -597,9 +609,30 @@ def test_every_glyph_is_a_drawable_picture(qapp):
 
     from dudecmd.streamdeck import keyart
 
-    glyphs = {k.glyph.partition("+")[0].partition("@")[0] for k in keyart.keys().values()}
-    for g in sorted(glyphs | {f"void:{n}" for n in keyart.VOID}):
+    for g in sorted(f"void:{n}" for n in keyart.VOID):
         assert QSvgRenderer(QByteArray(keyart._svg(g))).isValid(), g
+    # The game's own icons are checked against a real install by tools/check_keyart_icons.py.
+
+
+def test_keys_draw_the_game_icons_from_the_cache(qapp, tmp_path, monkeypatch):
+    """The icons read from the player's Data.p4k; a key without its icon shows its caption."""
+    from dudecmd.importer import icons
+    from dudecmd.streamdeck import keyart
+
+    svg = (
+        b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">'
+        b'<rect width="9" height="9"/></svg>'
+    )
+    (tmp_path / "icon_a.svg").write_bytes(svg)
+    monkeypatch.setattr(icons, "icon_dir", lambda cache_root=None: tmp_path)
+    keyart.reload()
+    try:
+        assert keyart._svg("icon_a") == svg
+        with_icon = keyart.draw_key(keyart.Key("icon_a", "", "Gear", "ready"))
+        without = keyart.draw_key(keyart.Key("icon_none", "", "Gear", "ready"))
+        assert with_icon != without and without.width() == keyart.N
+    finally:
+        keyart.reload()
 
 
 def test_bigger_text_makes_room_by_shrinking_the_glyph(qapp):

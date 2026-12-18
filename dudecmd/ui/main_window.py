@@ -158,6 +158,13 @@ class CenteredMessage(QLabel):
         self.update()
 
 
+DONATE_TIP = (
+    "Donate: leave a tip on Ko-fi. Tips go to Existent_0, the developer of Void Command. "
+    "Roberts Space Industries and Cloud Imperium Games don't collect or endorse them, and "
+    "tips don't come with any perks."
+)
+
+
 class MainWindow(QMainWindow):
     def __init__(
         self, service: VoiceService | None = None, bridge=None, theme=None, *, lazy: bool = False
@@ -575,7 +582,7 @@ class MainWindow(QMainWindow):
         self.donate_btn.setObjectName("statusIcon")
         self.donate_btn.setIcon(coins_icon(18))
         size_icon(self.donate_btn, QSize(18, 18))
-        self.donate_btn.setToolTip("Donate")
+        self.donate_btn.setToolTip(DONATE_TIP)
         self.donate_btn.setAccessibleName("Donate")
         self.donate_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.donate_btn.clicked.connect(self.donate)

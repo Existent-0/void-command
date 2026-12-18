@@ -168,7 +168,7 @@ Something not working? The Diagnostics page is the best place to start, and the 
 
 ## Support the Project
 
-Void Command is free and always will be. If it's earned a spot in your setup and you'd like to say thanks, you can [leave a tip on Ko-fi](https://ko-fi.com/existent_0). Tips are appreciated, never expected.
+Void Command is free and always will be. If it's earned a spot in your setup and you'd like to say thanks, you can [leave a tip on Ko-fi](https://ko-fi.com/existent_0). Tips are appreciated, never expected. They go to Existent_0, the developer of Void Command. Roberts Space Industries and Cloud Imperium Games don't collect or endorse them, and tips don't come with any perks.
 
 New to Star Citizen? Using referral code **`STAR-KPRV-4SN6`** when you sign up helps too.
 
@@ -189,4 +189,4 @@ On Linux, use `python3.12 -m venv .venv` and `.venv/bin/...`, and install PortAu
 
 Void Command is released under the [MIT License](LICENSE). Third-party components keep their own licenses, listed in `THIRD_PARTY_NOTICES.txt` in the install folder.
 
-Void Command is an unofficial fan-made tool. It isn't affiliated with or endorsed by Cloud Imperium Games or Roberts Space Industries. Star Citizen® is a trademark of Cloud Imperium Rights LLC.
+Void Command is an unofficial fan-made tool. It isn't affiliated with, endorsed by, or supported by Cloud Imperium Games or Roberts Space Industries. Star Citizen® is a trademark of Cloud Imperium Rights LLC. Void Command doesn't include any Star Citizen artwork: the HUD icons on Macro Pad keys are read from your own game files on your PC.

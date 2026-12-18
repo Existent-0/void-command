@@ -287,3 +287,56 @@ def test_picking_the_parent_folder_finds_live(tmp_path, make_channel):
     other = tmp_path / "elsewhere"
     other.mkdir()
     assert resolve_channel(other) == other  # nothing found: left as picked
+
+
+# -- the game's HUD icons for Macro Pad keys ---------------------------------------------
+
+SVG = (
+    b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">'
+    b'<rect width="9" height="9"/></svg>'
+)
+
+
+def test_key_icons_come_from_the_players_own_game_files(tmp_path, make_channel, monkeypatch):
+    from dudecmd.importer import icons
+
+    monkeypatch.setattr(
+        icons,
+        "wanted",
+        lambda: {
+            "icon_gear": "Data/UI/Textures/Vector/General/icon_gear.svg",
+            "icon_moved": "Data/UI/Textures/Vector/Old/icon_moved.svg",
+            "icon_gone": "Data/UI/Textures/Vector/General/icon_gone.svg",
+        },
+    )
+    ch = make_channel()
+    p4k = ch / "Data.p4k"
+    write_p4k(
+        p4k,
+        {
+            "Data/UI/Textures/Vector/General/icon_gear.svg": SVG,
+            "Data/UI/Textures/Vector/New/Place/icon_moved.svg": SVG,  # moved in a patch
+            "Data/Elsewhere/icon_gone.svg": SVG,  # only under the UI art counts
+        },
+    )
+    cache = tmp_path / "cache"
+    assert icons.extract_icons(p4k, cache) == 2
+    folder = icons.icon_dir(cache)
+    assert sorted(f.name for f in folder.glob("*.svg")) == [
+        "icon_gear.svg",
+        "icon_moved.svg",
+    ]
+    first = icons.stamp(cache)
+    assert icons.extract_icons(p4k, cache) == 2 and icons.stamp(cache) == first  # kept
+    with pytest.raises(FileNotFoundError):
+        icons.read_icon("../keys", cache)  # no names with folders in them
+
+
+def test_import_reads_the_key_icons_and_survives_without_them(tmp_path, make_channel, monkeypatch):
+    from dudecmd.importer import icons
+
+    monkeypatch.setattr(icons, "wanted", lambda: {"icon_x": "Data/UI/Textures/Vector/icon_x.svg"})
+    ch = make_channel()
+    index = import_channel(ch, cache_root=tmp_path / "cache")  # the icon isn't in this p4k
+    assert index.actions and not any("icon" in w for w in index.warnings)  # binds import anyway
+    assert icons.extract_icons(ch / "Data.p4k", tmp_path / "cache") == 0

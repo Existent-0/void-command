@@ -165,8 +165,13 @@ Star Citizen
   Void Command is an unofficial fan-made tool, not affiliated with, endorsed by, or
   supported by Cloud Imperium Games or Roberts Space Industries. Star Citizen, Roberts
   Space Industries and Cloud Imperium are trademarks of Cloud Imperium Rights LLC. No game
-  files or artwork are included: the HUD icons on Macro Pad keys are read from the
-  player's own Data.p4k on their PC.
+  files are included.
+
+Star Citizen icons (assets/keyart/cig)
+  Copyright (c) Cloud Imperium Games. All rights reserved. Icons from CIG's StarDeck
+  plug-in (https://github.com/cig-oss/sc-stardeck-plugin, tools/sc-icons), used under
+  CIG's asset licence, which allows them in software that works with Star Citizen. The
+  full licence is assets/keyart/cig/LICENSE.md. Void Command recolors them for its keys.
 """
 
 LICENSE_FILE = re.compile(r"(^|/)(LICEN[CS]E|COPYING|NOTICE|AUTHORS)[^/]*$", re.IGNORECASE)

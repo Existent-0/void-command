@@ -189,4 +189,4 @@ On Linux, use `python3.12 -m venv .venv` and `.venv/bin/...`, and install PortAu
 
 Void Command is released under the [MIT License](LICENSE). Third-party components keep their own licenses, listed in `THIRD_PARTY_NOTICES.txt` in the install folder.
 
-Void Command is an unofficial fan-made tool. It isn't affiliated with, endorsed by, or supported by Cloud Imperium Games or Roberts Space Industries. Star Citizen® is a trademark of Cloud Imperium Rights LLC. Void Command doesn't include any Star Citizen artwork: the HUD icons on Macro Pad keys are read from your own game files on your PC.
+Void Command is an unofficial fan-made tool. It isn't affiliated with, endorsed by, or supported by Cloud Imperium Games or Roberts Space Industries. Star Citizen® is a trademark of Cloud Imperium Rights LLC. Some Macro Pad keys use Star Citizen icons that Cloud Imperium Games licenses for community tools, from its [StarDeck plug-in](https://github.com/cig-oss/sc-stardeck-plugin). They belong to Cloud Imperium Games and are used under its licence, included in `assets/keyart/cig/LICENSE.md`. All other key art is Void Command's own.

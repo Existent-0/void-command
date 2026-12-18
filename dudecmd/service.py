@@ -217,9 +217,6 @@ class VoiceService:
             raise
         self.index_error = None
         self.import_time = time.time()
-        from dudecmd.streamdeck import keyart
-
-        keyart.reload()  # the import may have brought the game's icons
         self.set_index(index)
         return index
 

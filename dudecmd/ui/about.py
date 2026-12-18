@@ -16,8 +16,8 @@ DISCLAIMER = (
     "Void Command is an unofficial fan-made tool. It is not affiliated with, endorsed by, "
     "supported by, or connected to Cloud Imperium Games or Roberts Space Industries. "
     "Star Citizen®, Roberts Space Industries® and Cloud Imperium® are trademarks of Cloud "
-    "Imperium Rights LLC. Void Command includes no Star Citizen artwork: the game icons on "
-    "Macro Pad keys are read from your own game files."
+    "Imperium Rights LLC. Some Macro Pad keys use Star Citizen icons that Cloud Imperium "
+    "Games licenses for community tools; they belong to Cloud Imperium Games."
 )
 
 

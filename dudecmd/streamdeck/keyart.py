@@ -2,10 +2,9 @@
 and a badge for how (toggle, hold, step up, ...), in Void Command's colors.
 
 assets/keyart/keys.txt says which picture goes with which keybind. The glyphs are Star
-Citizen's own HUD icons where the game has one, and Void Command's (VOID below) where it
-doesn't. Void Command doesn't ship the game's icons: they're read from the player's own
-Data.p4k when keybinds are imported (importer/icons.py). Until then, or without a game
-folder, those keys show their caption only. Sequences get a key with their name on it.
+Citizen icons that Cloud Imperium Games licenses for community tools (assets/keyart/cig,
+from its StarDeck plug-in, with its licence) where one fits, and Void Command's own (VOID
+below) everywhere else. Sequences get a key with their name on it.
 
 Pictures are drawn on request for the plug-in and kept, so each is only drawn once.
 Drawing only uses QImage and QPainter, which work off the UI thread.
@@ -14,6 +13,7 @@ Drawing only uses QImage and QPainter, which work off the UI thread.
 from __future__ import annotations
 
 import logging
+import re
 import threading
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -254,6 +254,137 @@ VOID = {
         f'<path {_T} stroke-width="9" stroke-dasharray="10 12" d="M28 50 H82"/>'
         f'<path {_S} d="M74 34 L90 50 L74 66"/>'
     ),
+    # -- where the game's licensed icons have nothing for the action ------------------------
+    # A cockpit screen with buttons down both sides.
+    "mfd": (
+        f'<rect {_F} stroke-width="6" x="22" y="14" width="56" height="72" rx="8"/>'
+        f'<path {_T} stroke-width="7" d="M6 32 H12 M6 50 H12 M6 68 H12'
+        ' M88 32 H94 M88 50 H94 M88 68 H94"/>'
+        f'<path {_T} stroke-width="5" d="M34 36 H66 M34 50 H58 M34 64 H62"/>'
+    ),
+    # Target brackets: with a target in them, or empty.
+    "target": (
+        f'<path {_T} stroke-width="8" d="M12 34 V12 H34 M66 12 H88 V34'
+        ' M88 66 V88 H66 M34 88 H12 V66"/>'
+        '<path fill="#fff" d="M50 32 L68 50 L50 68 L32 50 Z"/>'
+    ),
+    "target-open": (
+        f'<path {_T} stroke-width="8" d="M12 34 V12 H34 M66 12 H88 V34'
+        ' M88 66 V88 H66 M34 88 H12 V66"/>'
+        f'<path {_T} stroke-width="5" opacity=".6" d="M50 34 L66 50 L50 66 L34 50 Z"/>'
+    ),
+    "zoom": f'<circle {_F} stroke-width="9" cx="42" cy="42" r="27"/>'
+    f'<path {_T} stroke-width="13" d="M63 63 L88 88"/>',
+    "save": (
+        f'<path {_F} stroke-width="6" d="M16 14 H70 L86 30 V86 H16 Z"/>'
+        '<rect fill="#fff" x="30" y="14" width="34" height="20"/>'
+        f'<rect {_T} stroke-width="6" x="30" y="54" width="40" height="32"/>'
+    ),
+    # Three sliders: trim and modifier settings.
+    "trim": (
+        f'<path {_T} stroke-width="6" opacity=".55" d="M12 24 H88 M12 50 H88 M12 76 H88"/>'
+        '<circle cx="66" cy="24" r="11" fill="#fff"/><circle cx="34" cy="50" r="11"'
+        ' fill="#fff"/><circle cx="54" cy="76" r="11" fill="#fff"/>'
+    ),
+    # On-foot gear, from the side, pointing right.
+    "rifle": (
+        f'<path {_F} stroke-width="5" d="M4 34 H58 L64 26 H96 V44 H72 L66 52'
+        ' H56 L48 78 H32 L38 52 H24 L14 68 H4 Z"/>'
+    ),
+    "pistol": (
+        f'<path {_F} stroke-width="5" d="M12 28 H88 V46 H50 L44 80 H24 L30 46 H12 Z"/>'
+        f'<path {_T} stroke-width="4" d="M50 46 Q52 62 40 60"/>'
+    ),
+    "knife": (
+        f'<path {_F} stroke-width="5" d="M40 60 L80 22 Q92 14 94 18 Q90 36 52 72 Z"/>'
+        f'<path {_T} stroke-width="7" d="M30 52 L48 74"/>'
+        f'<path {_T} stroke-width="13" d="M34 70 L12 88"/>'
+    ),
+    "grenade": (
+        f'<circle {_F} stroke-width="6" cx="46" cy="60" r="30"/>'
+        '<rect fill="#fff" x="35" y="18" width="22" height="14" rx="3"/>'
+        f'<path {_T} stroke-width="6" d="M57 24 Q78 22 80 44"/>'
+        f'<circle {_T} stroke-width="4" cx="26" cy="22" r="8"/>'
+    ),
+    "magazine": (
+        f'<path {_F} stroke-width="6" d="M30 18 H64 L72 84 Q56 92 40 86 Z"/>'
+        '<rect fill="#fff" x="40" y="6" width="18" height="10" rx="5"/>'
+        f'<path {_T} stroke-width="4" d="M38 38 H64 M40 54 H66"/>'
+    ),
+    # A part that fits onto a gun or tool: a tube on a rail.
+    "attachment": (
+        f'<rect {_F} stroke-width="6" x="8" y="42" width="84" height="22" rx="8"/>'
+        f'<path {_T} stroke-width="6" d="M24 42 V30 M40 42 V30 M56 42 V30 M72 42 V30"/>'
+    ),
+    # Three rounds: the gun's fire mode.
+    "fire-mode": (
+        '<path fill="#fff" d="M12 84 V44 Q21 18 30 44 V84 Z"/>'
+        '<path fill="#fff" d="M41 84 V44 Q50 18 59 44 V84 Z"/>'
+        '<path fill="#fff" d="M70 84 V44 Q79 18 88 44 V84 Z"/>'
+    ),
+    "gadget": (
+        f'<circle {_F} stroke-width="6" cx="40" cy="60" r="26"/>'
+        '<circle cx="40" cy="60" r="7" fill="#fff"/>'
+        f'<path {_T} stroke-width="6" d="M66 32 A16 16 0 0 1 78 44 M70 14 A32 32 0 0 1 94 38"/>'
+    ),
+    # A bottle: food, drink, and medicine.
+    "consumable": (
+        f'<path {_F} stroke-width="6" d="M40 8 H60 V24 L72 38 V90 H28 V38 L40 24 Z"/>'
+        f'<path {_T} stroke-width="6" d="M28 58 H72"/>'
+    ),
+    "hand": (
+        f'<path {_T} stroke-width="11" d="M32 52 V24 M46 48 V14 M60 48 V16 M74 54 V28"/>'
+        f'<path {_F} stroke-width="5" d="M26 50 H80 V68 Q78 92 54 92 Q32 92 26 72 Z"/>'
+        f'<path {_T} stroke-width="11" d="M26 64 L12 50"/>'
+    ),
+    # A mouse with its left button pressed.
+    "mouse": (
+        f'<rect {_T} stroke-width="7" x="24" y="8" width="52" height="84" rx="26"/>'
+        '<path fill="#fff" d="M50 8 Q24 8 24 34 V42 H50 Z"/>'
+        f'<path {_T} stroke-width="6" d="M50 8 V42 M24 42 H76"/>'
+    ),
+    "close": f'<path {_T} stroke-width="13" d="M22 22 L78 78 M78 22 L22 78"/>',
+    "check": f'<path {_T} stroke-width="13" d="M14 52 L40 78 L88 24"/>',
+    # A snowflake: the ship's coolers.
+    "cooler": (
+        f'<path {_S} d="M50 8 V92 M14 29 L86 71 M14 71 L86 29"/>'
+        f'<path {_T} stroke-width="7" d="M38 14 L50 24 L62 14 M38 86 L50 76 L62 86'
+        ' M16 44 L28 37 L24 22 M84 56 L72 63 L76 78 M16 56 L28 63 L24 78 M84 44 L72 37 L76 22"/>'
+    ),
+    # Quantum interdiction: rings spreading from a point.
+    "qed": (
+        '<circle cx="50" cy="50" r="12" fill="#fff"/>'
+        f'<circle {_T} stroke-width="6" cx="50" cy="50" r="27"/>'
+        f'<circle {_T} stroke-width="5" stroke-dasharray="9 9" opacity=".7"'
+        ' cx="50" cy="50" r="42"/>'
+    ),
+    "emp": (
+        f'<circle {_T} stroke-width="6" opacity=".5" cx="50" cy="50" r="42"/>'
+        '<path fill="#fff" d="M58 6 L26 56 H46 L40 94 L76 40 H56 Z"/>'
+    ),
+    "list": (
+        '<circle cx="18" cy="26" r="7" fill="#fff"/><circle cx="18" cy="50" r="7"'
+        ' fill="#fff"/><circle cx="18" cy="74" r="7" fill="#fff"/>'
+        f'<path {_S} d="M36 26 H88 M36 50 H88 M36 74 H88"/>'
+    ),
+    "vr": (
+        f'<path {_F} stroke-width="6" d="M8 34 Q8 26 16 26 H84 Q92 26 92 34 V62'
+        ' Q92 70 84 70 H62 L50 56 L38 70 H16 Q8 70 8 62 Z"/>'
+    ),
+    "wrench": (
+        f'<path {_F} stroke-width="5" d="M64 10 A24 24 0 0 0 44 42 L12 74 L26 88 L58 56'
+        ' A24 24 0 0 0 90 36 L74 44 L60 40 L56 26 Z"/>'
+    ),
+    "horn": (
+        '<path fill="#fff" d="M10 38 H30 L60 16 V84 L30 62 H10 Z"/>'
+        f'<path {_T} stroke-width="7" d="M70 36 Q78 50 70 64 M80 24 Q96 50 80 76"/>'
+    ),
+    "chat": (
+        f'<path {_F} stroke-width="6" d="M12 20 Q12 12 20 12 H80 Q88 12 88 20 V58'
+        ' Q88 66 80 66 H44 L26 84 V66 H20 Q12 66 12 58 Z"/>'
+        '<circle cx="34" cy="39" r="6" fill="#fff"/><circle cx="50" cy="39" r="6"'
+        ' fill="#fff"/><circle cx="66" cy="39" r="6" fill="#fff"/>'
+    ),
 }
 
 # -- look --------------------------------------------------------------------------------
@@ -334,9 +465,6 @@ def fingerprint() -> str:
                 h.update(f.read_bytes())
             except OSError:
                 pass
-        from dudecmd.importer.icons import stamp
-
-        h.update(stamp().encode())
         _fingerprint = h.hexdigest()[:12]
     return _fingerprint
 
@@ -350,15 +478,6 @@ def keys() -> dict[str, Key]:
             log.warning("Macro Pad key pictures aren't available: %s", exc)
             _keys = {}
     return _keys
-
-
-def reload() -> None:
-    """Draw keys again from now on: the game's icons may have changed (a new import)."""
-    global _fingerprint
-    with _lock:
-        _fingerprint = None
-        _cache.clear()
-        _raw_cache.clear()
 
 
 def has_key(keybind_id: str) -> bool:
@@ -385,9 +504,9 @@ def _svg(name: str) -> bytes:
         return (
             f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">{body}</svg>'.encode()
         )
-    from dudecmd.importer.icons import read_icon
-
-    return read_icon(name)
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+", name):
+        raise FileNotFoundError(name)  # a name with a folder in it
+    return (_root() / "cig" / f"{name}.svg").read_bytes()
 
 
 def _bounds(img):

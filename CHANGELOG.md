@@ -4,11 +4,11 @@ What's new in each version of Void Command, newest first.
 
 ## 0.15.6 · December 18, 2026
 
-Macro Pad keys now get Star Citizen's icons from your own game files.
+Macro Pad key art now uses only icons Void Command is allowed to ship.
 
 ### Highlights
 
-- **Game icons come from your game.** Void Command no longer includes any Star Citizen artwork. The HUD icons on Macro Pad keys are read from your own game files when Void Command loads your keybinds, about three seconds once per game patch. Keys look the same as before. Without a game folder set, keys show their name only.
+- **Licensed game icons, plus new Void Command designs.** Star Citizen icons on Macro Pad keys now come only from the set Cloud Imperium Games licenses for community tools. Keys the set doesn't cover get new Void Command designs: MFD screens, targeting, on-foot weapons and gear, zoom, chat, and more. Some keys look a little different.
 
 ### Improvements
 

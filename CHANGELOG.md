@@ -2,6 +2,18 @@
 
 What's new in each version of Void Command, newest first.
 
+## 0.15.6 · December 18, 2026
+
+Macro Pad keys now get Star Citizen's icons from your own game files.
+
+### Highlights
+
+- **Game icons come from your game.** Void Command no longer includes any Star Citizen artwork. The HUD icons on Macro Pad keys are read from your own game files when Void Command loads your keybinds, about three seconds once per game patch. Keys look the same as before. Without a game folder set, keys show their name only.
+
+### Improvements
+
+- The About window, the Donate button, and the README say who tips go to, that RSI and CIG don't collect or endorse them, and that tips come with no perks.
+
 ## 0.15.5 · December 17, 2026
 
 Mining Signatures shows scans only while your ship is in scanning mode.
